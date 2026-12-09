@@ -1,0 +1,91 @@
+id: name-each-value
+language: python
+severity: error
+message: "`$X` is bound again after an earlier statement in the same function bound it, so one name holds two values"
+note: "give each value a name of its own, such as `stripped` and then `lowered`, or fold a loop's values with a comprehension or `reduce`"
+metadata:
+  category: banned
+utils:
+  bound-name:
+    any:
+    - kind: identifier
+      pattern: $X
+    - any:
+      - kind: pattern_list
+      - kind: tuple_pattern
+      has:
+        kind: identifier
+        pattern: $X
+  binding:
+    any:
+    - kind: expression_statement
+      has:
+        any:
+        - kind: augmented_assignment
+        - kind: assignment
+          has:
+            field: right
+            regex: "."
+        has:
+          field: left
+          matches: bound-name
+    - kind: for_statement
+      has:
+        field: left
+        matches: bound-name
+  parameter:
+    any:
+    - kind: identifier
+      pattern: $X
+    - has:
+        nthChild: 1
+        kind: identifier
+        pattern: $X
+  later-in-the-function:
+    not:
+      any:
+      - kind: function_definition
+      - kind: class_definition
+      - kind: decorated_definition
+    any:
+    - follows:
+        stopBy: end
+        matches: binding
+    - inside:
+        stopBy:
+          any:
+          - kind: function_definition
+          - kind: class_definition
+        kind: function_definition
+        has:
+          field: parameters
+          has:
+            matches: parameter
+rule:
+  all:
+  - any:
+    - kind: augmented_assignment
+    - kind: assignment
+      has:
+        field: right
+        regex: "."
+    - kind: for_statement
+  - has:
+      field: left
+      matches: bound-name
+  - inside:
+      kind: function_definition
+      stopBy: end
+  - any:
+    - matches: later-in-the-function
+    - inside:
+        stopBy:
+          any:
+          - kind: function_definition
+          - kind: class_definition
+          - kind: lambda
+        matches: later-in-the-function
+constraints:
+  X:
+    not:
+      regex: "^_$"

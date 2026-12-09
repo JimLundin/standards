@@ -1,6 +1,6 @@
-import re
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
+from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -16,8 +16,8 @@ from checks.plan import units
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.git_index import File
 
-LITERAL_OR_SINGLE_WILDCARD: Final = re.compile(r"(?:[A-Za-z0-9_.@-]+|\*)$")
-UNSAFE_ARGUMENT: Final = re.compile(r"[*?\[\]{}\\]|^[-!]")
+LITERAL_OR_SINGLE_WILDCARD: Final = regex(r"(?:[A-Za-z0-9_.@-]+|\*)$")
+UNSAFE_ARGUMENT: Final = regex(r"[*?\[\]{}\\]|^[-!]")
 SCRIPTS: Final = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
 CONFIGS: Final = (".oxfmtrc.json", ".oxfmtrc.jsonc")
 

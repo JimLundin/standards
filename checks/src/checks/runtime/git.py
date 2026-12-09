@@ -1,6 +1,6 @@
-import os
-import re
+from os import getpid
 from pathlib import Path
+from re import compile as regex
 from typing import Final
 lazy from collections.abc import Iterable, Mapping, Sequence
 
@@ -25,7 +25,7 @@ IDENTITY: Final = FrozenList((
     "-c",
     f"user.email={EMAIL}",
 ))
-OID: Final = re.compile(r"[0-9a-f]{40}")
+OID: Final = regex(r"[0-9a-f]{40}")
 UNWRITABLE: Final = (pygit2.GitError, OSError)
 FORCE: Final = True
 SWAP_ATTEMPTS: Final = 100
@@ -103,7 +103,7 @@ def noted(
     repo: Repository, old: pygit2.Reference | None, key: str, message: str
 ) -> pygit2.Oid:
     who = pygit2.Signature(NAME, EMAIL)
-    pending = f"{PENDING}{os.getpid()}"
+    pending = f"{PENDING}{getpid()}"
     if old is not None:
         _ = repo.references.create(pending, old.target)
     _ = repo.create_note(message, who, who, key, pending, FORCE)

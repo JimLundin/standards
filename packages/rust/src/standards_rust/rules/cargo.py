@@ -1,5 +1,5 @@
-import json
 from dataclasses import dataclass, field
+from json import dumps
 from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
@@ -146,7 +146,7 @@ def package_of(payload: PackagePayload) -> CargoPackage:
         None
         if declared is None
         or (isinstance(declared, str) and declared in LAYERS)
-        else json.dumps(declared),
+        else dumps(declared),
         payload.publish is None or bool(payload.publish),
     )
 

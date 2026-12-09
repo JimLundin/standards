@@ -1,5 +1,5 @@
-import json
 from dataclasses import asdict, replace
+from json import dumps
 from typing import Final
 
 import pytest
@@ -42,7 +42,7 @@ def unit(status: Status, *findings: Finding) -> UnitResult:
 
 
 def compact(record: UnitResult) -> str:
-    return json.dumps(asdict(record), separators=(",", ":"))
+    return dumps(asdict(record), separators=(",", ":"))
 
 
 def test_a_unit_result_is_the_json_line_of_the_decision() -> None:
@@ -108,15 +108,11 @@ def test_a_fix_stands_only_beside_a_reason() -> None:
 
 def test_a_run_result_closes_the_stream_as_the_decision_writes_it() -> None:
     line = '{"status":"passed","errors":[],"logs":"/logs/run","record":"run"}\n'
-    written = ()
+    written: list[str] = []
 
-    def write(text: str) -> None:
-        nonlocal written
-        written += (text,)
-
-    emit(write, RunResult("passed", (), "/logs/run"))
-    emit(write, unit("skipped"))
-    assert written == (line, f"{SKIPPED}\n")
+    emit(written.append, RunResult("passed", (), "/logs/run"))
+    emit(written.append, unit("skipped"))
+    assert written == [line, f"{SKIPPED}\n"]
     assert decode_json(line, RunResult).record == "run"
 
 

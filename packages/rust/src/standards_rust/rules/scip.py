@@ -1,6 +1,7 @@
-import re
 from dataclasses import dataclass
 from itertools import dropwhile
+from re import Match
+from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator
 
@@ -28,7 +29,7 @@ DESCRIPTOR_PATTERN: Final = (
     r"|(?P<name>`[^`]*`|[^/#.!:(\[`]*)"
     r"(?:(?P<method>\([^)]*\)\.)|(?P<suffix>[/#.!:]))"
 )
-DESCRIPTOR: Final = re.compile(DESCRIPTOR_PATTERN)
+DESCRIPTOR: Final = regex(DESCRIPTOR_PATTERN)
 
 
 @final
@@ -74,12 +75,17 @@ FIELD_END: Final = "ends inside a field"
 
 
 def varint(data: bytes, start: int) -> tuple[int, int]:
-    value = 0
-    for offset, byte in enumerate(data[start : start + LONGEST_VARINT]):
-        value |= (byte & PAYLOAD_BITS) << (7 * offset)
-        if byte < CONTINUED:
-            return value, start + offset + 1
-    raise MalformedIndexError(VARINT_END)
+    window = data[start : start + LONGEST_VARINT]
+    last = next(
+        (offset for offset, byte in enumerate(window) if byte < CONTINUED), None
+    )
+    if last is None:
+        raise MalformedIndexError(VARINT_END)
+    value = sum(
+        (byte & PAYLOAD_BITS) << (7 * offset)
+        for offset, byte in enumerate(window[: last + 1])
+    )
+    return value, start + last + 1
 
 
 def sized(data: bytes, at: int, wire: int) -> tuple[int, int]:
@@ -176,7 +182,7 @@ class Implementation:
     trait: str
 
 
-def descriptor(match: re.Match[str]) -> Descriptor:
+def descriptor(match: Match[str]) -> Descriptor:
     parameter = match.group("parameter")
     if parameter is not None:
         return Descriptor(parameter.strip("`"), "[")

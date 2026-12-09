@@ -1,5 +1,5 @@
-import json
 from dataclasses import dataclass
+from json import dumps
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -161,14 +161,12 @@ def unchecked(node: JsonValue) -> Iterator[Wanted]:
         return
     match node:
         case {"dyn_trait": payload}:
-            yield Wanted(OBJECT_PAYLOAD, json.dumps(payload))
+            yield Wanted(OBJECT_PAYLOAD, dumps(payload))
         case {"function_pointer": _}:
             pass
         case fields:
             if "trait_bound" in fields:
-                yield Wanted(
-                    BOUND_PAYLOAD, json.dumps(fields.get("trait_bound"))
-                )
+                yield Wanted(BOUND_PAYLOAD, dumps(fields.get("trait_bound")))
             for value in fields.values():
                 yield from unchecked(value)
 
@@ -181,7 +179,7 @@ def effects(node: JsonValue, records: Records) -> Iterator[Effect]:
         return
     match node:
         case {"dyn_trait": payload}:
-            traits = accepted(records, OBJECT_PAYLOAD, json.dumps(payload)).get(
+            traits = accepted(records, OBJECT_PAYLOAD, dumps(payload)).get(
                 "traits"
             )
             yield TraitObject(
@@ -192,9 +190,7 @@ def effects(node: JsonValue, records: Records) -> Iterator[Effect]:
         case fields:
             if "trait_bound" in fields:
                 bound = accepted(
-                    records,
-                    BOUND_PAYLOAD,
-                    json.dumps(fields.get("trait_bound")),
+                    records, BOUND_PAYLOAD, dumps(fields.get("trait_bound"))
                 )
                 yield TraitBound(reference(bound.get("trait")))
             for value in fields.values():

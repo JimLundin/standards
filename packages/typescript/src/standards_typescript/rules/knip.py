@@ -1,7 +1,7 @@
-import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
+from json import dumps
 from pathlib import PurePosixPath
 from typing import Final, NotRequired, TypedDict, final
 lazy from collections.abc import Iterator
@@ -112,7 +112,7 @@ def config_wanted(
     raw = records.get(table)
     if raw is None or isinstance(raw, Malformed):
         return FrozenList((table,))
-    return FrozenList((table, Wanted(KNIP_FIELDS, json.dumps(raw))))
+    return FrozenList((table, Wanted(KNIP_FIELDS, dumps(raw))))
 
 
 def wanted(texts: Mapping[str, str], records: Records) -> FrozenList[Wanted]:
@@ -130,9 +130,7 @@ def config_of(texts: Mapping[str, str], records: Records) -> Config:
             KnipFields(),
         )
     raw = accepted(records, written_as(path), required(texts, path), path)
-    return Config(
-        path, raw, accepted(records, KNIP_FIELDS, json.dumps(raw), path)
-    )
+    return Config(path, raw, accepted(records, KNIP_FIELDS, dumps(raw), path))
 
 
 def patterns(value: str | Sequence[str]) -> FrozenList[str]:
@@ -145,11 +143,10 @@ def shown(value: JsonValue) -> FrozenList[str]:
             return FrozenList((value,))
         case list():
             return FrozenList(
-                item if isinstance(item, str) else json.dumps(item)
-                for item in value
+                item if isinstance(item, str) else dumps(item) for item in value
             )
         case _:
-            return FrozenList((json.dumps(value),))
+            return FrozenList((dumps(value),))
 
 
 def problem(
@@ -396,16 +393,19 @@ def run(
 ) -> Outcome:
     audit = setup.audit
     written = required(WRITTEN, f"{setup.mode}-audit" if audit else setup.mode)
-    config = required(CONFIGURED, setup.mode)(
+    configured = required(CONFIGURED, setup.mode)(
         texts,
         replace(exceptions, entries=FrozenList()) if audit else exceptions,
         records,
     )
-    if setup.fallback is not None:
-        config = with_fallback_stryker(config, setup.fallback)
+    config = (
+        with_fallback_stryker(configured, setup.fallback)
+        if setup.fallback is not None
+        else configured
+    )
     return Outcome(
         FrozenList((written,)),
-        writes=FrozenOrderedDict({written: json.dumps(config)}),
+        writes=FrozenOrderedDict({written: dumps(config)}),
     )
 
 

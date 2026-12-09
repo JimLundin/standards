@@ -1,12 +1,13 @@
-import json
-import os
-import sys
-import tempfile
 from dataclasses import asdict, dataclass, replace
 from fnmatch import fnmatchcase
 from functools import partial
 from hashlib import sha256
+from json import dumps
+from os import fsencode, scandir
+from os.path import realpath
 from pathlib import Path, PurePosixPath
+from sys import executable
+from tempfile import mkdtemp
 from typing import Final, Literal, final
 lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
@@ -350,7 +351,7 @@ def installed_tools(context: Context, log: str) -> Path | Verdict:
         return folder
     npm = present(context.tools.locate("npm", context.environment), NO_NPM)
     folder.parent.mkdir(parents=True, exist_ok=True)
-    fresh = Path(tempfile.mkdtemp(prefix=f"{folder.name}.", dir=folder.parent))
+    fresh = Path(mkdtemp(prefix=f"{folder.name}.", dir=folder.parent))
     source = tools_source(context.standards)
     try:
         carried(source, fresh, MANIFEST)
@@ -587,7 +588,7 @@ def types(context: Context) -> FrozenList[Unit]:
 
 
 def oxlint_folder(context: Context, tools: Path) -> Path:
-    run = Path(tempfile.mkdtemp(prefix="run.", dir=tools))
+    run = Path(mkdtemp(prefix="run.", dir=tools))
     source = standard_folder(context)
     _ = (run / MANIFEST).write_bytes(b'{"type": "module"}\n')
     _ = (run / OXLINT).write_bytes((source / OXLINT).read_bytes())
@@ -798,7 +799,7 @@ def compiler_scope(oxlint: Oxlint) -> FrozenList[str]:
 def launcher_of(context: Context, launch: Launch, program: str) -> str:
     launcher = Path(context.logs, "tsgolint")
     settings = Path(f"{launcher}.json")
-    _ = settings.write_text(json.dumps(asdict(launch)), encoding="utf-8")
+    _ = settings.write_text(dumps(asdict(launch)), encoding="utf-8")
     _ = launcher.write_text(f"#!{program}\n", encoding="utf-8")
     launcher.chmod(0o755)
     return launcher.as_posix()
@@ -808,7 +809,7 @@ def type_aware(oxlint: Oxlint, tsgolint: str) -> FrozenOrderedDict[str, str]:
     context = oxlint.context
     if not Path(context.project, COMPILER).is_file():
         return FrozenOrderedDict({TSGOLINT_PATH: tsgolint})
-    scripts = {"PATH": str(Path(sys.executable).parent)}
+    scripts = {"PATH": str(Path(executable).parent)}
     launcher = present(
         context.tools.locate(TSGOLINT, scripts),
         Verdict(
@@ -1258,11 +1259,11 @@ def standard_vitest(context: Context) -> str:
     folder = Path(context.project)
     if any(next(folder.glob(glob), None) for glob in VITEST_CONFIGS):
         return ""
-    folder /= knip.CACHE
-    folder.mkdir(parents=True, exist_ok=True)
+    cache = folder / knip.CACHE
+    cache.mkdir(parents=True, exist_ok=True)
     for name in VITEST_FILES:
         source = standard_folder(context) / name
-        _ = (folder / name).write_bytes(source.read_bytes())
+        _ = (cache / name).write_bytes(source.read_bytes())
     return VITEST_CONFIG
 
 
@@ -1544,7 +1545,7 @@ def mutation_units(context: Context) -> FrozenList[Unit]:
 
 
 def walked(root: Path, folder: str) -> FrozenList[str]:
-    with os.scandir(root / folder) as found:
+    with scandir(root / folder) as found:
         entries = FrozenList(found)
     return FrozenList(
         name
@@ -1562,16 +1563,16 @@ def fingerprinted(root: Path, name: str) -> bytes | None:
     if path.is_symlink() or not path.is_file():
         return None
     digest = sha256(path.read_bytes()).hexdigest()
-    return f"{digest}  ".encode() + os.fsencode(name) + b"\0"
+    return f"{digest}  ".encode() + fsencode(name) + b"\0"
 
 
 def generated_key(root: str, given: str) -> str | None:
     folder = given.removesuffix("/")
     try:
-        directory = os.path.realpath(Path(root, folder), strict=True)
-        if not generated.inside(folder, directory, os.path.realpath(root)):
+        directory = realpath(Path(root, folder), strict=True)
+        if not generated.inside(folder, directory, realpath(root)):
             return None
-        names = sorted(walked(Path(root), f"./{folder}"), key=os.fsencode)
+        names = sorted(walked(Path(root), f"./{folder}"), key=fsencode)
         listing = FrozenList(fingerprinted(Path(root), name) for name in names)
     except OSError:
         return None

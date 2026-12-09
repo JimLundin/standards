@@ -29,9 +29,10 @@ def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
 
 
 def findings(source: str, exceptions: str | None = None) -> FrozenList[str]:
-    texts = FrozenOrderedDict({"m.py": source})
-    if exceptions is not None:
-        texts |= {"exceptions.toml": exceptions}
+    texts = FrozenOrderedDict({
+        "m.py": source,
+        **({"exceptions.toml": exceptions} if exceptions is not None else {}),
+    })
     outcome = checked(("m.py",), texts)
     assert_lines_name_the_fix(
         FrozenList(

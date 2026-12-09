@@ -1,5 +1,5 @@
-import re
 from dataclasses import dataclass
+from re import compile as regex
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Sequence
 
@@ -21,8 +21,8 @@ from standards_typescript.rules.typescript_layers import (
     within,
 )
 
-RULE: Final = re.compile(r"([^()]+)\(([^()]+)\)")
-IMPORT: Final = re.compile(r"(?: from )?'([^']+)' (?:import is|is) restricted")
+RULE: Final = regex(r"([^()]+)\(([^()]+)\)")
+IMPORT: Final = regex(r"(?: from )?'([^']+)' (?:import is|is) restricted")
 RESTRICTED: Final = f"lint/eslint/{IMPORT_RULE}"
 
 

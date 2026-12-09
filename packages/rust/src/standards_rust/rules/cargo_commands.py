@@ -1,4 +1,5 @@
-import re
+from re import MULTILINE
+from re import compile as regex
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -13,7 +14,7 @@ LIBRARY: Final = "lib.rs"
 SOURCES: Final = "src"
 NEXTEST: Final = "nextest"
 MUTATED: Final = FrozenOrderedSet((0, 2, 3))
-MUTANTS_PROFILE: Final = re.compile(r"^\[profile\.mutants\]", re.MULTILINE)
+MUTANTS_PROFILE: Final = regex(r"^\[profile\.mutants\]", MULTILINE)
 
 
 def wraps_sccache(environment: FrozenOrderedDict[str, str]) -> bool:

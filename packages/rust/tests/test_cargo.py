@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -44,7 +44,7 @@ def member(
     }
 
 
-METADATA: Final = json.dumps({
+METADATA: Final = dumps({
     "workspace_root": ROOT,
     "packages": [
         member("proto"),
@@ -78,7 +78,7 @@ def test_a_root_package_and_an_outside_member() -> None:
             {"name": "far", "manifest_path": "/elsewhere/far/Cargo.toml"},
         ],
     }
-    packages = workspace(read_metadata(json.dumps(metadata)))
+    packages = workspace(read_metadata(dumps(metadata)))
     assert packages == (Package("root", ""), Package("far", "/elsewhere/far"))
     root, far = packages
     assert owner("src/main.rs", (root, far)) == root

@@ -1,6 +1,6 @@
-import os
 from dataclasses import replace
 from functools import partial
+from os import getpid
 lazy from pathlib import Path
 
 from standards_testkit.gates import shell
@@ -10,7 +10,7 @@ lazy from checks.runtime.shell import Shell
 
 
 def telling(name: str, status: int, given: Shell) -> int:
-    _ = given.write(f"{name} {os.getpid()}\n")
+    _ = given.write(f"{name} {getpid()}\n")
     _ = given.tell(f"{name} told\n")
     _ = given.write(f"{name} done\n")
     return status
@@ -42,10 +42,10 @@ def test_tasks_run_in_their_own_processes_keeping_their_lines_together(
     assert first.startswith("a ")
     assert first.endswith("\na done\n")
     assert second.startswith("b ")
-    assert f" {os.getpid()}\n" not in first + second
+    assert f" {getpid()}\n" not in first + second
 
 
 def test_one_task_runs_in_this_process(tmp_path: Path) -> None:
     given, seen = collected(tmp_path)
     assert concurrently((("a", partial(telling, "a", 1)),), given) == {"a": 1}
-    assert seen == [f"a {os.getpid()}\n", "a told\n", "a done\n"]
+    assert seen == [f"a {getpid()}\n", "a told\n", "a done\n"]

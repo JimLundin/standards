@@ -40,6 +40,7 @@ from checks.plan.units import digest, read_by_globs
 from checks.plan.verdicts import FAILED, NOT_STARTED, StoppedError, settled
 from checks.runtime.git import worktree
 lazy from checks.plan.declaration import Unit
+lazy from checks.plan.suites import Suites
 
 SCRIPT: Final = "#!/usr/bin/env python3\nprint(1)\n"
 WORKFLOW: Final = ".github/workflows/ci.yml"
@@ -369,11 +370,11 @@ def test_the_document_and_mode_units_need_a_git_worktree(
         assert unit.run == skipped
         assert read(given, unit) is None
     within = context(tmp_path / "work")
-    for unit in (
+    for scanned in (
         repository_unit("doc-links", within),
         repository_unit("mode", within),
     ):
-        assert ran(unit, given) == skipped
+        assert ran(scanned, given) == skipped
 
 
 def test_mode_reports_a_script_that_is_not_executable(root: Path) -> None:
@@ -878,25 +879,27 @@ def tree_keys(
     )
     tracked(root)
     suites = load_suites(APPLIED, "python", None)
-    found = FrozenOrderedDict[str, FrozenOrderedDict[str, str]]()
-    for tree in trees:
-        given = context(root / tree)
-        declared = (
-            *repository_units(given, unpoliced, unscanned, ("**/*.py",)),
-            Unit("test", "project", unpoliced),
-            Unit(
-                "mutation",
-                "modules",
-                unpoliced,
-                packages=FrozenList(("src/app.py",)),
-            ),
-        )
-        owned = replace(facts(), claimed=claimed(given, declared))
-        keyed = labelled(keys(owned, given, declared, suites))
-        alone = labelled(keys(owned, given, declared[-1:], NO_SUITES))
-        assert alone.items() <= keyed.items()
-        found |= {tree: keyed}
-    return found
+    return FrozenOrderedDict(
+        (tree, tree_key(context(root / tree), suites)) for tree in trees
+    )
+
+
+def tree_key(given: Context, suites: Suites) -> FrozenOrderedDict[str, str]:
+    declared = (
+        *repository_units(given, unpoliced, unscanned, ("**/*.py",)),
+        Unit("test", "project", unpoliced),
+        Unit(
+            "mutation",
+            "modules",
+            unpoliced,
+            packages=FrozenList(("src/app.py",)),
+        ),
+    )
+    owned = replace(facts(), claimed=claimed(given, declared))
+    keyed = labelled(keys(owned, given, declared, suites))
+    alone = labelled(keys(owned, given, declared[-1:], NO_SUITES))
+    assert alone.items() <= keyed.items()
+    return keyed
 
 
 def test_two_branches_adding_rules_keep_every_pass_but_the_applied_suite(

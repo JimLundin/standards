@@ -42,10 +42,14 @@ def opens_unsafe(statement: Node) -> bool:
     )
 
 
+def past_comments(node: Node | None) -> Node | None:
+    if node is not None and node.type in RUST_COMMENTS:
+        return past_comments(node.next_named_sibling)
+    return node
+
+
 def preceded(comment: Node) -> str:
-    sibling = comment.next_named_sibling
-    while sibling is not None and sibling.type in RUST_COMMENTS:
-        sibling = sibling.next_named_sibling
+    sibling = past_comments(comment.next_named_sibling)
     if sibling is None:
         return ""
     if sibling.type in STATEMENTS and opens_unsafe(sibling):
@@ -109,9 +113,10 @@ def is_test_only(node: Node) -> bool:
 
 def outer_attributes(item: Node) -> Iterator[Node]:
     sibling = item.prev_named_sibling
-    while sibling is not None and sibling.type in BEFORE_ITEM:
-        yield sibling
-        sibling = sibling.prev_named_sibling
+    if sibling is None or sibling.type not in BEFORE_ITEM:
+        return
+    yield sibling
+    yield from outer_attributes(sibling)
 
 
 def is_inline_test_module(node: Node) -> bool:

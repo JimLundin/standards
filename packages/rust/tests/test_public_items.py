@@ -1,4 +1,4 @@
-import json
+from json import dumps
 lazy from collections.abc import Mapping
 
 import pytest
@@ -30,7 +30,7 @@ def entry(
 
 
 def listed(index: Mapping[str, object]) -> FrozenList[PublicItem]:
-    document = decode_json(json.dumps({"index": {**index}}), PublicDocument)
+    document = decode_json(dumps({"index": {**index}}), PublicDocument)
     assert isinstance(document, PublicDocument)
     return FrozenList(public_items(document.index))
 

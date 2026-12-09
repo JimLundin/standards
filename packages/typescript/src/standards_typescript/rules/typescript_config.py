@@ -86,9 +86,9 @@ def checked_severities(config: OxlintConfig, path: str) -> None:
         ),
     )
     for group, rules in rule_groups:
-        for name, value in rules.items():
-            if rule_severity(value) is None:
-                reject_severity(path, f"{group}.{name}", value)
+        for rule, setting in rules.items():
+            if rule_severity(setting) is None:
+                reject_severity(path, f"{group}.{rule}", setting)
 
 
 def reject_severity(path: str, setting: str, value: JsonValue) -> None:
@@ -106,8 +106,8 @@ def oxlint_inspection_of(
     inspected = valid(document)
     for config in inspected.standard:
         checked_severities(config, standard_path)
-    for config in inspected.project:
-        checked_severities(config, path)
+    for project in inspected.project:
+        checked_severities(project, path)
     return inspected
 
 

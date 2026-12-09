@@ -1,0 +1,9 @@
+id: names-stay-bound
+language: python
+severity: error
+message: "`del` takes a name, an attribute or an entry away, so what it holds depends on whether the line ran"
+note: "drop the binding from its scope or signature, or build a new container without the entry"
+metadata:
+  category: banned
+rule:
+  kind: delete_statement

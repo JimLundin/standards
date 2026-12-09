@@ -1,6 +1,6 @@
-import os
-import signal
 from contextlib import contextmanager, suppress
+from os import getpid, kill
+from signal import ITIMER_REAL, SIGALRM, SIGKILL, setitimer, signal
 lazy from collections.abc import Generator, Sequence
 
 lazy from ordered.types import FrozenList
@@ -19,13 +19,13 @@ class OverBudgetError(Exception):
 
 def family() -> FrozenList[int]:
     table = run("ps", "-e", "-o", "pid=", "-o", "ppid=").stdout
-    return descendants(parents_of(table), os.getpid())
+    return descendants(parents_of(table), getpid())
 
 
 def killed(pids: Sequence[int]) -> None:
     for pid in pids:
         with suppress(ProcessLookupError, PermissionError):
-            os.kill(pid, signal.SIGKILL)
+            kill(pid, SIGKILL)
 
 
 def ended(*_: object) -> None:
@@ -36,10 +36,10 @@ def ended(*_: object) -> None:
 
 @contextmanager
 def bounded(seconds: float) -> Generator[None]:
-    previous = signal.signal(signal.SIGALRM, ended)
-    _ = signal.setitimer(signal.ITIMER_REAL, seconds)
+    previous = signal(SIGALRM, ended)
+    _ = setitimer(ITIMER_REAL, seconds)
     try:
         yield
     finally:
-        _ = signal.setitimer(signal.ITIMER_REAL, 0)
-        _ = signal.signal(signal.SIGALRM, previous)
+        _ = setitimer(ITIMER_REAL, 0)
+        _ = signal(SIGALRM, previous)

@@ -85,9 +85,10 @@ def scanned(case: Case, project: Project) -> Outcome:
     )
     return banned.run(
         report,
-        files(project),
+        among(project, files(project)),
         excepted(project),
         gate.known(ast_grep.wanted(report)),
+        gate.STANDARD_MODULES,
     )
 
 

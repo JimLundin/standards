@@ -1,4 +1,5 @@
-import re
+from re import Match
+from re import compile as regex
 from typing import Final, NotRequired, TypedDict
 lazy from collections.abc import Sequence
 
@@ -6,7 +7,7 @@ from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.values import Finding, Outcome, normalized
 from ordered.types import FrozenList, FrozenOrderedDict
 
-COMPILED: Final = re.compile(
+COMPILED: Final = regex(
     r"(?:(?P<path>.+)\((?P<line>\d+),\d+\): )?error (?P<rule>TS\d+): (?P<message>.*)"
 )
 KNIP_KINDS: Final = FrozenOrderedDict({
@@ -69,7 +70,7 @@ class KnipJson(TypedDict, extra_items=JsonValue):
     issues: Sequence[KnipRow]
 
 
-def line_number(found: re.Match[str]) -> int | None:
+def line_number(found: Match[str]) -> int | None:
     return int(found["line"]) if found["line"] else None
 
 

@@ -1,5 +1,5 @@
-import re
 from itertools import groupby, takewhile
+from re import compile as regex
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -14,7 +14,7 @@ RESHAPE: Final = (
     " or, if it explains what we can't reshape, a `comment` exception with"
     " its reason"
 )
-LICENCE: Final = re.compile(r"SPDX-License-Identifier|Copyright")
+LICENCE: Final = regex(r"SPDX-License-Identifier|Copyright")
 
 
 def run_start(pair: tuple[int, Comment]) -> int:

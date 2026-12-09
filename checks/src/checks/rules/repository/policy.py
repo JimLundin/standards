@@ -1,5 +1,5 @@
-import re
 from dataclasses import dataclass, field, replace
+from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -30,7 +30,7 @@ from checks.rules.repository.suppressions import used_attributes
 lazy from checks.base.comments import Source
 lazy from checks.base.git_index import Snapshot as Taken
 
-DEBUG_TAG: Final = re.compile(r"\[DEBUG-[^\s\[\]]{4}\]")
+DEBUG_TAG: Final = regex(r"\[DEBUG-[^\s\[\]]{4}\]")
 
 
 def is_source(configuration: Configuration, file: str) -> bool:

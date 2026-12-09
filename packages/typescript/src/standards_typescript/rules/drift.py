@@ -1,5 +1,5 @@
-import json
-import re
+from json import dumps
+from re import compile as regex
 from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
@@ -47,7 +47,7 @@ from standards_typescript.rules.typescript_config import (
     rule_severity,
 )
 
-VITEST_MODE_RUNS: Final = re.compile(r"\b(\w+):\s*\{[^{}]*?\bruns:\s*(\d+)")
+VITEST_MODE_RUNS: Final = regex(r"\b(\w+):\s*\{[^{}]*?\bruns:\s*(\d+)")
 
 VITEST_CONFIGS_IN_ORDER_READ: Final = FrozenList((
     "vitest.config.ts",
@@ -189,10 +189,10 @@ def oxlint_drift(
             path,
             f"options.{name}",
             (
-                f"options.{name} is `{json.dumps(options.get(name))}`,"
-                f" not `{json.dumps(value)}`"
+                f"options.{name} is `{dumps(options.get(name))}`,"
+                f" not `{dumps(value)}`"
             ),
-            f"set it to `{json.dumps(value)}`",
+            f"set it to `{dumps(value)}`",
         )
         for name, value in standard.options.items()
         if options.get(name) != value
@@ -319,13 +319,16 @@ def tsconfig_drift(snapshot: Snapshot) -> Iterator[Issue]:
         if switch in options and not isinstance(options.get(switch), bool):
             message = f"tsconfig.json: {compiler}.{switch} must be a boolean"
             raise InvalidInputError(message)
-    switched_off = FrozenList(
+    turned_off = FrozenList(
         name
         for name, value in base.items()
         if value is True and options.get(name) is False
     )
-    if options.get("strict") is False and "strict" not in switched_off:
-        switched_off = FrozenList(("strict", *switched_off))
+    switched_off = (
+        FrozenList(("strict", *turned_off))
+        if options.get("strict") is False and "strict" not in turned_off
+        else turned_off
+    )
     yield from (
         drift(
             "tsconfig.json",

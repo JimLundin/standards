@@ -1,8 +1,8 @@
-import json
-import os
-import tempfile
 from functools import partial
+from json import dumps
+from os import fdopen
 from pathlib import Path
+from tempfile import mkdtemp, mkstemp
 from typing import Final
 lazy from collections.abc import Callable, Sequence
 
@@ -394,10 +394,8 @@ def text_at(path: Path) -> str:
 def rewritten(target: Path, data: bytes) -> None:
     if target.is_file() and target.read_bytes() == data:
         return
-    handle, work = tempfile.mkstemp(
-        dir=target.parent, prefix=".", suffix=".toml"
-    )
-    with os.fdopen(handle, "wb") as written:
+    handle, work = mkstemp(dir=target.parent, prefix=".", suffix=".toml")
+    with fdopen(handle, "wb") as written:
         _ = written.write(data)
     _ = Path(work).replace(target)
 
@@ -681,7 +679,7 @@ def nextest_settings(context: Context, junit: Path) -> Path:
             for line in (
                 *overrides,
                 "[profile.default.junit]",
-                f"path = {json.dumps(junit.as_posix())}",
+                f"path = {dumps(junit.as_posix())}",
             )
         ).encode()
     )
@@ -921,7 +919,7 @@ def mutants_run(
     context: Context, options: Sequence[str], selected: Sequence[str]
 ) -> Verdict:
     log = log_of(context, "mutation")
-    output = Path(tempfile.mkdtemp(prefix="mutation.", dir=context.logs))
+    output = Path(mkdtemp(prefix="mutation.", dir=context.logs))
     environ = environment(context, **{PROPTEST: "32"})
     status = ran(
         appended(

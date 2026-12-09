@@ -1,4 +1,4 @@
-import os
+from os import pathsep
 from typing import Final
 lazy from pathlib import Path
 
@@ -144,7 +144,7 @@ def test_the_fake_tools_print_the_command_and_its_first_path(
     work: Path,
 ) -> None:
     tools = fake_tools(work / "logs")
-    paths = f"/first{os.pathsep}/second"
+    paths = f"/first{pathsep}/second"
     passed = invocation(work, "pass", "--quiet", PATH=paths, EXTRA="more")
     assert tools.run(passed) == Finished(0, b"pass --quiet\n/first\nmore\n")
     assert tools.run(invocation(work, "fail")) == Finished(1, b"fail\n\n\n")

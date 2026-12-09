@@ -1,4 +1,4 @@
-import json
+from json import dumps
 from typing import Final
 
 import pytest
@@ -27,11 +27,11 @@ def fields(**changed: object) -> dict[str, object]:
 
 
 def record(**changed: object) -> str:
-    return json.dumps(fields(**changed))
+    return dumps(fields(**changed))
 
 
 def without(key: str) -> str:
-    return json.dumps({
+    return dumps({
         name: value for name, value in fields().items() if name != key
     })
 

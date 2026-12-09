@@ -1,4 +1,4 @@
-import json
+from json import dumps
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -121,7 +121,7 @@ def test_ruff_skips_entries_over_a_file_it_could_not_parse() -> None:
     texts = {
         "exceptions.toml": entry("src/**", "E501") + entry("src/a.py", "ALL")
     }
-    found = json.dumps([
+    found = dumps([
         {"code": "F401", "name": "unused-import", "filename": "/work/src/a.py"},
         {"code": "invalid-syntax", "name": None, "filename": "/work/src/b.py"},
     ])

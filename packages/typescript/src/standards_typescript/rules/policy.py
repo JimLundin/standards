@@ -1,4 +1,4 @@
-import re
+from re import compile as regex
 from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
@@ -35,13 +35,12 @@ MARKERS: Final = FrozenOrderedDict({
     r"prettier-ignore": "oxfmt",
 })
 OPENING: Final = r"(?://|/\*)\s*"
-MARKER: Final = re.compile(rf"{OPENING}(?:{'|'.join(MARKERS)})")
+MARKER: Final = regex(rf"{OPENING}(?:{'|'.join(MARKERS)})")
 TOOLS: Final = FrozenOrderedDict({
-    re.compile(rf"{OPENING}(?:{pattern})"): tool
-    for pattern, tool in MARKERS.items()
+    regex(rf"{OPENING}(?:{pattern})"): tool for pattern, tool in MARKERS.items()
 })
-DIRECTIVE: Final = re.compile(r"///\s*<reference\b")
-KNIP_TAG: Final = re.compile(r"@(?:public|beta|alias|internal)(?![A-Za-z0-9_])")
+DIRECTIVE: Final = regex(r"///\s*<reference\b")
+KNIP_TAG: Final = regex(r"@(?:public|beta|alias|internal)(?![A-Za-z0-9_])")
 WRITES: Final = FrozenOrderedSet((
     "fs.writeFile",
     "fs.writeFileSync",
@@ -103,9 +102,11 @@ def parse(file: str, text: str) -> Source:
 
 
 def unwrapped(node: SyntaxNode) -> SyntaxNode:
-    while node.type in WRAPPERS:
-        node = next(reversed(node.named_children))
-    return node
+    return (
+        unwrapped(next(reversed(node.named_children)))
+        if node.type in WRAPPERS
+        else node
+    )
 
 
 def method(node: SyntaxNode) -> tuple[str | None, SyntaxNode | None]:
@@ -137,13 +138,16 @@ def separated(node: SyntaxNode, names: FrozenOrderedSet[str]) -> bool:
     )
 
 
+def untrimmed(node: SyntaxNode) -> SyntaxNode:
+    bare = unwrapped(node)
+    name, receiver = method(bare)
+    return (
+        untrimmed(receiver) if name in TRIMS and receiver is not None else bare
+    )
+
+
 def reads_file(node: SyntaxNode, bindings: Mapping[str, str]) -> bool:
-    node = unwrapped(node)
-    name, receiver = method(node)
-    while name in TRIMS and receiver is not None:
-        node = unwrapped(receiver)
-        name, receiver = method(node)
-    callee = node.child_by_field_name("function")
+    callee = untrimmed(node).child_by_field_name("function")
     return callee is not None and bound_path(callee, bindings) in READS
 
 
