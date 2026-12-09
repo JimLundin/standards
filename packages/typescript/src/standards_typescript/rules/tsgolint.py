@@ -42,11 +42,12 @@ class HeadlessPayload(TypedDict, extra_items=JsonValue):
 def merged(
     project_config: str, *, standard_config: str, type_roots: str
 ) -> str:
-    config = MergedConfig(
-        extends=FrozenList((project_config, standard_config)),
-        compilerOptions=CompilerOptions(typeRoots=FrozenList((type_roots,))),
+    return encoded(
+        FrozenOrderedDict({
+            "extends": (project_config, standard_config),
+            "compilerOptions": FrozenOrderedDict({"typeRoots": (type_roots,)}),
+        })
     )
-    return dumps(config)
 
 
 def encoded(document: Mapping[str, object]) -> str:

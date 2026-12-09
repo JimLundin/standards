@@ -8,7 +8,7 @@ from checks.runtime.pool import PAUSE, cores, granted
 
 
 def test_two_runs_started_together_share_a_pool_of_two(tmp_path: Path) -> None:
-    seen = Spy[tuple[int, float]]()
+    seen: Spy[tuple[int, float]] = Spy()
     with ExitStack() as first:
         held = first.enter_context(granted(tmp_path, wanted=None, size=2))
 
@@ -24,7 +24,7 @@ def test_two_runs_started_together_share_a_pool_of_two(tmp_path: Path) -> None:
 def test_a_run_takes_the_free_slots_it_wants_and_waits_for_one(
     tmp_path: Path,
 ) -> None:
-    pauses = Spy[float]()
+    pauses: Spy[float] = Spy()
 
     def waited(seconds: float) -> None:
         pauses.record(seconds)

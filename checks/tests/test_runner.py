@@ -70,7 +70,7 @@ def work(tmp_path: Path) -> Path:
 
 def watched(work: Path) -> tuple[Tools, Spy[Invocation]]:
     tools = fake_tools(work / "logs")
-    seen = Spy[Invocation]()
+    seen: Spy[Invocation] = Spy()
 
     def keeping(given: Invocation) -> Finished:
         seen.record(given)
@@ -586,7 +586,7 @@ def test_a_program_is_looked_for_on_its_path_or_in_its_folder(
             '["scrub"', '["tools/scrub"'
         ),
     )
-    asked = Spy[tuple[str, str]]()
+    asked: Spy[tuple[str, str]] = Spy()
 
     def asking(program: str, environment: Mapping[str, str]) -> str:
         asked.record((program, environment.get("PATH", "")))
@@ -1085,7 +1085,7 @@ def test_the_core_plans_keys_records_and_verifies_a_fixture_language(
 def test_a_parallel_unit_is_given_every_free_slot_and_others_none(
     work: Path,
 ) -> None:
-    given = Spy[int]()
+    given: Spy[int] = Spy()
 
     def seen(context: Context, **_: Sequence[str]) -> Verdict:
         given.record(context.jobs)

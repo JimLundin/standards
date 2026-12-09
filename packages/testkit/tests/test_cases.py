@@ -154,7 +154,7 @@ def test_a_folder_outside_a_repository_has_no_example_files(
 
 def test_running_a_case_judges_its_project_and_keeps_its_findings() -> None:
     project = FrozenOrderedDict({"src/a.py": "A = 1\n"})
-    seen = Spy[tuple[Case, Mapping[str, str]]]()
+    seen: Spy[tuple[Case, Mapping[str, str]]] = Spy()
 
     def judge(case: Case, given: Mapping[str, str]) -> Outcome:
         seen.record((case, given))

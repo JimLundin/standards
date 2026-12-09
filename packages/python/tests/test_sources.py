@@ -1,7 +1,7 @@
 import pytest
 from checks.base.comments import Comment
 from checks.rules.repository.policy import is_source
-lazy from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList
 
 from standards_python.rules.drift import PYTHON
 from standards_python.rules.policy import parse

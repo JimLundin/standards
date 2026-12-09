@@ -3,7 +3,7 @@ from enum import Enum
 from itertools import groupby
 from pathlib import PurePosixPath
 from typing import Final, final
-lazy from collections.abc import Iterable, Iterator, Mapping, Sequence
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
@@ -105,12 +105,11 @@ def key_of[K, V](pair: tuple[K, V]) -> K:
 
 
 def gathered[K, V](
-    pairs: Iterable[tuple[K, V]],
+    pairs: Sequence[tuple[K, V]],
 ) -> FrozenOrderedDict[K, FrozenList[V]]:
-    listed = FrozenList(pairs)
-    keys = FrozenOrderedSet(key for key, _ in listed)
+    keys = FrozenOrderedSet(key for key, _ in pairs)
     rank = FrozenOrderedDict((key, index) for index, key in enumerate(keys))
-    ordered = sorted(listed, key=lambda pair: rank[key_of(pair)])
+    ordered = sorted(pairs, key=lambda pair: required(rank, key=key_of(pair)))
     return FrozenOrderedDict(
         (key, FrozenList(value for _, value in group))
         for key, group in groupby(ordered, key=key_of)
@@ -190,9 +189,11 @@ def listed_references(
     documents: Sequence[Document], *, roots: Mapping[str, str]
 ) -> FrozenOrderedDict[str, FrozenList[Reference]]:
     return gathered(
-        pair
-        for document in documents
-        for pair in document_references(document, roots=roots)
+        FrozenList(
+            pair
+            for document in documents
+            for pair in document_references(document, roots=roots)
+        )
     )
 
 

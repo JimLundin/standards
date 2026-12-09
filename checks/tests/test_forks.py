@@ -24,7 +24,7 @@ def broken(given: Shell) -> int:
 
 
 def collected(tmp_path: Path) -> tuple[Shell, Spy[str]]:
-    seen = Spy[str]()
+    seen: Spy[str] = Spy()
     return replace(shell(tmp_path), write=seen.record, tell=seen.record), seen
 
 

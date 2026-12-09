@@ -3,8 +3,7 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from markdown_it import MarkdownIt
-from standards_runtime.collections import FrozenOrderedDict
-lazy from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from checks.base.values import required
 from checks.rules.docs.doc_links import scope_of
