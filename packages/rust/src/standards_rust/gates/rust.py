@@ -8,9 +8,10 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import FLAKY
 from checks.base.git_index import listed, project
+from checks.base.pins import PinName
 from checks.base.schema import InvalidInputError, Records, valid
-from checks.base.sides import LANGUAGES
-from checks.base.values import Outcome, Verdict, required
+from checks.base.sides import files_of
+from checks.base.values import Outcome, Verdict
 from checks.gates.judging import exceptions_at, read, ruled, texts, undecoded
 from checks.gates.shared import (
     SCC,
@@ -243,7 +244,7 @@ PASSED: Final = Verdict(status="passed")
 RULES_CONFIG: Final = f"{CONFIG}/rules/sgconfig.yml"
 
 
-def cargo(pin: str, *, command: str) -> Tool:
+def cargo(pin: PinName, *, command: str) -> Tool:
     return Tool(
         pin=pin,
         version=FrozenList(("cargo", command, "--version")),
@@ -299,13 +300,13 @@ def installed(context: Context, *programs: str) -> None:
 def cargo_of(context: Context) -> FrozenList[str]:
     if existing(context, names=TOOLCHAINS):
         return FrozenList(("cargo",))
-    return FrozenList(("cargo", f"+{required(context.pins, key=RUST_PIN)}"))
+    return FrozenList(("cargo", f"+{context.pins['RUST']}"))
 
 
 def toolchain(context: Context) -> str:
     if existing(context, names=TOOLCHAINS):
         return ""
-    return f"{RUST_PIN}={required(context.pins, key=RUST_PIN)}"
+    return f"{RUST_PIN}={context.pins['RUST']}"
 
 
 def environment(
@@ -350,7 +351,6 @@ def project_files(context: Context) -> ProjectFiles | None:
             ),
             language="rust",
             packages=FrozenList(package.name for package in packages),
-            pinned=FrozenList(context.pins),
         )
     except InvalidInputError:
         return None
@@ -938,7 +938,7 @@ def doctested(context: Context, **_: Unpack[Selected]) -> Verdict:
 
 
 def runner_version(context: Context) -> str:
-    return f"{NEXTEST} {required(context.pins, key='NEXTEST')}"
+    return f"{NEXTEST} {context.pins['NEXTEST']}"
 
 
 def children_of(folder: Path) -> FrozenList[Path]:
@@ -1275,7 +1275,7 @@ def units(context: Context) -> FrozenList[Unit]:
             context,
             policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
             scan=partial(scanned, scans=rule_scans),
-            rules=required(LANGUAGES, key="rust").files,
+            rules=files_of("rust").files,
             reads=READS,
         ),
         Unit(

@@ -3,7 +3,7 @@ from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.schema import InvalidInputError
-from checks.base.values import absolute, normalized, required
+from checks.base.values import absolute, normalized
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -36,25 +36,29 @@ MANIFEST: Final = "Cargo.toml"
 LIBRARY: Final = "src/lib.rs"
 MAIN: Final = "src/main.rs"
 BUILD: Final = "build.rs"
-SECTIONS: Final = FrozenOrderedDict({
-    "bin": "src/bin",
-    "example": "examples",
-    "test": "tests",
-    "bench": "benches",
-})
-AUTO: Final = FrozenOrderedDict({
-    "bin": "autobins",
-    "example": "autoexamples",
-    "test": "autotests",
-    "bench": "autobenches",
-})
+
+
+@final
+@record
+class Section:
+    kind: str
+    folder: str
+    auto: str
+
+
+SECTIONS: Final = FrozenList((
+    Section(kind="bin", folder="src/bin", auto="autobins"),
+    Section(kind="example", folder="examples", auto="autoexamples"),
+    Section(kind="test", folder="tests", auto="autotests"),
+    Section(kind="bench", folder="benches", auto="autobenches"),
+))
 LAYOUT: Final = FrozenList((
     LIBRARY,
     MAIN,
     BUILD,
     *(
-        f"{base}/{glob}"
-        for base in SECTIONS.values()
+        f"{section.folder}/{glob}"
+        for section in SECTIONS
         for glob in ("*.rs", "*/main.rs")
     ),
 ))
@@ -118,19 +122,16 @@ def library(name: str, *, member: Member) -> Iterator[Target]:
 
 
 def automatic(
-    name: str, *, member: Member, kind: str
+    name: str, *, member: Member, section: Section
 ) -> FrozenOrderedDict[str, str]:
     package = package_of(member.manifest)
-    main = ((name, MAIN),) if kind == "bin" and MAIN in member.files else ()
+    binary = section.kind == "bin" and MAIN in member.files
+    main = ((name, MAIN),) if binary else ()
     found = FrozenOrderedDict((
         *main,
-        *discovered(member.files, base=required(SECTIONS, key=kind)),
+        *discovered(member.files, base=section.folder),
     ))
-    return (
-        found
-        if package.get(required(AUTO, key=kind), True)
-        else FrozenOrderedDict()
-    )
+    return found if package.get(section.auto, True) else FrozenOrderedDict()
 
 
 def explicit(member: Member, *, kind: str) -> Sequence[CargoTarget]:
@@ -145,37 +146,36 @@ def explicit(member: Member, *, kind: str) -> Sequence[CargoTarget]:
             return member.manifest.get("bench", ())
 
 
-def declared(name: str, *, member: Member, kind: str) -> Iterator[Target]:
-    found = automatic(name, member=member, kind=kind)
+def declared(
+    name: str, *, member: Member, section: Section
+) -> Iterator[Target]:
+    found = automatic(name, member=member, section=section)
     named = FrozenOrderedDict(
         (
             target.get("name") or PurePosixPath(target.get("path", "")).stem,
             target,
         )
-        for target in explicit(member, kind=kind)
+        for target in explicit(member, kind=section.kind)
     )
-    paths = FrozenOrderedDict(
+    placed = FrozenList(
         (
             key,
+            target,
             target.get("path")
             or found.get(key)
-            or f"{required(SECTIONS, key=kind)}/{key}.rs",
+            or f"{section.folder}/{key}.rs",
         )
         for key, target in named.items()
     )
-    taken = FrozenOrderedSet(paths.values())
+    taken = FrozenOrderedSet(path for _, _, path in placed)
     yield from (
-        Target(name=key, path=path, kinds=FrozenList((kind,)))
+        Target(name=key, path=path, kinds=FrozenList((section.kind,)))
         for key, path in found.items()
         if key not in named and path not in taken
     )
     yield from (
-        Target(
-            name=key,
-            path=required(paths, key=key),
-            kinds=kinds(target, default=kind),
-        )
-        for key, target in named.items()
+        Target(name=key, path=path, kinds=kinds(target, default=section.kind))
+        for key, target, path in placed
     )
 
 
@@ -194,8 +194,8 @@ def targets(name: str, *, member: Member) -> Iterator[TargetPayload]:
         *library(name, member=member),
         *(
             target
-            for kind in SECTIONS
-            for target in declared(name, member=member, kind=kind)
+            for section in SECTIONS
+            for target in declared(name, member=member, section=section)
         ),
         *build_script(member),
     )

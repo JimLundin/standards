@@ -3,13 +3,13 @@ from re import compile as regex
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.values import required
 from checks.plan.tools import PLACEHOLDER
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+lazy from checks.base.pins import Pins
 lazy from checks.plan.tools import Tool
 
 PROPTEST: Final = "PROPTEST_CASES"
@@ -89,17 +89,9 @@ def program_of(tool: Tool) -> str:
     return "-".join((first, *rest[:1])) if first == "cargo" else first
 
 
-def install_fix(
-    program: str, *, tools: Sequence[Tool], pins: Mapping[str, str]
-) -> str:
-    found = next(
-        (
-            tool
-            for tool in tools
-            if program_of(tool) == program and tool.pin in pins
-        ),
-        None,
-    )
+def install_fix(program: str, *, tools: Sequence[Tool], pins: Pins) -> str:
+    found = next((tool for tool in tools if program_of(tool) == program), None)
     if found is None:
         return f"install {program}"
-    return f"run {found.install.replace(PLACEHOLDER, required(pins, key=found.pin))}"
+    pinned = pins[found.pin]
+    return f"run {found.install.replace(PLACEHOLDER, pinned)}"

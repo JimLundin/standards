@@ -3,7 +3,7 @@ from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.exceptions import Exceptions, Issue
-from checks.base.values import matches, required
+from checks.base.values import matches
 from checks.rules.repository.comment_rule import blocks, file_issues, reshaped
 from checks.rules.repository.record_formats import (
     DELIMITERS,
@@ -158,9 +158,11 @@ def bound_path(
         return text
     separator = "::" if callee.type == "scoped_identifier" else "."
     base, between, suffix = text.partition(separator)
-    if base not in bindings:
-        return None
-    return f"{required(bindings, key=base)}{between}{suffix}"
+    match bindings.get(base):
+        case None:
+            return None
+        case bound:
+            return f"{bound}{between}{suffix}"
 
 
 def import_bindings(node: SyntaxNode) -> Iterator[tuple[str, str]]:
@@ -264,11 +266,8 @@ def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
 
 def source_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     for file, source in sources.items():
-        failures = FrozenOrderedDict(
-            (comment, failure(comment)) for comment in source.comments
-        )
         yield from file_issues(
-            file, source=source, kept=kept(source), failures=failures
+            file, source=source, kept=kept(source), failure=failure
         )
     yield from record_format_issues(
         FrozenOrderedDict(

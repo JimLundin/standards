@@ -5,7 +5,6 @@ from typing import Final, final
 lazy from collections.abc import Iterator
 
 from checks.base.schema import InvalidInputError
-from checks.base.values import required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
@@ -89,14 +88,14 @@ def varint(data: bytes, *, start: int) -> tuple[int, int]:
 
 
 def sized(data: bytes, *, at: int, wire: int) -> tuple[int, int]:
-    if wire != LENGTH and wire not in WIDTHS:
-        problem = f"has an unknown wire type {wire}"
-        raise MalformedIndexError(problem)
-    return (
-        varint(data, start=at)
-        if wire == LENGTH
-        else (required(WIDTHS, key=wire), at)
-    )
+    if wire == LENGTH:
+        return varint(data, start=at)
+    match WIDTHS.get(wire):
+        case None:
+            problem = f"has an unknown wire type {wire}"
+            raise MalformedIndexError(problem)
+        case width:
+            return width, at
 
 
 def field_at(data: bytes, *, start: int) -> tuple[Field, int]:

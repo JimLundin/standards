@@ -7,7 +7,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding as Reported
-from checks.base.values import Outcome, Verdict, required, text
+from checks.base.values import Outcome, Verdict, text
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -73,7 +73,8 @@ class Reference:
         return not (self.tested or occurrence.defines or occurrence.imports)
 
 
-type Grouped[K] = FrozenOrderedDict[K, FrozenList[str]]
+type Grouped[K, V] = FrozenOrderedDict[K, FrozenList[V]]
+type NamedSymbol = tuple[str, Symbol]
 
 
 def compact(text: str) -> str:
@@ -98,8 +99,8 @@ def package_of(roots: Mapping[str, str], *, path: str) -> tuple[str, str]:
     )
 
 
-def grouped[K](pairs: Sequence[tuple[K, str]]) -> Grouped[K]:
-    found: dict[K, dict[str, None]] = {}
+def grouped[K, V](pairs: Sequence[tuple[K, V]]) -> Grouped[K, V]:
+    found: dict[K, dict[V, None]] = {}
     for key, value in pairs:
         _ = found.setdefault(key, {}).setdefault(value)
     return FrozenOrderedDict(
@@ -113,42 +114,39 @@ class Workspace:
     texts: FrozenOrderedDict[str, str]
     symbols: FrozenOrderedDict[str, Symbol]
     references: FrozenOrderedDict[str, FrozenList[Reference]]
-    definitions: Grouped[tuple[str, int]]
-    named: Grouped[str]
-    implementers: Grouped[str]
-
-    def symbol(self, name: str) -> Symbol:
-        return required(self.symbols, key=name)
+    definitions: Grouped[tuple[str, int], NamedSymbol]
+    named: Grouped[str, NamedSymbol]
+    implementers: Grouped[str, str]
 
     def uses(self, name: str) -> FrozenList[Reference]:
         return FrozenList(
             reference
-            for reference in required(self.references, key=name)
+            for reference in self.references.get(name, ())
             if reference.is_use
         )
 
-    def in_package(
-        self, name: str, *, package: str
-    ) -> Iterator[tuple[str, Symbol]]:
+    def in_package(self, name: str, *, package: str) -> Iterator[NamedSymbol]:
         return (
             (symbol, found)
-            for symbol in self.named.get(name, ())
-            if (found := self.symbol(symbol)).package == package
+            for symbol, found in self.named.get(name, ())
+            if found.package == package
         )
 
-    def called(self, reference: Reference, *, name: str) -> bool:
+    def called(self, reference: Reference, *, found: Symbol) -> bool:
         lines = text(self.texts, path=reference.path).splitlines()
         at = reference.occurrence.line
-        start = reference.occurrence.column + len(self.symbol(name).name)
+        start = reference.occurrence.column + len(found.name)
         return any(
             line[start:].lstrip().startswith("(") for line in lines[at : at + 1]
         )
 
-    def constructions(self, name: str) -> FrozenList[Reference]:
+    def constructions(
+        self, name: str, *, found: Symbol
+    ) -> FrozenList[Reference]:
         return FrozenList(
             reference
             for reference in self.uses(name)
-            if self.called(reference, name=name)
+            if self.called(reference, found=found)
         )
 
 
@@ -177,7 +175,7 @@ def implementing_packages(
     symbols: Mapping[str, Symbol],
     *,
     references: Mapping[str, Sequence[Reference]],
-) -> Grouped[str]:
+) -> Grouped[str, str]:
     traits = (
         (name, implementation.trait)
         for name, found in symbols.items()
@@ -188,7 +186,7 @@ def implementing_packages(
             (base(trait), reference.package)
             for name, trait in traits
             if trait
-            for reference in required(references, key=name)
+            for reference in references.get(name, ())
             if reference.occurrence.defines
         )
     )
@@ -209,10 +207,11 @@ def workspace(
     references = listed_references(documents, roots=roots)
     definitions = grouped(
         FrozenList(
-            ((document.path, occurrence.line), occurrence.symbol)
+            ((document.path, occurrence.line), (occurrence.symbol, symbol))
             for document in documents
             for occurrence in document.occurrences
-            if occurrence.defines and occurrence.symbol in symbols
+            if occurrence.defines
+            and (symbol := symbols.get(occurrence.symbol)) is not None
         )
     )
     return Workspace(
@@ -221,7 +220,9 @@ def workspace(
         references=references,
         definitions=definitions,
         named=grouped(
-            FrozenList((found.name, name) for name, found in symbols.items())
+            FrozenList(
+                (found.name, (name, found)) for name, found in symbols.items()
+            )
         ),
         implementers=implementing_packages(symbols, references=references),
     )
@@ -242,9 +243,8 @@ def defined(space: Workspace, *, item: PublicItem) -> FrozenList[str]:
     found = FrozenOrderedSet(
         name
         for line in range(item.begin - 1, item.end)
-        for name in space.definitions.get((item.path, line), ())
-        if space.symbol(name).name == item.name
-        and owner_matches(item, found=space.symbol(name))
+        for name, found in space.definitions.get((item.path, line), ())
+        if found.name == item.name and owner_matches(item, found=found)
     )
     return FrozenList(found)[:1]
 
@@ -263,8 +263,8 @@ def expanded(
 def implemented(space: Workspace, *, item: PublicItem) -> FrozenList[str]:
     return FrozenList(
         name
-        for name in space.named.get(item.name, ())
-        if (implementation := space.symbol(name).implementation) is not None
+        for name, found in space.named.get(item.name, ())
+        if (implementation := found.implementation) is not None
         and base(implementation.trait) == item.owner
     )
 
@@ -279,9 +279,9 @@ def implemented_elsewhere(
 
 def owner_symbols(
     space: Workspace, *, item: PublicItem, package: str
-) -> FrozenList[str]:
+) -> FrozenList[NamedSymbol]:
     return FrozenList(
-        name
+        (name, found)
         for name, found in space.in_package(item.owner, package=package)
         if found.implementation is None and found.last.suffix == "#"
     )
@@ -307,7 +307,9 @@ def tuple_references(
         else ()
     )
     return FrozenList(
-        reference for name in owners for reference in space.constructions(name)
+        reference
+        for name, found in owners
+        for reference in space.constructions(name, found=found)
     )
 
 

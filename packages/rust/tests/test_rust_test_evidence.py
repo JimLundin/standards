@@ -3,19 +3,17 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.values import Finding, Outcome, required
+from checks.base.values import Finding, Outcome
 from standards_runtime.collections import FrozenList
+from standards_rust.rules.rust_test_evidence import NextestRun, mutation_run
 from standards_testkit.helpers import entry, excepted
 
-from standards_rust.rules.rust_test_evidence import NextestRun, mutation_run
 from tests.texts import flaky_run, mutants_run, nextest_run
 
 
 def flaky(texts: Mapping[str, str], *listed: tuple[str, str]) -> Outcome:
-    listings = {glob: required(texts, key=path) for glob, path in listed}
-    return flaky_run(
-        required(texts, key="junit.xml"), listings, excepted(texts)
-    )
+    listings = {glob: texts[path] for glob, path in listed}
+    return flaky_run(texts["junit.xml"], listings, excepted(texts))
 
 
 def junit(*cases: str) -> str:
@@ -71,7 +69,7 @@ def test_a_run_without_a_report_found_nothing() -> None:
 
 def mutated(texts: Mapping[str, str]) -> Outcome:
     ran = mutants_run(
-        required(texts, key="mutants.json"),
+        texts["mutants.json"],
         texts.get("outcomes.json"),
         texts.get("eligible.json"),
     )

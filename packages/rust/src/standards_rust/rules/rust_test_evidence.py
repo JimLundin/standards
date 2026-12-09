@@ -8,14 +8,7 @@ from checks.base.exceptions import FLAKY, MUTATION, Exceptions
 from checks.base.mutation import Fate, Tally, tallied
 from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.stale import issue_line, stale_exceptions, stale_finding
-from checks.base.values import (
-    Finding,
-    Outcome,
-    matches,
-    posix,
-    required,
-    summarized,
-)
+from checks.base.values import Finding, Outcome, matches, posix, summarized
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -106,36 +99,44 @@ class NextestRun:
     flaky: bool = False
 
 
-def first_outcome(case: XmlElement) -> XmlElement | None:
+@final
+@record
+class Ended:
+    outcome: XmlElement
+    rule: str
+
+
+def first_outcome(case: XmlElement) -> Ended | None:
     return next(
-        (child for child in case.children if child.tag in TEST_OUTCOMES), None
+        (
+            Ended(outcome=child, rule=rule)
+            for child in case.children
+            if (rule := TEST_OUTCOMES.get(child.tag)) is not None
+        ),
+        None,
     )
 
 
-def case_finding(
-    binary: str, *, case: XmlElement, outcome: XmlElement
-) -> Finding:
-    message = outcome.attributes.get(
-        "message", outcome.attributes.get("type", "")
-    )
+def case_finding(binary: str, *, case: XmlElement, ended: Ended) -> Finding:
+    attributes = ended.outcome.attributes
+    message = attributes.get("message", attributes.get("type", ""))
     return Finding(
-        rule=required(TEST_OUTCOMES, key=outcome.tag),
-        message=f"{binary} {case.attribute('name')}: {message}",
+        rule=ended.rule, message=f"{binary} {case.attribute('name')}: {message}"
     )
 
 
 def nextest_run(report: XmlElement) -> NextestRun:
     outcomes = FrozenList(
-        (binary, case, outcome)
+        (binary, case, ended)
         for binary, case in junit_cases(report)
-        if (outcome := first_outcome(case))
+        if (ended := first_outcome(case)) is not None
     )
     return NextestRun(
         findings=FrozenList(
-            case_finding(binary, case=case, outcome=outcome)
-            for binary, case, outcome in outcomes
+            case_finding(binary, case=case, ended=ended)
+            for binary, case, ended in outcomes
         ),
-        flaky=any(outcome.tag in FLAKY_RUNS for _, _, outcome in outcomes),
+        flaky=any(ended.outcome.tag in FLAKY_RUNS for _, _, ended in outcomes),
     )
 
 

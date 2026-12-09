@@ -1,9 +1,9 @@
-from typing import Final
+from typing import Final, assert_never
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.exceptions import Issue
 from checks.base.schema import Records, Wanted, accepted, decoded
-from checks.base.values import required, text
+from checks.base.values import text
 from checks.rules.repository.drift import (
     Configuration,
     Snapshot,
@@ -11,7 +11,7 @@ from checks.rules.repository.drift import (
     missing,
     present,
 )
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList
 lazy from checks.base.comments import Source
 
 from standards_rust.rules.catalog import RUST_RULES
@@ -31,13 +31,6 @@ lazy from standards_rust.rules.rust_config import CargoLints, Lint, LintLevel
 
 ALLOW_RANK: Final = 0
 DENY_RANK: Final = 2
-RANKS: Final = FrozenOrderedDict({
-    "allow": ALLOW_RANK,
-    "warn": 1,
-    "expect": 1,
-    "deny": DENY_RANK,
-    "forbid": 3,
-})
 PROPTEST_CASES: Final = 16
 
 RUST_FILES: Final = FrozenList((
@@ -54,14 +47,27 @@ def level(value: Lint) -> LintLevel:
     return value if isinstance(value, str) else value.get("level")
 
 
+def rank(level: LintLevel) -> int:
+    match level:
+        case "allow":
+            return ALLOW_RANK
+        case "warn" | "expect":
+            return 1
+        case "deny":
+            return DENY_RANK
+        case "forbid":
+            return 3
+        case _:
+            assert_never(level)
+
+
 def priority(value: Lint) -> int:
     return value.get("priority", 0) if isinstance(value, dict) else 0
 
 
 def overridden(lints: Mapping[str, Lint], *, value: Lint) -> bool:
     return any(
-        required(RANKS, key=level(other)) > ALLOW_RANK
-        and priority(other) > priority(value)
+        rank(level(other)) > ALLOW_RANK and priority(other) > priority(value)
         for other in lints.values()
     )
 
@@ -69,8 +75,8 @@ def overridden(lints: Mapping[str, Lint], *, value: Lint) -> bool:
 def rust_lint_problem(
     key: str, *, value: Lint, setting: Lint | None, actual: Mapping[str, Lint]
 ) -> Iterator[Issue]:
-    needed = required(RANKS, key=level(value))
-    current = RANKS.get(level(setting)) if setting is not None else None
+    needed = rank(level(value))
+    current = rank(level(setting)) if setting is not None else None
     if needed == ALLOW_RANK and (
         setting is None
         or current != needed
@@ -114,8 +120,7 @@ def rust_lint_drift(
                 fix="remove it",
             )
             for name, value in actual.items()
-            if name not in wanted
-            and required(RANKS, key=level(value)) < DENY_RANK
+            if name not in wanted and rank(level(value)) < DENY_RANK
         )
 
 

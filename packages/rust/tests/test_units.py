@@ -1,4 +1,4 @@
-from dataclasses import replace
+from dataclasses import field, replace
 from functools import partial
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
@@ -8,21 +8,21 @@ from checks.base.git_index import File
 from checks.plan import suites
 from checks.plan.declaration import Unit
 from checks.plan.keys import Facts, keys
-from checks.plan.units import (
-    Context,
-    digest,
-    fingerprint,
-    key,
-    pins_of,
-    project_inputs,
-)
+from checks.plan.units import Context, digest, fingerprint, key, project_inputs
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_rust.rules.cargo import workspace
+from standards_rust.rules.inputs import (
+    ProjectFiles,
+    package_inputs,
+    workspace_files,
+)
 from standards_testkit.helpers import (
+    PINS,
     entry,
     exception_document,
     load,
@@ -31,21 +31,15 @@ from standards_testkit.helpers import (
 from standards_testkit.keyed import TRUE
 from standards_testkit.unit_keys import (
     FILES,
-    PINS,
     SUITES,
     changed_keys,
     files_of,
     snapshot,
 )
+lazy from checks.base.pins import Pins
 lazy from checks.base.sides import Language
 lazy from checks.plan import declaration
 
-from standards_rust.rules.cargo import workspace
-from standards_rust.rules.inputs import (
-    ProjectFiles,
-    package_inputs,
-    workspace_files,
-)
 from tests.test_attribution import METADATA, ROOT
 from tests.texts import read_metadata
 
@@ -70,7 +64,7 @@ class Given:
     generated: str = ""
     exceptions: str | None = None
     config: str = ""
-    pins: str = PINS
+    pins: Pins = field(default_factory=PINS.copy)
     suites: str = SUITES
     metadata: str = METADATA
 
@@ -78,14 +72,12 @@ class Given:
 def labelled(
     files: Mapping[str, str], declared: Sequence[Unit], given: Given
 ) -> FrozenOrderedDict[str, str]:
-    pins = pins_of(given.pins)
     metadata = read_metadata(given.metadata)
     packages = workspace(metadata)
     loaded = load_suites(
         given.suites,
         language=given.language,
         packages=FrozenList(package.name for package in packages),
-        pinned=FrozenList(pins),
     )
     found = workspace_files(
         files_of(files),
@@ -105,7 +97,7 @@ def labelled(
     context = declaration.Context(
         project=ROOT,
         standards="/standards",
-        pins=pins,
+        pins=given.pins,
         snapshot=snapshot(files),
         logs="/logs",
     )
@@ -130,7 +122,6 @@ def rust_units(
             given.suites,
             language="rust",
             packages=FrozenList(package.name for package in packages),
-            pinned=FrozenList(pins_of(given.pins)),
         ),
         exceptions=load(None),
     )
@@ -150,7 +141,7 @@ def rust_units(
             check="lint",
             scope="packages",
             run=TRUE,
-            tools=FrozenList(("LINT",)),
+            tools=FrozenList(("RUST",)),
         ),
         Unit(
             check="test",
@@ -169,8 +160,8 @@ def keyed(
     lint: str = "clippy 0.1.95",
 ) -> FrozenOrderedDict[str, str]:
     chosen = given or Given()
-    tools = f"LINT={lint}\nNEXTEST=cargo-nextest 0.9.100\n"
-    pinned = replace(chosen, pins=f"{chosen.pins}{tools}")
+    tools = {"RUST": lint, "NEXTEST": "cargo-nextest 0.9.100"}
+    pinned = replace(chosen, pins={**chosen.pins, **tools})
     return labelled(files, rust_units(files, pinned, projects), pinned)
 
 
@@ -200,13 +191,10 @@ def test_each_check_is_a_unit_of_the_project_or_of_each_package() -> None:
 
 def test_each_declared_check_runs_its_command() -> None:
     names = FrozenList(("proto", "client", "home", "app"))
-    pins = pins_of(PINS)
-    loaded = load_suites(
-        SUITES, language="rust", packages=names, pinned=FrozenList(pins)
-    )
+    loaded = load_suites(SUITES, language="rust", packages=names)
     assert not loaded.problems
     assert FrozenList(
-        (suite.name, "\t".join(suites.argv(suite, pins=pins)))
+        (suite.name, "\t".join(suites.argv(suite, pins=PINS)))
         for suite in loaded.entries
     ) == (
         ("scrub", "tools/scrub.py\t--check"),
@@ -448,7 +436,7 @@ def test_changing_a_browser_scenario_reruns_the_browser_suite() -> None:
     assert "suite browser" not in rerun("README.md")
 
 
-def suite_keys(pins: str) -> FrozenOrderedDict[str, str]:
+def suite_keys(pins: Pins) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
         (unit.removeprefix("suite "), unit_key)
         for unit, unit_key in keyed(given=Given(pins=pins)).items()
@@ -458,9 +446,9 @@ def suite_keys(pins: str) -> FrozenOrderedDict[str, str]:
 
 def test_a_suite_s_key_holds_the_pins_of_its_tools() -> None:
     before = suite_keys(PINS)
-    after = suite_keys(PINS.replace("26.13.1", "26.14.0"))
+    after = suite_keys({**PINS, "NODE": "26.14.0"})
     assert changed_keys(before, after=after) == ("browser",)
-    assert suite_keys(PINS.replace("DX=0.7.10", "DX=0.8.0")) == before
+    assert suite_keys({**PINS, "DX": "0.8.0"}) == before
 
 
 def test_workspace_files_share_the_paths_of_named_unused_exceptions() -> None:

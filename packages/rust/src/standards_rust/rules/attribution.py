@@ -4,7 +4,7 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.stale import STALE
-from checks.base.values import DRIVE, Finding, Verdict, normalized, required
+from checks.base.values import DRIVE, Finding, Verdict, normalized
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -155,20 +155,17 @@ def analysed(
     records = compiled(evidence)
     findings = evidence.findings if check in ANALYSES else ()
     paths = found_paths(findings) if findings is not None else None
-    targets = failed_targets(records)
-    named = (
-        owners((*targets, *paths), root=root, packages=packages)
+    match (
+        owning(failed_targets(records), root=root, packages=packages),
+        owning(paths, root=root, packages=packages)
         if paths is not None
-        else None
-    )
-    if named is None:
-        return None
-    broken = FrozenOrderedSet(evidence.undocumented) | FrozenOrderedSet(
-        required(named, key=path) for path in targets
-    )
-    failing = dependents(broken, packages=packages) | FrozenOrderedSet(
-        required(named, key=path) for path in paths or ()
-    )
+        else None,
+    ):
+        case FrozenOrderedSet() as built, FrozenOrderedSet() as found:
+            broken = FrozenOrderedSet(evidence.undocumented) | built
+            failing = dependents(broken, packages=packages) | found
+        case _:
+            return None
     if check not in REACHED_ONLY_WHERE_BUILT:
         return failing
     return failing | unbuilt(records, packages=packages, root=root)
@@ -178,11 +175,7 @@ def owning(
     paths: Sequence[str], *, root: str, packages: Sequence[Package]
 ) -> FrozenOrderedSet[str] | None:
     named = owners(paths, root=root, packages=packages)
-    return (
-        FrozenOrderedSet(required(named, key=path) for path in paths)
-        if named is not None
-        else None
-    )
+    return FrozenOrderedSet(named.values()) if named is not None else None
 
 
 def found_in(
