@@ -206,7 +206,8 @@ def test_a_gated_run_tells_each_unit_and_records_the_passes(work: Path) -> None:
     found = gated(work, gate=(unit("lint"), unit("bad", command=FAIL)))
     assert found.statuses() == (("lint", ".", "passed"), ("bad", ".", "failed"))
     (lint,) = found.of("lint")
-    assert lint.log == str(work / "logs/lint.log")
+    assert lint.logged is not None
+    assert lint.logged.log == str(work / "logs/lint.log")
     assert found.of("other") == ()
     assert (found.status, found.run.status) == (1, "failed")
     assert not found.stderr

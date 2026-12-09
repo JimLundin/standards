@@ -11,6 +11,18 @@ NOT_STARTED: Final = 127
 FAILED: Final = Verdict(status="failed")
 
 
+def stopped(
+    status: int, *, missing: Verdict, failure: Verdict, tolerated: int = 0
+) -> Verdict | None:
+    match status:
+        case _ if status == NOT_STARTED:
+            return missing
+        case _ if status > tolerated:
+            return failure
+        case _:
+            return None
+
+
 def verdict_of(status: int, *, findings: Sequence[Finding] = ()) -> Verdict:
     return Verdict(
         status="passed" if status == 0 else "failed",

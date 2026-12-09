@@ -35,7 +35,7 @@ from checks.plan.parts import load as load_parts
 from checks.plan.suites import SUITES
 from checks.plan.tools import Tool
 from checks.plan.units import digest, fingerprint, read_by_globs
-from checks.plan.verdicts import FAILED, NOT_STARTED
+from checks.plan.verdicts import FAILED, NOT_STARTED, stopped
 from checks.rules.docs import doc_links, glossary
 from checks.rules.docs.doc_links import scope_of
 from checks.rules.repository import markdown, policy, script_mode, workflows
@@ -91,13 +91,19 @@ ERRORS_AS_JSON: Final = "{{range $err := .}}{{json $err}}\\n{{end}}"
 UNCOUNTED: Final = ".git,mutants,mutants.out,mutants.out.old,.stryker-tmp"
 
 
-def gathered[T](found: Iterable[T | Verdict]) -> FrozenList[T] | Verdict:
-    kept = FrozenList[T]()
+def through_stop[T](found: Iterable[T | Verdict]) -> Iterator[T | Verdict]:
     for item in found:
+        yield item
         if isinstance(item, Verdict):
-            return item
-        kept = FrozenList((*kept, item))
-    return kept
+            return
+
+
+def gathered[T](found: Iterable[T | Verdict]) -> FrozenList[T] | Verdict:
+    items = FrozenList(through_stop(found))
+    stop = next((item for item in items if isinstance(item, Verdict)), None)
+    if stop is not None:
+        return stop
+    return FrozenList(item for item in items if not isinstance(item, Verdict))
 
 
 def accepted(
@@ -637,10 +643,9 @@ def scan_report(context: Context, *, number: int, scan: Scan) -> str | Verdict:
         output=str(output),
         log=log_of(context, name=RULES),
     )
-    if status == NOT_STARTED:
-        return NO_UVX
-    if status > 1:
-        return FAILED
+    stop = stopped(status, missing=NO_UVX, failure=FAILED, tolerated=1)
+    if stop is not None:
+        return stop
     return logged_text(output.as_posix())
 
 

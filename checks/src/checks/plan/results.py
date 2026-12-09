@@ -42,7 +42,7 @@ class Reason:
 
 
 def reason_of(reason: str | None, *, fix: str | None) -> Reason | None:
-    return None if reason is None else Reason(text=reason, fix=fix)
+    return Reason(text=reason, fix=fix) if reason is not None else None
 
 
 @final

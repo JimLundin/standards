@@ -39,7 +39,7 @@ from checks.gates.shared import (
 from checks.gates.shared import files as indexed
 from checks.plan.declaration import Command, Rule, Unit
 from checks.plan.units import digest, fingerprint
-from checks.plan.verdicts import FAILED, NOT_STARTED, exited
+from checks.plan.verdicts import FAILED, NOT_STARTED, exited, stopped
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, validate
 from checks.runtime.markup import decode_xml
@@ -380,10 +380,9 @@ def linted(
             ".",
         ),
     )
-    if status == NOT_STARTED:
-        return NO_UVX
-    if status > 1:
-        return FAILED
+    stop = stopped(status, missing=NO_UVX, failure=FAILED, tolerated=1)
+    if stop is not None:
+        return stop
     try:
         found = ruff_findings(
             decode_json(
@@ -644,10 +643,9 @@ def mutated(
     probe = executed(
         context, check="mutation", argv=(*UV_RUN, "python", "-c", FORK)
     )
-    if probe == NOT_STARTED:
-        return NO_UV
-    if probe:
-        return NO_FORK
+    stop = stopped(probe, missing=NO_UV, failure=NO_FORK)
+    if stop is not None:
+        return stop
     removed(Path(context.project, "mutants").as_posix())
     run_log = Path(context.logs, "mutmut-run")
     status = appended(
@@ -655,6 +653,19 @@ def mutated(
         argv=mutmut_run(shell, modules=selected, jobs=context.jobs),
         log=str(run_log),
     )
+    return mutants_judged(
+        context, shell=shell, selected=selected, status=status, run_log=run_log
+    )
+
+
+def mutants_judged(
+    context: Context,
+    *,
+    shell: Sequence[str],
+    selected: Sequence[str],
+    status: int,
+    run_log: Path,
+) -> Verdict:
     told_run = run_log.read_bytes()
     with Path(log_of(context, name="mutation")).open("ab") as log:
         _ = log.write(told_run)

@@ -303,11 +303,11 @@ def unkeyed(
 
 
 def explanation(reason: Reason | None) -> str:
-    return "no reason given" if reason is None else reason.text
+    return reason.text if reason is not None else "no reason given"
 
 
 def fix_of(reason: Reason | None) -> str:
-    fix = None if reason is None else reason.fix
+    fix = reason.fix if reason is not None else None
     return fix or "repair what the unit names, then verify again"
 
 

@@ -255,7 +255,7 @@ def budgeted(
 def timed(
     session: Session, *, state: State, reached: Reached, ran: Ran
 ) -> State:
-    seconds = None if ran.logged is None else ran.logged.seconds
+    seconds = ran.logged.seconds if ran.logged is not None else None
     status = ran.verdict.status
     lasted = lasted_after(
         state.lasted, name=reached.name, seconds=seconds, status=status

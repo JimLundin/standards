@@ -4,6 +4,7 @@ lazy from pathlib import Path
 
 import pytest
 from checks.base.values import Finding, Verdict
+from checks.plan.results import Reason
 from checks.plan.selection import Selection
 from checks.runtime.markup import decode_xml
 from standards_runtime.collections import FrozenList
@@ -70,8 +71,8 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
     )
     proto, client, _, app = found.units
     assert not proto.findings
-    assert (proto.reason, proto.fix) == (None, None)
-    assert (client.reason, client.fix) == ("2 tests failed", "fix them")
+    assert proto.reason is None
+    assert client.reason == Reason(text="2 tests failed", fix="fix them")
     assert FrozenList(client.findings) == (
         Finding(rule="test", message="client::wire tests::encodes failed"),
     )
