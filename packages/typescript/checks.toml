@@ -1,13 +1,9 @@
-[[suite]]
+[[check]]
 name = "typescript-rules"
 command = ["uvx", "-q", "--from", "ast-grep-cli==$AST_GREP", "ast-grep", "test", "-c", "config/rules/sgconfig.yml", "--skip-snapshot-tests"]
 tools = ["AST_GREP"]
-[[suite.when]]
-tier = "commit"
 
-[[suite]]
+[[check]]
 name = "typescript-rule-cases"
 command = ["uv", "run", "--frozen", "-q", "python", "-m", "pytest", "-q", "tests/test_rule_cases.py", "tests/test_rule_behaviour.py"]
 reads = ["packages/testkit/**"]
-[[suite.when]]
-tier = "step"

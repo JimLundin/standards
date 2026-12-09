@@ -56,7 +56,7 @@ def unit(check: str, tier: Tier = "commit", last: Tier = "release") -> Unit:
 
 def batch(check: str, *packages: str) -> Unit:
     return Unit(
-        check, "commit", "packages", TRUE, packages=FrozenList(packages)
+        check, "packages", TRUE, packages=FrozenList(packages)
     )
 
 
@@ -147,7 +147,6 @@ def sourced(
 ) -> Unit:
     return Unit(
         check,
-        "commit",
         "project",
         run,
         sources=Sources("host", available, unasked, unkeyed),
@@ -644,9 +643,9 @@ def test_a_unit_declared_failed_cannot_be_planned_from_recorded_passes() -> (
 ):
     units = (
         unit("lint"),
-        Unit("core", "commit", "project", Verdict("failed", "no metadata")),
-        Unit("fork", "commit", "project", Verdict("skipped", "none", "use it")),
-        Unit("bare", "commit", "project", Verdict("failed")),
+        Unit("core", "project", Verdict("failed", "no metadata")),
+        Unit("fork", "project", Verdict("skipped", "none", "use it")),
+        Unit("bare", "project", Verdict("failed")),
     )
     proof = passes({("lint", "."): "k1"})
     unprovable = "failed without running, so no recorded pass can prove it:"
@@ -696,7 +695,7 @@ def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:
 def declared(verdict: Verdict, *, ci: bool) -> UnitResult:
     found = planned(
         replace(VERIFY, strict=ci),
-        (Unit("types", "commit", "project", verdict),),
+        (Unit("types", "project", verdict),),
         passes({}),
     )
     (only,) = results(found)

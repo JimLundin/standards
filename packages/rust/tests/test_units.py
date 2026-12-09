@@ -126,7 +126,6 @@ def rust_units(
         *(
             Unit(
                 check,
-                "commit",
                 "project",
                 TRUE,
                 inputs=partial(scoped, found)
@@ -135,9 +134,9 @@ def rust_units(
             )
             for check in projects
         ),
-        Unit("lint", "commit", "packages", TRUE, tools=FrozenList(("LINT",))),
+        Unit("lint", "packages", TRUE, tools=FrozenList(("LINT",))),
         Unit(
-            "test", "commit", "packages", TRUE, tools=FrozenList(("NEXTEST",))
+            "test", "packages", TRUE, tools=FrozenList(("NEXTEST",))
         ),
     ))
 

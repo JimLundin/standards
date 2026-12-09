@@ -81,7 +81,7 @@ def test_facts_are_of_a_commit_with_what_is_given() -> None:
 
 def test_a_unit_runs_true_on_the_project_with_its_tools() -> None:
     assert unit("lint", "RUFF") == Unit(
-        "lint", "commit", "project", TRUE, tools=FrozenList(("RUFF",))
+        "lint", "project", TRUE, tools=FrozenList(("RUFF",))
     )
     assert TRUE.argv == ("true",)
 

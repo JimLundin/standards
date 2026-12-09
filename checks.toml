@@ -1,7 +1,6 @@
 [[part]]
 language = "python"
 path = "checks"
-toolchains = ["rust", "node"]
 
 [[part]]
 language = "python"
@@ -22,51 +21,39 @@ path = "packages/testkit"
 [[part]]
 language = "python"
 path = "packages/rust"
-toolchains = ["rust"]
 
 [[part]]
 language = "python"
 path = "packages/typescript"
-toolchains = ["node"]
 
 [[part]]
 language = "rust"
 path = "packages/rust/measure"
-toolchains = ["rust"]
 
 [[part]]
 language = "typescript"
 path = "packages/typescript/config"
-toolchains = ["node"]
 
 [[part]]
 language = "typescript"
 path = "packages/typescript/config/measure"
-toolchains = ["node"]
 
 [[part]]
 language = "python"
 path = "."
 checks = ["workflows", "doc-links", "glossary", "markdown", "mode", "parts"]
-toolchains = ["node"]
 
-[[suite]]
+[[check]]
 name = "typescript-fixtures"
 command = ["uv", "run", "--frozen", "-q", "--project", "packages/typescript", "python", "-m", "pytest", "-q", "packages/typescript/tests/test_typescript_fixtures.py"]
 tools = ["NODE", "AST_GREP"]
-[[suite.when]]
-tier = "step"
 
-[[suite]]
+[[check]]
 name = "duplication-fixtures"
 command = ["uv", "run", "--frozen", "-q", "--all-packages", "--project", "checks", "python", "-m", "pytest", "-q", "checks/tests/test_duplication_fixtures.py"]
 tools = ["NODE", "JSCPD"]
-[[suite.when]]
-tier = "step"
 
-[[suite]]
+[[check]]
 name = "workflow-fixtures"
 command = ["uv", "run", "--frozen", "-q", "--all-packages", "--project", "checks", "python", "-m", "pytest", "-q", "checks/tests/test_workflow_fixtures.py"]
 tools = ["ACTIONLINT", "SHELLCHECK"]
-[[suite.when]]
-tier = "step"

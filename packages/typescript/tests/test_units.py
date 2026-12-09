@@ -25,7 +25,6 @@ def measurement_keys(
     candidate = source_candidate(files_of(files), tsconfig(TSCONFIG))
     api = Unit(
         "api",
-        "commit",
         "project",
         TRUE,
         sources=Sources("", bool, bool, lambda _: candidate),

@@ -81,7 +81,7 @@ class Fixtures:
             project,
             tier,
             *flags,
-            environment={"STANDARDS_CACHE": str(self.root / "cache")},
+            environment={"XDG_CACHE_HOME": str(self.root / "cache")},
         )
 
     def project(self, tree: str, files: Mapping[str, str]) -> Path:

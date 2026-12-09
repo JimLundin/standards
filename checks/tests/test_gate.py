@@ -221,14 +221,13 @@ def test_the_gate_enters_the_project_and_runs_the_units_of_its_gate(
     script = "import os; print(os.getcwd(), os.environ['UV_PYTHON'])"
     declare(
         monkeypatch,
-        Unit("format", "commit", "project", Verdict("failed", "unasked")),
+        Unit("format", "project", Verdict("failed", "unasked")),
         Unit(
             "lint",
-            "commit",
             "project",
             Command(FrozenList((sys.executable, "-c", script))),
         ),
-        Unit("types", "commit", "project", Verdict("skipped", "no uv.lock")),
+        Unit("types", "project", Verdict("skipped", "no uv.lock")),
     )
     (project / "part").mkdir()
     assert gate(("--checks=lint,types", "rust", "part", "--no-cache")) == 0
@@ -261,7 +260,7 @@ def test_the_gate_hands_its_units_the_commit_of_the_duplication_base(
 ) -> None:
     _ = git(str(project), "init", "-q")
     _ = git(str(project), "commit", "-q", "--allow-empty", "-m", "first")
-    declare(monkeypatch, Unit("duplication", "commit", "project", based))
+    declare(monkeypatch, Unit("duplication", "project", based))
     assert gate(("rust", "--duplication-base=HEAD", "--no-cache")) == 1
     failed, _ = capsys.readouterr().out.splitlines()
     head = resolved(str(project), "HEAD")
@@ -277,7 +276,7 @@ def test_the_gate_takes_ci_and_the_selection_from_its_caller(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     missing = Command(ABSENT)
-    declare(monkeypatch, Unit("lint", "commit", "project", missing))
+    declare(monkeypatch, Unit("lint", "project", missing))
     monkeypatch.setenv("CI", "true")
     assert gate(("rust",)) == 1
     failed, _ = capsys.readouterr().out.splitlines()
@@ -477,7 +476,7 @@ def test_the_runtime_probes_each_tool_for_its_version() -> None:
 def test_the_gate_plans_and_lists_without_running(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    declare(monkeypatch, Unit("lint", "commit", "project", Command(ABSENT)))
+    declare(monkeypatch, Unit("lint", "project", Command(ABSENT)))
     assert gate(("rust", "--verify-plan")) == 2
     captured = capsys.readouterr()
     assert captured.out == (

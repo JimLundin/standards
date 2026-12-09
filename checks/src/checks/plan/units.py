@@ -11,7 +11,7 @@ from checks.base.sides import OTHER, Side, side_of
 from checks.base.values import any_match, reach, required
 lazy from checks.base.git_index import File
 lazy from checks.base.imports import Module
-lazy from checks.plan.suites import Trigger
+lazy from checks.plan.suites import Suite
 
 VERSION = "1"
 PROJECT = "."
@@ -206,24 +206,16 @@ def pins_of(text: str) -> FrozenOrderedDict[str, str]:
 
 
 def suite_inputs(
-    triggers: Sequence[Trigger],
-    suite_owned: Sequence[str],
+    suite: Suite,
     files: Sequence[File],
     packages: Mapping[str, str],
     tools: Sequence[str],
 ) -> str:
-    if any(not trigger.paths and not trigger.packages for trigger in triggers):
+    if not suite.paths and not suite.packages:
         return digest((fingerprint(files), *tools))
-    globs = FrozenList((
-        *suite_owned,
-        *(glob for trigger in triggers for glob in trigger.paths),
-    ))
-    named = FrozenList(
-        name for trigger in triggers for name in trigger.packages
-    )
     return digest((
-        read_by_globs(files, globs),
-        *(required(packages, name) for name in named),
+        read_by_globs(files, (*suite.owns, *suite.paths)),
+        *(required(packages, name) for name in suite.packages),
         *tools,
     ))
 

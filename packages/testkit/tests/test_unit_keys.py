@@ -14,7 +14,7 @@ from standards_testkit.unit_keys import (
 
 BLOB = "a1" + "0" * 38
 TRUE = Command(FrozenList(("true",)))
-LINT = Unit("lint", "commit", "project", TRUE, tools=FrozenList(("NODE",)))
+LINT = Unit("lint", "project", TRUE, tools=FrozenList(("NODE",)))
 
 
 def test_a_snapshot_tracks_every_file_and_links_claude_md() -> None:
@@ -47,7 +47,7 @@ def test_units_are_labelled_by_check_and_scope_under_the_given_facts() -> None:
 
 
 def test_exceptions_reach_the_keys_of_the_units_they_cover() -> None:
-    unused = Unit("unused", "commit", "project", TRUE, side="sources")
+    unused = Unit("unused", "project", TRUE, side="sources")
     files = {"app.py": "a1", "tests/test_a.py": "a2"}
     mixed = '[[exception]]\npath = "**/*.py"\nrule = "unused"\nreason = "r"\n'
     assert labelled(files, (unused,), Given("python", suites="")) != labelled(
@@ -65,7 +65,7 @@ def test_labelling_fails_on_key_errors() -> None:
     def untaken(_: Context) -> None:
         return None
 
-    broken = Unit("lint", "commit", "project", TRUE, inputs=untaken)
+    broken = Unit("lint", "project", TRUE, inputs=untaken)
     with pytest.raises(AssertionError):
         _ = labelled({}, (broken,), Given(suites=""))
 

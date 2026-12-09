@@ -60,11 +60,9 @@ lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Wanted
 lazy from checks.gates.shared import Trees
 lazy from checks.plan.declaration import Context, Step
-lazy from checks.plan.results import Tier
 lazy from checks.runtime.schemas import Kinds
 
 from standards_rust.gates.manifests import described
-from standards_rust.gates.rust_cache import COMMANDS
 from standards_rust.rules import (
     cargo_commands,
     rust_api,
@@ -245,12 +243,11 @@ PASSED = Verdict("passed")
 RULES_CONFIG = f"{CONFIG}/rules/sgconfig.yml"
 
 
-def cargo(pin: str, command: str, tier: Tier = "commit") -> Tool:
+def cargo(pin: str, command: str) -> Tool:
     return Tool(
         pin,
         FrozenList(("cargo", command, "--version")),
         f"cargo install --locked cargo-{command}@{{}}",
-        tier,
     )
 
 
@@ -269,8 +266,8 @@ def tools(standards: str, project: str) -> FrozenList[Tool]:
             FrozenList(("rust-decisions", "--version")),
             f"cargo install --locked --path {standards}/{MEASURE}",
         ),
-        cargo("CARGO_MUTANTS", "mutants", "release"),
-        cargo("CARGO_MACHETE", "machete", "release"),
+        cargo("CARGO_MUTANTS", "mutants"),
+        cargo("CARGO_MACHETE", "machete"),
         SCC,
     ))
 
@@ -950,17 +947,8 @@ def tests(context: Context) -> FrozenList[Unit]:
     return FrozenList((
         Unit(
             "test",
-            "step",
             "packages",
-            partial(nextested, "test", release=False),
-            last="step",
-            version=runner_version,
-        ),
-        Unit(
-            "test-release",
-            "release",
-            "packages",
-            partial(nextested, "test-release", release=True),
+            partial(nextested, "test", release=True),
             version=runner_version,
         ),
         *doctests(context),
@@ -969,7 +957,7 @@ def tests(context: Context) -> FrozenList[Unit]:
 
 def doctests(context: Context) -> FrozenList[Unit]:
     return FrozenList(
-        (Unit("doctest", "release", "project", doctested),)
+        (Unit("doctest", "project", doctested),)
         if has_library(context)
         else ()
     )
@@ -1121,19 +1109,17 @@ def releases(context: Context) -> FrozenList[Unit]:
     return FrozenList((
         Unit(
             "mutation",
-            "release",
             "packages",
             mutated,
             tools=FrozenList(("CARGO_MUTANTS",)),
         ),
         Unit(
             "unused-dependencies",
-            "release",
             "project",
             unused_dependencies,
             tools=FrozenList(("CARGO_MACHETE",)),
         ),
-        Unit(UNUSED_PUBLIC, "release", "project", unused_public_items),
+        Unit(UNUSED_PUBLIC, "project", unused_public_items),
         duplication(context, "rust"),
         volume("rs"),
     ))
@@ -1247,7 +1233,7 @@ def libraries_units(layered: Layers | Verdict) -> FrozenList[Unit]:
         "api": partial(apis, libraries),
     })
     return FrozenList(
-        Unit(check, "commit", "packages", run, packages=libraries)
+        Unit(check, "packages", run, packages=libraries)
         for check, run in (steps | library_verdicts(layered)).items()
     )
 
@@ -1270,7 +1256,6 @@ RULES = FrozenOrderedDict[str, Rule[MeasuredJudge]]({
 def rule_unit(check: str, row: Rule[MeasuredJudge]) -> Unit:
     return Unit(
         check,
-        row.tier,
         row.scope,
         partial(judged, check, row.judge),
         tools=FrozenList(("RUST_DECISIONS",)),
@@ -1287,12 +1272,11 @@ def units(context: Context) -> FrozenList[Unit]:
         ),
         Unit(
             "format",
-            "commit",
             "project",
             formatting(context),
             inputs=suite_scoped_inputs,
         ),
-        Unit("lint", "commit", "packages", linted),
+        Unit("lint", "packages", linted),
         *libraries_units(layers(context)),
         *starmap(rule_unit, RULES.items()),
         *tests(context),
@@ -1314,5 +1298,4 @@ LANGUAGE = Package(
     toolchain,
     workspace_packages,
     suite_packages=True,
-    commands=COMMANDS,
 )

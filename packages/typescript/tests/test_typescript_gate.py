@@ -197,7 +197,7 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     _ = gates.stubbed(root, monkeypatch, {"node": NODE})
     monkeypatch.setenv("CALLS", str(root.parent / "calls"))
-    monkeypatch.setenv("STANDARDS_CACHE", str(root.parent / "cache"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(root.parent / "cache"))
     for name in ("OXFMT", "TSGO", "PRINTED", "FILES", "KNIP_TEXT"):
         monkeypatch.setenv(name, "")
     for name in ("KNIP", "KNIP_TESTS", "KNIP_AUDIT"):

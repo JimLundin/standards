@@ -85,7 +85,6 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.git_index import File
 lazy from checks.base.schema import Wanted
 lazy from checks.plan.declaration import Context
-lazy from checks.plan.results import Tier
 lazy from checks.runtime.schemas import Kinds
 
 from standards_typescript.rules import (
@@ -284,8 +283,8 @@ def manifest(package: str) -> str:
     return f"require('./node_modules/{package}/package.json')"
 
 
-def installed(pin: str, script: str, install: str, tier: Tier) -> Tool:
-    return Tool(pin, FrozenList(("node", "-p", script)), install, tier)
+def installed(pin: str, script: str, install: str) -> Tool:
+    return Tool(pin, FrozenList(("node", "-p", script)), install)
 
 
 PROJECT_TOOLS = FrozenOrderedDict({
@@ -294,21 +293,17 @@ PROJECT_TOOLS = FrozenOrderedDict({
             "VITEST",
             f"{manifest('vitest')}.version",
             "npm install -D vitest@{} @vitest/coverage-v8@{}",
-            "step",
         ),
     )),
     "@effect/vitest": FrozenList((
-        installed("EFFECT", f"{manifest('effect')}.version", EFFECT, "step"),
-        installed(
-            "EFFECT", f"{manifest('@effect/vitest')}.version", EFFECT, "step"
-        ),
+        installed("EFFECT", f"{manifest('effect')}.version", EFFECT),
+        installed("EFFECT", f"{manifest('@effect/vitest')}.version", EFFECT),
     )),
     "@stryker-mutator/core": FrozenList((
         installed(
             "STRYKER",
             f"{manifest('@stryker-mutator/core')}.version",
             STRYKER,
-            "release",
         ),
     )),
 })
@@ -597,7 +592,6 @@ def format_unit(context: Context) -> Unit:
     scoped = formatting(context)
     return Unit(
         "format",
-        "commit",
         "packages" if scoped.scopes else "project",
         partial(formatted, scoped.owners),
         tools=FrozenList(("OXFMT",)),
@@ -648,7 +642,6 @@ def types(context: Context) -> FrozenList[Unit]:
     return FrozenList((
         Unit(
             "types",
-            "commit",
             "project",
             typed,
             tools=FrozenList(("TYPESCRIPT", "EFFECT_TSGO")),
@@ -1425,8 +1418,8 @@ def unused_units(context: Context) -> FrozenList[Unit]:
         return FrozenList()
     knip_tools = FrozenList(("KNIP",))
     return FrozenList((
-        Unit("unused", "commit", "project", unused, tools=knip_tools),
-        Unit("unused-tests", "step", "project", unused_tests, tools=knip_tools),
+        Unit("unused", "project", unused, tools=knip_tools),
+        Unit("unused-tests", "project", unused_tests, tools=knip_tools),
     ))
 
 
@@ -1462,9 +1455,7 @@ RULES = FrozenOrderedDict[str, Rule[MeasureJudge]]({
         partial(against_exceptions, typescript_shell.typescript_share_run)
     ),
     "entry": Rule(entry_points),
-    UNUSED_MEMBERS: Rule(
-        partial(against_exceptions, unused_members.run), tier="release"
-    ),
+    UNUSED_MEMBERS: Rule(partial(against_exceptions, unused_members.run)),
 })
 
 
@@ -1495,7 +1486,6 @@ def rule_unit(
 ) -> Unit:
     return Unit(
         check,
-        row.tier,
         row.scope,
         partial(judged, check, row.judge),
         tools=MEASURE_TOOLS,
@@ -1531,7 +1521,7 @@ def vitested(check: str, context: Context, _: Sequence[str]) -> Verdict:
     report.unlink(missing_ok=True)
     status = started(
         appended(
-            node_commands.vitest_argv(config, check, report.as_posix()),
+            node_commands.vitest_argv(config, report.as_posix()),
             context.project,
             log_of(context, check),
         ),
@@ -1555,21 +1545,7 @@ def test_units(context: Context) -> FrozenList[Unit]:
     if not Path(context.project, MANIFEST).is_file():
         return FrozenList()
     return FrozenList((
-        Unit(
-            "test",
-            "step",
-            "project",
-            partial(vitested, "test"),
-            last="step",
-            tools=VITEST_TOOLS,
-        ),
-        Unit(
-            "test-release",
-            "release",
-            "project",
-            partial(vitested, "test-release"),
-            tools=VITEST_TOOLS,
-        ),
+        Unit("test", "project", partial(vitested, "test"), tools=VITEST_TOOLS),
     ))
 
 
@@ -1776,13 +1752,12 @@ def mutation_units(context: Context) -> FrozenList[Unit]:
         sources = mutable(context)
     except InvalidInputError as error:
         failed = Verdict("failed", str(error))
-        return FrozenList((Unit("mutation", "release", "modules", failed),))
+        return FrozenList((Unit("mutation", "modules", failed),))
     if not sources:
-        return FrozenList((Unit("mutation", "release", "modules", NO_SCRIPTS),))
+        return FrozenList((Unit("mutation", "modules", NO_SCRIPTS),))
     return FrozenList((
         Unit(
             "mutation",
-            "release",
             "modules",
             partial(mutated, sources)
             if Path(context.project, MANIFEST).is_file()
@@ -1847,7 +1822,7 @@ def units(context: Context) -> FrozenList[Unit]:
     return FrozenList((
         *repository_units(context, excepted, partial(scanned, rule_scans)),
         format_unit(context),
-        Unit("lint", "commit", "project", linted, tools=LINT_TOOLS),
+        Unit("lint", "project", linted, tools=LINT_TOOLS),
         *types(context),
         *unused_units(context),
         *(rule_unit(check, row, candidate) for check, row in RULES.items()),

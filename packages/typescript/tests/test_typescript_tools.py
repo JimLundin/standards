@@ -89,7 +89,7 @@ def npm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     calls = tmp_path / "calls"
     monkeypatch.setenv("PATH", f"{bin_folder}{os.pathsep}/usr/bin:/bin")
     monkeypatch.setenv("CALLS", str(calls))
-    monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     return calls
 
 
@@ -214,7 +214,7 @@ def test_without_npm_the_install_is_skipped_with_a_fix(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("PATH", str(tmp_path / "nothing"))
-    monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     found = installed_tools(str(home), str(tmp_path / "log"))
     assert isinstance(found, Verdict)
     assert (found.status, found.reason) == ("skipped", "npm not installed")
@@ -226,7 +226,7 @@ def test_an_install_into_a_cache_it_cannot_write_names_the_cache(
     home: Path, npm: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     write(tmp_path, {"blocked": ""})
-    monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "blocked"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "blocked"))
     with pytest.raises(OSError, match="blocked"):
         _ = installed_tools(str(home), str(tmp_path / "log"))
     assert not npm.exists()
@@ -274,9 +274,9 @@ def test_a_lock_off_its_pins_answers_the_verification_plan_with_an_error(
 def test_the_cache_root_follows_the_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "set"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "set"))
     assert cache_root() == tmp_path / "set"
-    monkeypatch.delenv("STANDARDS_CACHE")
+    monkeypatch.delenv("XDG_CACHE_HOME")
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     assert cache_root() == tmp_path / "xdg" / "standards"

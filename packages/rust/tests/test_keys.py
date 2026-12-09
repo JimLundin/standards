@@ -41,10 +41,9 @@ def test_packages_and_suites_key_their_inputs_at_the_tier() -> None:
             given,
             context(FILES),
             (
-                Unit("lint", "commit", "packages", TRUE),
+                Unit("lint", "packages", TRUE),
                 Unit(
                     "core",
-                    "commit",
                     "packages",
                     TRUE,
                     packages=FrozenList(("proto",)),

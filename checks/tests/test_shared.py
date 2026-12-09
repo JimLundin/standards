@@ -87,9 +87,9 @@ def test_the_core_lists_the_repository_units_after_the_policy(
         "parts",
     )
     first, scan, *_ = declared
-    assert first == Unit("exceptions", "commit", "project", unpoliced)
+    assert first == Unit("exceptions", "project", unpoliced)
     assert scan == Unit(
-        "rules", "commit", "project", unscanned, tools=FrozenList(("AST_GREP",))
+        "rules", "project", unscanned, tools=FrozenList(("AST_GREP",))
     )
     assert all(unit.tier == "commit" for unit in declared)
     assert all(unit.scope == "project" for unit in declared)

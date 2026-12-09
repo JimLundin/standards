@@ -26,8 +26,8 @@ def test_suite_problems_are_reported() -> None:
 
 def test_a_project_without_packages_has_only_project_units() -> None:
     declared = (
-        Unit("lint", "commit", "project", TRUE),
-        Unit("test", "commit", "packages", TRUE),
+        Unit("lint", "project", TRUE),
+        Unit("test", "packages", TRUE),
     )
     given = Given("python", "step", "s", "uv", suites="")
     assert tuple(labelled(FILES, declared, given)) == ("lint .",)
@@ -35,8 +35,8 @@ def test_a_project_without_packages_has_only_project_units() -> None:
 
 def test_a_generated_input_changes_every_typescript_key() -> None:
     declared = (
-        Unit("lint", "commit", "project", TRUE, paths=FrozenList(("*.ts",))),
-        Unit("test", "commit", "project", TRUE),
+        Unit("lint", "project", TRUE, paths=FrozenList(("*.ts",))),
+        Unit("test", "project", TRUE),
     )
 
     def generated(input_key: str) -> FrozenOrderedDict[str, str]:
@@ -79,7 +79,7 @@ PYTHON_FILES = FrozenOrderedDict({
 
 
 def side_unit(check: str, side: Side | None = None) -> Unit:
-    return Unit(check, "commit", "project", TRUE, side=side)
+    return Unit(check, "project", TRUE, side=side)
 
 
 PYTHON_UNITS = (
@@ -141,7 +141,7 @@ MODULES = ("pkg/core.py", "pkg/shell.py")
 
 
 def module_unit(check: str, modules: Sequence[str] = MODULES) -> Unit:
-    return Unit(check, "release", "modules", TRUE, packages=FrozenList(modules))
+    return Unit(check, "modules", TRUE, packages=FrozenList(modules))
 
 
 MUTATION = module_unit("mutation")
@@ -263,7 +263,6 @@ def workflow_keys(*edits: str) -> FrozenOrderedDict[str, str]:
     )
     workflows = Unit(
         "workflows",
-        "commit",
         "project",
         TRUE,
         paths=FrozenList((".github/**", "exceptions.toml")),

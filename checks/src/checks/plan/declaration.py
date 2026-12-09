@@ -8,7 +8,6 @@ from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.git_index import Snapshot
 lazy from checks.base.sides import Side
 lazy from checks.base.values import Verdict
-lazy from checks.plan.results import Tier
 
 type Scope = Literal["project", "packages", "modules"]
 type Fingerprint = Callable[[Context], str | None]
@@ -24,7 +23,6 @@ class Context:
     pins: FrozenOrderedDict[str, str]
     snapshot: Snapshot | None
     logs: str
-    duplication_base: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,7 +50,6 @@ class Sources:
 @dataclass(frozen=True, slots=True)
 class Rule[Judge]:
     judge: Judge
-    tier: Tier = "commit"
     scope: Scope = "project"
     side: Side | None = None
     inputs: Fingerprint | None = None
@@ -61,10 +58,8 @@ class Rule[Judge]:
 @dataclass(frozen=True, slots=True)
 class Unit:
     check: str
-    tier: Tier
     scope: Scope
     run: Command | Step | Verdict
-    last: Tier = "release"
     tools: FrozenList[str] = field(default_factory=FrozenList)
     version: Fingerprint | None = None
     side: Side | None = None

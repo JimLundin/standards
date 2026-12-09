@@ -59,7 +59,7 @@ def test_a_checkout_holds_a_home_and_a_project_beside_their_logs(
     assert not read(work / "gitconfig")
     assert os.environ.get("GIT_CONFIG_NOSYSTEM") == "1"
     assert "GIT_CONFIG_COUNT" not in os.environ
-    assert os.environ.get("STANDARDS_CACHE") == str(work / "cache")
+    assert os.environ.get("XDG_CACHE_HOME") == str(work / "cache")
     for folder in ("home", "project"):
         assert pygit2.Repository(str(work / folder)).is_empty
     assert read(work / "home/tools.env") == "PYTHON=3.15.2\n"
@@ -218,12 +218,12 @@ def test_a_gated_run_budgets_an_hour_by_default(work: Path) -> None:
 
 
 def test_units_run_their_check_at_commit() -> None:
-    assert unit("lint") == Unit("lint", "commit", "project", PASS)
+    assert unit("lint") == Unit("lint", "project", PASS)
     assert unit("bad", FAIL).run == FAIL
 
     def step(_: Context, _selected: FrozenList[str]) -> Verdict:
         return Verdict("passed")
 
     assert batch("test", step, "a", "b") == Unit(
-        "test", "commit", "packages", step, packages=FrozenList(("a", "b"))
+        "test", "packages", step, packages=FrozenList(("a", "b"))
     )

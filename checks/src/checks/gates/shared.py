@@ -32,7 +32,7 @@ from checks.plan.declaration import Command, Unit
 from checks.plan.parts import PartDocument, coverage
 from checks.plan.parts import load as load_parts
 from checks.plan.suites import SUITES
-from checks.plan.tools import Tool, jscpd_version
+from checks.plan.tools import Tool
 from checks.plan.verdicts import (
     FAILED,
     StoppedError,
@@ -79,7 +79,6 @@ SCC = Tool(
     "SCC",
     FrozenList(("scc", "--version")),
     "go install github.com/boyter/scc/v4@v{}",
-    tier="release",
 )
 WORKFLOWS = FrozenList((".github/workflows/*.yml", ".github/workflows/*.yaml"))
 ACTIONS = FrozenList((
@@ -270,7 +269,6 @@ def actionlint(context: Context, _packages: Sequence[str]) -> Verdict:
 def workflow(context: Context) -> Unit:
     return Unit(
         "workflows",
-        "commit",
         "project",
         actionlint if listed(context.snapshot, STEP_FILES) else NO_WORKFLOWS,
         tools=FrozenList(FETCHED.values()),
@@ -412,14 +410,12 @@ def covered(context: Context, _: Sequence[str]) -> Verdict:
 
 
 def duplication_version(context: Context) -> str:
-    return jscpd_version(context.pins, context.duplication_base)
+    return required(context.pins, "JSCPD")
 
 
 def duplication(context: Context, formats: str) -> Unit:
-    base = context.duplication_base
     return Unit(
         "duplication",
-        "commit" if base else "release",
         "project",
         Command(
             FrozenList((
@@ -430,16 +426,7 @@ def duplication(context: Context, formats: str) -> Unit:
                 Path(context.standards, "jscpd.json").as_posix(),
                 "--format",
                 formats,
-                *(
-                    (
-                        "--baseline-from-ref",
-                        base,
-                        "--fail-on-new-clones=0",
-                        "--no-tips",
-                    )
-                    if base
-                    else ("--silent",)
-                ),
+                "--silent",
                 ".",
             ))
         ),
@@ -450,7 +437,6 @@ def duplication(context: Context, formats: str) -> Unit:
 def volume(extensions: str) -> Unit:
     return Unit(
         "volume",
-        "release",
         "project",
         Command(
             FrozenList((
@@ -640,13 +626,12 @@ def repository_units(
         "parts": (covered, parts_key, (EXCEPTIONS, SUITES)),
     })
     return FrozenList((
-        Unit("exceptions", "commit", "project", policy),
-        Unit(RULES, "commit", "project", scan, tools=FrozenList(("AST_GREP",))),
+        Unit("exceptions", "project", policy),
+        Unit(RULES, "project", scan, tools=FrozenList(("AST_GREP",))),
         workflow(context),
         *(
             Unit(
                 check,
-                "commit",
                 "project",
                 step if context.snapshot is not None else NO_WORKTREE,
                 version=version,

@@ -24,7 +24,6 @@ def sourced(*, proven: bool) -> FakeGate:
 
     api = Unit(
         "api",
-        "commit",
         "project",
         PASS,
         sources=Sources("linux", bool, answer, candidate_inputs),

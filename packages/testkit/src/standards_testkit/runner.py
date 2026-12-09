@@ -110,7 +110,7 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.delenv("GIT_CONFIG_COUNT", raising=False)
-    monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     _ = pygit2.init_repository(str(tmp_path / "home"))
     _ = pygit2.init_repository(str(tmp_path / "project"))
     write(tmp_path / "home/tools.env", "PYTHON=3.15.2\n")
@@ -189,5 +189,5 @@ def recorded(work: Path) -> FrozenOrderedDict[str, str]:
 
 def batch(check: str, step: Callable[..., Verdict], *packages: str) -> Unit:
     return Unit(
-        check, "commit", "packages", step, packages=FrozenList(packages)
+        check, "packages", step, packages=FrozenList(packages)
     )

@@ -40,7 +40,7 @@ def installed(program: str, _: object) -> bool:
 
 
 def unit(check: str, command: Command = PASS) -> Unit:
-    return Unit(check, "commit", "project", command)
+    return Unit(check, "project", command)
 
 
 def digests(

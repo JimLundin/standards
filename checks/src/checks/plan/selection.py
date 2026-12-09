@@ -6,16 +6,15 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.values import Verdict, required
 from checks.plan.declaration import Context, Unit
-from checks.plan.results import Kind, Status, Tier, UnitResult, at_least
-from checks.plan.suites import Suite, Suites, active
+from checks.plan.results import Kind, Status, UnitResult
+from checks.plan.suites import Suite, Suites
 from checks.plan.units import PROJECT, SOURCE_CANDIDATE
 
-type Mode = Literal["run", "verify", "verify-plan", "affected", "plan"]
+type Mode = Literal["run", "verify"]
 type Action = Literal["run", "recorded", "unproven", "declared"]
 
 SUITE = "suite"
 SETTLED: FrozenList[Status] = FrozenList(("recorded", "unproven"))
-VERIFYING: FrozenOrderedSet[Mode] = FrozenOrderedSet(("verify", "verify-plan"))
 FOLLOWING: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict({
     PROJECT: FrozenList((SOURCE_CANDIDATE,))
 })
@@ -23,13 +22,8 @@ FOLLOWING: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict({
 
 @dataclass(frozen=True, slots=True)
 class Selection:
-    tier: Tier
     mode: Mode = "run"
-    lookup: bool = True
     checks: FrozenList[str] | None = None
-    suites: FrozenList[str] | None = None
-    suite: str | None = None
-    strict: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,14 +68,8 @@ class Plan:
     errors: FrozenList[str] = field(default_factory=FrozenList)
 
 
-def reaches(tier: Tier, unit: Unit) -> bool:
-    return at_least(tier, unit.tier) and at_least(unit.last, tier)
-
-
 def chosen(selection: Selection, unit: Unit) -> bool:
-    return reaches(selection.tier, unit) and (
-        selection.checks is None or unit.check in selection.checks
-    )
+    return selection.checks is None or unit.check in selection.checks
 
 
 def chosen_units(
@@ -90,66 +78,19 @@ def chosen_units(
     return FrozenList(unit for unit in units if chosen(selection, unit))
 
 
-def tier_suites(selection: Selection, project: Project) -> FrozenList[Suite]:
-    return FrozenList(
-        suite
-        for suite in project.suites.entries
-        if active(suite, selection.tier)
-        and (selection.suites is None or suite.name in selection.suites)
-    )
-
-
-def chosen_suites(selection: Selection, project: Project) -> FrozenList[Suite]:
-    return FrozenList(
-        suite
-        for suite in tier_suites(selection, project)
-        if not selection.suite or suite.name == selection.suite
-    )
-
-
-def unknown(
-    option: str, names: Sequence[str], offered: Sequence[str], what: str
-) -> FrozenList[str]:
-    fix = (
-        f"name one of {', '.join(offered)}"
-        if offered
-        else f"leave {option} out, since there is no {what}"
-    )
-    return FrozenList(
-        f"{option} names {name}, which is no {what}; fix: {fix}"
-        for name in names
-        if name not in offered
-    )
-
-
 def selection_errors(
     selection: Selection, project: Project, units: Sequence[Unit]
 ) -> FrozenList[str]:
-    suite = f"suite that {selection.tier} runs"
+    offered = FrozenList(unit.check for unit in units)
     return FrozenList((
-        *unknown(
-            "--checks",
-            selection.checks or (),
-            FrozenList(unit.check for unit in units),
-            f"check of {project.language}",
-        ),
         *project.suites.problems,
-        *unknown(
-            "--suites",
-            selection.suites or (),
-            FrozenList(
-                suite.name
-                for suite in tier_suites(
-                    replace(selection, suites=None), project
-                )
-            ),
-            suite,
-        ),
-        *unknown(
-            "--suite",
-            (selection.suite,) if selection.suite else (),
-            FrozenList(suite.name for suite in tier_suites(selection, project)),
-            suite,
+        *(
+            (
+                f"the part names the check {name}, which {project.language}"
+                f" has none of; fix: name one of {', '.join(offered)}"
+            )
+            for name in selection.checks or ()
+            if name not in offered
         ),
     ))
 
@@ -166,7 +107,7 @@ def known(project: Project, passes: Passes, unit: Unit, scope: str) -> bool:
 def action(selection: Selection, *, proven: bool) -> Action:
     if proven:
         return "recorded"
-    return "unproven" if selection.mode in VERIFYING else "run"
+    return "unproven" if selection.mode == "verify" else "run"
 
 
 def selected(
@@ -179,8 +120,8 @@ def selected(
     return unrecorded if runs else None
 
 
-def declared_status(verdict: Verdict, *, strict: bool) -> Status:
-    if strict and verdict.status == "skipped" and verdict.fix is not None:
+def declared_status(verdict: Verdict) -> Status:
+    if verdict.status == "skipped" and verdict.fix is not None:
         return "failed"
     return verdict.status
 
@@ -249,7 +190,7 @@ def settled(
 
 
 def declared_check(
-    selection: Selection, project: Project, unit: Unit, verdict: Verdict
+    project: Project, unit: Unit, verdict: Verdict
 ) -> Planned[Unit]:
     result = UnitResult(
         language=project.language,
@@ -257,7 +198,7 @@ def declared_check(
         unit=unit.check,
         scope=PROJECT,
         key=None,
-        status=declared_status(verdict, strict=selection.strict),
+        status=declared_status(verdict),
         reason=verdict.reason,
         fix=verdict.fix,
         log=None,
@@ -276,7 +217,7 @@ def planned_check(
     selection: Selection, project: Project, passes: Passes, unit: Unit
 ) -> Planned[Unit]:
     if isinstance(unit.run, Verdict):
-        return declared_check(selection, project, unit, unit.run)
+        return declared_check(project, unit, unit.run)
     names = (
         (PROJECT,)
         if unit.scope == "project"
@@ -360,43 +301,20 @@ def plan(
     errors = selection_errors(selection, project, units)
     if errors:
         return Plan(errors=errors)
-    consulted = (
-        passes
-        if selection.lookup
-        else replace(passes, recorded=FrozenOrderedSet())
-    )
     checks = FrozenList(
-        planned_check(selection, project, consulted, unit)
+        planned_check(selection, project, passes, unit)
         for unit in units
         if chosen(selection, unit)
     )
     suites = FrozenList(
-        planned_suite(selection, project, consulted, suite)
-        for suite in chosen_suites(selection, project)
+        planned_suite(selection, project, passes, suite)
+        for suite in project.suites.entries
     )
-    if selection.mode == "verify-plan" and (
+    if selection.mode == "verify" and (
         errors := unplanned((*checks, *suites))
     ):
         return Plan(errors=errors)
     return Plan(checks, suites)
-
-
-def affected(project: Project, planned: Plan) -> FrozenList[str]:
-    packages = FrozenOrderedSet(
-        scoped.scope
-        for check in planned.checks
-        for scoped in check.scopes
-        if scoped.action == "run"
-    )
-    return FrozenList((
-        *(member for member in project.members if member in packages),
-        *(
-            scoped.scope
-            for suite in planned.suites
-            for scoped in suite.scopes
-            if scoped.action == "run"
-        ),
-    ))
 
 
 def handed(unit: Unit, selected: FrozenList[str]) -> FrozenList[str]:

@@ -10,13 +10,12 @@ from checks.base.values import Verdict, required
 from checks.plan import units
 from checks.plan.declaration import Command
 from checks.plan.selection import SUITE
-from checks.plan.suites import active, line
+from checks.plan.suites import line
 lazy from checks.base.exceptions import ExceptionDocument
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Malformed
 lazy from checks.base.sides import Side
 lazy from checks.plan.declaration import Context, Unit
-lazy from checks.plan.results import Tier
 lazy from checks.plan.suites import Suites
 
 type Keyed = tuple[tuple[str, str], str]
@@ -27,7 +26,6 @@ GENERATED = "could not fingerprint generated inputs; fix: regenerate the inputs"
 @dataclass(frozen=True, slots=True)
 class Facts:
     language: str
-    tier: Tier
     standards: str
     toolchain: str
     generated: str
@@ -241,8 +239,7 @@ def suite_keys(
                 suite.name,
                 units.digest((
                     units.suite_inputs(
-                        triggers,
-                        suite.owns,
+                        suite,
                         found.files,
                         facts.packages,
                         FrozenList(
@@ -255,7 +252,6 @@ def suite_keys(
             ),
         )
         for suite in suites.entries
-        if (triggers := active(suite, facts.tier))
     )
 
 

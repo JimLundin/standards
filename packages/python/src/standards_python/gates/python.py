@@ -425,7 +425,6 @@ def typed(files: Sequence[str], context: Context, _: Sequence[str]) -> Verdict:
 def types(context: Context, files: Sequence[str]) -> Unit:
     return Unit(
         "types",
-        "commit",
         "project",
         partial(typed, files) if locked(context) else NO_LOCK,
         tools=FrozenList(("BASEDPYRIGHT",)),
@@ -490,28 +489,21 @@ def pytested(
 
 
 @stopping
-def tested(context: Context, _: Sequence[str]) -> Verdict:
-    pytested(context, "test", (), ())
-    return Verdict("passed")
-
-
-@stopping
 def measured(context: Context, _: Sequence[str]) -> Verdict:
     pytested(
-        context, "test-release", ("coverage", "run", "-m"), thorough(context)
+        context, "test", ("coverage", "run", "-m"), thorough(context)
     )
     status = executed(
-        context, "test-release", (*UV_RUN, "python", "-m", "coverage", "report")
+        context, "test", (*UV_RUN, "python", "-m", "coverage", "report")
     )
     return Verdict("passed" if status == 0 else "failed")
 
 
 def tests(context: Context) -> FrozenList[Unit]:
     if not locked(context):
-        return FrozenList((Unit("test", "step", "project", NO_LOCK),))
+        return FrozenList((Unit("test", "project", NO_LOCK),))
     return FrozenList((
-        Unit("test", "step", "project", tested, last="step"),
-        Unit("test-release", "release", "project", measured),
+        Unit("test", "project", measured),
     ))
 
 
@@ -642,7 +634,6 @@ def mutation(context: Context, sources: Sequence[str]) -> FrozenList[Unit]:
     return FrozenList((
         Unit(
             "mutation",
-            "release",
             "modules",
             partial(mutated, sources) if locked(context) else NO_LOCK,
             packages=FrozenList(sources),
@@ -666,7 +657,6 @@ def rule_unit(check: str, row: Rule[SourceJudge], found: Sides) -> Unit:
     files = found.sources if row.side == "sources" else found.files
     return Unit(
         check,
-        row.tier,
         row.scope,
         partial(checked, check, row.judge, files),
         side=row.side,
@@ -812,7 +802,6 @@ def swept(
 def unused_unit(check: str, side: Side, files: Sequence[str]) -> Unit:
     return Unit(
         check,
-        "commit",
         "project",
         partial(swept, check, side, files),
         tools=FrozenList(("VULTURE",)),
@@ -846,7 +835,6 @@ def imports(context: Context) -> FrozenList[Unit]:
     return FrozenList((
         Unit(
             "imports",
-            "commit",
             "project",
             Command(argv),
             tools=FrozenList(("IMPORT_LINTER",)),
@@ -874,14 +862,12 @@ def units(context: Context) -> FrozenList[Unit]:
         ),
         Unit(
             "format",
-            "commit",
             "project",
             formatted,
             tools=FrozenList(("RUFF",)),
         ),
         Unit(
             "lint",
-            "commit",
             "project",
             partial(linted, found.files),
             tools=FrozenList(("RUFF",)),

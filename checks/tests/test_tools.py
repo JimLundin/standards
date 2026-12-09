@@ -70,7 +70,7 @@ def test_a_tool_is_due_from_its_tier_upward() -> None:
 
 def test_the_standards_cache_wins_over_every_other_folder() -> None:
     variables = {
-        "STANDARDS_CACHE": "/set",
+        "XDG_CACHE_HOME": "/set",
         "LOCALAPPDATA": "/local",
         "XDG_CACHE_HOME": "/xdg",
     }
@@ -88,7 +88,7 @@ def test_windows_caches_under_the_local_app_data() -> None:
 
 
 def test_without_a_cache_variable_the_cache_is_in_the_home() -> None:
-    empty = {"STANDARDS_CACHE": "", "LOCALAPPDATA": "", "XDG_CACHE_HOME": ""}
+    empty = {"XDG_CACHE_HOME": "", "LOCALAPPDATA": "", "XDG_CACHE_HOME": ""}
     expected = ("/home", ".cache", "standards")
     assert cache_parts(empty, "/home", windows=True) == expected
     assert cache_parts({"LOCALAPPDATA": "/local"}, "/home", windows=False) == (

@@ -158,7 +158,7 @@ def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "CONFIGS",
     ):
         monkeypatch.setenv(name, str(root.parent / name.lower()))
-    monkeypatch.setenv("STANDARDS_CACHE", str(root.parent / "cache"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(root.parent / "cache"))
     monkeypatch.delenv("RUSTC_WRAPPER", raising=False)
     for name in ("MESSAGES", "ERRORS"):
         monkeypatch.setenv(name, "")
@@ -690,7 +690,7 @@ def installed() -> bool:
 def test_core_and_api_check_a_real_workspace(
     root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("STANDARDS_CACHE", str(root.parent / "cache"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(root.parent / "cache"))
     write(
         root,
         {
@@ -1383,7 +1383,7 @@ def crate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: Mapping[str, str]
 ) -> Context:
     project = gates.entered(tmp_path, monkeypatch)
-    monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("CARGO_TERM_COLOR", "never")
     write(project, files)
     return context(project)
@@ -1522,7 +1522,7 @@ fn main() {
 def test_unused_public_reports_the_planted_items_of_a_real_workspace(
     root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("STANDARDS_CACHE", str(root.parent / "cache"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(root.parent / "cache"))
     edition = 'version = "0.1.0"\nedition = "2024"\n'
     write(
         root,

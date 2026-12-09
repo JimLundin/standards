@@ -43,7 +43,6 @@ def candidate(config: str | None) -> Sources:
 def test_a_sources_unit_gets_the_second_key_of_the_units_command() -> None:
     api = Unit(
         "api",
-        "commit",
         "project",
         TRUE,
         tools=FrozenList(("NODE",)),
@@ -79,7 +78,7 @@ def test_a_sources_unit_gets_the_second_key_of_the_units_command() -> None:
 
 
 def test_a_project_without_a_closed_config_has_no_sources_key() -> None:
-    api = Unit("api", "commit", "project", TRUE, sources=candidate(""))
+    api = Unit("api", "project", TRUE, sources=candidate(""))
     found = keys(
         facts("typescript"), context(TYPESCRIPT_FILES), (api,), NO_SUITES
     )
@@ -87,8 +86,8 @@ def test_a_project_without_a_closed_config_has_no_sources_key() -> None:
 
 
 def test_a_project_without_a_config_is_keyed_as_an_empty_config() -> None:
-    absent = Unit("api", "commit", "project", TRUE, sources=candidate(None))
-    empty = Unit("api", "commit", "project", TRUE, sources=candidate(""))
+    absent = Unit("api", "project", TRUE, sources=candidate(None))
+    empty = Unit("api", "project", TRUE, sources=candidate(""))
     found = keys(
         facts("typescript"), context(TYPESCRIPT_FILES), (absent,), NO_SUITES
     )

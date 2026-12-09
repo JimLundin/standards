@@ -199,7 +199,7 @@ def flaky(context: Context, selected: FrozenList[str]) -> Verdict:
 def test_a_test_that_passed_on_its_retry_is_flaky_and_recorded(
     work: Path,
 ) -> None:
-    tests = Unit("test", "commit", "project", flaky)
+    tests = Unit("test", "project", flaky)
     found = gated(work, (tests,))
     (result,) = found.units
     assert result.status == "flaky"
@@ -239,8 +239,8 @@ def test_a_step_that_cannot_run_here_fails_in_ci_only_when_it_names_a_fix(
     work: Path,
 ) -> None:
     units = (
-        Unit("mutation", "commit", "project", unable),
-        Unit("unused", "commit", "project", nothing),
+        Unit("mutation", "project", unable),
+        Unit("unused", "project", nothing),
     )
     assert gated(work, units).statuses() == (
         ("mutation", ".", "skipped"),
@@ -306,7 +306,7 @@ def test_a_package_with_a_recorded_pass_is_left_out_of_the_next_run(
 
 
 def test_a_declared_verdict_is_reported_and_nothing_runs(work: Path) -> None:
-    types = Unit("types", "commit", "project", Verdict("skipped", "no uv.lock"))
+    types = Unit("types", "project", Verdict("skipped", "no uv.lock"))
     found = gated(work, (types,))
     (result,) = found.units
     assert (result.status, result.reason, result.key) == (
@@ -322,7 +322,7 @@ def test_only_the_chosen_units_of_the_tier_run(work: Path) -> None:
     units = (
         unit("format"),
         unit("lint"),
-        Unit("mutation", "release", "project", FAIL),
+        Unit("mutation", "project", FAIL),
     )
     found = gated(
         work, units, Selection("commit", checks=FrozenList(("lint",)))
@@ -362,7 +362,6 @@ def test_a_fingerprint_lost_during_the_run_ends_it_as_an_error(
 ) -> None:
     lint = Unit(
         "lint",
-        "commit",
         "project",
         Command(FrozenList(("edit", "broken"))),
         version=breaking,
@@ -383,8 +382,8 @@ def test_a_fingerprint_lost_during_the_run_ends_it_as_an_error(
 
 def test_a_unit_the_run_leaves_out_is_not_keyed(work: Path) -> None:
     write(work / "project/broken", "")
-    mutation = Unit("mutation", "release", "project", FAIL, version=breaking)
-    unpicked = Unit("types", "commit", "project", FAIL, version=breaking)
+    mutation = Unit("mutation", "project", FAIL, version=breaking)
+    unpicked = Unit("types", "project", FAIL, version=breaking)
     found = gated(
         work,
         (unit("lint"), mutation, unpicked),
@@ -399,7 +398,7 @@ def test_a_file_an_exception_names_is_read_by_both_sides(work: Path) -> None:
     write(work / "project/exceptions.toml", NAMED)
     write(work / "project/tests/test_core.py", "helper = 1\n")
     write(work / "project/tests/test_other.py", "other = 1\n")
-    unused = Unit("unused", "commit", "project", PASS, side="sources")
+    unused = Unit("unused", "project", PASS, side="sources")
     verify = Selection("commit", "verify")
     assert gated(work, (unused,)).statuses() == (("unused", ".", "passed"),)
     write(work / "project/tests/test_other.py", "other = 2\n")
@@ -696,7 +695,7 @@ def workspace() -> FakeGate:
         FrozenList((
             unit("format"),
             batch("lint", remaining),
-            Unit("types", "commit", "project", Verdict("skipped", "no lock")),
+            Unit("types", "project", Verdict("skipped", "no lock")),
             unit("test", FAIL),
         )),
         folders=FrozenList(("a", "b")),
@@ -765,7 +764,7 @@ def test_a_plan_that_cannot_be_made_is_an_error_told_on_stderr(
     lost = dry(work, unprintable, PLAN)
     assert (lost.status, lost.stdout) == (2, ERROR)
     assert_lines_name_the_fix(lost.stderr.splitlines())
-    failed = Unit("core", "commit", "project", Verdict("failed", "no metadata"))
+    failed = Unit("core", "project", Verdict("failed", "no metadata"))
     declared = dry(work, (failed,), PLAN)
     assert (declared.status, declared.stdout) == (2, ERROR)
     assert declared.stderr.startswith("core failed without running")
@@ -973,7 +972,7 @@ def sleeping(context: Context, _: FrozenList[str]) -> Verdict:
 
 
 def test_a_unit_past_its_budget_fails_with_its_time_and_log(work: Path) -> None:
-    slow = Unit("slow", "commit", "project", sleeping)
+    slow = Unit("slow", "project", sleeping)
     found = gated(work, (slow,), ceiling=1)
     (result,) = found.of("slow")
     assert result.status == "failed"
