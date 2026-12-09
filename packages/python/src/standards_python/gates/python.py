@@ -32,6 +32,7 @@ from checks.gates.shared import (
     ast_grep_report,
     duplication,
     into,
+    item_report,
     policed,
     repository_units,
     stopping,
@@ -693,14 +694,16 @@ def scanned(
     files: Sequence[str], context: Context, _: Sequence[str]
 ) -> Verdict:
     report = ast_grep_report(context, rule_scans(files, context))
+    items = item_report(context, files)
     return ruled(
         context,
         "rules",
         lambda: banned.run(
-            report,
+            ast_grep.named(
+                report, items, known(ast_grep.wanted(report, items))
+            ),
             texts(context.project, files),
             exceptions_at(context.project),
-            known(ast_grep.wanted(report)),
             STANDARD_MODULES,
         ),
     )

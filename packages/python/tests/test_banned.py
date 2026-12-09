@@ -140,3 +140,47 @@ def test_a_rule_exception_needs_a_finding_at_the_file_threshold() -> None:
     )
     assert FrozenList(found.rule for found in stale.findings) == (RULES, RULES)
     assert run("", ("other.py",), exceptions).status == 0
+
+
+def item(name: str, start: int, end: int) -> str:
+    return dumps({
+        "file": "src/a.py",
+        "range": {
+            "start": {"line": start, "column": 0},
+            "end": {"line": end, "column": 8},
+        },
+        "metaVariables": {"single": {"NAME": {"text": name}}},
+    })
+
+
+ITEMS: Final = "".join(
+    f"{line}\n"
+    for line in (item("Store", 0, 9), item("load", 1, 4), item("save", 5, 9))
+)
+
+
+def test_a_named_exception_excuses_only_the_python_items_it_names() -> None:
+    excepted = entry("src/a.py", GUARD) + 'names = ["Store.load"]\n'
+    report = "".join(
+        f"{finding('src/a.py', line, GUARD)}\n" for line in (2, 3, 6)
+    )
+    outcome = run(report, ("src/a.py",), load(excepted), ITEMS)
+    assert outcome.lines == (
+        f"src/a.py:7:5: {GUARD} {MESSAGE}",
+        "Found 1 issues",
+    )
+
+
+def test_a_named_python_item_without_a_finding_is_stale() -> None:
+    excepted = (
+        entry("src/a.py", GUARD) + 'names = ["Store.load", "Store.drop"]\n'
+    )
+    report = "".join(f"{finding('src/a.py', line, GUARD)}\n" for line in (2, 3))
+    outcome = run(report, ("src/a.py",), load(excepted), ITEMS)
+    assert outcome.lines == (
+        (
+            f"exceptions.toml (src/a.py, {GUARD}): names `Store.drop`, which"
+            " matches no finding; fix: remove the name"
+        ),
+        "Found 1 issues",
+    )

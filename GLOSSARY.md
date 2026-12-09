@@ -22,6 +22,8 @@ _Avoid_: presenter, props mapper
 
 **Rule**: A statement code must meet, such as a ruff code or an ast-grep rule id. An exception names the rule it waives.
 
+**Item name**: The dotted path of the named items around a finding, outermost first, such as `Store.load`. An impl's trait sits under the impl's type, as in `Config.Deserialize`. An exception with a `names` list excuses only the findings at those item names.
+
 **Check**: A named step that a language runs over a part, such as `lint` or `test`. It judges one or more rules.
 _Avoid_: unit, suite
 

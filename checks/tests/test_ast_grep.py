@@ -43,14 +43,49 @@ def parsed(*lines: str) -> FrozenList[ast_grep.Match]:
 
 
 def judged(
-    *lines: str, files: Sequence[str] = NO_FILES, exceptions: str | None = None
+    *lines: str,
+    files: Sequence[str] = NO_FILES,
+    exceptions: str | None = None,
+    items: Sequence[str] = (),
 ) -> FrozenList[Finding]:
     report = "".join(f"{line}\n" for line in lines)
+    listed = "".join(f"{line}\n" for line in items)
     return ast_grep.run(
-        ast_grep.Scanned(report, FrozenList(files), FrozenOrderedSet((RULE,))),
+        ast_grep.Scanned(
+            report, FrozenList(files), FrozenOrderedSet((RULE,)), listed
+        ),
         load(exceptions),
-        known(KINDS, ast_grep.wanted(report)),
+        known(KINDS, ast_grep.wanted(report, listed)),
     ).findings
+
+
+def item(name: str, start: tuple[int, int], end: tuple[int, int]) -> str:
+    start_line, start_column = start
+    end_line, end_column = end
+    return dumps({
+        "file": "src/a.rs",
+        "range": {
+            "start": {"line": start_line, "column": start_column},
+            "end": {"line": end_line, "column": end_column},
+        },
+        "metaVariables": {"single": {"NAME": {"text": name}}},
+    })
+
+
+def match_at(line: int, column: int = 14) -> str:
+    return record(range={"start": {"line": line, "column": column}})
+
+
+RUST_ITEMS: Final = (
+    item("Shell", (0, 0), (9, 1)),
+    item("ask", (1, 4), (4, 5)),
+    item("tell", (5, 4), (8, 5)),
+    item("top", (10, 0), (12, 1)),
+    item("Config", (14, 0), (16, 1)),
+    item("Deserialize", (14, 10), (14, 33)),
+    item("Collector", (17, 0), (19, 1)),
+    item("Visit", (17, 11), (17, 22)),
+)
 
 
 def test_a_match_prints_the_rules_note_as_its_fix() -> None:
@@ -186,3 +221,54 @@ def test_each_rule_reads_its_case_and_the_files_its_config_shares() -> None:
             )),
         }),
     )
+
+
+def test_a_named_exception_excuses_only_the_rust_items_it_names() -> None:
+    excepted = entry("src/a.rs", RULE) + 'names = ["Shell.ask"]\n'
+    found = judged(
+        match_at(2),
+        match_at(6),
+        match_at(11),
+        files=("src/a.rs",),
+        exceptions=excepted,
+        items=RUST_ITEMS,
+    )
+    assert found == (
+        Finding(RULE, MESSAGE, "src/a.rs", 7),
+        Finding(RULE, MESSAGE, "src/a.rs", 12),
+    )
+
+
+def test_a_match_outside_every_item_is_not_excused_by_names() -> None:
+    excepted = entry("src/a.rs", RULE) + 'names = ["top"]\n'
+    found = judged(
+        match_at(10),
+        match_at(13),
+        files=("src/a.rs",),
+        exceptions=excepted,
+        items=RUST_ITEMS,
+    )
+    assert found == (Finding(RULE, MESSAGE, "src/a.rs", 14),)
+
+
+def test_a_named_item_without_a_match_is_stale() -> None:
+    excepted = entry("src/a.rs", RULE) + 'names = ["Shell.ask", "gone"]\n'
+    (stale,) = judged(
+        match_at(2), files=("src/a.rs",), exceptions=excepted, items=RUST_ITEMS
+    )
+    assert stale.message == (
+        f"(src/a.rs, {RULE}) names `gone`, which matches no finding; fix:"
+        " remove the name"
+    )
+
+
+def test_an_impl_s_trait_is_named_under_the_impl_s_type() -> None:
+    excepted = entry("src/a.rs", RULE) + 'names = ["Config.Deserialize"]\n'
+    found = judged(
+        match_at(14, 10),
+        match_at(17, 11),
+        files=("src/a.rs",),
+        exceptions=excepted,
+        items=RUST_ITEMS,
+    )
+    assert found == (Finding(RULE, MESSAGE, "src/a.rs", 18),)
