@@ -1,0 +1,9 @@
+id: if-chain
+valid:
+  - "fn retry(attempts: u8, limit: u8) -> Retry { if attempts < limit { Retry::Again } else { Retry::Stop } }"
+  - "fn log(entry: Entry) { if entry.is_error() { report(entry); } }"
+  - "fn grade(score: Score) -> Grade { match score.band() { Band::High => Grade::Merit, Band::Middle => Grade::Pass, Band::Low => Grade::Fail } }"
+  - "fn notify(event: Option<Event>) { if let Some(event) = event { send(event); } }"
+invalid:
+  - "fn grade(score: u8, pass: u8, merit: u8) -> Grade { if score >= merit { Grade::Merit } else if score >= pass { Grade::Pass } else { Grade::Fail } }"
+  - "fn notify(event: Option<Event>, fallback: Option<Event>) { if let Some(event) = event { send(event); } else if let Some(fallback) = fallback { send(fallback); } }"

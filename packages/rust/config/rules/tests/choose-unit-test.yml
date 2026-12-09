@@ -1,0 +1,10 @@
+id: choose-unit
+valid:
+  - "fn is_empty(&self) -> bool { matches!(self.items.as_slice(), []) }"
+  - "fn write(path: &Path) -> Result<(), Lost> { fs::write(path, BODY).map_err(Lost::Write) }"
+  - "fn first(&self) -> Option<Seq> { self.seqs.first().copied() }"
+  - "fn found(&self) -> Found { match self.items.first() { Some(_) => Found::Present, None => Found::Missing } }"
+invalid:
+  - "fn found(&self) -> Option<()> { self.items.first().map(|_| ()) }"
+  - "fn check(hit: Option<()>) -> Hit { Hit::from(hit) }"
+  - "struct Scan { seen: std::option::Option<()> }"
