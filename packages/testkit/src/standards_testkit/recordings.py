@@ -44,8 +44,8 @@ EDITS: Final = (
     | pygit2.enums.FileStatus.WT_TYPECHANGE
 )
 
-type Statuses = dict[str, int]
-type Watched = list[tuple[FrozenList[str], Finished]]
+type Statuses = Mapping[str, int]
+type Watched = Sequence[tuple[FrozenList[str], Finished]]
 
 
 class Gate(Protocol):
@@ -113,26 +113,33 @@ def stale(
     )
 
 
-def watching(tools: Tools, *, seen: Watched) -> Tools:
-    def run(invocation: Invocation) -> Finished:
-        done = tools.run(invocation)
-        seen.append((named(invocation.argv), done))
+@final
+class Watch:
+    __slots__: Sequence[str] = ("seen", "watched")
+
+    def __init__(self, tools: Tools) -> None:
+        self.watched = tools
+        self.seen = FrozenList[tuple[FrozenList[str], Finished]]()
+
+    def run(self, invocation: Invocation) -> Finished:
+        done = self.watched.run(invocation)
+        self.seen += ((named(invocation.argv), done),)
         return done
 
-    return Tools(run=run, locate=tools.locate)
+    def tools(self) -> Tools:
+        return Tools(run=self.run, locate=self.watched.locate)
 
 
 def statuses_of(seen: Watched, *, texts: Mapping[str, bytes]) -> Statuses:
-    printed = {
+    printed = FrozenOrderedDict({
         name: done.status
         for name, text in texts.items()
         for _, done in seen
         if text and done.stdout == text
-    }
-    return {
-        **printed,
-        **{name: done.status for names, done in seen for name in names},
-    }
+    })
+    return printed | FrozenOrderedDict(
+        (name, done.status) for names, done in seen for name in names
+    )
 
 
 def gated(language: str) -> Gate:
@@ -183,10 +190,8 @@ def made(recorder: Recorder, *, case: Case, project: Path, gate: Gate) -> str:
     _ = pygit2.init_repository(str(project))
     tracked(project)
     recorder.prepare(project)
-    seen: Watched = []
-    logs = Path(
-        gate(project, unit=case.unit, tools=watching(recorder.tools, seen=seen))
-    )
+    watch = Watch(recorder.tools)
+    logs = Path(gate(project, unit=case.unit, tools=watch.tools()))
     unchanged(project)
     places = FrozenOrderedDict({
         str(logs.resolve()): LOGS,
@@ -199,7 +204,7 @@ def made(recorder: Recorder, *, case: Case, project: Path, gate: Gate) -> str:
         for name, text in logged(recorder, logs=logs).items()
     )
     versions = read_pins(STANDARDS).versions
-    statuses = statuses_of(seen, texts=written(recorder, logs=logs))
+    statuses = statuses_of(watch.seen, texts=written(recorder, logs=logs))
     return encoded(
         recording_of(
             texts,
@@ -218,7 +223,7 @@ def record(
     )
     write(
         recorder.folder,
-        files={
+        files=FrozenOrderedDict({
             f"{name}{SUFFIX}": made(
                 recorder,
                 case=case,
@@ -226,6 +231,6 @@ def record(
                 gate=gate,
             )
             for name, case in chosen.items()
-        },
+        }),
     )
     return FrozenList(chosen)

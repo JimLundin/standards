@@ -5,7 +5,13 @@ from urllib.parse import quote
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
-from checks.base.schema import JsonValue, Malformed, Schema, valid
+from checks.base.schema import (
+    EMPTY_MAPPING,
+    JsonValue,
+    Malformed,
+    Schema,
+    valid,
+)
 from checks.base.values import Outcome, absolute
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
@@ -30,7 +36,7 @@ def oxlint_override(entry: ExceptionEntry) -> str:
     rule = oxlint_rule(entry.rule)
     if not rule:
         return ""
-    files, key = dumps([entry.path]), dumps(rule)
+    files, key = dumps(FrozenList((entry.path,))), dumps(rule)
 
     return f'\t\t{{ files: {files}, rules: {{ {key}: "off" }} }},\n'
 
@@ -146,15 +152,15 @@ def oxlint_config(
         placed.placements, exceptions=applied, texts=texts
     ) + typescript_layers.ui_overrides(placed.placements)
     layered = (
-        {
+        FrozenOrderedDict({
             (OXLINT_AUDIT_IMPORTS if audit else OXLINT_IMPORTS): (
                 oxlint_layer_config(
                     imports, layer_rules=layer, exceptions=applied
                 )
             )
-        }
+        })
         if layer
-        else {}
+        else EMPTY_MAPPING
     )
     configs = FrozenOrderedDict({
         OXLINT_AUDIT if audit else OXLINT_CONFIG: source,
@@ -194,7 +200,7 @@ def stryker_config_of(
     return StrykerConfig(
         fields=fields,
         mutate=FrozenList(fields.get("mutate", ())),
-        vitest=fields.get("vitest", {}),
+        vitest=fields.get("vitest", EMPTY_MAPPING),
     )
 
 

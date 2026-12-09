@@ -15,7 +15,7 @@ from ast import (
 from ast import alias as import_alias
 from ast import keyword as keyword_argument
 from typing import Final
-lazy from collections.abc import Container, Iterator, Mapping
+lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from checks.base.schema import Wanted
 from checks.rules.repository.drift import (
@@ -39,12 +39,14 @@ lazy from checks.base.exceptions import Issue
 lazy from checks.base.schema import TomlValue
 
 from standards_python.rules.catalog import PYTHON_RULES
-from standards_python.rules.pyproject import PYPROJECT, load_pyproject
-lazy from standards_python.rules.pyproject import (
+from standards_python.rules.pyproject import (
+    PYPROJECT,
     Basedpyright,
-    ImportLinter,
-    Ruff,
+    RuffLint,
+    TidyImports,
+    load_pyproject,
 )
+lazy from standards_python.rules.pyproject import ImportLinter, Ruff
 
 WEAK: Final = FrozenOrderedSet((
     "off",
@@ -60,36 +62,40 @@ WEAK: Final = FrozenOrderedSet((
 
 def ruff_drift(standard: Ruff, *, project: Ruff) -> Iterator[Issue]:
     path, key = "pyproject.toml", "tool.ruff.lint"
-    standard_lint = standard.get("lint", {})
-    project_lint = project.get("lint", {})
+    standard_lint = standard.get("lint", RuffLint())
+    project_lint = project.get("lint", RuffLint())
     yield from missing(
         path,
         key=f"{key}.select",
-        standard=standard_lint.get("select", []),
-        project=project_lint.get("select", []),
+        standard=standard_lint.get("select", ()),
+        project=project_lint.get("select", ()),
     )
     yield from extra(
         path,
         key=f"{key}.ignore",
-        project=project_lint.get("ignore", []),
-        standard=standard_lint.get("ignore", []),
+        project=project_lint.get("ignore", ()),
+        standard=standard_lint.get("ignore", ()),
     )
-    standard_files = standard_lint.get("per-file-ignores", {})
-    for glob, rules in project_lint.get("per-file-ignores", {}).items():
+    standard_files = standard_lint.get(
+        "per-file-ignores", FrozenOrderedDict[str, Sequence[str]]()
+    )
+    for glob, rules in project_lint.get(
+        "per-file-ignores", FrozenOrderedDict[str, Sequence[str]]()
+    ).items():
         yield from extra(
             path,
             key=f"{key}.per-file-ignores.{glob}",
             project=rules,
-            standard=standard_files.get(glob, []),
+            standard=standard_files.get(glob, ()),
         )
     banned = "flake8-tidy-imports"
-    standard_tidy = standard_lint.get(banned, {})
-    project_tidy = project_lint.get(banned, {})
+    standard_tidy = standard_lint.get(banned, TidyImports())
+    project_tidy = project_lint.get(banned, TidyImports())
     yield from missing(
         path,
         key=f"{key}.{banned}.banned-api",
-        standard=FrozenList(standard_tidy.get("banned-api", {})),
-        project=FrozenList(project_tidy.get("banned-api", {})),
+        standard=FrozenList(standard_tidy.get("banned-api", ())),
+        project=FrozenList(project_tidy.get("banned-api", ())),
     )
     hidden = FrozenList(("extend-ignore", "extend-per-file-ignores", "exclude"))
     yield from present(path, data=project_lint, keys=hidden, prefix=key)
@@ -275,7 +281,8 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
         yield from ruff_drift(standard.ruff, project=project.ruff)
     if project.basedpyright:
         yield from basedpyright_drift(
-            standard.basedpyright or {}, project=project.basedpyright
+            standard.basedpyright or Basedpyright(),
+            project=project.basedpyright,
         )
     yield from unused_drift(snapshot, vulture=project.vulture)
     yield from missing(

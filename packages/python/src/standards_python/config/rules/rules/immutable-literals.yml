@@ -25,6 +25,8 @@ utils:
   needle:
     precedes: { regex: "^(in|not in)$" }
     inside: { kind: comparison_operator }
+  spread:
+    inside: { any: [{ kind: dictionary_splat }, { kind: list_splat }] }
   set-haystack:
     kind: set
     follows: { regex: "^(in|not in)$" }
@@ -44,3 +46,4 @@ rule:
       - matches: compared-list
       - matches: needle
       - matches: set-haystack
+      - matches: spread

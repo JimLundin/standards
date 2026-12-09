@@ -38,6 +38,10 @@ valid:
   - |
     def checked(row: int) -> bool:
         return row in {1, 2} or row not in {3}
+  - |
+    def merged(base: Mapping[str, int], names: Sequence[str]) -> Mapping[str, int]:
+        return FrozenOrderedDict({**base, **{name: 1 for name in names}})
+  - "listed = FrozenList((*[1, 2], 3))"
 invalid:
   - "listed = [1, 2]"
   - "mapped = {'one': 1}"

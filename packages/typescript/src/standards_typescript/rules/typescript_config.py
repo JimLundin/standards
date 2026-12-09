@@ -52,14 +52,16 @@ class OxlintConfig:
         default_factory=FrozenOrderedDict[str, JsonValue]
     )
     ignore_patterns: Sequence[str] = field(
-        default=(), metadata={"alias": "ignorePatterns"}
+        default=(), metadata=FrozenOrderedDict({"alias": "ignorePatterns"})
     )
 
 
 @final
 @record
 class OxlintInspection:
-    extends_standard: bool = field(metadata={"alias": "extendsStandard"})
+    extends_standard: bool = field(
+        metadata=FrozenOrderedDict({"alias": "extendsStandard"})
+    )
     project: Sequence[OxlintConfig] = ()
     standard: Sequence[OxlintConfig] = ()
 
@@ -127,5 +129,5 @@ def oxlint_config_of(
 class TsConfig:
     compiler_options: Mapping[str, JsonValue] = field(
         default_factory=FrozenOrderedDict[str, JsonValue],
-        metadata={"alias": "compilerOptions"},
+        metadata=FrozenOrderedDict({"alias": "compilerOptions"}),
     )

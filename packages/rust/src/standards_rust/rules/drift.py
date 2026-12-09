@@ -2,7 +2,7 @@ from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.exceptions import Issue
-from checks.base.schema import Records, Wanted, accepted, decoded
+from checks.base.schema import EMPTY_MAPPING, Records, Wanted, accepted, decoded
 from checks.base.values import required, text
 from checks.rules.repository.drift import (
     Configuration,
@@ -95,8 +95,16 @@ def rust_lint_drift(
     standard: CargoLints, *, project: CargoLints
 ) -> Iterator[Issue]:
     for group, wanted, actual in (
-        ("rust", standard.get("rust", {}), project.get("rust", {})),
-        ("clippy", standard.get("clippy", {}), project.get("clippy", {})),
+        (
+            "rust",
+            standard.get("rust", EMPTY_MAPPING),
+            project.get("rust", EMPTY_MAPPING),
+        ),
+        (
+            "clippy",
+            standard.get("clippy", EMPTY_MAPPING),
+            project.get("clippy", EMPTY_MAPPING),
+        ),
     ):
         key = f"lints.{group}"
         for name, value in wanted.items():

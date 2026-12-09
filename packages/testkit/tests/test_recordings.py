@@ -13,14 +13,13 @@ from standards_testkit.recorded import Output, Recording, encoded, named
 from standards_testkit.recordings import (
     Gate,
     Recorder,
-    Watched,
+    Watch,
     decoded,
     gated,
     record,
     recorded,
     stale,
     statuses_of,
-    watching,
 )
 from standards_testkit.worktrees import repository, write
 
@@ -81,14 +80,14 @@ def ruffed(invocation: Invocation) -> Finished:
 
 
 def test_watching_keeps_each_run_under_the_files_its_argv_names() -> None:
-    seen: Watched = []
-    watched = watching(faked(ruffed), seen=seen)
+    watch = Watch(faked(ruffed))
+    watched = watch.tools()
     argv = FrozenList(("ruff", "--output-format=json", "/l/ruff.json", "x"))
     done = watched.run(Invocation(argv=argv, cwd="/", env=FrozenOrderedDict()))
-    assert seen == [(named(argv), done)]
+    assert watch.seen == ((named(argv), done),)
     assert watched.locate("ruff", environment={}) == "ruff"
     texts = {"out.json": b"/l/ruff.json x", "none.json": b""}
-    assert statuses_of(seen, texts=texts) == {
+    assert statuses_of(watch.seen, texts=texts) == {
         "out.json": 1,
         "ruff": 1,
         "json": 1,
@@ -102,12 +101,10 @@ def test_the_gate_runs_the_unit_in_process_through_its_tools(
 ) -> None:
     work = repository(tmp_path)
     write(work, files={"pyproject.toml": "[project]\n"})
-    seen: Watched = []
-    logs = gated("python")(
-        work, unit="lint", tools=watching(AT_PINS, seen=seen)
-    )
+    watch = Watch(AT_PINS)
+    logs = gated("python")(work, unit="lint", tools=watch.tools())
     assert Path(logs).is_dir()
-    assert any(names == ("uv", "--version") for names, _ in seen)
+    assert any(names == ("uv", "--version") for names, _ in watch.seen)
 
 
 def logging(tmp_path: Path, edit: str = "") -> Gate:

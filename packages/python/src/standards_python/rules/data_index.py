@@ -380,7 +380,7 @@ def subscriptions(
 ) -> Iterator[Subscript]:
     return runtime_nodes(
         tree,
-        bindings={},
+        bindings=FrozenOrderedDict(),
         annotations=FrozenOrderedSet(
             id(node) for annotation in annotations for node in walk(annotation)
         ),

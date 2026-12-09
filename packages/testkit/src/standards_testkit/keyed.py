@@ -83,7 +83,7 @@ def derived(
             language=language,
             standards="tree",
             toolchain="uv 0.13.8",
-            tools=FrozenOrderedDict({check: tool} if tool else {}),
+            tools=FrozenOrderedDict(((check, tool),) if tool else ()),
             input_key=generated,
         ),
         check=check,

@@ -1,8 +1,9 @@
 from dataclasses import replace
 from enum import Enum
+from itertools import groupby
 from pathlib import PurePosixPath
 from typing import Final, final
-lazy from collections.abc import Iterator, Mapping, Sequence
+lazy from collections.abc import Iterable, Iterator, Mapping, Sequence
 
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
@@ -98,12 +99,28 @@ def package_of(roots: Mapping[str, str], *, path: str) -> tuple[str, str]:
     )
 
 
-def grouped[K](pairs: Sequence[tuple[K, str]]) -> Grouped[K]:
-    found: dict[K, dict[str, None]] = {}
-    for key, value in pairs:
-        _ = found.setdefault(key, {}).setdefault(value)
+def key_of[K, V](pair: tuple[K, V]) -> K:
+    key, _ = pair
+    return key
+
+
+def gathered[K, V](
+    pairs: Iterable[tuple[K, V]],
+) -> FrozenOrderedDict[K, FrozenList[V]]:
+    listed = FrozenList(pairs)
+    keys = FrozenOrderedSet(key for key, _ in listed)
+    rank = FrozenOrderedDict((key, index) for index, key in enumerate(keys))
+    ordered = sorted(listed, key=lambda pair: rank[key_of(pair)])
     return FrozenOrderedDict(
-        (key, FrozenList(values)) for key, values in found.items()
+        (key, FrozenList(value for _, value in group))
+        for key, group in groupby(ordered, key=key_of)
+    )
+
+
+def grouped[K](pairs: Sequence[tuple[K, str]]) -> Grouped[K]:
+    return FrozenOrderedDict(
+        (key, FrozenList(FrozenOrderedSet(values)))
+        for key, values in gathered(pairs).items()
     )
 
 
@@ -152,24 +169,30 @@ class Workspace:
         )
 
 
+def document_references(
+    document: Document, *, roots: Mapping[str, str]
+) -> Iterator[tuple[str, Reference]]:
+    root, package = package_of(roots, path=document.path)
+    tested = in_tests(document.path, root=root)
+    for occurrence in document.occurrences:
+        yield (
+            occurrence.symbol,
+            Reference(
+                package=package,
+                path=document.path,
+                tested=tested,
+                occurrence=occurrence,
+            ),
+        )
+
+
 def listed_references(
     documents: Sequence[Document], *, roots: Mapping[str, str]
 ) -> FrozenOrderedDict[str, FrozenList[Reference]]:
-    found: dict[str, list[Reference]] = {}
-    for document in documents:
-        root, package = package_of(roots, path=document.path)
-        tested = in_tests(document.path, root=root)
-        for occurrence in document.occurrences:
-            found.setdefault(occurrence.symbol, []).append(
-                Reference(
-                    package=package,
-                    path=document.path,
-                    tested=tested,
-                    occurrence=occurrence,
-                )
-            )
-    return FrozenOrderedDict(
-        (name, FrozenList(listed)) for name, listed in found.items()
+    return gathered(
+        pair
+        for document in documents
+        for pair in document_references(document, roots=roots)
     )
 
 

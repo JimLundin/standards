@@ -7,7 +7,7 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
 from checks.base.exceptions import load as load_exceptions
 from checks.base.package_json import PackageManifest
-from checks.base.schema import Malformed, valid
+from checks.base.schema import EMPTY_MAPPING, Malformed, valid
 from checks.plan import suites
 from checks.plan.declaration import Command
 from checks.plan.results import UnitResult
@@ -62,7 +62,10 @@ def gated(
         SUBPROCESSES,
         command=Command(
             argv=FrozenList((executable, "-m", "checks", mode)),
-            env=FrozenOrderedDict({**os.environ, **(environment or {})}),
+            env=FrozenOrderedDict({
+                **os.environ,
+                **(environment or EMPTY_MAPPING),
+            }),
             cwd=str(project.parent),
         ),
         log=str(output),

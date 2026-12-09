@@ -3,7 +3,14 @@ from json import dumps
 from typing import Final, Literal, NotRequired, TypedDict
 
 from checks.base.exceptions import FLAKY
-from checks.base.schema import JsonValue, Malformed, Schema, TomlValue, valid
+from checks.base.schema import (
+    EMPTY_MAPPING,
+    JsonValue,
+    Malformed,
+    Schema,
+    TomlValue,
+    valid,
+)
 from standards_runtime.collections import FrozenList
 lazy from checks.base.exceptions import Exceptions
 
@@ -185,7 +192,7 @@ def nextest_retries(document: NextestConfig | Malformed) -> bool:
     return "retries" in config or any(
         "retries" in profile
         or any("retries" in entry for entry in profile.get("overrides", ()))
-        for profile in config.get("profile", {}).values()
+        for profile in config.get("profile", EMPTY_MAPPING).values()
     )
 
 

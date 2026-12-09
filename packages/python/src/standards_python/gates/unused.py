@@ -157,7 +157,7 @@ def findings(
     loaded: Sequence[tuple[str, str]] = (),
 ) -> FrozenList[str] | None:
     CORE.update(_is_test_file=no_test_file, _ignore_variable=ignored_variable)
-    NOQA.update({"ignore_line": no_noqa})
+    NOQA.update(ignore_line=no_noqa)
     scan = scanner()
     if scan is None:
         return None

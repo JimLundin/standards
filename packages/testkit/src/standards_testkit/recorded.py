@@ -28,14 +28,17 @@ class Recording:
 
 
 def encoded(recording: Recording) -> str:
-    fields = {
-        "tools": {**recording.tools},
-        "outputs": {
-            name: {"status": output.status, "text": output.text}
+    fields = FrozenOrderedDict({
+        "tools": recording.tools,
+        "outputs": FrozenOrderedDict({
+            name: FrozenOrderedDict({
+                "status": output.status,
+                "text": output.text,
+            })
             for name, output in recording.outputs.items()
-        },
-    }
-    return f"{dumps(fields, indent=2, sort_keys=True)}\n"
+        }),
+    })
+    return f"{dumps(fields, indent=2, sort_keys=True, default=dict)}\n"
 
 
 def stale_pins(

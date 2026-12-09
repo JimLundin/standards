@@ -19,7 +19,13 @@ from checks.base.package_json import (
     PackageManifest,
     load_package_json,
 )
-from checks.base.schema import InvalidInputError, Malformed, Records, valid
+from checks.base.schema import (
+    EMPTY_MAPPING,
+    InvalidInputError,
+    Malformed,
+    Records,
+    valid,
+)
 from checks.base.sides import LANGUAGES, side_of
 from checks.base.values import Outcome, Verdict, required
 from checks.gates.judging import (
@@ -312,8 +318,8 @@ def declared_packages(project: str) -> FrozenList[str]:
     except InvalidInputError:
         return FrozenList()
     return FrozenList((
-        *(found.get("dependencies") or {}),
-        *(found.get("devDependencies") or {}),
+        *(found.get("dependencies") or EMPTY_MAPPING),
+        *(found.get("devDependencies") or EMPTY_MAPPING),
     ))
 
 
@@ -882,7 +888,7 @@ def type_aware(oxlint: Oxlint, *, tsgolint: str) -> FrozenOrderedDict[str, str]:
     context = oxlint.context
     if not Path(context.project, COMPILER).is_file():
         return FrozenOrderedDict({TSGOLINT_PATH: tsgolint})
-    scripts = {"PATH": str(Path(executable).parent)}
+    scripts = FrozenOrderedDict({"PATH": str(Path(executable).parent)})
     launcher = present(
         context.tools.locate(TSGOLINT, environment=scripts),
         missing=Verdict(

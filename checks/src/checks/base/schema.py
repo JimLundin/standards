@@ -1,5 +1,5 @@
 from datetime import date, datetime, time
-from typing import Annotated, Final, TypeIs, final
+from typing import Annotated, Final, Never, TypeIs, final
 lazy from collections.abc import Mapping, Sequence
 
 from pydantic import BeforeValidator, ConfigDict, Field, with_config
@@ -131,6 +131,7 @@ def valid[T](record: T | Malformed, *, origin: str = "") -> T:
 
 
 ABSENT: Final = object()
+EMPTY_MAPPING: Final = FrozenOrderedDict[str, Never]()
 
 
 def is_record[T](

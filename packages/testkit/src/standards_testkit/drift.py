@@ -2,6 +2,7 @@ from typing import NamedTuple
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import Issue
+from checks.base.schema import EMPTY_MAPPING
 from checks.rules.repository.drift import Snapshot
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
@@ -49,5 +50,5 @@ def bare(
         files=FrozenList(files or FrozenList(project)),
         project=FrozenOrderedDict(project),
         standards=FrozenOrderedDict(standards),
-        resolved=FrozenOrderedDict(resolved or {}),
+        resolved=FrozenOrderedDict(resolved or EMPTY_MAPPING),
     )

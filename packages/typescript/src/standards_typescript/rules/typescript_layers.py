@@ -6,7 +6,7 @@ from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import MANIFEST, Manifests, load_package_json
-from checks.base.schema import Malformed, valid
+from checks.base.schema import EMPTY_MAPPING, Malformed, valid
 from checks.base.sides import tests_of
 from checks.base.values import Outcome, listing, matches, normalized, required
 from standards_runtime.collections import (
@@ -162,7 +162,7 @@ def manifests(files: Sequence[str]) -> FrozenList[str]:
 def package_at(manifests: Manifests, *, folder: str) -> Package | Unknown:
     path = manifest(folder)
     data = load_package_json(manifests.get(path), path=path)
-    standards = data.get("standards") or {}
+    standards = data.get("standards") or EMPTY_MAPPING
     value = standards.get("layer")
     layer = named_layer(value) if value is not None else UNDECLARED
     if layer is None:
@@ -250,14 +250,14 @@ def run(files: Sequence[str], *, manifests: Manifests, ui: bool) -> Outcome:
                 if placement.package.layer == Layer.UI
             )
         )
-    items = [
+    items = FrozenList(
         Mapped(
             layer=placement.package.layer,
             folder=placement.package.folder or ".",
             path=placement.file,
         )
         for placement in found.placements
-    ]
+    )
     return listing((dumps(items),))
 
 
@@ -305,35 +305,38 @@ def core_paths(allowed: Sequence[str]) -> FrozenList[object]:
         ()
         if "effect" in kept
         else (
-            {
+            FrozenOrderedDict({
                 "name": "effect",
                 "importNames": FrozenList(HASHED),
                 "message": UNORDERED,
-            },
+            }),
         )
     )
     return FrozenList((
         *barrel,
         *(
-            {
+            FrozenOrderedDict({
                 "name": name,
                 "allowImportNames": FrozenList(names),
                 "message": CORE,
-            }
+            })
             for name, names in kept.items()
         ),
-        *({"name": f"effect/{name}", "message": UNORDERED} for name in HASHED),
+        *(
+            FrozenOrderedDict({"name": f"effect/{name}", "message": UNORDERED})
+            for name in HASHED
+        ),
     ))
 
 
 def import_pattern(
     group: Sequence[str], *, message: str
 ) -> Mapping[str, object]:
-    return {
+    return FrozenOrderedDict({
         "group": FrozenList(group),
         "caseSensitive": True,
         "message": message,
-    }
+    })
 
 
 def core_rule(
@@ -358,16 +361,22 @@ def core_rule(
         ),
         *modules(allowed),
     )
-    return {
-        "paths": [*core_paths(allowed), *local_paths(relative, message=CORE)],
-        "patterns": [
-            {**import_pattern(group, message=CORE), "allowTypeImports": True}
-        ],
-    }
+    return FrozenOrderedDict({
+        "paths": FrozenList((
+            *core_paths(allowed),
+            *local_paths(relative, message=CORE),
+        )),
+        "patterns": FrozenList((
+            FrozenOrderedDict({
+                **import_pattern(group, message=CORE),
+                "allowTypeImports": True,
+            }),
+        )),
+    })
 
 
 def scoped(files: Sequence[str], *, excluded: Sequence[str], rules: str) -> str:
-    excluded_files = dumps([*excluded, *LINT_EXCLUSIONS])
+    excluded_files = dumps(FrozenList((*excluded, *LINT_EXCLUSIONS)))
     return (
         f'\t\t{{"files": {dumps(FrozenList(files))}, "excludeFiles": {excluded_files},'
         f' "rules": {rules}}},\n'
@@ -384,30 +393,39 @@ LAYER_LINT_RULES: Final = FrozenOrderedSet(
 
 
 def imports(rule: object) -> str:
-    return dumps({IMPORT_RULE: ["error", rule]})
+    return dumps(
+        FrozenOrderedDict({IMPORT_RULE: FrozenList(("error", rule))}),
+        default=dict,
+    )
 
 
 def ui_bans(*, mount: bool = False) -> str:
     browser = FrozenList(
         name for name in BROWSER if not mount or name != "document"
     )
-    return dumps({
-        GLOBAL_RULE: [
-            "error",
-            *({"message": IN_BROWSER, "name": name} for name in browser),
-        ],
-        PROPERTY_RULE: [
-            "error",
-            *(
-                {
-                    "message": IN_BROWSER,
-                    "object": "globalThis",
-                    "property": name,
-                }
-                for name in browser
-            ),
-        ],
-    })
+    return dumps(
+        FrozenOrderedDict({
+            GLOBAL_RULE: FrozenList((
+                "error",
+                *(
+                    FrozenOrderedDict({"message": IN_BROWSER, "name": name})
+                    for name in browser
+                ),
+            )),
+            PROPERTY_RULE: FrozenList((
+                "error",
+                *(
+                    FrozenOrderedDict({
+                        "message": IN_BROWSER,
+                        "object": "globalThis",
+                        "property": name,
+                    })
+                    for name in browser
+                ),
+            )),
+        }),
+        default=dict,
+    )
 
 
 def folder_glob(folder: str) -> str:
@@ -455,25 +473,32 @@ def layer_rule(
         for glob in (name, f"{name}/**")
     )
     paths = (
-        [
-            {
+        FrozenList((
+            FrozenOrderedDict({
                 "name": "react",
                 "importNames": FrozenList(EFFECT_HOOKS),
                 "message": IN_ATOMS,
-            }
-        ]
+            }),
+        ))
         if package.layer == Layer.UI
-        else []
+        else FrozenList()
     )
-    patterns = [import_pattern(group, message=message)] if group else []
-    rule = {
+    patterns = (
+        FrozenList((import_pattern(group, message=message),))
+        if group
+        else FrozenList()
+    )
+    rule = FrozenOrderedDict({
         key: value
         for key, value in (
-            ("paths", [*paths, *local_paths(relative, message=message)]),
+            (
+                "paths",
+                FrozenList((*paths, *local_paths(relative, message=message))),
+            ),
             ("patterns", patterns),
         )
         if value
-    }
+    })
     return rule or None
 
 
@@ -486,8 +511,10 @@ def denied_layers(layer: Layer) -> FrozenOrderedSet[Layer]:
 
 def local_paths(
     names: Sequence[str], *, message: str
-) -> FrozenList[dict[str, str]]:
-    return FrozenList({"name": name, "message": message} for name in names)
+) -> FrozenList[FrozenOrderedDict[str, str]]:
+    return FrozenList(
+        FrozenOrderedDict({"name": name, "message": message}) for name in names
+    )
 
 
 def specifiers(syntax: SyntaxNode) -> FrozenList[str]:
@@ -650,7 +677,7 @@ def shell_overrides(placed: Sequence[Placement]) -> str:
     packages = packages_of(placed)
     return "".join(
         (
-            f'\t\t{{"files": {dumps([folder_glob(package.folder)])},'
+            f'\t\t{{"files": {dumps(FrozenList((folder_glob(package.folder),)))},'
             f' "excludeFiles": {dumps(FrozenList(nested_in(package, packages=packages)))},'
             f' "rules": {{"{NODE_MODULES_RULE}": "off"}}}},\n'
         )

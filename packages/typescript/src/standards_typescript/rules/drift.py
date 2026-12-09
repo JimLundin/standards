@@ -146,7 +146,7 @@ def option_names(option: JsonValue) -> Iterator[str]:
 
 
 def restricted(value: RuleSetting | None) -> FrozenList[str]:
-    options = value[1:] if isinstance(value, list) else []
+    options = value[1:] if isinstance(value, list) else FrozenList()
     return FrozenList(
         name for option in options for name in option_names(option)
     )

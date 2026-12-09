@@ -3,6 +3,7 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import load_package_json
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import normalized, reach, required
 from standards_runtime.collections import (
     FrozenList,
@@ -103,7 +104,9 @@ def mapped(
 ) -> FrozenList[str] | None:
     path = manifest(folder)
     declared = load_package_json(project.manifests.get(path), path=path)
-    found = subpath(declared.get("imports") or {}, specifier=specifier)
+    found = subpath(
+        declared.get("imports") or EMPTY_MAPPING, specifier=specifier
+    )
     return (
         present(project, target=str(PurePosixPath(folder, found)))
         if found is not None
