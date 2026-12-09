@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 from typing import Final, final
-lazy from collections.abc import Callable, Iterator, Sequence
+lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -44,8 +44,9 @@ from checks.runtime.cache import cache_root
 from checks.runtime.git import repository
 from checks.runtime.keying import context_of, declared, keyed
 from checks.runtime.stream import emit
-lazy from checks.plan.declaration import Context, Sources, Step, Unit
+lazy from checks.plan.declaration import Context, Sources, Step, Tools, Unit
 lazy from checks.plan.results import Kind, Status
+lazy from checks.plan.selection import Mode
 lazy from checks.plan.suites import Suite
 lazy from checks.runtime.git import Repository
 lazy from checks.runtime.keying import Declared, Keyed
@@ -84,6 +85,16 @@ class Session:
     repo: Repository | None
     recorded: FrozenOrderedSet[str]
     durations: Path
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Remote:
+    folder: str
+    mode: Mode
+    environment: Mapping[str, str]
+    tools: Tools
+    tell: Callable[[str], object]
 
 
 @final
@@ -367,19 +378,38 @@ def through(session: Session, state: State) -> State:
     return after
 
 
-def complained(host: Host, failed: Failure | None, prefix: str = "") -> None:
+def complained(
+    tell: Callable[[str], object], failed: Failure | None, prefix: str = ""
+) -> None:
     if failed is None:
         return
-    told = f"{prefix}{failed.operation} failed: {failed.diagnostic}\n"
-    _ = host.tell(told)
+    _ = tell(f"{prefix}{failed.operation} failed: {failed.diagnostic}\n")
 
 
-def fetched(repo: Repository | None, run: Run, host: Host) -> Lookup:
+def unstored(repo: Repository, remote: Remote) -> int:
+    if not notes.unpushed(repo):
+        return 0
+    failed = notes.push(repo, remote.environment, tools=remote.tools)
+    if failed is None:
+        return 0
+    complained(remote.tell, failed, f"{UNSTORED}: ")
+    for key in notes.unpushed(repo):
+        _ = remote.tell(f"{UNSTORED}: {key} {notes.described(repo, key)}\n")
+    return 2
+
+
+def synced(remote: Remote, launch: Callable[[Failure | None], int]) -> int:
+    repo = repository(remote.folder)
     if repo is None:
-        return Lookup(None)
-    failed = notes.fetch(repo, run.environment, absent_ok=True)
-    complained(host, failed)
-    return Lookup(notes.lookup(repo), fetched=failed is None)
+        return launch(None)
+    failed = notes.fetch(
+        repo, remote.environment, absent_ok=True, tools=remote.tools
+    )
+    complained(remote.tell, failed)
+    status = launch(failed)
+    if remote.mode != "run":
+        return status
+    return max(status, unstored(repo, remote))
 
 
 def unread(found: Lookup, run: Run) -> FrozenList[str]:
@@ -395,15 +425,7 @@ def unread(found: Lookup, run: Run) -> FrozenList[str]:
     )
 
 
-def stored(session: Session) -> Failure | None:
-    repo = session.repo
-    running = session.run.selection.mode == "run"
-    environment = session.run.environment
-    return notes.push(repo, environment) if running and repo else None
-
-
 def finished(session: Session, state: State) -> int:
-    complained(session.host, stored(session), f"{UNSTORED}: ")
     status = run_status(state.statuses, state.errors)
     emit(
         session.host.write,
@@ -457,9 +479,11 @@ def carried(session: Session, state: State) -> State:
     return through(session, state)
 
 
-def run(started: Run, host: Host) -> int:
+def run(started: Run, host: Host, unfetched: Failure | None = None) -> int:
     repo = repository(started.project)
-    found = fetched(repo, started, host)
+    found = (
+        Lookup(notes.lookup(repo), unfetched is None) if repo else Lookup(None)
+    )
     context = context_of(started)
     kept = durations.location(repo, started)
     session = Session(

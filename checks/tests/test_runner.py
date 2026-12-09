@@ -7,6 +7,20 @@ lazy from collections.abc import Mapping
 
 import pygit2
 import pytest
+from checks.base.git_index import File, project
+from checks.base.sides import LANGUAGES
+from checks.base.values import Verdict
+from checks.gates.shared import repository_units
+from checks.plan.declaration import Command, Finished, Invocation, Tools, Unit
+from checks.plan.results import RunResult, UnitResult
+from checks.plan.selection import Selection
+from checks.plan.units import package_inputs
+from checks.plan.verdicts import NOT_STARTED
+from checks.runtime import notes, pool
+from checks.runtime.git import git, repository
+from checks.runtime.package import Package, Run
+from checks.runtime.process import SUBPROCESSES, logged
+from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.fakes import ABSENT, PASS, PINS, Told, unit
 from standards_testkit.fixes import assert_lines_name_the_fix
@@ -23,28 +37,15 @@ from standards_testkit.runner import (
     read,
     recorded,
     started,
+    synced_run,
     told,
     write,
 )
-
-from checks.base.git_index import File, project
-from checks.base.sides import LANGUAGES
-from checks.base.values import Verdict
-from checks.gates.shared import repository_units
-from checks.plan.declaration import Command, Finished, Invocation, Tools, Unit
-from checks.plan.results import RunResult, UnitResult
-from checks.plan.selection import Selection
-from checks.plan.units import package_inputs
-from checks.plan.verdicts import NOT_STARTED
-from checks.runtime import notes, pool
-from checks.runtime.git import git, repository
-from checks.runtime.package import Package, Run
-from checks.runtime.process import SUBPROCESSES, logged
-from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
-from tests.test_keys import NAMED
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
+
+from tests.test_keys import NAMED
 
 FAIL: Final = Command(FrozenList(("fail",)))
 EDIT: Final = Command(FrozenList(("edit", "app.py")))
@@ -590,24 +591,25 @@ def test_recorded_passes_are_pushed_to_origin_at_the_end(work: Path) -> None:
     assert notes.lookup(origin) == tuple(recorded(work))
     gate = FakeGate(FrozenList((unit("lint"),)))
     there = replace(started(work, gate), project=str(cloned(work)))
-    assert run(there, host(work)) == 0
+    assert synced_run(there, host(work)) == 0
     assert told(work, 0).statuses() == (("lint", ".", "recorded"),)
 
 
-def test_passes_that_cannot_be_pushed_are_told_and_do_not_fail_the_run(
+def test_passes_that_cannot_be_pushed_fail_the_run_and_are_named(
     work: Path,
 ) -> None:
     repo = repository(str(work / "project"))
     assert repo is not None
     _ = repo.remotes.create("origin", str(work / "missing.git"))
     found = gated(work, (unit("lint"),))
-    assert found.status == 0
+    assert found.status == 2
     assert found.stderr.startswith("git fetch failed: ")
     assert f"\n{UNSTORED}: git push failed: " in found.stderr
-    assert len(recorded(work)) == 1
+    ((key, message),) = recorded(work).items()
+    assert found.stderr.endswith(f"\n{UNSTORED}: {key} {message}\n")
     again = gated(work, (unit("lint"),))
-    assert again.stderr.startswith("git fetch failed: ")
-    assert f"\n{UNSTORED}: git push failed: " in again.stderr
+    assert again.status == 2
+    assert again.stderr.endswith(f"\n{UNSTORED}: {key} {message}\n")
 
 
 def test_a_failed_run_pushes_the_passes_recorded_before_it(work: Path) -> None:

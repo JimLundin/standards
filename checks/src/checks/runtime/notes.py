@@ -3,9 +3,12 @@ from dataclasses import dataclass
 from typing import Final, final
 lazy from collections.abc import Iterable, Mapping
 
-from ordered.types import FrozenList
+from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.runtime.git import annotate, annotated, git, has_remote, top
+from checks.plan.declaration import Invocation
+from checks.runtime.git import IDENTITY, annotate, annotated, has_remote, top
+from checks.runtime.process import SUBPROCESSES
+lazy from checks.plan.declaration import Finished, Tools
 lazy from checks.runtime.git import Repository
 
 REF: Final = "refs/notes/checks"
@@ -29,16 +32,29 @@ def redacted(diagnostic: str) -> str:
     return USERINFO.sub("***@", diagnostic).strip()
 
 
+def git(
+    repo: Repository,
+    environment: Mapping[str, str],
+    tools: Tools,
+    *arguments: str,
+) -> Finished:
+    argv = FrozenList(("git", *IDENTITY, *arguments))
+    return tools.run(
+        Invocation(argv, top(repo), FrozenOrderedDict(environment))
+    )
+
+
 def attempt(
     repo: Repository,
     environment: Mapping[str, str],
+    tools: Tools,
     operation: str,
     *arguments: str,
 ) -> Failure | None:
-    done = git(environment, top(repo), *arguments)
-    if done.returncode == 0:
+    done = git(repo, environment, tools, *arguments)
+    if done.status == 0:
         return None
-    return Failure(f"git {operation}", redacted(done.stderr))
+    return Failure(f"git {operation}", redacted(done.stderr.decode()))
 
 
 def has_origin(repo: Repository) -> bool:
@@ -47,6 +63,15 @@ def has_origin(repo: Repository) -> bool:
 
 def lookup(repo: Repository) -> FrozenList[str] | None:
     return annotated(repo, REF)
+
+
+def unpushed(repo: Repository) -> FrozenList[str]:
+    held = frozenset(annotated(repo, FETCHED) or ())
+    return FrozenList(key for key in lookup(repo) or () if key not in held)
+
+
+def described(repo: Repository, key: str) -> str:
+    return ", ".join(repo.lookup_note(key, REF).message.splitlines())
 
 
 def record(
@@ -60,44 +85,59 @@ def record(
 
 
 def probed(
-    repo: Repository, environment: Mapping[str, str], failed: Failure
+    repo: Repository,
+    environment: Mapping[str, str],
+    tools: Tools,
+    failed: Failure,
 ) -> Failure | None:
     probe = git(
-        environment, top(repo), "ls-remote", "--exit-code", "origin", REF
+        repo, environment, tools, "ls-remote", "--exit-code", "origin", REF
     )
-    if probe.returncode == REF_ABSENT:
+    if probe.status == REF_ABSENT:
         return None
-    told = (failed.diagnostic, redacted(probe.stderr))
+    told = (failed.diagnostic, redacted(probe.stderr.decode()))
     return Failure(failed.operation, "\n".join(filter(None, told)))
 
 
 def fetch(
-    repo: Repository, environment: Mapping[str, str], *, absent_ok: bool = False
+    repo: Repository,
+    environment: Mapping[str, str],
+    *,
+    absent_ok: bool = False,
+    tools: Tools = SUBPROCESSES,
 ) -> Failure | None:
     if not has_origin(repo):
         return None
-    failed = attempt(repo, environment, "fetch", "fetch", "origin", REFSPEC)
+    fetching = ("fetch", "fetch", "origin", REFSPEC)
+    failed = attempt(repo, environment, tools, *fetching)
     if failed is not None:
-        return probed(repo, environment, failed) if absent_ok else failed
+        return probed(repo, environment, tools, failed) if absent_ok else failed
     merge = ("notes", f"--ref={REF}", "merge", "-q", "-s", UNION, FETCHED)
-    return attempt(repo, environment, "notes merge", *merge)
+    return attempt(repo, environment, tools, "notes merge", *merge)
 
 
 def pushed(
-    repo: Repository, environment: Mapping[str, str], attempts: int
+    repo: Repository,
+    environment: Mapping[str, str],
+    tools: Tools,
+    attempts: int,
 ) -> Failure | None:
-    failed = attempt(repo, environment, "push", "push", "origin", REF)
+    failed = attempt(repo, environment, tools, "push", "push", "origin", REF)
     if failed is None:
         return None
-    _ = fetch(repo, environment)
-    return pushed(repo, environment, attempts - 1) if attempts > 1 else failed
+    _ = fetch(repo, environment, tools=tools)
+    if attempts > 1:
+        return pushed(repo, environment, tools, attempts - 1)
+    return failed
 
 
 def push(
     repo: Repository,
     environment: Mapping[str, str],
     attempts: int = PUSH_ATTEMPTS,
+    *,
+    tools: Tools = SUBPROCESSES,
 ) -> Failure | None:
     if not has_origin(repo):
         return None
-    return pushed(repo, environment, attempts)
+    return pushed(repo, environment, tools, attempts)

@@ -30,11 +30,12 @@ from checks.runtime.pins import (
     unpinned,
 )
 from checks.runtime.process import SUBPROCESSES
-from checks.runtime.runner import Host
+from checks.runtime.runner import Host, Remote, synced
 from checks.runtime.runner import run as run_part
 from checks.runtime.shell import Shell
 lazy from checks.plan.parts import Part, Parts
 lazy from checks.plan.selection import Mode, Stage
+lazy from checks.runtime.notes import Failure
 lazy from checks.runtime.pins import Pins
 
 LANGUAGES: Final = "standards.languages"
@@ -122,7 +123,7 @@ def launched(
         tools=shell.tools,
         environment=shell.environment,
     )
-    return run_part(started, host(shell, pins))
+    return run_part(started, host(shell, pins), shell.unfetched)
 
 
 def checked(part: Part, selection: Selection, shell: Shell, pins: Pins) -> int:
@@ -209,16 +210,27 @@ def staged(
     return statuses
 
 
+def concluded(
+    mode: Mode,
+    parts: Sequence[Part],
+    shell: Shell,
+    pins: Pins,
+    failed: Failure | None,
+) -> int:
+    placed = replace(shell, unfetched=failed)
+    statuses = staged(mode, parts, placed, pins)
+    complain(failures(mode, statuses))
+    return max(statuses.values(), default=0)
+
+
 def all_checked(shell: Shell, mode: Mode, parts: Sequence[Part]) -> int:
     pins = pinned(mode, shell)
     if pins is None:
         return 2
     environment = shell.environment | selected(pins)
-    statuses = staged(
-        mode, parts, replace(shell, environment=environment), pins
-    )
-    complain(failures(mode, statuses))
-    return max(statuses.values(), default=0)
+    placed = replace(shell, environment=environment)
+    remote = Remote(shell.folder, mode, environment, shell.tools, shell.tell)
+    return synced(remote, partial(concluded, mode, parts, placed, pins))
 
 
 def parser() -> ArgumentParser:
