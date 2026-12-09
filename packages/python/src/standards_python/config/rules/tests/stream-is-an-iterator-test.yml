@@ -1,0 +1,38 @@
+id: stream-is-an-iterator
+valid:
+  - |
+    def lines_of(source: Path) -> Iterator[str]:
+        with source.open(encoding="utf-8") as handle:
+            for line in handle:
+                yield line.rstrip("\n")
+  - |
+    async def ticks(count: int) -> AsyncIterator[int]:
+        for tick in range(count):
+            yield tick
+  - |
+    def opened(path: str) -> Generator[int, None, None]:
+        yield len(path)
+  - |
+    def ticks(count):
+        yield from range(count)
+  - |
+    def doubled(values: tuple[int, ...]) -> tuple[int, ...]:
+        def inner():
+            yield 1
+        return tuple(value * 2 for value in values)
+  - |
+    def opened(path: str) -> collections.abc.Iterator[int]:
+        yield len(path)
+invalid:
+  - |
+    def lines_of(source: Path) -> Iterable[str]:
+        with source.open(encoding="utf-8") as handle:
+            for line in handle:
+                yield line.rstrip("\n")
+  - |
+    def doubled(values: tuple[int, ...]) -> tuple[int, ...]:
+        return (value * 2 for value in values)
+  - |
+    async def ticks(count: int) -> Sequence[int]:
+        for tick in range(count):
+            yield tick

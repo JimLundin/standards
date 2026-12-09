@@ -1,0 +1,49 @@
+id: consume-iterator-once
+language: python
+severity: error
+message: "`$NAME` is an iterator, and the second statement that traverses it finds it empty"
+note: "collect it once with `FrozenList($NAME)` where it is built, and traverse the collection"
+metadata:
+  category: banned
+utils:
+  traverses:
+    any:
+      - kind: for_statement
+        has:
+          field: right
+          pattern: $NAME
+      - any:
+          - kind: expression_statement
+          - kind: return_statement
+          - kind: assert_statement
+        has:
+          stopBy: end
+          kind: call
+          all:
+            - has:
+                field: function
+                regex: "^(list|tuple|sorted|sum|min|max|any|all|FrozenList|frozenset|set|dict)$"
+            - has:
+                field: arguments
+                has:
+                  stopBy: end
+                  kind: identifier
+                  pattern: $NAME
+rule:
+  kind: expression_statement
+  has:
+    kind: assignment
+    all:
+      - has:
+          field: left
+          kind: identifier
+          pattern: $NAME
+      - has:
+          field: right
+          matches: built-iterator
+  precedes:
+    stopBy: end
+    matches: traverses
+    precedes:
+      stopBy: end
+      matches: traverses

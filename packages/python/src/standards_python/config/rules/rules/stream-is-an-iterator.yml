@@ -1,0 +1,28 @@
+id: stream-is-an-iterator
+language: python
+severity: error
+message: "this function streams, and its return annotation promises a value a caller could walk twice"
+note: "annotate it `Iterator[...]`, `AsyncIterator[...]`, `Generator[...]` or `AsyncGenerator[...]`: one pass consumes a stream"
+metadata:
+  category: banned
+rule:
+  kind: function_definition
+  has:
+    field: return_type
+    not:
+      regex: "^((typing|collections[.]abc|abc)[.])?(Iterator|AsyncIterator|Generator|AsyncGenerator)\\b"
+  any:
+    - has:
+        field: body
+        has:
+          stopBy:
+            kind: function_definition
+          kind: yield
+    - has:
+        field: body
+        has:
+          stopBy:
+            kind: function_definition
+          kind: return_statement
+          has:
+            kind: generator_expression

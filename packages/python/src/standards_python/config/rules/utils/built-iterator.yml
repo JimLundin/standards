@@ -1,0 +1,9 @@
+id: built-iterator
+language: python
+rule:
+  any:
+    - kind: generator_expression
+    - kind: call
+      has:
+        field: function
+        regex: "^(iter|map|filter|zip|enumerate|reversed|itertools[.]\\w+|accumulate|batched|chain|combinations|combinations_with_replacement|compress|count|cycle|dropwhile|filterfalse|groupby|islice|pairwise|permutations|product|repeat|starmap|takewhile|zip_longest)$"
