@@ -1,8 +1,0 @@
-id: construct-item-foreign-type
-language: rust
-severity: error
-message: "a type in an `extern` block"
-note: "call a Rust crate that wraps the foreign type"
-rule:
-  kind: associated_type
-  matches: in-foreign-block

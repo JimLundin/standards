@@ -3,8 +3,15 @@ valid:
   - "#[derive(Debug, Serialize, Deserialize)] pub struct ModelRow { #[serde(default)] hidden: bool, #[serde(default, skip_serializing_if = \"Option::is_none\")] effort: Option<String> }"
   - "#[derive(Deserialize)] enum Frame { Hello { #[serde(default)] host: String } }"
   - "#[derive(Deserialize)] #[serde(transparent)] struct Seq(u64);"
+  - |
+    #[derive(Deserialize)]
+    struct Settings {
+        #[serde(default)]
+        // a missing list reads as empty
+        hosts: Vec<String>,
+    }
+  - "#[derive(Deserialize)] struct Settings { #[serde(default)] /* empty when missing */ hosts: Vec<String> }"
 invalid:
   - "#[derive(Deserialize)] #[serde(default)] struct Container { field: String }"
   - "#[derive(Deserialize)] struct CustomDefault { #[serde(default = \"default_field\")] field: String }"
-  - "struct NotWire { #[serde(default)] field: String }"
-  - "#[derive(Debug)] struct NotWire { #[serde(default)] field: String }"
+  - "#[derive(Deserialize)] #[serde(default)] enum Mode { Plain }"

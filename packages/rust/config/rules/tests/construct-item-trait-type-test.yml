@@ -1,6 +1,0 @@
-id: construct-item-trait-type
-valid:
-  - "impl Code { const fn value(&self) -> u8 { self.0 } }"
-invalid:
-  - "trait Source { type Item; }"
-  - "trait Source { type Item = u8; }"

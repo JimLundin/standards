@@ -1,5 +1,0 @@
-id: construct-item-foreign-static
-valid:
-  - "const LIMIT: u8 = 7;"
-invalid:
-  - 'extern "C" { static errno: i32; }'

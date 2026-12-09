@@ -1,8 +1,0 @@
-id: construct-item-trait-unsafe
-language: rust
-severity: error
-message: "an `unsafe trait`"
-note: "write the behaviour as functions over an enum of ours, which a `match` dispatches"
-rule:
-  kind: trait_item
-  regex: '^(pub(\([^)]*\))?\s+)?unsafe\b'

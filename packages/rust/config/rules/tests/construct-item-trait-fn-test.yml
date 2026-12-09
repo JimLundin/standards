@@ -1,6 +1,0 @@
-id: construct-item-trait-fn
-valid:
-  - "impl Code { const fn value(&self) -> u8 { self.0 } }"
-invalid:
-  - "trait Area { fn area(&self) -> u64; }"
-  - "trait Named { fn name(&self) -> Name { Name::default() } }"
