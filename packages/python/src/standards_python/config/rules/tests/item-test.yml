@@ -1,0 +1,9 @@
+id: item
+valid:
+  - "size = 2"
+  - "print(lambda: 2)"
+invalid:
+  - "def socket(): pass"
+  - "class Listener: pass"
+  - "@final\nclass Listener: pass"
+  - "@pytest.mark.parametrize('size', list(map(int, sizes)))\ndef test_size(size): pass"

@@ -487,7 +487,10 @@ def test_rules_reports_what_ast_grep_matched(root: Path) -> None:
     write(root, {"a.py": "x = 1\n"})
     match = {
         "file": "a.py",
-        "range": {"start": {"line": 0, "column": 0}},
+        "range": {
+            "start": {"line": 0, "column": 0},
+            "end": {"line": 0, "column": 5},
+        },
         "ruleId": "for-range-len",
         "message": "use enumerate",
         "metadata": {},

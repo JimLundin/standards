@@ -1,0 +1,11 @@
+id: item
+valid:
+  - "const size = 2;"
+  - "sizes.map((size) => size + 1);"
+invalid:
+  - "function socket() {}"
+  - "class Listener { socket() {} }"
+  - "interface Listener {}"
+  - "type Size = number;"
+  - "enum Side { Left }"
+  - "const socket = () => 1;"

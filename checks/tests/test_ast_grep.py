@@ -19,7 +19,10 @@ NO_FILES: Final = FrozenList[str]()
 def fields(**changed: object) -> Mapping[str, object]:
     return {
         "file": "src/a.rs",
-        "range": {"start": {"line": 2, "column": 4}},
+        "range": {
+            "start": {"line": 2, "column": 4},
+            "end": {"line": 2, "column": 9},
+        },
         "ruleId": RULE,
         "severity": "error",
         "note": None,
@@ -59,21 +62,27 @@ def judged(
     ).findings
 
 
-def item(name: str, start: tuple[int, int], end: tuple[int, int]) -> str:
+def spanned(
+    start: tuple[int, int], end: tuple[int, int]
+) -> Mapping[str, object]:
     start_line, start_column = start
     end_line, end_column = end
-    return dumps({
-        "file": "src/a.rs",
-        "range": {
-            "start": {"line": start_line, "column": start_column},
-            "end": {"line": end_line, "column": end_column},
-        },
-        "metaVariables": {"single": {"NAME": {"text": name}}},
-    })
+    return {
+        "start": {"line": start_line, "column": start_column},
+        "end": {"line": end_line, "column": end_column},
+    }
+
+
+def item(name: str, start: tuple[int, int], end: tuple[int, int]) -> str:
+    return record(
+        range=spanned(start, end),
+        ruleId=ast_grep.ITEM,
+        metaVariables={"single": {"NAME": {"text": name}}},
+    )
 
 
 def match_at(line: int, column: int = 14) -> str:
-    return record(range={"start": {"line": line, "column": column}})
+    return record(range=spanned((line, column), (line, column + 5)))
 
 
 RUST_ITEMS: Final = (
@@ -272,3 +281,10 @@ def test_an_impl_s_trait_is_named_under_the_impl_s_type() -> None:
         items=RUST_ITEMS,
     )
     assert found == (Finding(RULE, MESSAGE, "src/a.rs", 18),)
+
+
+def test_an_item_that_binds_no_name_reports_its_line() -> None:
+    with pytest.raises(
+        InvalidInputError, match=r"^item line 1: the item binds no \$NAME$"
+    ):
+        _ = judged(match_at(2), files=("src/a.rs",), items=(record(),))

@@ -693,8 +693,9 @@ def rule_scans(files: Sequence[str], context: Context) -> FrozenList[Scan]:
 def scanned(
     files: Sequence[str], context: Context, _: Sequence[str]
 ) -> Verdict:
-    report = ast_grep_report(context, rule_scans(files, context))
-    items = item_report(context, files)
+    scans = rule_scans(files, context)
+    report = ast_grep_report(context, scans)
+    items = item_report(context, scans)
     return ruled(
         context,
         "rules",

@@ -1,0 +1,42 @@
+id: item
+language: rust
+severity: hint
+message: "an item an exception's `names` can list"
+note: "name a finding by the dotted path of the items around it, outermost first, such as `Listener.socket`"
+utils:
+  named-item:
+    any:
+      - any:
+          - kind: function_item
+          - kind: function_signature_item
+          - kind: struct_item
+          - kind: enum_item
+          - kind: union_item
+          - kind: trait_item
+          - kind: mod_item
+          - kind: const_item
+          - kind: static_item
+          - kind: type_item
+          - kind: macro_definition
+        has: { field: name, pattern: $NAME }
+      - kind: impl_item
+        has: { stopBy: { kind: declaration_list }, matches: impl-type-name, pattern: $NAME }
+  trait-name:
+    inside: { kind: impl_item, field: trait }
+    any:
+      - { kind: type_identifier, pattern: $NAME }
+      - { kind: scoped_type_identifier, has: { field: name, pattern: $NAME } }
+      - kind: generic_type
+        has:
+          field: type
+          any:
+            - { kind: type_identifier, pattern: $NAME }
+            - { kind: scoped_type_identifier, has: { field: name, pattern: $NAME } }
+rule:
+  any:
+    - matches: named-item
+    - matches: trait-name
+    - kind: attribute_item
+      precedes:
+        stopBy: { not: { any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }] } }
+        matches: named-item
