@@ -1281,7 +1281,10 @@ def vitested(check: str, context: Context, _: Sequence[str]) -> Verdict:
     report.unlink(missing_ok=True)
     status = started(
         appended(
-            node_commands.vitest_argv(config, report.as_posix()),
+            (
+                *node_commands.vitest_argv(config, report.as_posix()),
+                f"--maxWorkers={context.jobs}",
+            ),
             context.project,
             log_of(context, check),
         ),
@@ -1305,7 +1308,13 @@ def test_units(context: Context) -> FrozenList[Unit]:
     if not Path(context.project, MANIFEST).is_file():
         return FrozenList()
     return FrozenList((
-        Unit("test", "project", partial(vitested, "test"), tools=VITEST_TOOLS),
+        Unit(
+            "test",
+            "project",
+            partial(vitested, "test"),
+            tools=VITEST_TOOLS,
+            parallel=True,
+        ),
     ))
 
 
@@ -1356,7 +1365,13 @@ class Stryker:
         path.unlink(missing_ok=True)
         config = self.configured((kind, path.as_posix()))
         status = appended(
-            node_commands.stryker_argv(config, flags), self.context.project, log
+            (
+                *node_commands.stryker_argv(config, flags),
+                "--concurrency",
+                str(self.context.jobs),
+            ),
+            self.context.project,
+            log,
         )
         return started(status, NO_NODE)
 
@@ -1525,6 +1540,7 @@ def mutation_units(context: Context) -> FrozenList[Unit]:
             tools=STRYKER_TOOLS,
             packages=sources,
             reached=partial(mutation_reach, sources),
+            parallel=True,
         ),
     ))
 

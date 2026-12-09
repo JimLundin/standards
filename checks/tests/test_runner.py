@@ -35,7 +35,7 @@ from checks.plan.results import RunResult, UnitResult
 from checks.plan.selection import Selection
 from checks.plan.units import package_inputs
 from checks.plan.verdicts import NOT_STARTED
-from checks.runtime import notes
+from checks.runtime import notes, pool
 from checks.runtime.git import git, repository
 from checks.runtime.package import Package, Run
 from checks.runtime.process import logged, present
@@ -966,3 +966,25 @@ def test_the_core_plans_keys_records_and_verifies_a_fixture_language(
         ("lint", "lib", "unproven"),
         ("lint", "app", "unproven"),
     )
+
+
+def test_a_parallel_unit_is_given_every_free_slot_and_others_none(
+    work: Path,
+) -> None:
+    given: list[int] = []
+
+    def seen(context: Context, _: FrozenList[str]) -> Verdict:
+        given.append(context.jobs)
+        return Verdict("passed")
+
+    units = (
+        Unit("test", "project", seen, parallel=True),
+        Unit("lint", "project", seen),
+    )
+    assert gated(work, units).status == 0
+    assert given == [pool.cores(), 1]
+    slots = work / "cache/standards/slots"
+    assert len(list(slots.iterdir())) == pool.cores()
+    with pool.granted(None, None, slots):
+        assert gated(work, (Unit("format", "project", seen),)).status == 0
+    assert given == [pool.cores(), 1, 1]

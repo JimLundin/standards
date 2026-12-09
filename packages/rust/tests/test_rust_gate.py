@@ -773,7 +773,7 @@ def run_call(given: Context, *extra: str) -> str:
         *extra,
         "--no-fail-fast --no-tests=warn --hide-progress-bar --status-level pass",
         f"--tool-config-file standards:{Path(given.logs, 'nextest.toml')}",
-        "--final-status-level flaky --run-ignored all",
+        "--final-status-level flaky --run-ignored all --test-threads 1",
     ))
 
 
@@ -815,7 +815,10 @@ def test_doctest_runs_the_documentation_tests_with_the_release_cases(
 ) -> None:
     given = context(nextest)
     assert ran(given, "doctest") == Verdict("passed")
-    assert last_call(nextest) == f"{TOOLCHAIN} test --doc --quiet"
+    assert (
+        last_call(nextest)
+        == f"{TOOLCHAIN} test --doc --quiet -- --test-threads=1"
+    )
     assert recorded(nextest, "proptests") == ("1024",)
     monkeypatch.setenv("TEST_STATUS", "101")
     assert ran(given, "doctest") == Verdict("failed")
@@ -1032,7 +1035,7 @@ def test_mutation_runs_cargo_mutants(
     options, output = mutants_call(release)
     assert options == (
         f"{TOOLCHAIN} mutants --config {STANDARDS}/packages/rust/config/mutants.toml"
-        " --profile test --test-tool nextest"
+        " --profile test --test-tool nextest --jobs 1"
     )
     assert Path(output).parent == Path(given.logs)
     assert recorded(release, "proptests") == ("32",)
@@ -1065,12 +1068,12 @@ def test_mutation_keeps_the_project_s_own_config_and_profile(
     _ = ran(given, "mutation")
     options, _ = mutants_call(release)
     assert options == (
-        f"{TOOLCHAIN} mutants --config {STANDARDS}/packages/rust/config/mutants.toml --test-tool nextest"
+        f"{TOOLCHAIN} mutants --config {STANDARDS}/packages/rust/config/mutants.toml --test-tool nextest --jobs 1"
     )
     write(release, {".cargo/mutants.toml": ""})
     _ = ran(given, "mutation")
     options, _ = mutants_call(release)
-    assert options == f"{TOOLCHAIN} mutants --test-tool nextest"
+    assert options == f"{TOOLCHAIN} mutants --test-tool nextest --jobs 1"
 
 
 def test_mutation_skips_without_cargo_or_its_tool_and_fails_when_cargo_cannot_start(

@@ -784,8 +784,12 @@ def nextested(check: str, context: Context, selected: Sequence[str]) -> Verdict:
         return undecoded(context, check, error)
     status = started(
         appended(
-            cargo_commands.nextest_argv(
-                cargo_of(context), selected, config.as_posix()
+            (
+                *cargo_commands.nextest_argv(
+                    cargo_of(context), selected, config.as_posix()
+                ),
+                "--test-threads",
+                str(context.jobs),
             ),
             context.project,
             log_of(context, check),
@@ -802,7 +806,14 @@ def nextested(check: str, context: Context, selected: Sequence[str]) -> Verdict:
 @stopping
 def doctested(context: Context, _: Sequence[str]) -> Verdict:
     status = appended(
-        (*cargo_of(context), "test", "--doc", "--quiet"),
+        (
+            *cargo_of(context),
+            "test",
+            "--doc",
+            "--quiet",
+            "--",
+            f"--test-threads={context.jobs}",
+        ),
         context.project,
         log_of(context, "doctest"),
         environment(**PROPTEST_CASES),
@@ -847,6 +858,7 @@ def tests(context: Context) -> FrozenList[Unit]:
             "packages",
             partial(nextested, "test"),
             version=runner_version,
+            parallel=True,
         ),
         *doctests(context),
     ))
@@ -854,7 +866,9 @@ def tests(context: Context) -> FrozenList[Unit]:
 
 def doctests(context: Context) -> FrozenList[Unit]:
     return FrozenList(
-        (Unit("doctest", "project", doctested),) if has_library(context) else ()
+        (Unit("doctest", "project", doctested, parallel=True),)
+        if has_library(context)
+        else ()
     )
 
 
@@ -912,6 +926,8 @@ def mutants_run(
                 *cargo_of(context),
                 "mutants",
                 *options,
+                "--jobs",
+                str(context.jobs),
                 "--output",
                 output.as_posix(),
             ),
@@ -980,6 +996,7 @@ def releases(context: Context) -> FrozenList[Unit]:
             "packages",
             mutated,
             tools=FrozenList(("CARGO_MUTANTS",)),
+            parallel=True,
         ),
         Unit(
             "unused-dependencies",
