@@ -1,0 +1,42 @@
+id: static-str
+language: rust
+severity: error
+message: "`&'static str` is written here, outside a row struct that a `const` table holds"
+note: "take a `&str` from the caller, return an owned `String`, or name the cases in an enum; `&'static str` stays only as a field of a struct that is the row type of a `const` table beside it, `const DEVICES: &[Row]`, and is built nowhere but in that table"
+utils:
+  table-of-rows:
+    kind: const_item
+    has:
+      field: type
+      kind: reference_type
+      has:
+        field: type
+        kind: array_type
+        has: { field: element, kind: type_identifier, pattern: $ROW }
+  built-outside-table:
+    kind: struct_expression
+    has: { field: name, pattern: $ROW }
+    not:
+      inside: { stopBy: end, matches: table-of-rows }
+  table-row:
+    all:
+      - kind: struct_item
+      - has: { field: name, pattern: $ROW }
+      - any:
+          - precedes: { stopBy: end, matches: table-of-rows }
+          - follows: { stopBy: end, matches: table-of-rows }
+      - not:
+          inside:
+            has: { stopBy: end, matches: built-outside-table }
+rule:
+  kind: reference_type
+  all:
+    - has: { kind: lifetime, regex: ^'static$ }
+    - has: { field: type, regex: ^str$ }
+  not:
+    inside:
+      kind: field_declaration
+      field: type
+      inside:
+        kind: field_declaration_list
+        inside: { matches: table-row }
