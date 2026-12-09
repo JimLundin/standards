@@ -1,0 +1,13 @@
+id: guard-fallback
+valid:
+  - "fn write(item: Option<Item>) -> Label { match item { Some(item) if matches!(item.kind(), Kind::Write) => Label::Write, other => Label::of(other) } }"
+  - "fn changed(current: Status, next: Status) -> Change { match current { current if current != next => Change::Yes, _ => Change::No } }"
+  - "fn label(item: Item, change: &Change) -> Label { match (item, change) { (Item::Tool { call, .. }, Change::Finish(id)) if &call == id => Label::Done, (request, _) if matches!(request.kind(), Kind::Write) => Label::Write, item => item.label() } }"
+  - "fn feed(welcome: Welcome, subscribe: Subscribe) -> Reply { match welcome { Welcome { epoch, .. } if epoch == subscribe.epoch => Reply::Replay, Welcome { epoch, .. } => Reply::Close(epoch) } }"
+  - "fn plain(seq: Option<Seq>) -> Label { match seq { Some(_) => Label::Some, None => Label::None } }"
+invalid:
+  - "fn reply(hello: Option<Hello>, token: AuthToken, mode: Mode) -> Reply { match (hello, mode) { (Some(hello), _) if hello.token == token => Reply::Welcome, (Some(_), Mode::Strict) => Reply::Refuse, (Some(_), Mode::Open) => Reply::Guest, (None, _) => Reply::Refuse } }"
+  - "fn admit(open: Option<Open>, token: AuthToken) -> Result<Hello, Refusal> { match open { Some(Open::Hello(hello)) if hello.token == token => Ok(hello), Some(Open::Hello(_)) => Err(Refusal::WrongToken), Some(Open::Subscribe(_)) | None => Err(Refusal::NoHello) } }"
+  - "fn write(item: Option<Item>) -> Label { match item { Some(item) if matches!(item.kind(), Kind::Write) => Label::Write, Some(_) | None => Label::Other } }"
+  - "fn pick(seq: Option<Seq>, last: Seq) -> Label { match seq { Some(seq) if seq > last => Label::New, _ if last.is_first() => Label::First, None => Label::None, Some(seq) if seq == last => Label::Same } }"
+  - "fn feed(welcome: Welcome, subscribe: Subscribe) -> Reply { match welcome { Welcome { epoch, .. } if epoch == subscribe.epoch => Reply::Replay, Welcome { epoch, .. } if epoch > subscribe.epoch => Reply::Close, Welcome { .. } => Reply::Wait } }"
