@@ -678,7 +678,10 @@ def test_mutation_reports_the_mutants_that_survived(
     assert not (tools / "mutants/old").exists()
     assert uv_calls(tools) == (
         "run --frozen -q python -c import os; os.fork",
-        "run --frozen -q mutmut run app.core.x_* app.core.x\u01c1*",
+        (
+            "run --frozen -q mutmut run --max-children 1"
+            " app.core.x_* app.core.x\u01c1*"
+        ),
         f"run --frozen -q python -c {MUTMUT_DIFFS} src/app/core.py",
     )
     assert "mutmut ran" in log(given, "mutation")
@@ -811,7 +814,8 @@ def test_mutation_leaves_the_shell_unmutated(
     _, run, _ = uv_calls(tools)
     assert run.startswith("run --frozen -q python -c import sys; ")
     shell_last = (
-        "src/app/__main__.py src/app/shell/[[]io].py -- app.__main__.x_*"
+        "src/app/__main__.py src/app/shell/[[]io].py -- --max-children 1"
+        " app.__main__.x_*"
         " app.__main__.x\u01c1* app.core.model.x_* app.core.model.x\u01c1*"
         " app.shell.[io].x_* app.shell.[io].x\u01c1*"
     )

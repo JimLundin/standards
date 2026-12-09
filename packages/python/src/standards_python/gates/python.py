@@ -545,8 +545,10 @@ def shell_only(context: Context, sources: Sequence[str]) -> FrozenList[str]:
     return FrozenList(path for path in sources if purity.in_shell(path, cores))
 
 
-def mutmut_run(shell: Sequence[str], modules: Sequence[str]) -> FrozenList[str]:
-    names = mutant_patterns(modules)
+def mutmut_run(
+    shell: Sequence[str], modules: Sequence[str], jobs: int
+) -> FrozenList[str]:
+    names = ("--max-children", str(jobs), *mutant_patterns(modules))
     if not shell:
         return FrozenList((*UV_RUN, "mutmut", "run", *names))
     patterns = FrozenList(map(glob.escape, shell))
@@ -573,7 +575,9 @@ def mutated(
     succeeded(started(probe, NO_UV), NO_FORK)
     removed(Path(context.project, "mutants").as_posix())
     run_log = Path(context.logs, "mutmut-run")
-    status = appended(mutmut_run(shell, modules), context.project, str(run_log))
+    status = appended(
+        mutmut_run(shell, modules, context.jobs), context.project, str(run_log)
+    )
     told_run = run_log.read_bytes()
     with Path(log_of(context, "mutation")).open("ab") as log:
         _ = log.write(told_run)
@@ -637,6 +641,7 @@ def mutation(context: Context, sources: Sequence[str]) -> FrozenList[Unit]:
             partial(mutated, sources) if locked(context) else NO_LOCK,
             packages=FrozenList(sources),
             reached=reach_inputs,
+            parallel=True,
         ),
     ))
 

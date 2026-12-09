@@ -1,4 +1,5 @@
 import os
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
@@ -37,7 +38,7 @@ from checks.plan.selection import (
 from checks.plan.suites import argv
 from checks.plan.units import SOURCE_CANDIDATE
 from checks.plan.verdicts import explained, verdict_of
-from checks.runtime import durations, notes
+from checks.runtime import durations, notes, pool
 from checks.runtime.budget import OverBudgetError, bounded
 from checks.runtime.git import repository
 from checks.runtime.keying import context_of, declared, keyed
@@ -314,13 +315,20 @@ def checked(session: Session, state: State, unit: Unit) -> State:
     if planned.selected is None:
         return told
     selected = handed(unit, planned.selected)
-    ran = budgeted(
-        session,
-        told,
-        unit.check,
-        log_of(project.context, unit.check),
-        partial(executed, session.host, project.context, unit, selected),
-    )
+    with pool.granted() if unit.parallel else nullcontext(1) as jobs:
+        ran = budgeted(
+            session,
+            told,
+            unit.check,
+            log_of(project.context, unit.check),
+            partial(
+                executed,
+                session.host,
+                replace(project.context, jobs=jobs),
+                unit,
+                selected,
+            ),
+        )
     reached = Reached(
         "check",
         unit.check,
