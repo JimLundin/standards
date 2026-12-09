@@ -250,9 +250,11 @@ def ruff_of(context: Context) -> FrozenList[str]:
     return FrozenList(("uvx", "-q", f"ruff@{required(context.pins, 'RUFF')}"))
 
 
-def config_line(context: Context, *, excepted: bool = True) -> str:
+def config_line(
+    context: Context, shell: Sequence[str] = (), *, excepted: bool = True
+) -> str:
     entries = exceptions_at(context.project).entries if excepted else ()
-    return ruff_config(entries)
+    return ruff_config(entries, shell)
 
 
 def ruff_base(context: Context) -> FrozenList[str]:
@@ -325,8 +327,9 @@ def linted(
     sources: Sequence[str], context: Context, _: Sequence[str]
 ) -> Verdict:
     try:
-        excepted = config_line(context)
-        defaults = config_line(context, excepted=False)
+        shell = purity.shell_paths(pyproject_at(context.project), sources)
+        excepted = config_line(context, shell)
+        defaults = config_line(context, shell, excepted=False)
     except InvalidInputError as error:
         return undecoded(context, "lint", error)
     status = into(

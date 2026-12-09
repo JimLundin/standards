@@ -107,6 +107,10 @@ def core_modules(text: str | None) -> FrozenList[str]:
     return purity.core_modules(pyproject(text))
 
 
+def shell_paths(text: str | None, paths: Sequence[str]) -> FrozenList[str]:
+    return purity.shell_paths(pyproject(text), paths)
+
+
 def basedpyright_config(
     path: str, text: str, extra_paths: Sequence[str]
 ) -> str:

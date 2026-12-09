@@ -716,3 +716,16 @@ def test_a_mount_may_reach_the_document_but_no_other_browser_global() -> None:
             "rules": browser_bans("window", "localStorage"),
         },
     )
+
+
+def test_only_a_shell_package_may_import_node_modules() -> None:
+    files = ("packages/app/c.tsx", "packages/io/a.ts")
+    placements = typescript_layers.placed(files, manifests(SPLIT)).placements
+    override = typescript_layers.shell_overrides(placements)
+    assert decode_json(
+        override.strip().removesuffix(","), Mapping[str, JsonValue]
+    ) == {
+        "files": ["packages/io/**"],
+        "excludeFiles": [],
+        "rules": {"import/no-nodejs-modules": "off"},
+    }

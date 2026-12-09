@@ -1317,7 +1317,7 @@ export default { rules: different.extends[0].rules };
     behaviour(
         "thick-excepted",
         "shell",
-        {**THICK, "exceptions.toml": shell_exceptions(*THICK)},
+        {**THICK, "exceptions.toml": shell_exceptions("packages/**")},
     ),
     behaviour("shared-shell", "shell", SHARED),
     behaviour("shared", "shell-share", SHARED),
@@ -1370,7 +1370,7 @@ export default { rules: different.extends[0].rules };
     behaviour(
         "undata-excepted",
         "api",
-        {**UNDATA, "exceptions.toml": api_exceptions(*UNDATA)},
+        {**UNDATA, "exceptions.toml": api_exceptions("packages/core/**")},
     ),
     behaviour(
         "purity-live",

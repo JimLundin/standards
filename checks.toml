@@ -8,10 +8,6 @@ path = "python/ordered"
 
 [[part]]
 language = "python"
-path = "python/examples/tally"
-
-[[part]]
-language = "python"
 path = "packages/python"
 
 [[part]]
