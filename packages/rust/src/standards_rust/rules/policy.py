@@ -1,5 +1,6 @@
 import re
-from typing import TYPE_CHECKING, Final
+from typing import Final
+lazy from collections.abc import Iterator, Mapping
 
 from checks.base.exceptions import Exceptions, Issue
 from checks.base.values import matches, required
@@ -14,6 +15,7 @@ from checks.rules.repository.record_formats import (
 from checks.rules.repository.suppressions import attribute_lints
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from tree_sitter import Node
+lazy from checks.base.comments import Attribute, Comment, Source
 
 from standards_rust.rules.sources import (
     UNSAFE,
@@ -23,13 +25,7 @@ from standards_rust.rules.sources import (
     rust_trees,
 )
 from standards_rust.rules.use_paths import rust_imports
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
-
-    from checks.base.comments import Attribute, Comment, Source
-
-    from standards_rust.rules.sources import SyntaxNode
+lazy from standards_rust.rules.sources import SyntaxNode
 
 SAFETY: Final = re.compile(r"(?://|/\*)\s*SAFETY:")
 SUPPRESSING: Final = re.compile(r"\b(allow|expect|skip)\b")

@@ -1,19 +1,16 @@
 import re
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, Final, Literal
+from typing import Final, Literal
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.schema import Malformed
 from checks.base.sides import language_of, side_of
 from checks.base.values import normalized
 from ordered.types import FrozenList, FrozenOrderedDict
+lazy from checks.base.git_index import Entry, Snapshot
+lazy from checks.base.sides import Side
 
 from standards_python.rules.pyproject import Pyproject, UvSource, load_pyproject
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
-
-    from checks.base.git_index import Entry, Snapshot
-    from checks.base.sides import Side
 
 type Use = Literal["runtime", "dev"]
 

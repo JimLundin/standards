@@ -1,4 +1,5 @@
-from typing import TYPE_CHECKING
+from typing import Protocol
+lazy from collections.abc import Iterator, Mapping
 
 from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import ParseError, fromstring
@@ -7,8 +8,15 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from checks.base.markup import XmlElement
 from checks.base.schema import InvalidInputError
 
-if TYPE_CHECKING:
-    from xml.etree.ElementTree import Element
+
+class Element(Protocol):
+    @property
+    def tag(self) -> str: ...
+
+    @property
+    def attrib(self) -> Mapping[str, str]: ...
+
+    def __iter__(self) -> Iterator[Element]: ...
 
 
 def xml_element(element: Element) -> XmlElement:

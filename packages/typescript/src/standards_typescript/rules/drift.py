@@ -1,6 +1,7 @@
 import json
 import re
-from typing import TYPE_CHECKING, Final
+from typing import Final
+lazy from collections.abc import Iterator, Mapping
 
 from checks.base.schema import (
     InvalidInputError,
@@ -23,6 +24,7 @@ from checks.rules.repository.drift import (
     refusal,
 )
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+lazy from checks.base.exceptions import Exceptions, Issue
 
 from standards_typescript.rules.catalog import TYPESCRIPT_RULES
 from standards_typescript.rules.knip import config_of, config_wanted, refusals
@@ -44,12 +46,6 @@ from standards_typescript.rules.typescript_config import (
     oxlint_inspection_of,
     rule_severity,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
-
-    from checks.base.exceptions import Exceptions, Issue
-
 
 VITEST_MODE_RUNS: Final = re.compile(r"\b(\w+):\s*\{[^{}]*?\bruns:\s*(\d+)")
 
@@ -307,9 +303,7 @@ def typescript_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
     ) + config_wanted(snapshot.project, snapshot.records)
 
 
-def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
-    folder = f"{CONFIG}/"
-    yield from typescript_oxlint_drift(snapshot)
+def tsconfig_drift(snapshot: Snapshot) -> Iterator[Issue]:
     compiler = "compilerOptions"
     options = compiler_options(
         snapshot.project.get("tsconfig.json"), snapshot.records
@@ -341,6 +335,39 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
         )
         for name in switched_off
     )
+
+
+def dead_code_drift(snapshot: Snapshot) -> Iterator[Issue]:
+    knip = config_of(snapshot.project, snapshot.records)
+    yield from (
+        refusal(
+            knip.path,
+            (
+                f"{found.where} {found.problem} `{found.pattern}`,"
+                " which takes files out of the dead-code checks"
+            ),
+            (
+                f"{found.fix}, or, if they must stay out, an `unused`"
+                " exception for them with its reason"
+            ),
+        )
+        for found in refusals(knip.table, snapshot.files)
+    )
+    if PNPM_WORKSPACE in snapshot.files:
+        yield refusal(
+            PNPM_WORKSPACE,
+            (
+                "declares pnpm workspaces, which knip reads in place of"
+                " package.json's, though the standard is npm-only"
+            ),
+            "remove it, and list the workspaces in package.json",
+        )
+
+
+def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
+    folder = f"{CONFIG}/"
+    yield from typescript_oxlint_drift(snapshot)
+    yield from tsconfig_drift(snapshot)
     stryker = snapshot.project.get(STRYKER)
     if stryker is not None:
         yield from stryker_drift(
@@ -370,30 +397,7 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
             vitest_runs(text(snapshot.standards, f"{folder}vitest.config.ts")),
             vitest_runs(text(snapshot.project, vitest)),
         )
-    knip = config_of(snapshot.project, snapshot.records)
-    yield from (
-        refusal(
-            knip.path,
-            (
-                f"{found.where} {found.problem} `{found.pattern}`,"
-                " which takes files out of the dead-code checks"
-            ),
-            (
-                f"{found.fix}, or, if they must stay out, an `unused`"
-                " exception for them with its reason"
-            ),
-        )
-        for found in refusals(knip.table, snapshot.files)
-    )
-    if PNPM_WORKSPACE in snapshot.files:
-        yield refusal(
-            PNPM_WORKSPACE,
-            (
-                "declares pnpm workspaces, which knip reads in place of"
-                " package.json's, though the standard is npm-only"
-            ),
-            "remove it, and list the workspaces in package.json",
-        )
+    yield from dead_code_drift(snapshot)
 
 
 TYPESCRIPT: Final = Configuration(

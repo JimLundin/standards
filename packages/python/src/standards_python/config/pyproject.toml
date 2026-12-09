@@ -26,7 +26,13 @@ ignore = [
     "doc-line-too-long",
     "missing-trailing-comma",
     "missing-copyright-notice",
+    "typing-only-first-party-import",
+    "typing-only-third-party-import",
+    "typing-only-standard-library-import",
 ]
+
+[tool.ruff.lint.pylint]
+max-statements = 20
 
 [tool.ruff.lint.isort]
 split-on-trailing-comma = false
@@ -89,6 +95,10 @@ split-on-trailing-comma = false
 "yaml.unsafe_load_all".msg = "decode into a declared schema at the input boundary"
 "pydantic_core.SchemaValidator".msg = "decode into a declared schema at the input boundary"
 "pydantic_core.from_json".msg = "decode into a declared schema at the input boundary"
+"typing.cast".msg = "prove the type: use match, an isinstance guard or a TypeIs predicate"
+"typing.no_type_check".msg = "type the code: remove the checker escape"
+"typing.no_type_check_decorator".msg = "type the code: remove the checker escape"
+"typing.TYPE_CHECKING".msg = "import for annotations with lazy from x import Y"
 "typing.TypeVar".msg = "use type parameters: def f[T](...), class C[T], type X = ..."
 "typing.ParamSpec".msg = "use type parameters: def f[T](...), class C[T], type X = ..."
 "typing.TypeVarTuple".msg = "use type parameters: def f[T](...), class C[T], type X = ..."

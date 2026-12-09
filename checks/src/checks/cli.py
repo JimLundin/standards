@@ -6,9 +6,9 @@ import time
 from argparse import ArgumentParser
 from dataclasses import dataclass, replace
 from functools import partial
-from importlib.metadata import EntryPoint, entry_points
+from importlib.metadata import entry_points
 from pathlib import Path
-from typing import Final, cast, final
+from typing import Final, Protocol, final
 lazy from collections.abc import Callable, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -40,6 +40,13 @@ lazy from checks.runtime.pins import Pins
 LANGUAGES: Final = "standards.languages"
 
 
+class EntryPoint(Protocol):
+    @property
+    def value(self) -> str: ...
+
+    def load(self) -> object: ...
+
+
 def declared(found: object, source: str) -> Package:
     if isinstance(found, Package):
         return found
@@ -48,8 +55,7 @@ def declared(found: object, source: str) -> Package:
 
 
 def loaded(point: EntryPoint) -> Package:
-    load = cast("Callable[[], object]", point.load)
-    return declared(load(), point.value)
+    return declared(point.load(), point.value)
 
 
 def languages() -> FrozenOrderedDict[str, Callable[[], Package]]:

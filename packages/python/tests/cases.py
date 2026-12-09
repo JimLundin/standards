@@ -224,6 +224,47 @@ settings.register_profile(
 """
 PROFILE: Final = "--hypothesis-profile=fast"
 ADDOPTS: Final = f"drift:tool.pytest.addopts:{PROFILE}"
+CAST_IMPORT: Final = """\
+from typing import cast
+
+"""
+CAST: Final = """
+
+def held(value: object) -> tuple[object, ...]:
+    return cast("tuple[object, ...]", value)
+"""
+ESCAPE_IMPORT: Final = """\
+from typing import no_type_check
+
+"""
+ESCAPE: Final = """
+
+@no_type_check
+def shout(text: str) -> str:
+    return text.upper()
+"""
+TYPE_CHECKING_BLOCK: Final = """\
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from decimal import Decimal
+
+
+def scaled(amount: Decimal) -> Decimal:
+    return amount
+"""
+LAZY_IMPORT: Final = """\
+lazy from decimal import Decimal
+
+
+def scaled(amount: Decimal) -> Decimal:
+    return amount
+"""
+
+
+def stepped(steps: int) -> str:
+    body = "    total += 1\n" * (steps - 1)
+    return f"\n\ndef counted(text: str) -> None:\n    total = len(text)\n{body}"
 
 
 EXAMPLE: Final = FrozenOrderedDict({
@@ -314,6 +355,36 @@ CASES: Final = FrozenList((
         record="unused-import",
     ),
     case("F401", "lint", {}, record="no-unused-import"),
+    case(
+        "TID251",
+        "lint",
+        {CORE: CAST_IMPORT + HEAD + CAST},
+        Found("TID251", CORE, 1),
+        record="cast",
+    ),
+    case(
+        "TID251",
+        "lint",
+        {CORE: ESCAPE_IMPORT + HEAD + ESCAPE},
+        Found("TID251", CORE, 1),
+        record="no-type-check",
+    ),
+    case(
+        "TID251",
+        "lint",
+        {CORE: TYPE_CHECKING_BLOCK},
+        Found("TID251", CORE, 1),
+        record="type-checking",
+    ),
+    case("TID251", "lint", {CORE: LAZY_IMPORT}, record="lazy-import"),
+    case(
+        "PLR0915",
+        "lint",
+        {CORE: HEAD + stepped(21)},
+        Found("PLR0915", CORE, 19),
+        record="21-statements",
+    ),
+    case("PLR0915", "lint", {CORE: HEAD + stepped(20)}, record="20-statements"),
     case(
         "comment",
         "exceptions",

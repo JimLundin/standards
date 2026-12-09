@@ -1,11 +1,9 @@
 import ast
 from itertools import chain, islice
-from typing import TYPE_CHECKING, Final
+from typing import Final
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
 
 type Bindings = Mapping[str, str]
 
