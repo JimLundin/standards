@@ -27,7 +27,7 @@ from checks.gates.shared import (
     workflow,
 )
 from checks.plan.declaration import Command, Context, Finished, Invocation
-from checks.plan.keys import keys
+from checks.plan.keys import claimed, keys
 from checks.plan.selection import (
     Passes,
     Project,
@@ -891,7 +891,11 @@ def tree_keys(
                 packages=FrozenList(("src/app.py",)),
             ),
         )
-        found |= {tree: labelled(keys(facts(), given, declared, suites))}
+        owned = replace(facts(), claimed=claimed(given, declared))
+        keyed = labelled(keys(owned, given, declared, suites))
+        alone = labelled(keys(owned, given, declared[-1:], NO_SUITES))
+        assert alone.items() <= keyed.items()
+        found |= {tree: keyed}
     return found
 
 

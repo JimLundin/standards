@@ -11,7 +11,14 @@ from checks.base.imports import Module, importable, source
 from checks.base.sides import side_of
 from checks.plan import units
 from checks.plan.declaration import Context
-from checks.plan.keys import GENERATED, Facts, filed, keys, modules_of
+from checks.plan.keys import (
+    GENERATED,
+    Facts,
+    claimed,
+    filed,
+    keys,
+    modules_of,
+)
 from checks.plan.selection import Project, chosen_units
 from checks.plan.suites import SUITES, SuiteDocument, load, nameable
 from checks.runtime.decoder import decode_toml, optional
@@ -164,6 +171,7 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
         ),
         code=standards.code,
         gate=FrozenList(gate_modules(run.package)),
+        claimed=claimed(context, declared.units),
     )
     found = keys(
         facts, context, chosen_units(run.selection, declared.units), suites

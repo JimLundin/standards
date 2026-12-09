@@ -37,6 +37,7 @@ class Facts:
     exceptions: ExceptionDocument | Malformed | None
     code: units.Code = field(default_factory=units.Code)
     gate: FrozenList[str] = field(default_factory=FrozenList)
+    claimed: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet)
 
 
 @final
@@ -76,14 +77,12 @@ def claimed(
     )
 
 
-def listed(
-    facts: Facts, snapshot: Snapshot, owned: FrozenOrderedSet[str]
-) -> Listed:
+def listed(facts: Facts, snapshot: Snapshot) -> Listed:
     files = filed(project(snapshot))
     entries = load(facts.exceptions).entries
     return Listed(
         files,
-        FrozenList(file for file in files if file.path not in owned),
+        FrozenList(file for file in files if file.path not in facts.claimed),
         filed(snapshot.worktree),
         FrozenList(entry.path for entry in named(entries)),
         mixed_unused(entries, FrozenList(file.path for file in files)),
@@ -323,7 +322,7 @@ def keys(
 ) -> Keys:
     if context.snapshot is None:
         return Keys()
-    found = listed(facts, context.snapshot, claimed(context, declared))
+    found = listed(facts, context.snapshot)
     taken = FrozenList(
         (unit, keys_of(facts, context, unit, found))
         for unit in declared
