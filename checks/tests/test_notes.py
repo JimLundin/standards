@@ -1,3 +1,4 @@
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import pygit2
@@ -441,3 +442,15 @@ def test_a_failed_fetch_tells_why_even_when_absent_notes_are_accepted(
     assert failed.diagnostic.startswith(told)
     assert failed.diagnostic.endswith("and the repository exists.")
     assert failed.diagnostic.count(told) == 2
+
+
+def writer(directory: str, start: int) -> None:
+    passes = ((f"{start + n:040x}", "python lint .") for n in range(MANY))
+    _ = notes.record(opened(directory), passes)
+
+
+def test_two_runs_writing_at_once_keep_every_pass(origin: Path) -> None:
+    project = local(origin, "project")
+    with ProcessPoolExecutor(max_workers=FAN) as pool:
+        _ = FrozenList(pool.map(writer, (project.workdir,) * FAN, (0, MANY)))
+    assert len(notes.lookup(project) or ()) == FAN * MANY

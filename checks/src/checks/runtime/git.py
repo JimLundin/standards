@@ -1,3 +1,4 @@
+import os
 import re
 from pathlib import Path
 from typing import cast
@@ -22,6 +23,8 @@ IDENTITY = FrozenList(("-c", f"user.name={NAME}", "-c", f"user.email={EMAIL}"))
 OID = re.compile(r"[0-9a-f]{40}")
 UNWRITABLE = (pygit2.GitError, OSError)
 FORCE = True
+SWAP_ATTEMPTS = 100
+PENDING = "refs/notes/pending/"
 SHEBANG = b"#!/"
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
@@ -114,12 +117,40 @@ def annotated(repo: Repository, ref: str) -> FrozenList[str] | None:
     return FrozenList(path for path in paths(tree) if OID.fullmatch(path))
 
 
-def annotate(repo: Repository, ref: str, key: str, message: str) -> bool:
+def noted(
+    repo: Repository, old: pygit2.Reference | None, key: str, message: str
+) -> pygit2.Oid:
     who = pygit2.Signature(NAME, EMAIL)
+    pending = f"{PENDING}{os.getpid()}"
+    if old is not None:
+        _ = repo.references.create(pending, old.target)
+    _ = repo.create_note(message, who, who, key, pending, FORCE)
+    new = repo.revparse_single(pending).id
+    repo.references.delete(pending)
+    return new
+
+
+def swap(repo: Repository, ref: str, key: str, message: str) -> None:
+    old = repo.references.get(ref)
+    new = noted(repo, old, key, message)
+    _ = (
+        old.set_target(new)
+        if old is not None
+        else repo.references.create(ref, new)
+    )
+
+
+def annotate(
+    repo: Repository,
+    ref: str,
+    key: str,
+    message: str,
+    attempts: int = SWAP_ATTEMPTS,
+) -> bool:
     try:
-        _ = repo.create_note(message, who, who, key, ref, FORCE)
+        swap(repo, ref, key, message)
     except UNWRITABLE:
-        return False
+        return attempts > 1 and annotate(repo, ref, key, message, attempts - 1)
     return True
 
 
