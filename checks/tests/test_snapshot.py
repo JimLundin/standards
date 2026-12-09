@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedSet
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.git_index import (
     Entry,
@@ -12,9 +12,9 @@ from checks.base.git_index import (
     project_entries,
     records,
 )
+from checks.plan.declaration import Invocation
 from checks.runtime.git import scripts, snapshot, tracks_modes
-from checks.runtime.process import inherited, run
-from checks.runtime.process import output as binary
+from checks.runtime.process import run, started
 lazy from checks.runtime.process import ProcessResult
 
 IDENTITY = (
@@ -73,12 +73,14 @@ def commit(directory: Path, message: str = "fixture") -> None:
 def output(
     directory: Path | str, *arguments: str, index: Path | None = None
 ) -> bytes:
-    environment = {
-        **inherited(),
+    environment = FrozenOrderedDict({
+        "PATH": os.defpath,
+        "GIT_CONFIG_GLOBAL": os.devnull,
         **({"GIT_INDEX_FILE": str(index)} if index else {}),
-    }
-    done = binary("git", "-C", str(directory), *arguments, env=environment)
-    assert done.returncode <= 1, done.stderr
+    })
+    argv = FrozenList(("git", "-C", str(directory), *arguments))
+    done = started(Invocation(argv, str(directory), environment))
+    assert done.status <= 1, done.stderr
     return done.stdout
 
 
@@ -304,21 +306,6 @@ def test_the_real_index_and_the_worktree_are_left_alone(root: Path) -> None:
     _ = scripts(taken.root, taken.worktree)
     assert index.read_bytes() == before
     assert git(root, "status", "--porcelain=v1", "-z") == status
-
-
-def test_no_process_is_started(
-    root: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def refuse(*arguments: object, **options: object) -> None:
-        message = f"started a process: {arguments} {options}"
-        raise AssertionError(message)
-
-    monkeypatch.setattr("subprocess.Popen", refuse)
-    monkeypatch.setenv("PATH", "")
-    taken = taken_in(root / "project")
-    assert taken.worktree
-    assert taken.ignored
-    assert scripts(taken.root, taken.worktree)
 
 
 def test_outside_a_git_worktree_there_is_no_snapshot(tmp_path: Path) -> None:

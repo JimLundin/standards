@@ -1,19 +1,21 @@
 import hashlib
 import json
+import os
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.values import Finding, Verdict, required
 from checks.cli import languages, package_of
-from checks.plan.declaration import Command, Context
-from checks.runtime.process import run
-from ordered.types import FrozenList
-from standards_testkit import gates
-from standards_testkit.gates import PINS, context, log, recorded
+from checks.plan.declaration import Command, Context, Finished, Invocation
+from checks.plan.verdicts import NOT_STARTED
+from checks.runtime.process import SUBPROCESSES, run
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.gates import PINS, context, faked, log
 from standards_testkit.helpers import STANDARDS, entry
-from standards_testkit.worktrees import write
-lazy from checks.plan.declaration import Step, Unit
+from standards_testkit.worktrees import repository, write
+lazy from checks.plan.declaration import Unit
 
 from standards_rust.gates.rust import (
     BANS,
@@ -38,49 +40,19 @@ def cargo_installed(program: str, pin: str) -> Verdict:
 
 
 NO_NEXTEST = cargo_installed("cargo-nextest", "NEXTEST")
-CARGO = """\
-#!/bin/sh
-printf '%s\\n' "$*" >>"$CALLS"
-printf '%s %s\\n' "${RUSTC_WRAPPER:-none}" "${CLIPPY_CONF_DIR:-none}" \\
-	>>"$ENVIRONMENTS"
-case "$*" in
-*"nextest run"*)
-	printf '%s\\n' "${PROPTEST_CASES:-none}" >>"$PROPTESTS"
-	for word in "$@"; do
-		case $word in standards:*) config=${word#standards:} ;; esac
-	done
-	cp "$config" "$CONFIGS"
-	junit=$(sed -n 's/^path = "\\(.*\\)"$/\\1/p' "$config")
-	[ -z "${JUNIT:-}" ] || printf '%s' "$JUNIT" >"$junit"
-	printf '%s' "${NEXTEST_LOG:-}" >&2
-	exit "${NEXTEST_STATUS:-0}" ;;
-*"nextest list"*) printf '%s' "$LISTED"; exit "${LIST_STATUS:-0}" ;;
-*"mutants --workspace"*) printf '%s' "${ELIGIBLE:-[]}"; exit 0 ;;
-*mutants*)
-	printf '%s\n' "${PROPTEST_CASES:-none}" >>"$PROPTESTS"
-	for word in "$@"; do
-		[ "${previous:-}" != --output ] || output=$word
-		previous=$word
-	done
-	mkdir -p "$output/mutants.out"
-	printf '%s' "${MUTANTS:-[]}" >"$output/mutants.out/mutants.json"
-	[ -z "${OUTCOMES:-}" ] ||
-		printf '%s' "$OUTCOMES" >"$output/mutants.out/outcomes.json"
-	exit "${MUTANTS_STATUS:-0}" ;;
-*machete*) echo "unused: ${UNUSED:-none}"; exit "${MACHETE_STATUS:-0}" ;;
-*" test "*)
-	printf '%s\\n' "${PROPTEST_CASES:-none}" >>"$PROPTESTS"
-	exit "${TEST_STATUS:-0}" ;;
-*clippy*) printf '%s' "$MESSAGES"; printf '%s' "$ERRORS" >&2
-	exit "${CLIPPY_STATUS:-0}" ;;
-*"rustdoc -q --lib -p ${UNDOCUMENTED:-none} "*) exit 1 ;;
-*rustdoc*) exit "${RUSTDOC_STATUS:-0}" ;;
-esac
-"""
-SCCACHE = """\
-#!/bin/sh
-printf '%s\\n' "$*" >>"$SCCACHE_CALLS"
-"""
+TESTERS = ("cargo-nextest", "cargo-mutants", "cargo-machete")
+UNSTARTED = "[Errno 2] No such file or directory: 'cargo'\n"
+WOBBLY = "core tests::wobbly"
+LISTED_WOBBLY = json.dumps({
+    "rust-suites": {
+        "core": {
+            "status": "listed",
+            "testcases": {
+                "tests::wobbly": {"filter-match": {"status": "matches"}}
+            },
+        }
+    }
+})
 NO_STD = "#![no_std]\n"
 ORDER = (
     "exceptions",
@@ -110,6 +82,171 @@ TOOLCHAIN = f"+{RUST}"
 SHELL = '[package.metadata.standards]\nlayer = "shell"\n'
 
 
+def finished(
+    invocation: Invocation, status: int, out: str = "", err: str = ""
+) -> Finished:
+    if invocation.merged:
+        return Finished(status, (out + err).encode())
+    return Finished(status, out.encode(), err.encode())
+
+
+def junit_path(words: Sequence[str]) -> Path:
+    (config,) = (
+        word.removeprefix("standards:")
+        for word in words
+        if word.startswith("standards:")
+    )
+    return Path(config).with_name("test.junit.xml")
+
+
+def unit(given: Context, check: str) -> Unit:
+    return next(found for found in units(given) if found.check == check)
+
+
+def ran(given: Context, check: str, selected: Sequence[str] = ()) -> Verdict:
+    match unit(given, check).run:
+        case Command() as command:
+            raise AssertionError(command)
+        case Verdict() as verdict:
+            return verdict
+        case step:
+            return step(given, FrozenList(selected))
+
+
+@dataclass(frozen=True, slots=True)
+class Cargo:
+    root: Path
+    missing: tuple[str, ...] = TESTERS
+    environment: FrozenOrderedDict[str, str] = field(
+        default_factory=FrozenOrderedDict
+    )
+    broken: bool = False
+    messages: str = ""
+    errors: str = ""
+    clippy: int = 0
+    rustdoc: int = 0
+    undocumented: str = ""
+    doctest: int = 0
+    junit: str | None = None
+    nextest_log: str = ""
+    nextest: int = 0
+    listed: str = LISTED_WOBBLY
+    listing: int = 0
+    mutants: str = "[]"
+    outcomes: str | None = None
+    eligible: str = "[]"
+    mutation: int = 0
+    machete: int = 0
+    probed: str = ""
+    probe: int = 0
+    calls: list[Invocation] = field(default_factory=list)
+
+    def context(self) -> Context:
+        return context(
+            self.root,
+            None,
+            faked(self.run, *self.missing),
+            XDG_CACHE_HOME=str(self.root.parent / "cache"),
+            **self.environment,
+        )
+
+    def ran(self, check: str, selected: Sequence[str] = ()) -> Verdict:
+        self.calls.clear()
+        return ran(self.context(), check, selected)
+
+    def log(self, check: str) -> str:
+        return log(self.context(), check)
+
+    def run(self, invocation: Invocation) -> Finished:
+        program, *words = invocation.argv
+        if program in self.missing or (self.broken and program == "cargo"):
+            return finished(invocation, NOT_STARTED, err=UNSTARTED)
+        self.calls.append(invocation)
+        if program == "uvx":
+            return finished(invocation, self.probe, self.probed)
+        if program != "cargo":
+            return Finished(0)
+        return self.cargo(
+            invocation, [word for word in words if not word.startswith("+")]
+        )
+
+    def cargo(self, invocation: Invocation, words: Sequence[str]) -> Finished:
+        match words:
+            case ["clippy", *_]:
+                return finished(
+                    invocation, self.clippy, self.messages, self.errors
+                )
+            case ["rustdoc", "-q", "--lib", "-p", library, *_]:
+                failed = library == self.undocumented
+                return Finished(1 if failed else self.rustdoc)
+            case ["nextest", *_]:
+                return self.tested(invocation, words)
+            case ["mutants", *_]:
+                return self.mutated(invocation, words)
+            case ["machete"]:
+                return finished(invocation, self.machete, "unused: none\n")
+            case _:
+                return Finished(self.doctest)
+
+    def tested(self, invocation: Invocation, words: Sequence[str]) -> Finished:
+        if words[1] == "list":
+            return finished(invocation, self.listing, self.listed)
+        if self.junit is not None:
+            _ = junit_path(words).write_text(self.junit, "utf-8")
+        return finished(invocation, self.nextest, err=self.nextest_log)
+
+    def mutated(self, invocation: Invocation, words: Sequence[str]) -> Finished:
+        if "--list" in words:
+            return finished(invocation, 0, self.eligible)
+        report = Path(words[words.index("--output") + 1]) / "mutants.out"
+        report.mkdir(parents=True)
+        _ = (report / "mutants.json").write_text(self.mutants, "utf-8")
+        if self.outcomes is not None:
+            _ = (report / "outcomes.json").write_text(self.outcomes, "utf-8")
+        return Finished(self.mutation)
+
+    def called(self, program: str = "cargo") -> FrozenList[str]:
+        return FrozenList(
+            " ".join(call.argv[1:])
+            for call in self.calls
+            if call.argv[0] == program
+        )
+
+    def environments(self) -> FrozenList[str]:
+        return FrozenList(
+            " ".join(
+                call.env.get(name, "none")
+                for name in ("RUSTC_WRAPPER", "CLIPPY_CONF_DIR")
+            )
+            for call in self.calls
+            if call.argv[0] == "cargo"
+        )
+
+    def proptests(self) -> FrozenList[str]:
+        return FrozenList(
+            call.env.get("PROPTEST_CASES", "none")
+            for call in self.calls
+            if call.argv[0] == "cargo"
+            and "--list" not in call.argv
+            and {"run", "test", "mutants"} & set(call.argv)
+        )
+
+    def last_call(self) -> str:
+        *_, call = self.called()
+        return call
+
+
+def real(project: Path) -> Context:
+    return context(
+        project,
+        tools=SUBPROCESSES,
+        PATH=os.getenv("PATH", ""),
+        HOME=str(Path.home()),
+        XDG_CACHE_HOME=str(project.parent / "cache"),
+        CARGO_TERM_COLOR="never",
+    )
+
+
 def manifests(
     root: Path, *, library: bool = True, layered: str = "app"
 ) -> None:
@@ -128,8 +265,8 @@ def manifests(
 
 
 @pytest.fixture
-def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    work = gates.entered(tmp_path, monkeypatch)
+def root(tmp_path: Path) -> Path:
+    work = repository(tmp_path)
     write(
         work, {"core/src/lib.rs": NO_STD, "app/src/main.rs": "fn main() {}\n"}
     )
@@ -138,54 +275,8 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
-def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    stubs = {"cargo": CARGO, "sccache": SCCACHE}
-    _ = gates.stubbed(root, monkeypatch, stubs)
-    for name in (
-        "CALLS",
-        "ENVIRONMENTS",
-        "SCCACHE_CALLS",
-        "PROPTESTS",
-        "CONFIGS",
-    ):
-        monkeypatch.setenv(name, str(root.parent / name.lower()))
-    monkeypatch.setenv("XDG_CACHE_HOME", str(root.parent / "cache"))
-    monkeypatch.delenv("RUSTC_WRAPPER", raising=False)
-    for name in ("MESSAGES", "ERRORS"):
-        monkeypatch.setenv(name, "")
-    for name in ("JUNIT", "NEXTEST_LOG", "NEXTEST_STATUS", "TEST_STATUS"):
-        monkeypatch.delenv(name, raising=False)
-    return root
-
-
-def reinstalled_cargo(project: Path) -> None:
-    stub = project.parent / "bin/cargo"
-    _ = stub.write_text(CARGO, encoding="utf-8")
-    stub.chmod(0o755)
-
-
-def unit(given: Context, check: str) -> Unit:
-    return next(found for found in units(given) if found.check == check)
-
-
-def stepped(given: Context, check: str) -> Step:
-    match unit(given, check).run:
-        case Command() | Verdict() as declared_run:
-            raise AssertionError(declared_run)
-        case step:
-            for name in ("calls", "environments", "proptests"):
-                Path(given.project).parent.joinpath(name).unlink(
-                    missing_ok=True
-                )
-            return step
-
-
-def ran(given: Context, check: str, selected: Sequence[str] = ()) -> Verdict:
-    match unit(given, check).run:
-        case Verdict() as verdict:
-            return verdict
-        case _:
-            return stepped(given, check)(given, FrozenList(selected))
+def cargo(root: Path) -> Cargo:
+    return Cargo(root)
 
 
 def message(
@@ -228,9 +319,9 @@ def test_the_rust_gate_is_declared() -> None:
 
 
 def test_the_gate_declares_its_units_in_the_bash_gate_order(
-    tools: Path,
+    cargo: Cargo,
 ) -> None:
-    given = context(tools)
+    given = cargo.context()
     declared = units(given)
     assert tuple(found.check for found in declared) == ORDER
     scopes = {found.check: found.scope for found in declared}
@@ -256,74 +347,74 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
 
 
 def test_core_and_api_report_the_libraries_they_cannot_check(
-    tools: Path,
+    cargo: Cargo,
 ) -> None:
-    given = context(tools)
-    manifests(tools, library=False)
-    assert ran(given, "core") == NO_LIBRARIES
-    assert ran(given, "api") == NO_LIBRARIES
-    (tools / "Cargo.toml").unlink()
-    assert ran(given, "core") == Verdict("failed", UNLISTED)
-    assert ran(given, "api") == UNDESCRIBED
-    manifests(tools, layered="core")
-    core = ran(given, "core")
+    root = cargo.root
+    manifests(root, library=False)
+    assert cargo.ran("core") == NO_LIBRARIES
+    assert cargo.ran("api") == NO_LIBRARIES
+    (root / "Cargo.toml").unlink()
+    assert cargo.ran("core") == Verdict("failed", UNLISTED)
+    assert cargo.ran("api") == UNDESCRIBED
+    manifests(root, layered="core")
+    core = cargo.ran("core")
     assert core.status == "failed"
     assert core.reason is not None
     assert "app/Cargo.toml: has binaries but no no_std library" in core.reason
-    assert ran(given, "api") == UNDESCRIBED
-    write(tools, {"Cargo.toml": "not toml ["})
-    core = ran(given, "core")
+    assert cargo.ran("api") == UNDESCRIBED
+    write(root, {"Cargo.toml": "not toml ["})
+    core = cargo.ran("core")
     assert core.reason is not None
     assert core.reason.startswith("core-libraries: ")
 
 
 def test_the_toolchain_is_the_rust_pin_unless_the_project_keeps_its_own(
-    tools: Path,
+    cargo: Cargo,
 ) -> None:
-    given = context(tools)
+    given = cargo.context()
     assert LANGUAGE.toolchain(given) == f"RUST={RUST}"
-    write(tools, {"rust-toolchain.toml": ""})
+    write(cargo.root, {"rust-toolchain.toml": ""})
     assert not LANGUAGE.toolchain(given)
-    assert not recorded(tools, "calls")
+    assert not cargo.calls
     generated = LANGUAGE.generated(given)
     assert generated is not None
     assert not generated
 
 
 def test_each_package_is_keyed_by_its_own_files_and_its_dependencies(
-    tools: Path,
+    root: Path,
 ) -> None:
-    before = LANGUAGE.packages(context(tools))
+    before = LANGUAGE.packages(context(root))
     assert tuple(before) == ("core", "app")
-    write(tools, {"app/src/main.rs": "fn main() { }\n"})
-    app = LANGUAGE.packages(context(tools))
+    write(root, {"app/src/main.rs": "fn main() { }\n"})
+    app = LANGUAGE.packages(context(root))
     assert required(app, "core") == required(before, "core")
     assert required(app, "app") != required(before, "app")
-    write(tools, {"core/src/lib.rs": "#![no_std]\n\n"})
-    core = LANGUAGE.packages(context(tools))
+    write(root, {"core/src/lib.rs": "#![no_std]\n\n"})
+    core = LANGUAGE.packages(context(root))
     assert required(core, "core") != required(app, "core")
     assert required(core, "app") != required(app, "app")
 
 
 def test_packages_and_format_inputs_need_metadata_and_a_worktree(
-    tools: Path,
+    root: Path,
 ) -> None:
-    given = context(tools)
+    given = context(root)
     inputs = unit(given, "format").inputs
     assert inputs is not None
     assert inputs(given)
-    write(tools, {"Cargo.toml": "not toml ["})
+    write(root, {"Cargo.toml": "not toml ["})
     assert not LANGUAGE.packages(given)
     assert inputs(given) is None
     outside = Context(
-        str(tools), str(STANDARDS), PINS, None, str(tools.parent / "logs")
+        str(root), str(STANDARDS), PINS, None, str(root.parent / "logs")
     )
     assert not LANGUAGE.packages(outside)
 
 
-def test_format_inputs_leave_out_the_files_a_suite_owns(tools: Path) -> None:
+def test_format_inputs_leave_out_the_files_a_suite_owns(root: Path) -> None:
     write(
-        tools,
+        root,
         {
             "checks.toml": (
                 '[[check]]\nname = "docs"\ncommand = ["true"]\n'
@@ -332,20 +423,20 @@ def test_format_inputs_leave_out_the_files_a_suite_owns(tools: Path) -> None:
             "docs/a.txt": "a\n",
         },
     )
-    given = context(tools)
+    given = context(root)
     inputs = unit(given, "format").inputs
     assert inputs is not None
     before = inputs(given)
-    write(tools, {"docs/a.txt": "b\n"})
-    assert inputs(context(tools)) == before
-    write(tools, {"app/notes.txt": "b\n"})
-    assert inputs(context(tools)) != before
+    write(root, {"docs/a.txt": "b\n"})
+    assert inputs(context(root)) == before
+    write(root, {"app/notes.txt": "b\n"})
+    assert inputs(context(root)) != before
 
 
 def test_format_runs_cargo_fmt_with_the_standard_config_unless_one_is_kept(
-    tools: Path,
+    root: Path,
 ) -> None:
-    given = context(tools)
+    given = context(root)
     config = (STANDARDS / "packages/rust/config/rustfmt.toml").as_posix()
     assert unit(given, "format").run == Command(
         FrozenList((
@@ -358,7 +449,7 @@ def test_format_runs_cargo_fmt_with_the_standard_config_unless_one_is_kept(
             config,
         ))
     )
-    write(tools, {".rustfmt.toml": "", "rust-toolchain": ""})
+    write(root, {".rustfmt.toml": "", "rust-toolchain": ""})
     assert unit(given, "format").run == Command(
         FrozenList(("cargo", "fmt", "--check"))
     )
@@ -393,26 +484,24 @@ def test_lints_come_from_the_fragment_unless_the_manifest_declares_them(
 
 
 def test_lint_reports_clippy_findings_from_its_json_messages(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    cargo: Cargo,
 ) -> None:
-    unwrapped = message(tools, "used `unwrap()`")
-    monkeypatch.setenv(
-        "MESSAGES",
-        "\n".join((
-            artifact(tools, "core"),
+    root = cargo.root
+    unwrapped = message(root, "used `unwrap()`")
+    cargo = replace(
+        cargo,
+        messages="\n".join((
+            artifact(root, "core"),
             unwrapped,
             unwrapped,
-            message(tools, "aborting due to 1 previous error", file=None),
-            message(tools, "unused", code=None, level="warning"),
-            message(tools, "noted", level="note"),
+            message(root, "aborting due to 1 previous error", file=None),
+            message(root, "unused", code=None, level="warning"),
+            message(root, "noted", level="note"),
         )),
+        errors="error: could not compile `app` (bin) due to 1 error\n",
+        clippy=101,
     )
-    monkeypatch.setenv(
-        "ERRORS", "error: could not compile `app` (bin) due to 1 error\n"
-    )
-    monkeypatch.setenv("CLIPPY_STATUS", "101")
-    given = context(tools)
-    assert ran(given, "lint", ("core", "app")) == Verdict(
+    assert cargo.ran("lint", ("core", "app")) == Verdict(
         "failed",
         findings=FrozenList((
             Finding(
@@ -422,101 +511,92 @@ def test_lint_reports_clippy_findings_from_its_json_messages(
         )),
         passed=FrozenList(("core",)),
     )
-    written = log(given, "lint")
+    written = cargo.log("lint")
     assert (
         written.count("error: used `unwrap()`\n  --> app/src/main.rs:3:5") == 1
     )
     assert "could not compile `app`" in written
-    (call,) = recorded(tools, "calls")
+    (call,) = cargo.called()
     clippy = (
         f"{TOOLCHAIN} clippy --workspace --keep-going --all-targets"
         " --message-format=json -- -D warnings"
     )
     assert call.startswith(clippy)
-    folder = Path(given.logs, "lint")
-    assert recorded(tools, "environments") == (f"sccache {folder.as_posix()}",)
-    assert recorded(tools, "sccache_calls") == ("--start-server",)
+    folder = Path(cargo.context().logs, "lint")
+    assert cargo.environments() == (f"sccache {folder.as_posix()}",)
+    assert cargo.called("sccache") == ("--start-server",)
     config = (folder / "clippy.toml").read_text(encoding="utf-8")
     assert "disallowed-types" in config
     assert "alloc::rc::Rc" not in config
 
 
 def test_lint_names_no_path_for_a_finding_outside_the_project(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    cargo: Cargo,
 ) -> None:
-    given = context(tools)
+    root = cargo.root
     missing = "package `app` is missing `package.description` metadata"
-    outside = Path(given.logs, "lint/clippy.toml").as_posix()
-    monkeypatch.setenv(
-        "MESSAGES",
-        "\n".join((
+    outside = Path(cargo.context().logs, "lint/clippy.toml").as_posix()
+    cargo = replace(
+        cargo,
+        messages="\n".join((
             message(
-                tools,
+                root,
                 missing,
                 code="clippy::cargo_common_metadata",
                 file=outside,
             ),
-            message(tools, "beside", file="../other/src/lib.rs"),
+            message(root, "beside", file="../other/src/lib.rs"),
         )),
+        clippy=101,
     )
-    monkeypatch.setenv("CLIPPY_STATUS", "101")
-    assert ran(given, "lint", ("app",)).findings == (
+    assert cargo.ran("lint", ("app",)).findings == (
         Finding("clippy::cargo_common_metadata", missing),
         Finding("clippy::unwrap_used", "beside"),
     )
 
 
-def test_lint_builds_incrementally_without_sccache(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("CARGO_INCREMENTAL", "1")
-    assert ran(context(tools), "lint", ("core",)) == Verdict("passed")
-    (environment,) = recorded(tools, "environments")
+def test_lint_builds_incrementally_without_sccache(cargo: Cargo) -> None:
+    environment = FrozenOrderedDict({"CARGO_INCREMENTAL": "1"})
+    cargo = replace(cargo, environment=environment)
+    assert cargo.ran("lint", ("core",)) == Verdict("passed")
+    (environment,) = cargo.environments()
     assert environment.startswith("none ")
-    assert not recorded(tools, "sccache_calls")
+    assert not cargo.called("sccache")
 
 
-def test_lint_passes_with_the_wrapper_the_caller_set(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("RUSTC_WRAPPER", "other")
-    given = context(tools)
-    assert ran(given, "lint", ("core",)) == Verdict("passed")
-    (environment,) = recorded(tools, "environments")
+def test_lint_passes_with_the_wrapper_the_caller_set(cargo: Cargo) -> None:
+    environment = FrozenOrderedDict({"RUSTC_WRAPPER": "other"})
+    cargo = replace(cargo, environment=environment)
+    assert cargo.ran("lint", ("core",)) == Verdict("passed")
+    (environment,) = cargo.environments()
     assert environment.startswith("other ")
-    assert not recorded(tools, "sccache_calls")
-    monkeypatch.setenv("MESSAGES", "{not json")
-    assert ran(given, "lint") == Verdict("passed")
-    monkeypatch.setenv("MESSAGES", '{"reason": "compiler-message"}')
-    verdict = ran(given, "lint")
+    assert not cargo.called("sccache")
+    assert replace(cargo, messages="{not json").ran("lint") == Verdict("passed")
+    garbled = replace(cargo, messages='{"reason": "compiler-message"}')
+    verdict = garbled.ran("lint")
     assert verdict.status == "failed"
-    assert log(given, "lint").startswith("lint: ")
+    assert cargo.log("lint").startswith("lint: ")
 
 
 def test_lint_runs_cargo_without_sccache_and_skips_without_cargo(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    cargo: Cargo,
 ) -> None:
-    (tools.parent / "bin/sccache").unlink()
-    given = context(tools)
-    monkeypatch.setenv("CLIPPY_STATUS", "101")
-    assert ran(given, "lint", ("core",)) == Verdict("failed")
-    (environment,) = recorded(tools, "environments")
+    unwrapped = replace(cargo, missing=(*TESTERS, "sccache"), clippy=101)
+    assert unwrapped.ran("lint", ("core",)) == Verdict("failed")
+    (environment,) = unwrapped.environments()
     assert environment.startswith("none ")
-    step = stepped(given, "lint")
-    monkeypatch.setenv("PATH", str(tools / "nowhere"))
-    assert step(given, FrozenList()) == NO_CARGO
+    assert replace(cargo, missing=("cargo",)).ran("lint") == NO_CARGO
 
 
-def test_lint_uses_the_clippy_config_the_project_keeps(tools: Path) -> None:
-    write(tools, {"clippy.toml": 'msrv = "1.80"\n'})
-    given = context(tools)
-    assert ran(given, "lint") == Verdict("passed")
-    config = Path(given.logs, "lint/clippy.toml").read_text(encoding="utf-8")
-    assert 'msrv = "1.80"' in config
-    write(tools, {"clippy.toml": "not toml ["})
-    verdict = ran(given, "lint")
+def test_lint_uses_the_clippy_config_the_project_keeps(cargo: Cargo) -> None:
+    write(cargo.root, {"clippy.toml": 'msrv = "1.80"\n'})
+    assert cargo.ran("lint") == Verdict("passed")
+    config = Path(cargo.context().logs, "lint/clippy.toml")
+    assert 'msrv = "1.80"' in config.read_text(encoding="utf-8")
+    write(cargo.root, {"clippy.toml": "not toml ["})
+    verdict = cargo.ran("lint")
     assert verdict.status == "failed"
-    assert log(given, "lint").startswith("lint: ")
+    assert cargo.log("lint").startswith("lint: ")
 
 
 def core_folder(project: Path) -> Path:
@@ -524,79 +604,71 @@ def core_folder(project: Path) -> Path:
     return project.parent / "cache/standards/clippy" / checkout / "core"
 
 
-def test_core_builds_the_libraries_for_the_no_std_target(tools: Path) -> None:
-    given = context(tools)
-    assert ran(given, "core", ("core",)) == Verdict("passed")
-    *_, call = recorded(tools, "calls")
-    assert call == (
+def test_core_builds_the_libraries_for_the_no_std_target(cargo: Cargo) -> None:
+    assert cargo.ran("core", ("core",)) == Verdict("passed")
+    assert cargo.last_call() == (
         f"{TOOLCHAIN} clippy --keep-going --lib --target {CORE_TARGET}"
         " --all-features --message-format=json -p core -- --cap-lints warn"
     )
-    folder = core_folder(tools)
-    *_, environment = recorded(tools, "environments")
+    folder = core_folder(cargo.root)
+    *_, environment = cargo.environments()
     assert environment == f"sccache {folder.as_posix()}"
     assert "alloc::rc::Rc" in (folder / "clippy.toml").read_text("utf-8")
-    assert log(given, "core").endswith("no_std: core\n")
-    write(tools, {"core/src/lib.rs": "pub fn f() {}\n"})
-    verdict = ran(context(tools), "core", ("core",))
+    assert cargo.log("core").endswith("no_std: core\n")
+    write(cargo.root, {"core/src/lib.rs": "pub fn f() {}\n"})
+    verdict = cargo.ran("core", ("core",))
     assert verdict.status == "failed"
     assert verdict.passed == ()
-    assert "doesn't declare `#![no_std]`" in log(given, "core")
+    assert "doesn't declare `#![no_std]`" in cargo.log("core")
 
 
-def test_core_reads_every_file_of_the_libraries(tools: Path) -> None:
-    write(tools, {"core/src/extra.rs": "extern crate std;\n"})
-    given = context(tools)
-    assert ran(given, "core", ("core",)).status == "failed"
-    assert "core/src/extra.rs:1: `extern crate std`" in log(given, "core")
+def test_core_reads_every_file_of_the_libraries(cargo: Cargo) -> None:
+    write(cargo.root, {"core/src/extra.rs": "extern crate std;\n"})
+    assert cargo.ran("core", ("core",)).status == "failed"
+    assert "core/src/extra.rs:1: `extern crate std`" in cargo.log("core")
 
 
 def test_core_reports_a_stale_exception_only_when_the_build_completed(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    cargo: Cargo,
 ) -> None:
-    write(tools, {"exceptions.toml": entry("core/**/*.rs", "box")})
+    write(cargo.root, {"exceptions.toml": entry("core/**/*.rs", "box")})
     stale = "exceptions.toml (core/**/*.rs, box)"
-    given = context(tools)
-    assert ran(given, "core", ("core",)).status == "failed"
-    assert stale in log(given, "core")
-    monkeypatch.setenv("CLIPPY_STATUS", "101")
-    monkeypatch.setenv("MESSAGES", artifact(tools, "core"))
-    Path(given.logs, "core.log").unlink()
-    assert ran(given, "core", ("core",)).status == "failed"
-    assert stale not in log(given, "core")
+    assert cargo.ran("core", ("core",)).status == "failed"
+    assert stale in cargo.log("core")
+    built = artifact(cargo.root, "core")
+    cargo = replace(cargo, clippy=101, messages=built)
+    Path(cargo.context().logs, "core.log").unlink()
+    assert cargo.ran("core", ("core",)).status == "failed"
+    assert stale not in cargo.log("core")
 
 
-def test_core_names_the_target_to_install(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("CLIPPY_STATUS", "101")
-    monkeypatch.setenv(
-        "ERRORS", f"note: the `{CORE_TARGET}` target may not be installed\n"
+def test_core_names_the_target_to_install(cargo: Cargo) -> None:
+    cargo = replace(
+        cargo,
+        clippy=101,
+        errors=f"note: the `{CORE_TARGET}` target may not be installed\n",
     )
-    given = context(tools)
     fix = f"rustup target add {CORE_TARGET}"
-    assert ran(given, "core", ("core",)) == Verdict(
+    assert cargo.ran("core", ("core",)) == Verdict(
         "failed", f"the {CORE_TARGET} target may not be installed", fix
     )
-    assert log(given, "core").endswith(f"{fix}\n")
-    step = stepped(given, "core")
-    monkeypatch.setenv("PATH", str(tools / "nowhere"))
-    assert step(given, FrozenList()) == NO_CARGO
+    assert cargo.log("core").endswith(f"{fix}\n")
+    assert replace(cargo, missing=("cargo",)).ran("core") == NO_CARGO
 
 
-def test_core_credits_the_libraries_that_built(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    write(tools, {".clippy.toml": "not toml ["})
-    given = context(tools)
-    verdict = ran(given, "core", ("core",))
+def test_core_credits_the_libraries_that_built(cargo: Cargo) -> None:
+    write(cargo.root, {".clippy.toml": "not toml ["})
+    verdict = cargo.ran("core", ("core",))
     assert verdict.status == "failed"
-    assert log(given, "core").startswith("core: ")
-    (tools / ".clippy.toml").unlink()
-    monkeypatch.setenv("CLIPPY_STATUS", "101")
-    monkeypatch.setenv("MESSAGES", artifact(tools, "core"))
-    monkeypatch.setenv("ERRORS", "error: could not compile `app` (bin)\n")
-    assert ran(context(tools), "core", ("core", "app")) == Verdict(
+    assert cargo.log("core").startswith("core: ")
+    (cargo.root / ".clippy.toml").unlink()
+    cargo = replace(
+        cargo,
+        clippy=101,
+        messages=artifact(cargo.root, "core"),
+        errors="error: could not compile `app` (bin)\n",
+    )
+    assert cargo.ran("core", ("core", "app")) == Verdict(
         "failed", passed=FrozenList(("core",))
     )
 
@@ -614,52 +686,43 @@ def documented(project: Path, version: int) -> None:
     )
 
 
-def test_api_documents_each_library_as_rustdoc_json(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_api_documents_each_library_as_rustdoc_json(cargo: Cargo) -> None:
     (version,) = FORMATS
-    documented(tools, version)
-    given = context(tools)
-    assert ran(given, "api", ("core",)) == Verdict("passed")
-    *_, call = recorded(tools, "calls")
-    assert call == (
+    documented(cargo.root, version)
+    assert cargo.ran("api", ("core",)) == Verdict("passed")
+    assert cargo.last_call() == (
         f"{TOOLCHAIN} rustdoc -q --lib -p core -- -Zunstable-options"
         " --output-format json --document-hidden-items"
     )
-    *_, environment = recorded(tools, "environments")
+    *_, environment = cargo.environments()
     assert environment == "sccache none"
-    documented(tools, 0)
-    verdict = ran(given, "api", ("core",))
+    documented(cargo.root, 0)
+    verdict = cargo.ran("api", ("core",))
     assert verdict.status == "failed"
-    assert "rustdoc JSON format 0 is untested" in log(given, "api")
-    monkeypatch.setenv("RUSTDOC_STATUS", "1")
-    assert ran(given, "api", ("core",)) == Verdict("failed")
-    assert log(given, "api").endswith("error: could not document `core`\n")
-    step = stepped(given, "api")
-    monkeypatch.setenv("PATH", str(tools / "nowhere"))
-    assert step(given, FrozenList()) == NO_CARGO
+    assert "rustdoc JSON format 0 is untested" in cargo.log("api")
+    failing = replace(cargo, rustdoc=1)
+    assert failing.ran("api", ("core",)) == Verdict("failed")
+    assert cargo.log("api").endswith("error: could not document `core`\n")
+    assert replace(cargo, missing=("cargo",)).ran("api") == NO_CARGO
 
 
-def test_api_fails_when_a_library_cannot_be_documented(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_api_fails_when_a_library_cannot_be_documented(cargo: Cargo) -> None:
     (version,) = FORMATS
-    documented(tools, version)
+    documented(cargo.root, version)
     write(
-        tools,
+        cargo.root,
         {
             "Cargo.toml": '[workspace]\nmembers = ["core", "base", "app"]\n',
             "base/Cargo.toml": '[package]\nname = "base"\n',
             "base/src/lib.rs": NO_STD,
         },
     )
-    monkeypatch.setenv("UNDOCUMENTED", "base")
-    given = context(tools)
-    assert unit(given, "api").packages == ("core", "base")
-    assert ran(given, "api", ("core", "base")) == Verdict(
+    cargo = replace(cargo, undocumented="base")
+    assert unit(cargo.context(), "api").packages == ("core", "base")
+    assert cargo.ran("api", ("core", "base")) == Verdict(
         "failed", passed=FrozenList(("core",))
     )
-    assert log(given, "api").count("could not document") == 1
+    assert cargo.log("api").count("could not document") == 1
 
 
 def installed() -> bool:
@@ -670,10 +733,7 @@ def installed() -> bool:
 @pytest.mark.skipif(
     not installed(), reason=f"nightly with {CORE_TARGET} isn't installed"
 )
-def test_core_and_api_check_a_real_workspace(
-    root: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("XDG_CACHE_HOME", str(root.parent / "cache"))
+def test_core_and_api_check_a_real_workspace(root: Path) -> None:
     write(
         root,
         {
@@ -693,43 +753,28 @@ def test_core_and_api_check_a_real_workspace(
             ".gitignore": "target\n",
         },
     )
-    given = context(root)
+    given = real(root)
     assert unit(given, "core").packages == ("kernel",)
     assert ran(given, "core", ("kernel",)) == Verdict("passed")
     assert ran(given, "api", ("kernel",)) == Verdict("passed")
     write(root, {"core/src/lib.rs": "extern crate std;\npub fn f() {}\n"})
-    verdict = ran(context(root), "core", ("kernel",))
+    verdict = ran(real(root), "core", ("kernel",))
     assert verdict.status == "failed"
     assert "doesn't declare `#![no_std]`" in log(given, "core")
-
-
-WOBBLY = "core tests::wobbly"
 
 
 def checks_of(given: Context) -> FrozenList[str]:
     return FrozenList(found.check for found in units(given))
 
 
-def last_call(project: Path) -> str:
-    *_, call = recorded(project, "calls")
-    return call
-
-
-def last_line(given: Context, check: str) -> str:
-    *_, line = log(given, check).splitlines()
+def last_line(cargo: Cargo, check: str) -> str:
+    *_, line = cargo.log(check).splitlines()
     return line
 
 
-LISTED_WOBBLY = json.dumps({
-    "rust-suites": {
-        "core": {
-            "status": "listed",
-            "testcases": {
-                "tests::wobbly": {"filter-match": {"status": "matches"}}
-            },
-        }
-    }
-})
+def configs(cargo: Cargo) -> FrozenList[str]:
+    config = Path(cargo.context().logs, "nextest.toml")
+    return FrozenList(config.read_text(encoding="utf-8").splitlines())
 
 
 def case(name: str, outcome: str = "", message: str = "") -> str:
@@ -757,14 +802,8 @@ def junit(**suites: Sequence[str]) -> str:
 
 
 @pytest.fixture
-def nextest(tools: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    stub = tools.parent / "bin/cargo-nextest"
-    _ = stub.write_text("#!/bin/sh\n", encoding="utf-8")
-    stub.chmod(0o755)
-    monkeypatch.setenv("LISTED", LISTED_WOBBLY)
-    for name in ("PROPTEST_CASES", "LIST_STATUS"):
-        monkeypatch.delenv(name, raising=False)
-    return tools
+def nextest(cargo: Cargo) -> Cargo:
+    return replace(cargo, missing=TESTERS[1:])
 
 
 def run_call(given: Context, *extra: str) -> str:
@@ -777,82 +816,68 @@ def run_call(given: Context, *extra: str) -> str:
     ))
 
 
-def test_the_test_units_run_nextest_and_skip_without_it(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv("PROPTEST_CASES", raising=False)
-    given = context(tools)
+def test_the_test_units_run_nextest_and_skip_without_it(cargo: Cargo) -> None:
+    given = cargo.context()
     version = unit(given, "test").version
     assert version is not None
     assert version(given) == f"nextest {required(PINS, 'NEXTEST')}"
     assert "doctest" in checks_of(given)
-    assert ran(given, "test", ("core", "app")) == NO_NEXTEST
-    assert not recorded(tools, "calls")
-    step = stepped(given, "test")
-    monkeypatch.setenv("PATH", str(tools / "nowhere"))
-    assert step(given, FrozenList(("core",))) == NO_CARGO
+    assert cargo.ran("test", ("core", "app")) == NO_NEXTEST
+    assert not cargo.called()
+    unfound = replace(cargo, missing=("cargo",))
+    assert unfound.ran("test", ("core",)) == NO_CARGO
 
 
 def test_nextest_keys_its_version_and_doctest_needs_a_library(
-    nextest: Path,
+    nextest: Cargo,
 ) -> None:
-    given = context(nextest)
+    given = nextest.context()
     version = unit(given, "test").version
     assert version is not None
     assert version(given) == f"nextest {required(PINS, 'NEXTEST')}"
     doctest = unit(given, "doctest")
     assert doctest.scope == "project"
     assert checks_of(given)[12:15] == ("test", "doctest", "mutation")
-    _ = (nextest / "core/src/lib.rs").rename(nextest / "core/lib.rs")
-    write(nextest, {"target/debug/src/lib.rs": NO_STD})
+    root = nextest.root
+    _ = (root / "core/src/lib.rs").rename(root / "core/lib.rs")
+    write(root, {"target/debug/src/lib.rs": NO_STD})
     assert "doctest" not in checks_of(given)
-    write(nextest, {"core/src/inner/lib.rs": NO_STD})
+    write(root, {"core/src/inner/lib.rs": NO_STD})
     assert "doctest" in checks_of(given)
 
 
 def test_doctest_runs_the_documentation_tests_with_the_release_cases(
-    nextest: Path, monkeypatch: pytest.MonkeyPatch
+    nextest: Cargo,
 ) -> None:
-    given = context(nextest)
-    assert ran(given, "doctest") == Verdict("passed")
-    assert last_call(nextest) == f"{TOOLCHAIN} test --doc --quiet"
-    assert recorded(nextest, "proptests") == ("1024",)
-    monkeypatch.setenv("TEST_STATUS", "101")
-    assert ran(given, "doctest") == Verdict("failed")
-    step = stepped(given, "doctest")
-    monkeypatch.setenv("PATH", str(nextest / "nowhere"))
-    assert step(given, FrozenList()) == NO_CARGO
+    assert nextest.ran("doctest") == Verdict("passed")
+    assert nextest.last_call() == f"{TOOLCHAIN} test --doc --quiet"
+    assert nextest.proptests() == ("1024",)
+    assert replace(nextest, doctest=101).ran("doctest") == Verdict("failed")
+    assert replace(nextest, missing=("cargo",)).ran("doctest") == NO_CARGO
 
 
 def test_nextest_runs_the_selected_packages_with_the_standard_config(
-    nextest: Path, monkeypatch: pytest.MonkeyPatch
+    nextest: Cargo,
 ) -> None:
-    given = context(nextest)
-    monkeypatch.setenv("JUNIT", junit(core=(case("tests::good"),)))
-    assert ran(given, "test", ("core", "app")) == Verdict("passed")
+    given = nextest.context()
+    nextest = replace(nextest, junit=junit(core=(case("tests::good"),)))
+    assert nextest.ran("test", ("core", "app")) == Verdict("passed")
     expression = "-E package(=core) | package(=app)"
-    assert last_call(nextest) == run_call(given, expression)
-    assert recorded(nextest, "proptests") == ("1024",)
+    assert nextest.last_call() == run_call(given, expression)
+    assert nextest.proptests() == ("1024",)
     report = Path(given.logs, "test.junit.xml").as_posix()
-    assert recorded(nextest, "configs") == (
-        "[profile.default.junit]",
-        f'path = "{report}"',
-    )
-    assert ran(given, "test") == Verdict("passed")
-    assert last_call(nextest) == run_call(given)
-    step = stepped(given, "test")
-    monkeypatch.setenv("PATH", str(nextest / "nowhere"))
-    assert step(given, FrozenList(("core",))) == NO_CARGO
+    assert configs(nextest) == ("[profile.default.junit]", f'path = "{report}"')
+    assert nextest.ran("test") == Verdict("passed")
+    assert nextest.last_call() == run_call(given)
+    unfound = replace(nextest, missing=("cargo",))
+    assert unfound.ran("test", ("core",)) == NO_CARGO
 
 
-def test_nextest_findings_come_from_its_junit_report(
-    nextest: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    given = context(nextest)
-    monkeypatch.setenv("NEXTEST_STATUS", "100")
-    monkeypatch.setenv(
-        "JUNIT",
-        junit(
+def test_nextest_findings_come_from_its_junit_report(nextest: Cargo) -> None:
+    nextest = replace(
+        nextest,
+        nextest=100,
+        junit=junit(
             core=(case("tests::good"),),
             app_app=(
                 case("tests::bad", "failure", "panicked at app/src/main.rs:3"),
@@ -864,7 +889,7 @@ def test_nextest_findings_come_from_its_junit_report(
             ),
         ),
     )
-    assert ran(given, "test", ("core", "app")) == Verdict(
+    assert nextest.ran("test", ("core", "app")) == Verdict(
         "failed",
         findings=FrozenList((
             Finding(
@@ -878,47 +903,47 @@ def test_nextest_findings_come_from_its_junit_report(
         )),
         passed=FrozenList(("core",)),
     )
-    monkeypatch.setenv(
-        "JUNIT",
-        junit(core=(case("tests::good"),), other=(case("t", "failure", "no"),)),
+    other = junit(
+        core=(case("tests::good"),), other=(case("t", "failure", "no"),)
     )
-    assert ran(given, "test", ("core", "app")).passed == ()
-    monkeypatch.delenv("JUNIT")
-    assert ran(given, "test", ("core",)) == Verdict("failed")
-    monkeypatch.setenv("JUNIT", junit(core=(case("tests::good"),)))
-    assert ran(given, "test", ("core", "app")) == Verdict("failed")
-    monkeypatch.delenv("JUNIT")
-    assert ran(given, "test", ("core",)) == Verdict("failed")
-    monkeypatch.setenv("NEXTEST_STATUS", "0")
-    monkeypatch.setenv("JUNIT", "<testsuites>")
-    assert ran(given, "test", ("core",)).status == "failed"
-    assert last_line(given, "test").startswith("test: ")
+    assert (
+        replace(nextest, junit=other).ran("test", ("core", "app")).passed == ()
+    )
+    reportless = replace(nextest, junit=None)
+    assert reportless.ran("test", ("core",)) == Verdict("failed")
+    good = replace(nextest, junit=junit(core=(case("tests::good"),)))
+    assert good.ran("test", ("core", "app")) == Verdict("failed")
+    assert reportless.ran("test", ("core",)) == Verdict("failed")
+    broken = replace(nextest, nextest=0, junit="<testsuites>")
+    assert broken.ran("test", ("core",)).status == "failed"
+    assert last_line(nextest, "test").startswith("test: ")
 
 
 def test_a_test_listed_flaky_that_passes_on_retry_is_flaky(
-    nextest: Path, monkeypatch: pytest.MonkeyPatch
+    nextest: Cargo,
 ) -> None:
-    write(nextest, {"exceptions.toml": entry("*wobbly", "flaky")})
-    given = context(nextest)
-    monkeypatch.setenv(
-        "JUNIT",
-        junit(core=(case("tests::wobbly", "flakyFailure", "first try"),)),
+    write(nextest.root, {"exceptions.toml": entry("*wobbly", "flaky")})
+    given = nextest.context()
+    retried = f"   FLAKY 2/2 [   0.005s] {WOBBLY}\n"
+    nextest = replace(
+        nextest,
+        junit=junit(core=(case("tests::wobbly", "flakyFailure", "first try"),)),
+        nextest_log=retried,
     )
-    monkeypatch.setenv("NEXTEST_LOG", f"   FLAKY 2/2 [   0.005s] {WOBBLY}\n")
-    assert ran(given, "test", ("core",)) == Verdict(
+    assert nextest.ran("test", ("core",)) == Verdict(
         "flaky",
         findings=FrozenList((
             Finding("nextest:flaky", f"{WOBBLY}: first try"),
         )),
     )
-    assert recorded(nextest, "configs") == (
+    assert configs(nextest) == (
         "[[profile.default.overrides]]",
         'filter = "test(#*wobbly)"',
         "retries = 1",
         "[profile.default.junit]",
         f'path = "{Path(given.logs, "test.junit.xml").as_posix()}"',
     )
-    assert last_call(nextest) == (
+    assert nextest.last_call() == (
         f"{TOOLCHAIN} nextest list --workspace --run-ignored all"
         " --ignore-default-filter --tool-config-file"
         f" standards:{Path(given.logs, 'nextest.toml')}"
@@ -927,49 +952,45 @@ def test_a_test_listed_flaky_that_passes_on_retry_is_flaky(
     assert Path(given.logs, "flaky-0.json").read_text(encoding="utf-8") == (
         LISTED_WOBBLY
     )
-    monkeypatch.setenv(
-        "JUNIT", junit(core=(case("tests::wobbly", "flakyError", "crashed"),))
-    )
-    monkeypatch.setenv("NEXTEST_LOG", "")
+    crashed = junit(core=(case("tests::wobbly", "flakyError", "crashed"),))
     Path(given.logs, "test.log").unlink()
-    assert ran(given, "test", ("core",)).status == "flaky"
-    monkeypatch.delenv("JUNIT")
-    monkeypatch.setenv("NEXTEST_LOG", f"   FLAKY 2/2 [   0.005s] {WOBBLY}\n")
-    assert ran(given, "test", ("core",)).status == "failed"
+    quiet = replace(nextest, junit=crashed, nextest_log="")
+    assert quiet.ran("test", ("core",)).status == "flaky"
+    assert (
+        replace(nextest, junit=None).ran("test", ("core",)).status == "failed"
+    )
 
 
 def test_a_flaky_exception_no_test_needed_fails_the_tests(
-    nextest: Path, monkeypatch: pytest.MonkeyPatch
+    nextest: Cargo,
 ) -> None:
-    write(nextest, {"exceptions.toml": entry("*wobbly", "flaky")})
-    given = context(nextest)
-    monkeypatch.setenv(
-        "JUNIT",
-        junit(
+    write(nextest.root, {"exceptions.toml": entry("*wobbly", "flaky")})
+    nextest = replace(
+        nextest,
+        junit=junit(
             core=(
                 case("tests::wobbly"),
                 case("tests::other", "flakyFailure", "first try"),
             )
         ),
+        nextest_log=f"        PASS [   0.005s] {WOBBLY}\n",
     )
-    monkeypatch.setenv("NEXTEST_LOG", f"        PASS [   0.005s] {WOBBLY}\n")
-    stale = ran(given, "test", ("core",))
+    stale = nextest.ran("test", ("core",))
     assert stale.status == "failed"
     assert stale.findings[:1] == (
         Finding("nextest:flaky", "core tests::other: first try"),
     )
-    monkeypatch.setenv("JUNIT", junit(core=(case("tests::wobbly"),)))
+    nextest = replace(nextest, junit=junit(core=(case("tests::wobbly"),)))
     assert stale.passed == ()
-    assert "Found 1 issues" in log(given, "test")
-    monkeypatch.setenv("LIST_STATUS", "101")
-    assert ran(given, "test", ("core",)) == Verdict("failed")
-    monkeypatch.setenv("NEXTEST_STATUS", "100")
-    monkeypatch.setenv("LIST_STATUS", "0")
-    _ = ran(given, "test", ("core",))
-    assert "nextest list" not in last_call(nextest)
-    _ = (nextest / "exceptions.toml").write_bytes(b"\xff")
-    assert ran(given, "test", ("core",)).status == "failed"
-    assert last_line(given, "test").startswith("test: ")
+    assert "Found 1 issues" in nextest.log("test")
+    assert replace(nextest, listing=101).ran("test", ("core",)) == Verdict(
+        "failed"
+    )
+    _ = replace(nextest, nextest=100).ran("test", ("core",))
+    assert "nextest list" not in nextest.last_call()
+    _ = (nextest.root / "exceptions.toml").write_bytes(b"\xff")
+    assert nextest.ran("test", ("core",)).status == "failed"
+    assert last_line(nextest, "test").startswith("test: ")
 
 
 MISSED_FILE = "app/src/main.rs"
@@ -980,33 +1001,15 @@ def missed() -> dict[str, str]:
     return {"file": MISSED_FILE, "name": MISSED_NAME, "package": "app"}
 
 
-def reinstalled(project: Path, name: str) -> None:
-    stub = project.parent / "bin" / name
-    _ = stub.write_text("#!/bin/sh\n", encoding="utf-8")
-    stub.chmod(0o755)
-
-
 @pytest.fixture
-def release(tools: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    for name in ("cargo-mutants", "cargo-machete", "cargo-nextest"):
-        reinstalled(tools, name)
-    for name in (
-        "MUTANTS",
-        "OUTCOMES",
-        "MUTANTS_STATUS",
-        "ELIGIBLE",
-        "MACHETE_STATUS",
-        "UNUSED",
-        "PROPTEST_CASES",
-    ):
-        monkeypatch.delenv(name, raising=False)
-    return tools
+def release(cargo: Cargo) -> Cargo:
+    return replace(cargo, missing=())
 
 
-def mutants_call(project: Path) -> tuple[str, str]:
+def mutants_call(cargo: Cargo) -> tuple[str, str]:
     call = next(
         found
-        for found in recorded(project, "calls")
+        for found in cargo.called()
         if "mutants --workspace" not in found and "mutants" in found
     )
     options, output = call.split(" --output ")
@@ -1022,122 +1025,112 @@ def outcomes(summary: str) -> str:
     })
 
 
-def test_mutation_runs_cargo_mutants(
-    release: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    given = context(release)
-    monkeypatch.setenv("MUTANTS", json.dumps([missed()]))
-    monkeypatch.setenv("OUTCOMES", outcomes("CaughtMutant"))
-    assert ran(given, "mutation") == Verdict("passed")
+def test_mutation_runs_cargo_mutants(release: Cargo) -> None:
+    release = replace(
+        release,
+        mutants=json.dumps([missed()]),
+        outcomes=outcomes("CaughtMutant"),
+    )
+    assert release.ran("mutation") == Verdict("passed")
     options, output = mutants_call(release)
     assert options == (
         f"{TOOLCHAIN} mutants --config {STANDARDS}/packages/rust/config/mutants.toml"
         " --profile test --test-tool nextest"
     )
-    assert Path(output).parent == Path(given.logs)
-    assert recorded(release, "proptests") == ("32",)
+    assert Path(output).parent == Path(release.context().logs)
+    assert release.proptests() == ("32",)
     assert (
-        last_call(release)
+        release.last_call()
         == f"{TOOLCHAIN} mutants --workspace --no-config --list --json"
     )
-    monkeypatch.setenv("OUTCOMES", outcomes("MissedMutant"))
-    monkeypatch.setenv("MUTANTS_STATUS", "2")
-    survived = ran(given, "mutation")
+    release = replace(release, outcomes=outcomes("MissedMutant"), mutation=2)
+    survived = release.ran("mutation")
     assert (survived.status, survived.findings) == (
         "failed",
         (Finding("cargo-mutants:missed", MISSED_NAME, MISSED_FILE),),
     )
-    assert "app/src/main.rs: replace main with ()" in log(given, "mutation")
-    monkeypatch.setenv("OUTCOMES", outcomes("Timeout"))
-    monkeypatch.setenv("MUTANTS_STATUS", "3")
-    assert ran(given, "mutation") == Verdict("passed")
-    monkeypatch.setenv("MUTANTS_STATUS", "4")
-    assert ran(given, "mutation") == Verdict("failed")
-    assert "mutants --workspace" not in last_call(release)
+    assert "app/src/main.rs: replace main with ()" in release.log("mutation")
+    release = replace(release, outcomes=outcomes("Timeout"), mutation=3)
+    assert release.ran("mutation") == Verdict("passed")
+    release = replace(release, mutation=4)
+    assert release.ran("mutation") == Verdict("failed")
+    assert "mutants --workspace" not in release.last_call()
 
 
-@pytest.mark.usefixtures("nextest")
 def test_mutation_keeps_the_project_s_own_config_and_profile(
-    release: Path,
+    release: Cargo,
 ) -> None:
-    given = context(release)
-    write(release, {"Cargo.toml": "[profile.mutants]\ninherits = 'test'\n"})
-    _ = ran(given, "mutation")
+    write(
+        release.root, {"Cargo.toml": "[profile.mutants]\ninherits = 'test'\n"}
+    )
+    _ = release.ran("mutation")
     options, _ = mutants_call(release)
     assert options == (
         f"{TOOLCHAIN} mutants --config {STANDARDS}/packages/rust/config/mutants.toml --test-tool nextest"
     )
-    write(release, {".cargo/mutants.toml": ""})
-    _ = ran(given, "mutation")
+    write(release.root, {".cargo/mutants.toml": ""})
+    _ = release.ran("mutation")
     options, _ = mutants_call(release)
     assert options == f"{TOOLCHAIN} mutants --test-tool nextest"
 
 
 def test_mutation_skips_without_cargo_or_its_tool_and_fails_when_cargo_cannot_start(
-    release: Path,
+    release: Cargo,
 ) -> None:
-    given = context(release)
-    step = stepped(given, "mutation")
-    write(release.parent / "bin", {"cargo": "#!/nonexistent/sh\n"})
-    failed = step(given, FrozenList())
+    failed = replace(release, broken=True).ran("mutation")
     assert failed.status == "failed"
     assert failed.reason is not None
     assert "No such file or directory" in failed.reason
-    (release.parent / "bin/cargo").unlink()
-    assert step(given, FrozenList()) == NO_CARGO
-    (release.parent / "bin/cargo-mutants").unlink()
-    assert step(given, FrozenList()) == NO_CARGO
-    reinstalled_cargo(release)
-    assert step(given, FrozenList()) == cargo_installed(
-        "cargo-mutants", "CARGO_MUTANTS"
-    )
-    reinstalled(release, "cargo-mutants")
-    (release.parent / "bin/cargo-nextest").unlink()
-    assert step(given, FrozenList()) == NO_NEXTEST
-    assert not recorded(release, "calls")
+    assert replace(release, missing=("cargo",)).ran("mutation") == NO_CARGO
+    unfound = replace(release, missing=("cargo", "cargo-mutants"))
+    assert unfound.ran("mutation") == NO_CARGO
+    assert replace(release, missing=("cargo-mutants",)).ran(
+        "mutation"
+    ) == cargo_installed("cargo-mutants", "CARGO_MUTANTS")
+    untested = replace(release, missing=("cargo-nextest",))
+    assert untested.ran("mutation") == NO_NEXTEST
+    assert not untested.called()
 
 
 def test_unused_dependencies_runs_cargo_machete_and_skips_without_it(
-    release: Path, monkeypatch: pytest.MonkeyPatch
+    release: Cargo,
 ) -> None:
-    given = context(release)
-    assert ran(given, "unused-dependencies") == Verdict("passed")
-    assert last_call(release) == f"{TOOLCHAIN} machete"
-    assert log(given, "unused-dependencies") == "unused: none\n"
-    monkeypatch.setenv("MACHETE_STATUS", "1")
-    assert ran(given, "unused-dependencies") == Verdict("failed")
-    step = stepped(given, "unused-dependencies")
-    write(release.parent / "bin", {"cargo": "#!/nonexistent/sh\n"})
-    failed = step(given, FrozenList())
+    assert release.ran("unused-dependencies") == Verdict("passed")
+    assert release.last_call() == f"{TOOLCHAIN} machete"
+    assert release.log("unused-dependencies") == "unused: none\n"
+    unused = replace(release, machete=1)
+    assert unused.ran("unused-dependencies") == Verdict("failed")
+    failed = replace(release, broken=True).ran("unused-dependencies")
     assert failed.status == "failed"
     assert failed.reason is not None
     assert "No such file or directory" in failed.reason
-    (release.parent / "bin/cargo").unlink()
-    assert step(given, FrozenList()) == NO_CARGO
-    (release.parent / "bin/cargo-machete").unlink()
-    assert step(given, FrozenList()) == NO_CARGO
-    reinstalled_cargo(release)
-    assert step(given, FrozenList()) == cargo_installed(
+    unfound = replace(release, missing=("cargo",))
+    assert unfound.ran("unused-dependencies") == NO_CARGO
+    unfound = replace(release, missing=("cargo", "cargo-machete"))
+    assert unfound.ran("unused-dependencies") == NO_CARGO
+    unused = replace(release, missing=("cargo-machete",))
+    assert unused.ran("unused-dependencies") == cargo_installed(
         "cargo-machete", "CARGO_MACHETE"
     )
-    assert not recorded(release, "calls")
+    assert not unused.called()
 
 
 def test_mutation_keeps_exceptions_for_mutants_it_did_not_run_live(
-    release: Path, monkeypatch: pytest.MonkeyPatch
+    release: Cargo,
 ) -> None:
-    given = context(release)
-    write(release, {"exceptions.toml": entry("app/src/skipped.rs", "mutation")})
-    monkeypatch.setenv(
-        "ELIGIBLE",
-        json.dumps([
-            {"file": "app/src/skipped.rs", "name": "skipped", "package": "app"}
-        ]),
+    write(
+        release.root,
+        {"exceptions.toml": entry("app/src/skipped.rs", "mutation")},
     )
-    assert ran(given, "mutation") == Verdict("passed")
-    monkeypatch.delenv("ELIGIBLE")
-    assert ran(given, "mutation").status == "failed"
-    assert "(app/src/skipped.rs, mutation)" in log(given, "mutation")
+    skipped = {
+        "file": "app/src/skipped.rs",
+        "name": "skipped",
+        "package": "app",
+    }
+    eligible = replace(release, eligible=json.dumps([skipped]))
+    assert eligible.ran("mutation") == Verdict("passed")
+    assert release.ran("mutation").status == "failed"
+    assert "(app/src/skipped.rs, mutation)" in release.log("mutation")
 
 
 RUST_MANIFEST = """\
@@ -1171,25 +1164,18 @@ fn unwrapping_helper_runs() {
 """
 
 
-def crate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: Mapping[str, str]
-) -> Context:
-    project = gates.entered(tmp_path, monkeypatch)
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setenv("CARGO_TERM_COLOR", "never")
+def crate(tmp_path: Path, files: Mapping[str, str]) -> Context:
+    project = repository(tmp_path)
     write(project, files)
-    return context(project)
+    return real(project)
 
 
 @pytest.mark.skipif(
     not installed(), reason=f"nightly with {CORE_TARGET} isn't installed"
 )
-def test_core_reuses_the_build_of_an_unchanged_library(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_core_reuses_the_build_of_an_unchanged_library(tmp_path: Path) -> None:
     given = crate(
         tmp_path,
-        monkeypatch,
         {
             "Cargo.toml": (
                 '[package]\nname = "fingerprint_fixture"\nversion = "0.1.0"\n'
@@ -1212,7 +1198,7 @@ def test_core_reuses_the_build_of_an_unchanged_library(
 )
 @pytest.mark.parametrize("guarded", [False, True])
 def test_only_a_crate_wide_cfg_test_lets_a_test_helper_unwrap(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, guarded: bool
+    tmp_path: Path, *, guarded: bool
 ) -> None:
     clippy = (
         f"{(STANDARDS / 'packages/rust/config/clippy.toml').read_text(encoding='utf-8')}\n"
@@ -1229,7 +1215,6 @@ def test_only_a_crate_wide_cfg_test_lets_a_test_helper_unwrap(
     )
     given = crate(
         tmp_path,
-        monkeypatch,
         {
             "Cargo.toml": RUST_MANIFEST,
             "clippy.toml": clippy,
@@ -1245,17 +1230,19 @@ def test_only_a_crate_wide_cfg_test_lets_a_test_helper_unwrap(
 
 
 def test_mutation_mutates_the_selected_packages_and_credits_the_clean_ones(
-    release: Path, monkeypatch: pytest.MonkeyPatch
+    release: Cargo,
 ) -> None:
-    given = context(release)
-    monkeypatch.setenv("MUTANTS", json.dumps([missed()]))
-    monkeypatch.setenv("OUTCOMES", outcomes("MissedMutant"))
-    monkeypatch.setenv("MUTANTS_STATUS", "2")
-    verdict = ran(given, "mutation", ("core", "app"))
+    release = replace(
+        release,
+        mutants=json.dumps([missed()]),
+        outcomes=outcomes("MissedMutant"),
+        mutation=2,
+    )
+    verdict = release.ran("mutation", ("core", "app"))
     assert (verdict.status, verdict.passed) == ("failed", ("core",))
     options, _ = mutants_call(release)
     assert " --package core --package app " in f"{options} "
-    assert unit(given, "mutation").scope == "packages"
+    assert unit(release.context(), "mutation").scope == "packages"
 
 
 def analyzer_installed() -> bool:
@@ -1311,9 +1298,8 @@ fn main() {
     reason="nightly with rust-analyzer isn't installed",
 )
 def test_unused_public_reports_the_planted_items_of_a_real_workspace(
-    root: Path, monkeypatch: pytest.MonkeyPatch
+    root: Path,
 ) -> None:
-    monkeypatch.setenv("XDG_CACHE_HOME", str(root.parent / "cache"))
     edition = 'version = "0.1.0"\nedition = "2024"\n'
     write(
         root,
@@ -1339,7 +1325,7 @@ def test_unused_public_reports_the_planted_items_of_a_real_workspace(
             ".gitignore": "target\n",
         },
     )
-    verdict = ran(context(root), "unused-public")
+    verdict = ran(real(root), "unused-public")
     assert verdict.status == "failed"
     assert [(found.rule, found.line) for found in verdict.findings] == [
         ("unused-public:only_tests", 1),
@@ -1352,24 +1338,7 @@ def test_unused_public_reports_the_planted_items_of_a_real_workspace(
     assert "uses are unknown" in last.message
 
 
-UVX = """\
-#!/bin/sh
-printf '%s\\n' "$*" >>"$CALLS"
-printf '%s' "$PROBED"
-exit "${PROBE_STATUS:-0}"
-"""
-
-
-def probing(tools: Path, monkeypatch: pytest.MonkeyPatch, status: str) -> None:
-    write(tools.parent / "bin", {"uvx": UVX})
-    (tools.parent / "bin/uvx").chmod(0o755)
-    monkeypatch.setenv("PROBE_STATUS", status)
-
-
-def test_rules_reports_each_match_with_its_rules_note(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    probing(tools, monkeypatch, "1")
+def test_rules_reports_each_match_with_its_rules_note(cargo: Cargo) -> None:
     match = {
         "file": "core/src/lib.rs",
         "range": {"start": {"line": 0, "column": 0}},
@@ -1377,8 +1346,8 @@ def test_rules_reports_each_match_with_its_rules_note(
         "message": "reaches no further",
         "note": "drop the `pub`",
     }
-    monkeypatch.setenv("PROBED", f"{json.dumps(match)}\n")
-    verdict = ran(context(tools), "rules")
+    cargo = replace(cargo, probe=1, probed=f"{json.dumps(match)}\n")
+    verdict = cargo.ran("rules")
     assert verdict.findings == (
         Finding(
             "pub-field-private-struct",
@@ -1387,15 +1356,11 @@ def test_rules_reports_each_match_with_its_rules_note(
             1,
         ),
     )
-    (call,) = recorded(tools, "calls")
+    (call,) = cargo.called("uvx")
     config = STANDARDS / "packages/rust/config/rules/sgconfig.yml"
     assert f"--config {config.as_posix()} " in call
     assert call.endswith("-- app/src/main.rs core/src/lib.rs")
 
 
-def test_rules_fails_when_ast_grep_errs(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    probing(tools, monkeypatch, "6")
-    monkeypatch.setenv("PROBED", "")
-    assert ran(context(tools), "rules") == Verdict("failed")
+def test_rules_fails_when_ast_grep_errs(cargo: Cargo) -> None:
+    assert replace(cargo, probe=6).ran("rules") == Verdict("failed")

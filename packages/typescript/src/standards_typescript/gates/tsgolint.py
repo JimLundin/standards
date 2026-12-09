@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+from typing import TextIO
 lazy from collections.abc import Sequence
 
 from checks.base.schema import InvalidInputError, valid
@@ -27,7 +28,7 @@ def read(paths: FrozenList[str]) -> FrozenOrderedDict[str, str]:
     )
 
 
-def overlaid(launch: Launch, original: str) -> Overlay:
+def overlaid(launch: Launch, original: str, cwd: str) -> Overlay:
     config = launch.merged
     included, resolved = launch.included, launch.resolved
     found = read(FrozenList((config, original, included, resolved)))
@@ -37,15 +38,17 @@ def overlaid(launch: Launch, original: str) -> Overlay:
         original=required(found, original),
         included=required(found, included),
         resolved=decode_json(required(found, resolved), ResolvedConfig),
-        cwd=str(Path.cwd()),
+        cwd=cwd,
     )
 
 
-def tsgolint(launch: Launch, flags: Sequence[str]) -> int:
+def tsgolint(
+    launch: Launch, flags: Sequence[str], stdin: TextIO, cwd: str
+) -> int:
     try:
         outcome = overlay(
-            overlaid(launch, COMPILER),
-            decode_json(sys.stdin.read(), HeadlessPayload),
+            overlaid(launch, str(Path(cwd, COMPILER)), cwd),
+            decode_json(stdin.read(), HeadlessPayload),
         )
     except InvalidInputError as error:
         _ = sys.stderr.write(f"{TSGOLINT}: {error}\n")
@@ -56,11 +59,12 @@ def tsgolint(launch: Launch, flags: Sequence[str]) -> int:
     return outcome.status
 
 
-def launched(given: Sequence[str]) -> int:
+def launched(given: Sequence[str], stdin: TextIO, cwd: str) -> int:
     match given:
-        case [launcher, *flags] if Path(f"{launcher}.json").is_file():
-            text = Path(f"{launcher}.json").read_text(encoding="utf-8")
-            return tsgolint(valid(decode_json(text, Launch)), flags)
+        case [launcher, *flags] if Path(cwd, f"{launcher}.json").is_file():
+            text = Path(cwd, f"{launcher}.json").read_text(encoding="utf-8")
+            launch = valid(decode_json(text, Launch))
+            return tsgolint(launch, flags, stdin, cwd)
         case _:
             told = (
                 f"{TSGOLINT}: run it through the TypeScript lint, which gives"
@@ -72,4 +76,4 @@ def launched(given: Sequence[str]) -> int:
 
 def main() -> int:
     _, *given = sys.argv
-    return launched(given)
+    return launched(given, sys.stdin, str(Path.cwd()))

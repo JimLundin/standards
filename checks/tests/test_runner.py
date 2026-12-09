@@ -16,7 +16,7 @@ from standards_testkit.runner import (
     batch,
     calls,
     checkout,
-    fake_runner,
+    fake_tools,
     gated,
     host,
     read,
@@ -30,7 +30,7 @@ from checks.base.git_index import File, project
 from checks.base.sides import LANGUAGES
 from checks.base.values import Verdict
 from checks.gates.shared import repository_units
-from checks.plan.declaration import Command, Unit
+from checks.plan.declaration import Command, Finished, Invocation, Tools, Unit
 from checks.plan.results import RunResult, UnitResult
 from checks.plan.selection import Selection
 from checks.plan.units import package_inputs
@@ -38,7 +38,7 @@ from checks.plan.verdicts import NOT_STARTED
 from checks.runtime import notes
 from checks.runtime.git import git, repository
 from checks.runtime.package import Package, Run
-from checks.runtime.process import logged, present
+from checks.runtime.process import SUBPROCESSES, logged, present
 from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
 from tests.test_keys import NAMED
 lazy from checks.base.sides import Language
@@ -47,6 +47,7 @@ lazy from checks.plan.tools import Tool
 
 FAIL = Command(FrozenList(("fail",)))
 EDIT = Command(FrozenList(("edit", "app.py")))
+GIT = FrozenOrderedDict({"PATH": os.defpath, "GIT_CONFIG_GLOBAL": os.devnull})
 SUITE = """\
 [[check]]
 name = "scrub"
@@ -56,8 +57,18 @@ tools = ["NODE"]
 
 
 @pytest.fixture
-def work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    return checkout(tmp_path, monkeypatch)
+def work(tmp_path: Path) -> Path:
+    return checkout(tmp_path)
+
+
+def watched(work: Path, seen: list[Invocation]) -> Tools:
+    tools = fake_tools(work / "logs")
+
+    def keeping(given: Invocation) -> Finished:
+        seen.append(given)
+        return tools.run(given)
+
+    return Tools(keeping, tools.locate)
 
 
 def test_a_run_writes_a_result_for_each_unit_and_one_for_the_run(
@@ -108,23 +119,17 @@ def test_a_command_runs_in_its_folder_with_its_environment(work: Path) -> None:
         FrozenOrderedDict({"EXTRA": "more", "LANG": "C"}),
         "a",
     )
-    seen = FrozenList[Command]()
-
-    def keeping(given: Command, log: str) -> int:
-        nonlocal seen
-        seen += (given,)
-        return fake_runner(given, log)
-
-    status = run(
-        started(work, FakeGate(FrozenList((unit("lint", command),)))),
-        replace(host(work, HOME="/home/me", LANG="sv"), execute=keeping),
-    )
+    seen: list[Invocation] = []
+    gate = FakeGate(FrozenList((unit("lint", command),)))
+    begun = started(work, gate, HOME="/home/me", LANG="sv")
+    status = run(replace(begun, tools=watched(work, seen)), host(work))
     assert status == 0
     (given,) = seen
     assert given.argv == ("pass", "--quiet")
     assert given.cwd == str(work / "project/a")
     assert given.env == {
         "PATH": "/usr/bin",
+        "XDG_CACHE_HOME": str(work / "cache"),
         "HOME": "/home/me",
         "LANG": "C",
         "EXTRA": "more",
@@ -461,16 +466,10 @@ def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
     work: Path,
 ) -> None:
     write(work / "project/checks.toml", SUITE)
-    seen = FrozenList[Command]()
-
-    def keeping(given: Command, log: str) -> int:
-        nonlocal seen
-        seen += (given,)
-        return fake_runner(given, log)
-
+    seen: list[Invocation] = []
     gate = FakeGate(FrozenList((unit("lint"),)))
-    given = replace(host(work, NODE="0.0.1", LANG="sv"), execute=keeping)
-    assert run(started(work, gate), given) == 0
+    begun = started(work, gate, NODE="0.0.1", LANG="sv")
+    assert run(replace(begun, tools=watched(work, seen)), host(work)) == 0
     lint, scrub = told(work, 0).units
     assert (scrub.kind, scrub.unit, scrub.scope, scrub.status) == (
         "suite",
@@ -484,6 +483,7 @@ def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
     assert suite.cwd == str(work / "project")
     assert suite.env == {
         "PATH": f"/pinned/bin{os.pathsep}/usr/bin",
+        "XDG_CACHE_HOME": str(work / "cache"),
         "NODE": "26.13.1",
         "LANG": "sv",
         "PYTHON": "3.15.2",
@@ -524,14 +524,16 @@ def test_a_program_is_looked_for_on_its_path_or_in_its_folder(
     )
     asked = FrozenList[tuple[str, str]]()
 
-    def asking(program: str, environment: FrozenOrderedDict[str, str]) -> bool:
+    def asking(program: str, environment: Mapping[str, str]) -> str:
         nonlocal asked
         asked += ((program, environment.get("PATH", "")),)
-        return True
+        return program
 
     local = Command(FrozenList(("bin/pass",)), cwd="a")
     gate = FakeGate(FrozenList((unit("lint", local),)))
-    assert run(started(work, gate), replace(host(work), present=asking)) == 0
+    begun = started(work, gate)
+    tools = Tools(begun.tools.run, asking)
+    assert run(replace(begun, tools=tools), host(work)) == 0
     assert told(work, 0).statuses() == (
         ("lint", ".", "passed"),
         ("scrub", "scrub", "passed"),
@@ -624,10 +626,10 @@ def test_a_logged_command_writes_both_streams_to_its_log(
         FrozenOrderedDict({"A": "given"}),
         str(tmp_path),
     )
-    assert logged(command, str(log)) == 3
+    assert logged(SUBPROCESSES, command, str(log)) == 3
     assert read(log) == f"{tmp_path}\ngiven"
     missing = replace(command, argv=FrozenList((ABSENT,)))
-    assert logged(missing, str(log)) == NOT_STARTED
+    assert logged(SUBPROCESSES, missing, str(log)) == NOT_STARTED
     assert ABSENT in read(log)
 
 
@@ -744,16 +746,17 @@ def test_verifying_an_unknown_check_ends_the_run_as_an_error(
     assert_lines_name_the_fix(found.run.errors)
 
 
-def absent(_program: str, _environment: Mapping[str, str]) -> bool:
-    return False
+def absent(_program: str, _environment: Mapping[str, str]) -> None:
+    return None
 
 
 def test_a_recorded_pass_needs_no_program_to_prove_it(work: Path) -> None:
     lint = FakeGate(FrozenList((unit("lint"),)))
     assert gated(work, lint).statuses() == (("lint", ".", "passed"),)
     assert calls(work) == ("pass",)
-    bare = replace(host(work), present=absent)
-    status = run(started(work, lint), bare)
+    begun = started(work, lint)
+    bare = replace(begun, tools=Tools(begun.tools.run, absent))
+    status = run(bare, host(work))
     assert told(work, status).statuses() == (("lint", ".", "recorded"),)
     assert status == 0
     assert not calls(work)
@@ -791,12 +794,12 @@ def test_a_staged_script_mode_change_invalidates_the_mode_pass(
     write(script, "#!/usr/bin/env python3\n")
     script.chmod(0o755)
     write(project / "example.txt", "A shell script begins with\n#!/bin/sh\n")
-    _ = git(str(project), "add", "--", "launch now", "example.txt")
+    _ = git(GIT, str(project), "add", "--", "launch now", "example.txt")
     write(project / "untracked", "#!/usr/bin/env python3\n")
     verify = Selection("verify")
     assert mode_run(work, project).statuses() == (("mode", ".", "passed"),)
     assert mode_run(work, project, verify).status == 0
-    _ = git(str(project), "update-index", "--chmod=-x", "launch now")
+    _ = git(GIT, str(project), "update-index", "--chmod=-x", "launch now")
     assert mode_run(work, project, verify).status == 1
     write(script, "Unstaged work\n")
     failed = mode_run(work, project)
@@ -806,7 +809,7 @@ def test_a_staged_script_mode_change_invalidates_the_mode_pass(
     assert mode_run(work, project).status == 0
     (project / "exceptions.toml").unlink()
     write(script, "#!/usr/bin/env python3\n")
-    _ = git(str(project), "update-index", "--chmod=+x", "--", "launch now")
+    _ = git(GIT, str(project), "update-index", "--chmod=+x", "--", "launch now")
     assert mode_run(work, project).status == 0
 
 
@@ -817,9 +820,9 @@ def test_a_nested_project_catches_a_mode_dropped_at_the_root(
     script = root / "tools/run"
     write(script, "#!/usr/bin/env python3\n")
     write(root / "package/README.md", "# Package\n")
-    _ = git(str(root), "config", "core.fileMode", "true")
+    _ = git(GIT, str(root), "config", "core.fileMode", "true")
     script.chmod(0o755)
-    _ = git(str(root), "add", "--", "tools/run", "package/README.md")
+    _ = git(GIT, str(root), "add", "--", "tools/run", "package/README.md")
     nested = root / "package"
     verify = Selection("verify")
     assert mode_run(work, nested).status == 0
@@ -830,16 +833,17 @@ def test_a_nested_project_catches_a_mode_dropped_at_the_root(
     assert "chmod +x -- tools/run" in mode_log(failed)
     script.chmod(0o755)
     assert mode_run(work, nested).status == 0
-    _ = git(str(root), "config", "core.fileMode", "false")
+    _ = git(GIT, str(root), "config", "core.fileMode", "false")
     script.chmod(0o644)
     assert mode_run(work, nested).status == 0
-    _ = git(str(root), "update-index", "--chmod=-x", "--", "tools/run")
+    _ = git(GIT, str(root), "update-index", "--chmod=-x", "--", "tools/run")
     assert mode_run(work, nested).status == 1
 
 
 def sleeping(context: Context, _: FrozenList[str]) -> Verdict:
     argv = FrozenList((sys.executable, "-c", "import time; time.sleep(30)"))
-    done = logged(Command(argv), str(Path(context.logs, "slow.log")))
+    log = str(Path(context.logs, "slow.log"))
+    done = logged(SUBPROCESSES, Command(argv), log)
     return Verdict("passed" if done == 0 else "failed")
 
 
@@ -931,6 +935,8 @@ def fixture_run(work: Path, selection: Selection) -> int:
             home=str(work / "home"),
             pins=PINS,
             logs=str(work / "logs"),
+            tools=fake_tools(work / "logs"),
+            environment=FrozenOrderedDict({"PATH": "/usr/bin"}),
         ),
         host(work),
     )

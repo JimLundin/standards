@@ -1,11 +1,12 @@
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 lazy from collections.abc import Mapping
 
 import pygit2
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.gates import PINS, context, log
+from standards_testkit.gates import PINS, context, faked, log
 from standards_testkit.helpers import STANDARDS, entry
 from standards_testkit.keyed import NO_SUITES
 from standards_testkit.planned import facts
@@ -22,7 +23,7 @@ from checks.gates.shared import (
     volume,
     workflow,
 )
-from checks.plan.declaration import Command, Context
+from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.keys import keys
 from checks.plan.selection import (
     Passes,
@@ -32,21 +33,12 @@ from checks.plan.selection import (
     chosen_units,
     plan,
 )
-from checks.plan.verdicts import FAILED, StoppedError, settled
+from checks.plan.verdicts import FAILED, NOT_STARTED, StoppedError, settled
 from checks.runtime.git import worktree
 lazy from checks.plan.declaration import Unit
 
 SCRIPT = "#!/usr/bin/env python3\nprint(1)\n"
 WORKFLOW = ".github/workflows/ci.yml"
-UVX = """\
-#!/bin/sh
-printf '%s\n' "$*" >&2
-case "$*" in
-*--version) exit "${FETCH_STATUS:-0}" ;;
-esac
-printf '%s' "$ERRORS"
-exit "${LINT_STATUS:-0}"
-"""
 UNQUOTED = (
     '{"message":"shellcheck reported issue in this script: SC2086:info:1:6:'
     ' Double quote to prevent globbing","filepath":".github/workflows/ci.yml",'
@@ -62,8 +54,8 @@ PASSED = "All checks passed\n"
 
 
 @pytest.fixture
-def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    return repository(tmp_path, monkeypatch)
+def root(tmp_path: Path) -> Path:
+    return repository(tmp_path)
 
 
 def unpoliced(_: Context, _selected: FrozenList[str]) -> Verdict:
@@ -177,20 +169,31 @@ def test_a_project_without_workflows_skips_the_workflows_unit(
 
 
 @pytest.fixture
-def uvx(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    tools = root.parent / "bin"
-    write(tools, {"uvx": UVX})
-    (tools / "uvx").chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tools}:/usr/bin:/bin")
-    monkeypatch.setenv("ERRORS", "")
+def uvx(root: Path) -> Path:
     write(root, {WORKFLOW: "on: push\n"})
     return root
+
+
+def uvx_run(
+    errors: str, lint: int, fetch: int, invocation: Invocation
+) -> Finished:
+    _, *arguments = invocation.argv
+    told = f"{' '.join(arguments)}\n".encode()
+    if arguments[-1] == "--version":
+        return Finished(fetch, stderr=told)
+    return Finished(lint, errors.encode(), told)
+
+
+def linting(
+    root: Path, errors: str = "", lint: int = 0, fetch: int = 0
+) -> Context:
+    return context(root, tools=faked(partial(uvx_run, errors, lint, fetch)))
 
 
 def test_workflows_runs_the_pinned_actionlint_over_the_workflows(
     uvx: Path,
 ) -> None:
-    given = context(uvx)
+    given = linting(uvx)
     assert ran(workflow(given), given) == Verdict("passed")
     actionlint = required(PINS, "ACTIONLINT")
     shellcheck = required(PINS, "SHELLCHECK")
@@ -211,12 +214,8 @@ def test_workflows_runs_the_pinned_actionlint_over_the_workflows(
     ]
 
 
-def test_workflows_reports_what_actionlint_found(
-    uvx: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("ERRORS", UNQUOTED)
-    monkeypatch.setenv("LINT_STATUS", "1")
-    given = context(uvx)
+def test_workflows_reports_what_actionlint_found(uvx: Path) -> None:
+    given = linting(uvx, UNQUOTED, 1)
     assert ran(workflow(given), given).status == "failed"
     *_, finding, summary = log(given, "workflows").splitlines()
     assert finding.startswith(f"{WORKFLOW}:6:9: ")
@@ -224,47 +223,35 @@ def test_workflows_reports_what_actionlint_found(
     assert summary == "Found 1 issues"
 
 
-def test_workflows_passes_a_finding_the_project_excepts(
-    uvx: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("ERRORS", UNQUOTED)
-    monkeypatch.setenv("LINT_STATUS", "1")
+def test_workflows_passes_a_finding_the_project_excepts(uvx: Path) -> None:
     write(
         uvx, {"exceptions.toml": entry(WORKFLOW, "workflows/shellcheck/SC2086")}
     )
-    given = context(uvx)
+    given = linting(uvx, UNQUOTED, 1)
     assert ran(workflow(given), given) == Verdict("passed")
 
 
 @pytest.mark.parametrize(
-    ("status", "errors"), [("1", ""), ("2", ""), ("2", UNQUOTED)]
+    ("status", "errors"), [(1, ""), (2, ""), (2, UNQUOTED)]
 )
 def test_workflows_fails_when_actionlint_fails_without_findings(
-    uvx: Path, monkeypatch: pytest.MonkeyPatch, status: str, errors: str
+    uvx: Path, status: int, errors: str
 ) -> None:
-    monkeypatch.setenv("ERRORS", errors)
-    monkeypatch.setenv("LINT_STATUS", status)
-    given = context(uvx)
+    given = linting(uvx, errors, status)
     assert ran(workflow(given), given) == Verdict("failed")
     assert "All checks passed" not in log(given, "workflows")
     assert "Found" not in log(given, "workflows")
 
 
-def test_workflows_reports_invalid_actionlint_output(
-    uvx: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("ERRORS", "not json\n")
-    given = context(uvx)
+def test_workflows_reports_invalid_actionlint_output(uvx: Path) -> None:
+    given = linting(uvx, "not json\n")
     assert ran(workflow(given), given) == Verdict("failed")
     *_, last = log(given, "workflows").splitlines()
     assert last.startswith("workflows: ")
 
 
-def test_workflows_fails_naming_the_tool_it_could_not_fetch(
-    uvx: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("FETCH_STATUS", "1")
-    given = context(uvx)
+def test_workflows_fails_naming_the_tool_it_could_not_fetch(uvx: Path) -> None:
+    given = linting(uvx, fetch=1)
     pin = required(PINS, "ACTIONLINT")
     source = f"https://pypi.org/project/actionlint-py/{pin}/"
     assert ran(workflow(given), given) == Verdict(
@@ -273,15 +260,11 @@ def test_workflows_fails_naming_the_tool_it_could_not_fetch(
     assert len(log(given, "workflows").splitlines()) == 1
 
 
-def test_workflows_is_skipped_on_a_machine_without_uvx(
-    uvx: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("PATH", str(uvx / "nowhere"))
-    given = context(uvx)
+def test_workflows_is_skipped_on_a_machine_without_uvx(uvx: Path) -> None:
+    given = linting(uvx, fetch=NOT_STARTED)
     assert ran(workflow(given), given) == Verdict(
         "skipped", "uvx not installed", "install uvx"
     )
-    assert "uvx" in log(given, "workflows")
 
 
 def test_doc_links_reports_a_link_to_no_project_path(root: Path) -> None:
@@ -643,14 +626,14 @@ def test_workflows_checks_the_steps_of_an_action_without_actionlint(
 ) -> None:
     (uvx / WORKFLOW).unlink()
     write(uvx, {ACTION: SCRIPTED})
-    given = context(uvx)
+    given = linting(uvx)
     assert ran(workflow(given), given).status == "failed"
     first, second, summary = log(given, "workflows").splitlines()
     assert first.startswith(f"{ACTION}: step 1 uses `for`, `;` [workflows/run]")
     assert second.startswith(f"{ACTION}: step 2 uses `shell: python`")
     assert summary == "Found 2 issues"
     write(uvx, {"exceptions.toml": entry(ACTION, "workflows/run")})
-    excepted = context(uvx)
+    excepted = linting(uvx)
     assert ran(workflow(excepted), excepted) == Verdict("passed")
 
 

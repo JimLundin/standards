@@ -7,7 +7,7 @@ from checks.base.schema import InvalidInputError
 from checks.gates.judging import exceptions_at, texts
 from checks.plan.keys import filed
 from checks.plan.units import digest, fingerprint
-from checks.runtime.process import run
+from checks.runtime.process import invoked
 from ordered.types import FrozenList, FrozenOrderedDict
 lazy from checks.base.values import Outcome
 lazy from checks.plan.declaration import Context
@@ -21,12 +21,9 @@ from standards_python.rules.dependencies import (
 from standards_python.rules.pyproject import load_pyproject
 
 
-def workspace_members(project: str) -> FrozenOrderedDict[str, str]:
-    try:
-        found = run("uv", "workspace", "list", "--paths", cwd=project)
-    except OSError:
-        return FrozenOrderedDict()
-    listed = found.stdout.splitlines() if found.returncode == 0 else ()
+def workspace_members(context: Context) -> FrozenOrderedDict[str, str]:
+    found = invoked(context, ("uv", "workspace", "list", "--paths"))
+    listed = found.stdout.decode().splitlines() if found.status == 0 else ()
     return FrozenOrderedDict(
         (load_pyproject(pyproject_at(path)).project.name, path)
         for path in listed
@@ -34,10 +31,11 @@ def workspace_members(project: str) -> FrozenOrderedDict[str, str]:
     )
 
 
-def dependencies(root: str) -> FrozenList[Path]:
+def dependencies(context: Context) -> FrozenList[Path]:
+    root = context.project
     own = pyproject_at(root)
     members = (
-        workspace_members(root)
+        workspace_members(context)
         if workspace_sourced(own)
         else FrozenOrderedDict[str, str]()
     )
@@ -46,17 +44,17 @@ def dependencies(root: str) -> FrozenList[Path]:
     )
 
 
-def trusted_cores(root: str) -> FrozenList[str]:
+def trusted_cores(context: Context) -> FrozenList[str]:
     return FrozenList(
         module
-        for dependency in dependencies(root)
+        for dependency in dependencies(context)
         for module in purity.core_modules(pyproject_at(dependency.as_posix()))
     )
 
 
 def purity_inputs(context: Context) -> str | None:
     try:
-        found = dependencies(context.project)
+        found = dependencies(context)
     except InvalidInputError:
         return None
     return digest((
@@ -69,10 +67,11 @@ def purity_inputs(context: Context) -> str | None:
     ))
 
 
-def pure(root: str, files: Sequence[str]) -> Outcome:
+def pure(context: Context, files: Sequence[str]) -> Outcome:
+    root = context.project
     return purity.run(
         pyproject_at(root),
         texts(root, files),
         exceptions_at(root),
-        trusted_cores(root),
+        trusted_cores(context),
     )

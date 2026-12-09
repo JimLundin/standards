@@ -1,6 +1,5 @@
 import io
 import json
-import sys
 from dataclasses import dataclass
 lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
@@ -10,25 +9,27 @@ from ordered.types import FrozenList
 from standards_testkit.helpers import decode_json
 lazy from checks.base.schema import JsonValue
 
-from standards_typescript.gates.tsgolint import main, read
+from standards_typescript.gates.tsgolint import launched, read
 
 
 @pytest.fixture
-def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.chdir(tmp_path)
+def project(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_read_skips_missing_paths_and_directories(project: Path) -> None:
-    _ = (project / "a.txt").write_text("a\n", encoding="utf-8")
-    (project / "folder").mkdir()
-    found = read(FrozenList(("a.txt", "absent.txt", "folder")))
-    assert found == {"a.txt": "a\n"}
+def test_read_skips_missing_paths_and_directories(tmp_path: Path) -> None:
+    _ = (tmp_path / "a.txt").write_text("a\n", encoding="utf-8")
+    (tmp_path / "folder").mkdir()
+    a, absent, folder = (
+        str(tmp_path / name) for name in ("a.txt", "b", "folder")
+    )
+    assert read(FrozenList((a, absent, folder))) == {a: "a\n"}
 
 
-def test_read_normalizes_windows_line_endings(project: Path) -> None:
-    _ = (project / "a.txt").write_bytes(b"one\r\ntwo\n")
-    assert read(FrozenList(("a.txt",))) == {"a.txt": "one\ntwo\n"}
+def test_read_normalizes_windows_line_endings(tmp_path: Path) -> None:
+    _ = (tmp_path / "a.txt").write_bytes(b"one\r\ntwo\n")
+    a = str(tmp_path / "a.txt")
+    assert read(FrozenList((a,))) == {a: "one\ntwo\n"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,9 +43,7 @@ class Extending:
 
 
 def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
-    project: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsysbinary: pytest.CaptureFixture[bytes],
+    project: Path, capsysbinary: pytest.CaptureFixture[bytes]
 ) -> None:
     received = project / "received.json"
     binary = project / "tsgolint"
@@ -86,16 +85,12 @@ def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
         "report_syntactic": True,
         "report_semantic": True,
     }
-    monkeypatch.setattr(
-        sys, "argv", [f"{root}/bin/checks-tsgolint", str(launcher), "headless"]
-    )
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
-    assert main() == 0
+    sent = io.StringIO(json.dumps(payload))
+    assert launched((str(launcher), "headless"), sent, root) == 0
     assert not capsysbinary.readouterr().out
     assert (project / "arguments").read_text() == "headless\n"
-    sent = decode_json(received.read_text(), Sent)
+    overrides = decode_json(received.read_text(), Sent).source_overrides
     original = f"{root}/tsconfig.standards-original.json"
-    overrides = sent.source_overrides
     assert overrides.get(original) == '{"include": ["src"]}\n'
     redirected = decode_json(
         overrides.get(f"{root}/tsconfig.json", ""), Extending
@@ -104,12 +99,7 @@ def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
 
 
 def test_checks_tsgolint_outside_the_gate_names_what_it_needs(
-    project: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(
-        sys, "argv", [(project / "checks-tsgolint.exe").as_posix(), "headless"]
-    )
-    assert main() == 2
+    assert launched(("headless",), io.StringIO(), str(tmp_path)) == 2
     assert "the file of its settings" in capsys.readouterr().err

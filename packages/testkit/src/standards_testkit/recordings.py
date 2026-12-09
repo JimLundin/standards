@@ -7,6 +7,7 @@ from pathlib import Path
 lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
+from checks import cli
 from checks.base.schema import valid
 from checks.plan.declaration import Finished, Invocation, Tools
 from checks.plan.parts import Part
@@ -18,7 +19,6 @@ from checks.runtime.process import SUBPROCESSES
 from checks.runtime.shell import Shell
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks import cli
 from standards_testkit.catalogued import NO_RECORDS, Recorded
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.recorded import (
@@ -58,6 +58,7 @@ class Recorder:
     folder: Path
     outputs: Mapping[str, Sequence[str]]
     prepare: Callable[[Path], None] = unprepared
+    tools: Tools = SUBPROCESSES
 
 
 def decoded(text: str) -> Recording:
@@ -168,7 +169,7 @@ def made(recorder: Recorder, case: Case, project: Path, gate: Gate) -> str:
     tracked(project)
     recorder.prepare(project)
     seen: Watched = []
-    logs = Path(gate(project, case.unit, watching(SUBPROCESSES, seen)))
+    logs = Path(gate(project, case.unit, watching(recorder.tools, seen)))
     unchanged(project)
     places = FrozenOrderedDict({
         str(logs.resolve()): LOGS,

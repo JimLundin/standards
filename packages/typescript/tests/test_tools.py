@@ -1,11 +1,15 @@
-lazy from pathlib import Path
+import re
+from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 from checks.base.values import required
 from checks.cli import package_of
+from checks.plan.declaration import Finished, Invocation
 from checks.runtime.pins import RUNTIME, read_pins, unpinned
 from ordered.types import FrozenList
-from standards_testkit.helpers import STANDARDS
+from standards_testkit import gates
+from standards_testkit.helpers import STANDARDS, decode_json
 from standards_testkit.worktrees import write
 lazy from checks.base.sides import Language
 
@@ -26,6 +30,31 @@ def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
     declared = typescript.tools("home", FIXTURE)
     assert all(tool.pin in versions for tool in declared)
     assert all(tool.version and tool.install for tool in declared)
+
+
+@dataclass(frozen=True, slots=True)
+class Versioned:
+    version: str
+
+
+def required_version(invocation: Invocation) -> Finished:
+    *_, script = invocation.argv
+    found = re.search(r"require\('(.+)'\)", script)
+    manifest = Path(invocation.cwd, found.group(1) if found else "")
+    if not manifest.is_file():
+        return Finished(1)
+    printed = decode_json(manifest.read_text(encoding="utf-8"), Versioned)
+    return Finished(0, f"{printed.version}\n".encode())
+
+
+def probed(project: Path, pin: str) -> str:
+    probes = FrozenList(
+        tool
+        for tool in typescript.tools(STANDARDS.as_posix(), str(project))
+        if tool.pin == pin
+    )
+    shell = gates.shell(project, gates.faked(required_version))
+    return unpinned(shell, probes, read_pins(STANDARDS), STANDARDS) or ""
 
 
 STRYKER = (
@@ -82,11 +111,7 @@ def test_the_gate_probes_each_tool_for_its_version() -> None:
     ids=["with-effect-vitest", "without-effect-vitest"],
 )
 def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    *,
-    declared: bool,
-    held: bool,
+    tmp_path: Path, *, declared: bool, held: bool
 ) -> None:
     pins = read_pins(STANDARDS)
     effect = '{"version": "4.0.0"}\n'
@@ -100,29 +125,16 @@ def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
             "node_modules/@effect/vitest/package.json": bridge,
         },
     )
-    monkeypatch.chdir(tmp_path)
-    probes = FrozenList(
-        tool
-        for tool in typescript.tools(STANDARDS.as_posix(), str(tmp_path))
-        if tool.pin == "EFFECT"
-    )
-    message = unpinned(probes, pins, STANDARDS) or ""
+    message = probed(tmp_path, "EFFECT")
     assert ("is not EFFECT=" in message) is held, message
 
 
 def test_a_declared_tool_that_is_not_installed_fails_naming_its_install(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
 ) -> None:
     write(tmp_path, {"package.json": '{"devDependencies": {"vitest": "*"}}\n'})
-    monkeypatch.chdir(tmp_path)
-    probes = FrozenList(
-        tool
-        for tool in typescript.tools(STANDARDS.as_posix(), str(tmp_path))
-        if tool.pin == "VITEST"
-    )
-    pins = read_pins(STANDARDS)
-    vitest = required(pins.versions, "VITEST")
-    message = unpinned(probes, pins, STANDARDS) or ""
+    vitest = required(read_pins(STANDARDS).versions, "VITEST")
+    message = probed(tmp_path, "VITEST")
     assert message.startswith(f"nothing is not VITEST={vitest} from ")
     install = f"npm install -D vitest@{vitest} @vitest/coverage-v8@{vitest}"
     assert message.endswith(f"install it with: {install}")

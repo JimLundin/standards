@@ -357,10 +357,10 @@ def complained(host: Host, failed: Failure | None, prefix: str = "") -> None:
     _ = host.tell(told)
 
 
-def fetched(repo: Repository | None, host: Host) -> Lookup:
+def fetched(repo: Repository | None, run: Run, host: Host) -> Lookup:
     if repo is None:
         return Lookup(None)
-    failed = notes.fetch(repo, absent_ok=True)
+    failed = notes.fetch(repo, run.environment, absent_ok=True)
     complained(host, failed)
     return Lookup(notes.lookup(repo), fetched=failed is None)
 
@@ -381,7 +381,8 @@ def unread(found: Lookup, run: Run) -> FrozenList[str]:
 def stored(session: Session) -> Failure | None:
     repo = session.repo
     running = session.run.selection.mode == "run"
-    return notes.push(repo) if running and repo else None
+    environment = session.run.environment
+    return notes.push(repo, environment) if running and repo else None
 
 
 def finished(session: Session, state: State) -> int:
@@ -441,7 +442,7 @@ def carried(session: Session, state: State) -> State:
 
 def run(started: Run, host: Host) -> int:
     repo = repository(started.project)
-    found = fetched(repo, host)
+    found = fetched(repo, started, host)
     context = context_of(started)
     kept = durations.location(repo, started)
     session = Session(

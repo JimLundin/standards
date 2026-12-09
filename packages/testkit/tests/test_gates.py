@@ -1,60 +1,35 @@
-import os
 from pathlib import Path
 
 import pytest
 from checks.base.values import Verdict
-from checks.plan.declaration import Command, Context, Unit
+from checks.plan.declaration import Command, Context, Finished, Invocation, Unit
 from checks.plan.tools import Tool
 from checks.runtime.git import worktree
 from checks.runtime.pins import installed, read_pins
-from checks.runtime.process import run
 from ordered.types import FrozenList
 
 from standards_testkit.gates import (
     PINS,
-    at_pins,
     calls,
     context,
-    entered,
+    faked,
     log,
-    printing,
+    printed,
     recorded,
-    stubbed,
+    shell,
 )
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, write
 
-STUB = "#!/bin/sh\necho stub\n"
-
 
 @pytest.fixture
-def work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    return repository(tmp_path, monkeypatch)
+def work(tmp_path: Path) -> Path:
+    return repository(tmp_path)
 
 
 def selected(given: Context, chosen: FrozenList[str]) -> Verdict:
     return Verdict("passed", f"{given.project} {','.join(chosen)}")
-
-
-def test_entering_a_repository_makes_it_the_working_folder(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    work = entered(tmp_path, monkeypatch)
-    assert work == tmp_path / "work"
-    assert Path.cwd() == work
-    assert (work / ".git").is_dir()
-
-
-def test_stubs_are_executables_the_path_finds_first(
-    work: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    folder = stubbed(work, monkeypatch, {"tool": STUB, "other": STUB})
-    assert folder == work.parent / "bin"
-    assert os.environ.get("PATH") == f"{folder}:/usr/bin:/bin"
-    for name in ("tool", "other"):
-        assert (folder / name).read_text(encoding="utf-8") == STUB
-        assert (folder / name).stat().st_mode & 0o777 == 0o755
 
 
 def test_a_context_keeps_its_logs_beside_the_project_or_above_it(
@@ -104,16 +79,18 @@ def test_recorded_lines_are_read_beside_the_project(work: Path) -> None:
     assert calls(work) == ("a", "b")
 
 
-def test_printing_writes_the_text_to_stderr_and_exits_with_the_status() -> None:
-    done = run(*printing("it's", 3))
-    assert (done.stderr, done.stdout, done.returncode) == ("it's", "", 3)
-    assert run(*printing("ok")).returncode == 0
+def test_printed_answers_with_the_text_on_stderr_and_the_status() -> None:
+    done = printed("it's", 3)(Invocation(FrozenList(("x",)), "/", PINS))
+    assert done == Finished(3, b"", b"it's")
 
 
-def test_at_pins_every_tool_reports_the_pinned_versions(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    at_pins(monkeypatch)
+def test_faked_tools_locate_every_program_but_the_missing() -> None:
+    tools = faked(printed(), "gone")
+    assert tools.locate("here", {}) == "here"
+    assert tools.locate("gone", {}) is None
+
+
+def test_at_pins_every_tool_reports_the_pinned_versions(tmp_path: Path) -> None:
     versions = read_pins(STANDARDS).versions.values()
     probed = Tool("ANY", FrozenList(("anything", "--version")), "")
-    assert installed(probed.version) == " ".join(versions)
+    assert installed(shell(tmp_path), probed.version) == " ".join(versions)

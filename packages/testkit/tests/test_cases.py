@@ -91,8 +91,8 @@ def test_the_gaps_are_the_uncovered_entries_then_the_misnamed_cases() -> None:
 
 
 @pytest.fixture
-def example(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    work = repository(tmp_path, monkeypatch)
+def example(tmp_path: Path) -> Path:
+    work = repository(tmp_path)
     write(work, {"pyproject.toml": "[project]\n", "src/a.py": "A = 1\n"})
     tracked(work)
     write(work, {"untracked.py": "B = 2\n"})

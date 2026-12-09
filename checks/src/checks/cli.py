@@ -86,9 +86,9 @@ def unready(
 ) -> str | None:
     home = shell.home
     tools = FrozenList((*RUNTIME, *found.tools(home.as_posix(), project)))
-    return unpinned(shell, tools, pins, home) or found.unready(
-        home.as_posix(), pins.versions
-    )
+    return unpinned(
+        replace(shell, folder=project), tools, pins, home
+    ) or found.unready(home.as_posix(), pins.versions)
 
 
 def blocked(

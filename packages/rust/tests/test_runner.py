@@ -43,8 +43,8 @@ def nextest(_: Context, selected: FrozenList[str]) -> Verdict:
 
 
 @pytest.fixture
-def work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    return checkout(tmp_path, monkeypatch)
+def work(tmp_path: Path) -> Path:
+    return checkout(tmp_path)
 
 
 def test_a_failed_batch_credits_the_packages_attribution_clears(

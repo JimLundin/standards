@@ -1,19 +1,16 @@
-import io
-import sys
 lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
 from ordered.types import FrozenList
 from standards_testkit.fixes import assert_lines_name_the_fix
+from standards_testkit.gates import shell
 from standards_testkit.helpers import STANDARDS, load_suites
 
-from checks.cli import main
+from checks.cli import commanded
 from checks.plan.parts import Part, PartDocument, Parts, load
 from checks.runtime.decoder import decode_toml, optional
-from checks.runtime.process import run as spawned
-from tests.test_gate import register
-lazy from checks.runtime.process import ProcessResult
+from tests.test_gate import KNOWN
 
 LANGUAGES = ("python", "rust", "typescript")
 DECLARED = """
@@ -102,42 +99,23 @@ def test_each_declared_part_is_a_folder() -> None:
 
 
 def invoke(
-    monkeypatch: pytest.MonkeyPatch,
-    capsysbinary: pytest.CaptureFixture[bytes],
-    *arguments: str,
+    folder: Path, capsysbinary: pytest.CaptureFixture[bytes], *arguments: str
 ) -> tuple[int, str, str]:
-    monkeypatch.setattr(sys, "argv", ["checks", *arguments])
-    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
-    register(monkeypatch)
-    status = main()
+    status = commanded(shell(folder, known=KNOWN), arguments)
     captured = capsysbinary.readouterr()
     return status, captured.out.decode(), captured.err.decode()
 
 
 def test_run_and_verify_refuse_a_declaration_with_problems(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsysbinary: pytest.CaptureFixture[bytes],
+    tmp_path: Path, capsysbinary: pytest.CaptureFixture[bytes]
 ) -> None:
     _ = (tmp_path / "checks.toml").write_text(
         '[[part]]\nlanguage = "go"\npath = "x"', encoding="utf-8"
     )
-    monkeypatch.chdir(tmp_path)
     for arguments in (("run",), ("verify",)):
-        status, out, err = invoke(monkeypatch, capsysbinary, *arguments)
+        status, out, err = invoke(tmp_path, capsysbinary, *arguments)
         assert (status, out) == (2, "")
         assert "no known language" in err
-
-
-MISSING = (
-    '{"status":"missing","missing":[{"scope":"checks","unit":"mutation",'
-    '"key":"-"}],"checks":["mutation"],"suites":[]}'
-)
-
-
-def printing(plan: str, status: int) -> ProcessResult:
-    script = f"import sys; print({plan!r}); sys.exit({status})"
-    return spawned(sys.executable, "-c", script)
 
 
 FOLDER = (
@@ -202,13 +180,10 @@ def test_load_declares_no_parts_from_malformed_toml() -> None:
 
 
 def test_run_names_a_part_that_is_not_declared(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsysbinary: pytest.CaptureFixture[bytes],
+    tmp_path: Path, capsysbinary: pytest.CaptureFixture[bytes]
 ) -> None:
     _ = (tmp_path / "checks.toml").write_text(DECLARED, encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    status, out, err = invoke(monkeypatch, capsysbinary, "run", "gone")
+    status, out, err = invoke(tmp_path, capsysbinary, "run", "gone")
     assert (status, out) == (2, "")
     assert err == (
         "checks run: gone is no part of checks.toml; fix: name one of"

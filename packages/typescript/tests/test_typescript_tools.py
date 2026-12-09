@@ -1,4 +1,4 @@
-import os
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from pathlib import Path
 from typing import TypedDict
@@ -7,12 +7,15 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.values import Verdict, required
 from checks.cli import checked
+from checks.plan.declaration import Context, Finished, Invocation
 from checks.plan.parts import Part
 from checks.plan.selection import Selection
+from checks.plan.tools import cache_parts
 from checks.runtime.cache import cache_root
 from checks.runtime.pins import read_pins
+from standards_testkit import gates
 from standards_testkit.fixes import assert_names_the_fix
-from standards_testkit.gates import PINS, at_pins
+from standards_testkit.gates import PINS
 from standards_testkit.helpers import STANDARDS, decode_json
 from standards_testkit.worktrees import write
 
@@ -34,18 +37,29 @@ from standards_typescript.rules.tool_lock import (
 OXFMT = required(PINS, "OXFMT")
 KNIP = required(PINS, "KNIP")
 SOURCE = STANDARDS / TOOLS
-NPM = """\
-#!/bin/sh
-printf '%s\\n' "$*" >>"$CALLS"
-while [ "$#" -gt 0 ]; do
-	[ "$1" != --prefix ] || prefix=$2
-	shift
-done
-mkdir -p "$prefix/node_modules"
-[ -z "${RACED:-}" ] || mkdir -p "$RACED/node_modules"
-echo "npm said ${NPM_STATUS:-0}"
-exit "${NPM_STATUS:-0}"
-"""
+
+
+@dataclass(frozen=True, slots=True)
+class Npm:
+    status: int = 0
+    raced: Path | None = None
+    calls: list[str] = field(default_factory=list)
+
+    def run(self, invocation: Invocation) -> Finished:
+        _, *argv = invocation.argv
+        self.calls.append(" ".join(argv))
+        prefix = argv[argv.index("--prefix") + 1]
+        for folder in (Path(prefix), *filter(None, (self.raced,))):
+            (folder / "node_modules").mkdir(parents=True, exist_ok=True)
+        return Finished(self.status, f"npm said {self.status}\n".encode())
+
+    def at(self, home: Path, cache: Path, *missing: str) -> Context:
+        found = gates.context(
+            cache.parent,
+            tools=gates.faked(self.run, *missing),
+            XDG_CACHE_HOME=str(cache),
+        )
+        return replace(found, standards=str(home))
 
 
 def real_lock() -> ToolsLock:
@@ -80,18 +94,6 @@ def home(tmp_path: Path) -> Path:
         {"tools.env": (STANDARDS / "tools.env").read_text(encoding="utf-8")},
     )
     return folder
-
-
-@pytest.fixture
-def npm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    bin_folder = tmp_path / "bin"
-    write(bin_folder, {"npm": NPM})
-    (bin_folder / "npm").chmod(0o755)
-    calls = tmp_path / "calls"
-    monkeypatch.setenv("PATH", f"{bin_folder}{os.pathsep}/usr/bin:/bin")
-    monkeypatch.setenv("CALLS", str(calls))
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    return calls
 
 
 def test_the_tools_lock_holds_every_tool_at_its_pin() -> None:
@@ -166,15 +168,17 @@ def test_an_unreadable_lock_is_unlocked(home: Path) -> None:
 
 
 def test_the_tools_install_once_into_the_folder_of_the_lock_hash(
-    home: Path, npm: Path, tmp_path: Path
+    home: Path, tmp_path: Path
 ) -> None:
+    npm = Npm()
+    given = npm.at(home, tmp_path / "cache")
     digest = sha256((home / TOOLS / LOCK).read_bytes()).hexdigest()[:16]
     folder = tmp_path / "cache" / "standards" / "typescript-tools" / digest
-    assert tools_folder(str(home)) == folder
+    assert tools_folder(given) == folder
     log = tmp_path / "npm.log"
-    assert installed_tools(str(home), str(log)) == folder
-    assert installed_tools(str(home), str(log)) == folder
-    (call,) = npm.read_text(encoding="utf-8").splitlines()
+    assert installed_tools(given, str(log)) == folder
+    assert installed_tools(given, str(log)) == folder
+    (call,) = npm.calls
     _, _, prefix, *_ = call.split()
     assert call == f"ci --prefix {prefix} --no-audit --no-fund --loglevel=error"
     assert Path(prefix).parent == folder.parent
@@ -188,35 +192,36 @@ def test_the_tools_install_once_into_the_folder_of_the_lock_hash(
 
 
 def test_a_failed_install_leaves_no_folder_behind(
-    home: Path, npm: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    home: Path, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("NPM_STATUS", "3")
+    npm = Npm(status=3)
+    given = npm.at(home, tmp_path / "cache")
     log = tmp_path / "npm.log"
-    assert installed_tools(str(home), str(log)) == Verdict(
+    assert installed_tools(given, str(log)) == Verdict(
         "failed", f"npm ci of {TOOLS} failed"
     )
-    assert npm.is_file()
+    assert npm.calls
     assert log.read_text(encoding="utf-8") == "npm said 3\n"
-    assert not list(tools_folder(str(home)).parent.iterdir())
+    assert not list(tools_folder(given).parent.iterdir())
 
 
 def test_an_install_another_run_finished_first_is_used(
-    home: Path, npm: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    home: Path, tmp_path: Path
 ) -> None:
-    folder = tools_folder(str(home))
-    monkeypatch.setenv("RACED", str(folder))
-    assert installed_tools(str(home), str(tmp_path / "log")) == folder
-    assert npm.is_file()
+    folder = tools_folder(Npm().at(home, tmp_path / "cache"))
+    npm = Npm(raced=folder)
+    given = npm.at(home, tmp_path / "cache")
+    assert installed_tools(given, str(tmp_path / "log")) == folder
+    assert npm.calls
     assert list(folder.iterdir()) == [folder / "node_modules"]
     assert list(folder.parent.iterdir()) == [folder]
 
 
 def test_without_npm_the_install_is_skipped_with_a_fix(
-    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    home: Path, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("PATH", str(tmp_path / "nothing"))
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    found = installed_tools(str(home), str(tmp_path / "log"))
+    given = Npm().at(home, tmp_path / "cache", "npm")
+    found = installed_tools(given, str(tmp_path / "log"))
     assert isinstance(found, Verdict)
     assert (found.status, found.reason) == ("skipped", "npm not installed")
     assert found.fix
@@ -224,51 +229,39 @@ def test_without_npm_the_install_is_skipped_with_a_fix(
 
 
 def test_an_install_into_a_cache_it_cannot_write_names_the_cache(
-    home: Path, npm: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    home: Path, tmp_path: Path
 ) -> None:
     write(tmp_path, {"blocked": ""})
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "blocked"))
+    npm = Npm()
     with pytest.raises(OSError, match="blocked"):
-        _ = installed_tools(str(home), str(tmp_path / "log"))
-    assert not npm.exists()
-
-
-def off_pin_knip(
-    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    (tmp_path / "project").mkdir()
-    monkeypatch.chdir(tmp_path / "project")
-    monkeypatch.delenv("CI", raising=False)
-    monkeypatch.setenv("UV_PYTHON", "unset")
-    at_pins(monkeypatch)
-    monkeypatch.setattr("checks.cli.standards", lambda: home)
-    pins = (home / "tools.env").read_text(encoding="utf-8")
-    write(home, {"tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")})
+        _ = installed_tools(
+            npm.at(home, tmp_path / "blocked"), str(tmp_path / "log")
+        )
+    assert not npm.calls
 
 
 def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
-    home: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    off_pin_knip(home, tmp_path, monkeypatch)
-    pins = read_pins(home)
-    assert checked(Part("typescript", "."), Selection(), home, pins) == 2
+    (tmp_path / "project").mkdir()
+    pins = (home / "tools.env").read_text(encoding="utf-8")
+    write(home, {"tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")})
+    shell = gates.shell(tmp_path / "project", UV_PYTHON="unset")
+    found = checked(
+        Part("typescript", "."),
+        Selection(),
+        replace(shell, home=home),
+        read_pins(home),
+    )
+    assert found == 2
     captured = capsys.readouterr()
     assert not captured.out
     assert f"not KNIP=0.0.1 from {home / 'tools.env'}" in captured.err
 
 
-def test_the_cache_root_follows_the_environment(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg"))
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
-    assert cache_root() == tmp_path / "xdg" / "standards"
-    monkeypatch.setattr("sys.platform", "win32")
-    assert cache_root() == tmp_path / "local" / "standards"
-    monkeypatch.delenv("LOCALAPPDATA")
-    monkeypatch.delenv("XDG_CACHE_HOME")
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    assert cache_root() == tmp_path / "home" / ".cache" / "standards"
+def test_the_cache_root_follows_the_environment(tmp_path: Path) -> None:
+    xdg, local, home = (str(tmp_path / name) for name in ("xdg", "local", "h"))
+    both = {"XDG_CACHE_HOME": xdg, "LOCALAPPDATA": local}
+    assert cache_root(both) == tmp_path / "xdg" / "standards"
+    assert cache_parts(both, home, windows=True) == (local, "standards")
+    assert cache_root({"HOME": home}) == tmp_path / "h" / ".cache" / "standards"

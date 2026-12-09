@@ -50,7 +50,7 @@ from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, validate
 from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package, Readers
-from checks.runtime.process import appended, removed, run
+from checks.runtime.process import appended, invoked, removed
 from checks.runtime.runner import log_of
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.git_index import Entry, Snapshot
@@ -216,18 +216,15 @@ def configured(context: Context, section: str) -> bool:
     )
 
 
-def workspace(project: str) -> str:
-    try:
-        found = run("uv", "workspace", "dir", cwd=project)
-    except OSError:
-        return project
-    root = found.stdout.strip()
-    return root if found.returncode == 0 and root else project
+def workspace(context: Context) -> str:
+    found = invoked(context, ("uv", "workspace", "dir"))
+    root = found.stdout.decode().strip()
+    return root if found.status == 0 and root else context.project
 
 
 def lock_of(context: Context) -> Path:
     own = Path(context.project, LOCK)
-    return own if own.is_file() else Path(workspace(context.project), LOCK)
+    return own if own.is_file() else Path(workspace(context), LOCK)
 
 
 def locked(context: Context) -> bool:
@@ -262,7 +259,7 @@ def ruff_base(context: Context) -> FrozenList[str]:
 
 
 def executed(context: Context, check: str, argv: Sequence[str]) -> int:
-    return appended(argv, context.project, log_of(context, check))
+    return appended(context, argv, log_of(context, check))
 
 
 @stopping
@@ -571,7 +568,7 @@ def mutated(
     succeeded(started(probe, NO_UV), NO_FORK)
     removed(Path(context.project, "mutants").as_posix())
     run_log = Path(context.logs, "mutmut-run")
-    status = appended(mutmut_run(shell, modules), context.project, str(run_log))
+    status = appended(context, mutmut_run(shell, modules), str(run_log))
     told_run = run_log.read_bytes()
     with Path(log_of(context, "mutation")).open("ab") as log:
         _ = log.write(told_run)
@@ -579,10 +576,8 @@ def mutated(
         return Verdict("passed")
     succeeded(status, FAILED)
     mutable = FrozenList(path for path in modules if path not in shell)
-    diffed = appended(
-        (*UV_RUN, "python", "-c", MUTMUT_DIFFS, *mutable),
-        context.project,
-        log_of(context, "mutation"),
+    diffed = executed(
+        context, "mutation", (*UV_RUN, "python", "-c", MUTMUT_DIFFS, *mutable)
     )
     succeeded(diffed, FAILED)
     try:
@@ -686,7 +681,7 @@ def dependency_folders(context: Context, taken: Snapshot) -> FrozenList[str]:
     root = Path(taken.root).resolve()
     return FrozenList(
         found.relative_to(root).as_posix() or "."
-        for dependency in dependencies(context.project)
+        for dependency in dependencies(context)
         if (found := dependency.resolve()).is_relative_to(root)
     )
 

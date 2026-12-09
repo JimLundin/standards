@@ -3,7 +3,6 @@ lazy from pathlib import Path
 from checks.base.schema import Malformed
 from checks.base.values import required
 from standards_testkit.worktrees import write
-lazy import pytest
 
 from standards_rust.gates.manifests import described
 from standards_rust.rules.cargo import (
@@ -59,8 +58,8 @@ unix = { path = "../unix" }
 """
 
 
-def packaged(tmp_path: Path) -> MetadataPayload:
-    found = described(str(tmp_path))
+def packaged(tmp_path: Path, **environment: str) -> MetadataPayload:
+    found = described(str(tmp_path), environment)
     assert isinstance(found, MetadataPayload)
     return found
 
@@ -72,22 +71,21 @@ def by_name(found: MetadataPayload) -> dict[str, PackagePayload]:
 def test_a_folder_without_a_manifest_is_described_by_nothing(
     tmp_path: Path,
 ) -> None:
-    assert described(str(tmp_path)) is None
+    assert described(str(tmp_path), {}) is None
 
 
 def test_an_unreadable_manifest_is_malformed(tmp_path: Path) -> None:
     write(tmp_path, {"Cargo.toml": "not toml ["})
-    assert isinstance(described(str(tmp_path)), Malformed)
+    assert isinstance(described(str(tmp_path), {}), Malformed)
     write(tmp_path, {"Cargo.toml": "[package]\nversion = '1'\n"})
-    found = described(str(tmp_path))
+    found = described(str(tmp_path), {})
     assert isinstance(found, Malformed)
     assert "names no package" in found.message
 
 
 def test_a_lone_package_is_its_own_workspace_with_its_targets(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
 ) -> None:
-    monkeypatch.delenv("CARGO_TARGET_DIR", raising=False)
     write(
         tmp_path,
         {
@@ -130,10 +128,7 @@ def test_a_lone_package_is_its_own_workspace_with_its_targets(
     )
 
 
-def test_a_manifest_can_name_and_turn_off_its_targets(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("CARGO_TARGET_DIR", "out")
+def test_a_manifest_can_name_and_turn_off_its_targets(tmp_path: Path) -> None:
     write(
         tmp_path,
         {
@@ -147,7 +142,7 @@ def test_a_manifest_can_name_and_turn_off_its_targets(
             "tests/other.rs": "",
         },
     )
-    found = packaged(tmp_path)
+    found = packaged(tmp_path, CARGO_TARGET_DIR="out")
     root = tmp_path.as_posix()
     assert found.target_directory == f"{root}/out"
     (package,) = found.packages

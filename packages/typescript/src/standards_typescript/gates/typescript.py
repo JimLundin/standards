@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 import tempfile
 from dataclasses import asdict, dataclass, replace
 from fnmatch import fnmatchcase
@@ -60,14 +61,7 @@ from checks.runtime import schemas
 from checks.runtime.cache import cache_root
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.package import Package, Readers
-from checks.runtime.process import (
-    appended,
-    captured,
-    inherited,
-    located,
-    removed,
-    script,
-)
+from checks.runtime.process import appended, captured, invoked, kept, removed
 from checks.runtime.runner import log_of
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.git_index import File
@@ -331,9 +325,10 @@ def unlocked(standards: str, pins: Mapping[str, str]) -> str | None:
     return mismatch and f"{lock} {mismatch} from {source}; fix: {fix}"
 
 
-def tools_folder(standards: str) -> Path:
-    lock = (tools_source(standards) / LOCK).read_bytes()
-    return cache_root() / "typescript-tools" / sha256(lock).hexdigest()[:16]
+def tools_folder(context: Context) -> Path:
+    lock = (tools_source(context.standards) / LOCK).read_bytes()
+    digest = sha256(lock).hexdigest()[:16]
+    return cache_root(context.environment) / "typescript-tools" / digest
 
 
 def renamed(fresh: Path, folder: Path) -> None:
@@ -349,19 +344,20 @@ def carried(source: Path, target: Path, name: str) -> None:
 
 
 @stopping
-def installed_tools(standards: str, log: str) -> Path | Verdict:
-    folder = tools_folder(standards)
+def installed_tools(context: Context, log: str) -> Path | Verdict:
+    folder = tools_folder(context)
     if folder.is_dir():
         return folder
-    npm = present(located("npm", inherited()), NO_NPM)
+    npm = present(context.tools.locate("npm", context.environment), NO_NPM)
     folder.parent.mkdir(parents=True, exist_ok=True)
     fresh = Path(tempfile.mkdtemp(prefix=f"{folder.name}.", dir=folder.parent))
+    source = tools_source(context.standards)
     try:
-        carried(tools_source(standards), fresh, MANIFEST)
-        carried(tools_source(standards), fresh, LOCK)
+        carried(source, fresh, MANIFEST)
+        carried(source, fresh, LOCK)
         install = (npm, "ci", "--prefix", str(fresh), "--no-audit", "--no-fund")
         succeeded(
-            appended((*install, "--loglevel=error"), str(fresh), log),
+            appended(context, (*install, "--loglevel=error"), log, str(fresh)),
             Verdict("failed", f"npm ci of {TOOLS} failed"),
         )
         renamed(fresh, folder)
@@ -463,10 +459,10 @@ def formatting(context: Context) -> Formatting:
 
 
 def prepared_tools(context: Context, check: str) -> Path | Verdict:
-    if located("node", inherited()) is None:
+    if context.tools.locate("node", context.environment) is None:
         return NO_NODE
     try:
-        return installed_tools(context.standards, log_of(context, check))
+        return installed_tools(context, log_of(context, check))
     except OSError as error:
         return Verdict("failed", str(error))
 
@@ -632,7 +628,7 @@ class Oxlint:
         env: Mapping[str, str] | None = None,
     ) -> int:
         log = log_of(self.context, self.check)
-        return captured(argv, self.context.project, str(output), log, env)
+        return captured(self.context, argv, str(output), log, env)
 
     def printed(self, output: Path, argv: Sequence[str]) -> int:
         status = self.reported(output, argv)
@@ -809,11 +805,11 @@ def launcher_of(context: Context, launch: Launch, program: str) -> str:
 
 def type_aware(oxlint: Oxlint, tsgolint: str) -> FrozenOrderedDict[str, str]:
     context = oxlint.context
-    environment = inherited()
     if not Path(context.project, COMPILER).is_file():
-        return environment | FrozenOrderedDict({TSGOLINT_PATH: tsgolint})
+        return FrozenOrderedDict({TSGOLINT_PATH: tsgolint})
+    scripts = {"PATH": str(Path(sys.executable).parent)}
     launcher = present(
-        script(TSGOLINT),
+        context.tools.locate(TSGOLINT, scripts),
         Verdict(
             "skipped",
             f"{TSGOLINT} not installed",
@@ -824,21 +820,19 @@ def type_aware(oxlint: Oxlint, tsgolint: str) -> FrozenOrderedDict[str, str]:
     launch = Launch(
         tsgolint, compiler_config(context).as_posix(), included, resolved
     )
-    return environment | FrozenOrderedDict({
+    return FrozenOrderedDict({
         TSGOLINT_PATH: launcher_of(context, launch, launcher)
     })
 
 
 def tsgolint_binary(oxlint: Oxlint) -> str:
     output = Path(oxlint.context.logs, "tsgolint.path")
-    status = captured(
-        ("node", "-p", RESOLVE_TSGOLINT),
-        str(oxlint.tools),
-        str(output),
-        log_of(oxlint.context, oxlint.check),
-    )
+    argv = ("node", "-p", RESOLVE_TSGOLINT)
+    done = invoked(oxlint.context, argv, str(oxlint.tools))
+    kept(str(output), done.stdout, "wb")
+    kept(log_of(oxlint.context, oxlint.check), done.stderr)
     succeeded(
-        started(status, NO_NODE),
+        started(done.status, NO_NODE),
         Verdict("failed", f"tsgolint is not installed in {oxlint.tools}"),
     )
     return output.read_text(encoding="utf-8").strip()
@@ -1145,6 +1139,7 @@ class Knip:
         reporter = (standard_folder(self.context) / KNIP_HINTS).as_posix()
         status = started(
             appended(
+                self.context,
                 (
                     "node",
                     (self.tools / "node_modules/knip/bin/knip.js").as_posix(),
@@ -1161,7 +1156,6 @@ class Knip:
                     "--config",
                     config,
                 ),
-                self.context.project,
                 str(printed),
             ),
             NO_NODE,
@@ -1281,8 +1275,8 @@ def vitested(check: str, context: Context, _: Sequence[str]) -> Verdict:
     report.unlink(missing_ok=True)
     status = started(
         appended(
+            context,
             node_commands.vitest_argv(config, report.as_posix()),
-            context.project,
             log_of(context, check),
         ),
         NO_NODE,
@@ -1356,7 +1350,7 @@ class Stryker:
         path.unlink(missing_ok=True)
         config = self.configured((kind, path.as_posix()))
         status = appended(
-            node_commands.stryker_argv(config, flags), self.context.project, log
+            self.context, node_commands.stryker_argv(config, flags), log
         )
         return started(status, NO_NODE)
 

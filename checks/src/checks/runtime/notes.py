@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-lazy from collections.abc import Iterable
+lazy from collections.abc import Iterable, Mapping
 
 from ordered.types import FrozenList
 
@@ -28,9 +28,12 @@ def redacted(diagnostic: str) -> str:
 
 
 def attempt(
-    repo: Repository, operation: str, *arguments: str
+    repo: Repository,
+    environment: Mapping[str, str],
+    operation: str,
+    *arguments: str,
 ) -> Failure | None:
-    done = git(top(repo), *arguments)
+    done = git(environment, top(repo), *arguments)
     if done.returncode == 0:
         return None
     return Failure(f"git {operation}", redacted(done.stderr))
@@ -54,39 +57,45 @@ def record(
     )
 
 
-def probed(repo: Repository, failed: Failure) -> Failure | None:
-    probe = git(top(repo), "ls-remote", "--exit-code", "origin", REF)
+def probed(
+    repo: Repository, environment: Mapping[str, str], failed: Failure
+) -> Failure | None:
+    probe = git(
+        environment, top(repo), "ls-remote", "--exit-code", "origin", REF
+    )
     if probe.returncode == REF_ABSENT:
         return None
     told = (failed.diagnostic, redacted(probe.stderr))
     return Failure(failed.operation, "\n".join(filter(None, told)))
 
 
-def excused(
-    repo: Repository, failed: Failure, *, absent_ok: bool
+def fetch(
+    repo: Repository, environment: Mapping[str, str], *, absent_ok: bool = False
 ) -> Failure | None:
-    return probed(repo, failed) if absent_ok else failed
-
-
-def fetch(repo: Repository, *, absent_ok: bool = False) -> Failure | None:
     if not has_origin(repo):
         return None
-    failed = attempt(repo, "fetch", "fetch", "origin", REFSPEC)
+    failed = attempt(repo, environment, "fetch", "fetch", "origin", REFSPEC)
     if failed is not None:
-        return excused(repo, failed, absent_ok=absent_ok)
+        return probed(repo, environment, failed) if absent_ok else failed
     merge = ("notes", f"--ref={REF}", "merge", "-q", "-s", UNION, FETCHED)
-    return attempt(repo, "notes merge", *merge)
+    return attempt(repo, environment, "notes merge", *merge)
 
 
-def pushed(repo: Repository, attempts: int) -> Failure | None:
-    failed = attempt(repo, "push", "push", "origin", REF)
+def pushed(
+    repo: Repository, environment: Mapping[str, str], attempts: int
+) -> Failure | None:
+    failed = attempt(repo, environment, "push", "push", "origin", REF)
     if failed is None:
         return None
-    _ = fetch(repo)
-    return pushed(repo, attempts - 1) if attempts > 1 else failed
+    _ = fetch(repo, environment)
+    return pushed(repo, environment, attempts - 1) if attempts > 1 else failed
 
 
-def push(repo: Repository, attempts: int = PUSH_ATTEMPTS) -> Failure | None:
+def push(
+    repo: Repository,
+    environment: Mapping[str, str],
+    attempts: int = PUSH_ATTEMPTS,
+) -> Failure | None:
     if not has_origin(repo):
         return None
-    return pushed(repo, attempts)
+    return pushed(repo, environment, attempts)

@@ -5,7 +5,7 @@ import pygit2
 import pytest
 from checks.base.git_index import project
 from checks.base.values import Verdict
-from checks.plan.declaration import Command, Context, Unit
+from checks.plan.declaration import Command, Context, Finished, Invocation, Unit
 from checks.plan.selection import Selection
 from checks.plan.units import digest
 from checks.runtime.git import worktree
@@ -18,7 +18,7 @@ from standards_testkit.runner import (
     batch,
     calls,
     checkout,
-    fake_runner,
+    fake_tools,
     gated,
     gone,
     host,
@@ -33,8 +33,8 @@ FAIL = Command(FrozenList(("fail",)))
 
 
 @pytest.fixture
-def work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    return checkout(tmp_path, monkeypatch)
+def work(tmp_path: Path) -> Path:
+    return checkout(tmp_path)
 
 
 def given(work: Path) -> Context:
@@ -55,11 +55,6 @@ def test_a_checkout_holds_a_home_and_a_project_beside_their_logs(
     work: Path, tmp_path: Path
 ) -> None:
     assert work == tmp_path
-    assert os.environ.get("GIT_CONFIG_GLOBAL") == str(work / "gitconfig")
-    assert not read(work / "gitconfig")
-    assert os.environ.get("GIT_CONFIG_NOSYSTEM") == "1"
-    assert "GIT_CONFIG_COUNT" not in os.environ
-    assert os.environ.get("XDG_CACHE_HOME") == str(work / "cache")
     for folder in ("home", "project"):
         assert pygit2.Repository(str(work / folder)).is_empty
     assert read(work / "home/tools.env") == "PYTHON=3.15.2\n"
@@ -129,31 +124,34 @@ def test_a_run_starts_on_the_checkout(work: Path) -> None:
         str(work / "home"),
     )
     assert (begun.pins, begun.logs) == (PINS, str(work / "logs"))
+    assert begun.environment == {
+        "PATH": "/usr/bin",
+        "XDG_CACHE_HOME": str(work / "cache"),
+    }
     chosen = Selection("verify")
-    assert started(work, gate, chosen).selection == chosen
+    assert started(work, gate, chosen, LANG="sv").selection == chosen
+    assert started(work, gate, LANG="sv").environment["LANG"] == "sv"
 
 
-def test_the_fake_runner_logs_the_command_and_its_first_path(
+def invocation(work: Path, *argv: str, **env: str) -> Invocation:
+    return Invocation(
+        FrozenList(argv), str(work / "project"), FrozenOrderedDict(env)
+    )
+
+
+def test_the_fake_tools_print_the_command_and_its_first_path(
     work: Path,
 ) -> None:
-    log = work / "logs/lint.log"
-    command = Command(
-        FrozenList(("pass", "--quiet")),
-        FrozenOrderedDict({
-            "PATH": f"/first{os.pathsep}/second",
-            "EXTRA": "more",
-        }),
-        str(work / "project"),
-    )
-    assert fake_runner(command, str(log)) == 0
-    assert read(log) == "pass --quiet\n/first\nmore\n"
-    assert fake_runner(FAIL, str(log)) == 1
-    assert read(log) == "fail\n\n\n"
-    edit = Command(FrozenList(("edit", "app.py")), cwd=str(work / "project"))
-    assert fake_runner(edit, str(log)) == 0
+    tools = fake_tools(work / "logs")
+    paths = f"/first{os.pathsep}/second"
+    passed = invocation(work, "pass", "--quiet", PATH=paths, EXTRA="more")
+    assert tools.run(passed) == Finished(0, b"pass --quiet\n/first\nmore\n")
+    assert tools.run(invocation(work, "fail")) == Finished(1, b"fail\n\n\n")
+    assert tools.run(invocation(work, "edit", "app.py")).status == 0
     assert read(work / "project/app.py") == "VALUE = 1\n# edited\n"
     assert calls(work) == ("pass", "fail", "edit")
     assert calls(work) == ()
+    assert tools.locate is installed
 
 
 def test_an_absent_program_is_the_only_one_not_installed() -> None:
@@ -161,13 +159,10 @@ def test_an_absent_program_is_the_only_one_not_installed() -> None:
     assert installed("pass", None)
 
 
-def test_a_host_runs_the_fake_runner_on_a_ticking_clock(work: Path) -> None:
-    ran = host(work, 7, LANG="sv")
-    assert ran.environment == {"PATH": "/usr/bin", "LANG": "sv"}
+def test_a_host_tells_on_a_ticking_clock(work: Path) -> None:
+    ran = host(work, 7)
     assert ran.interpreter == "/pinned/bin"
     assert (ran.clock(), ran.clock()) == (0.0, 1.0)
-    assert ran.present is installed
-    assert ran.execute is fake_runner
     assert ran.ceiling == 7
     assert host(work).ceiling == 3600
     _ = ran.write("out\n")

@@ -1,5 +1,5 @@
-import os
 from pathlib import Path
+lazy from collections.abc import Mapping
 
 from checks.base.schema import InvalidInputError, Malformed, valid
 from checks.runtime.decoder import decode_toml
@@ -42,9 +42,11 @@ def members(root: Path, manifest: CargoManifest) -> FrozenList[Member]:
     )
 
 
-def described(project: str) -> MetadataPayload | Malformed | None:
+def described(
+    project: str, environment: Mapping[str, str]
+) -> MetadataPayload | Malformed | None:
     root = Path(project).absolute()
-    target = os.environ.get("CARGO_TARGET_DIR")
+    target = environment.get("CARGO_TARGET_DIR")
     try:
         manifest = manifest_at(root)
         return metadata(

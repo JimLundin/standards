@@ -2,7 +2,7 @@ import os
 import re
 from pathlib import Path
 from typing import cast
-lazy from collections.abc import Iterable, Sequence
+lazy from collections.abc import Iterable, Mapping, Sequence
 
 import pygit2
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -29,8 +29,10 @@ SHEBANG = b"#!/"
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
-def git(directory: str, *arguments: str) -> ProcessResult:
-    return run("git", "-C", directory, *IDENTITY, *arguments)
+def git(
+    environment: Mapping[str, str], directory: str, *arguments: str
+) -> ProcessResult:
+    return run("git", "-C", directory, *IDENTITY, *arguments, env=environment)
 
 
 def repository(directory: str) -> Repository | None:
