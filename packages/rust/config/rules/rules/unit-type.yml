@@ -1,0 +1,45 @@
+id: unit-type
+language: rust
+severity: error
+message: "`()` is a type here, where it stands for a value that carries nothing"
+note: "drop the type, return nothing or `Result<(), E>`, or name the state in a type of ours; `()` stays only as a type argument of a type this file doesn't declare, such as `oneshot::Sender<()>`, or as `fn main`'s return type"
+utils:
+  declared:
+    any:
+      - kind: struct_item
+      - kind: enum_item
+      - kind: union_item
+  foreign-generic:
+    all:
+      - kind: generic_type
+      - has:
+          field: type
+          any:
+            - kind: type_identifier
+              pattern: $NAME
+            - kind: scoped_type_identifier
+              has: { field: name, pattern: $NAME }
+      - not:
+          inside:
+            kind: source_file
+            stopBy: end
+            has:
+              stopBy: end
+              matches: declared
+              has: { field: name, pattern: $NAME }
+rule:
+  kind: unit_type
+  not:
+    any:
+      - inside:
+          kind: type_arguments
+          inside: { matches: foreign-generic }
+      - inside:
+          kind: type_binding
+          inside:
+            kind: type_arguments
+            inside: { matches: foreign-generic }
+      - inside:
+          kind: function_item
+          field: return_type
+          has: { field: name, regex: ^main$ }
