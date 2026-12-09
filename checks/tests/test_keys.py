@@ -20,9 +20,10 @@ from standards_testkit.keyed import (
 )
 from standards_testkit.planned import facts
 from standards_testkit.unit_keys import changed_keys
+from standards_testkit.worktrees import repository, write
 
 from checks import cli
-from checks.base.imports import Module, Source, source
+from checks.base.imports import Module, Source, scanned, source
 from checks.base.values import Verdict
 from checks.plan import units
 from checks.plan.declaration import Context, Sources, Unit
@@ -556,3 +557,15 @@ def test_a_module_s_key_holds_none_of_the_standards_its_project_imports() -> (
     assert changed_keys(before, mutation_keys({}, {RUNNER: "edited"})) == (
         tuple(before)
     )
+
+
+def test_warming_a_folder_scans_each_python_file_for_the_forked_parts(
+    tmp_path: Path,
+) -> None:
+    root = repository(tmp_path)
+    marker = f"{tmp_path.name} = 1\n"
+    write(root, {"a.py": marker, "b.py": f"b{marker}", "c.md": marker})
+    before = scanned.cache_info()
+    keying.warmed(str(root))
+    after = scanned.cache_info()
+    assert after.currsize - before.currsize == 2
