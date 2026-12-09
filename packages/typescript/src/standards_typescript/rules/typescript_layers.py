@@ -587,9 +587,11 @@ def in_ui(placed: Sequence[Placement], rules: str) -> str:
 def shell_overrides(placed: Sequence[Placement]) -> str:
     packages = packages_of(placed)
     return "".join(
-        f'\t\t{{"files": {json.dumps([folder_glob(package.folder)])},'
-        f' "excludeFiles": {json.dumps(list(nested_in(package, packages)))},'
-        f' "rules": {{"{NODE_MODULES_RULE}": "off"}}}},\n'
+        (
+            f'\t\t{{"files": {json.dumps([folder_glob(package.folder)])},'
+            f' "excludeFiles": {json.dumps(list(nested_in(package, packages)))},'
+            f' "rules": {{"{NODE_MODULES_RULE}": "off"}}}},\n'
+        )
         for package in packages
         if package.layer == Layer.SHELL
     )
