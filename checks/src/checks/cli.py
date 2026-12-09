@@ -14,9 +14,10 @@ lazy from collections.abc import Callable, Sequence
 from ordered.types import FrozenList, FrozenOrderedDict
 
 from checks.base.schema import InvalidInputError, valid
+from checks.base.values import required
 from checks.plan.parts import PartDocument, failures
 from checks.plan.parts import load as load_parts
-from checks.plan.selection import Selection, staged
+from checks.plan.selection import STAGES, Selection
 from checks.plan.suites import SUITES
 from checks.runtime import process
 from checks.runtime.decoder import decode_json, decode_toml, optional
@@ -172,15 +173,16 @@ def all_checked(mode: Mode, parts: Sequence[Part]) -> int:
     if pins is None:
         return 2
     os.environ.update(selected(pins))
-    statuses = staged(
-        mode,
-        lambda stage: FrozenList(
+    statuses = FrozenList[int]()
+    for stage in required(STAGES, mode):
+        statuses = FrozenList(
             checked(
                 part, Selection(mode, part.checks or None, stage), home, pins
             )
             for part in parts
-        ),
-    )
+        )
+        if any(statuses):
+            break
     complain(failures(mode, parts, statuses))
     return max(statuses, default=0)
 

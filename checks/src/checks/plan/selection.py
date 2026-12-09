@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field, replace
 from typing import Literal
-lazy from collections.abc import Callable, Mapping, Sequence
+lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
@@ -85,17 +85,6 @@ def chosen_suites(
     selection: Selection, suites: Sequence[Suite]
 ) -> FrozenList[Suite]:
     return FrozenList(suites) if selection.stage != "fast" else FrozenList()
-
-
-def staged(
-    mode: Mode, run: Callable[[Stage], FrozenList[int]]
-) -> FrozenList[int]:
-    statuses = FrozenList[int]()
-    for stage in required(STAGES, mode):
-        statuses = run(stage)
-        if any(statuses):
-            return statuses
-    return statuses
 
 
 def chosen_units(

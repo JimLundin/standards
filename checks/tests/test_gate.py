@@ -136,6 +136,23 @@ def test_the_gate_enters_the_project_and_runs_the_units_of_its_gate(
     )
 
 
+def test_a_failed_fast_check_stops_the_run_before_any_test(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    declare(
+        monkeypatch,
+        Unit("test", "project", Command(ABSENT)),
+        Unit("mutation", "modules", Command(ABSENT)),
+        Unit("rules", "project", Verdict("failed", "a finding", "fix it")),
+    )
+    assert ran(project, "run", 'path = "."') == 1
+    first, last = capsys.readouterr().out.splitlines()
+    assert decode_json(first, UnitResult).unit == "rules"
+    assert decode_json(last, RunResult).status == "failed"
+
+
 def test_run_fails_a_missing_tool_and_verify_names_the_check(
     project: Path,
     monkeypatch: pytest.MonkeyPatch,

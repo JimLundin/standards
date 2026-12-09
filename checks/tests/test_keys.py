@@ -497,7 +497,7 @@ def closures(_: Context) -> Mapping[str, FrozenList[str]]:
 
 
 def mutation_keys(
-    edited: Mapping[str, str], standard: Mapping[str, str] = FrozenOrderedDict()
+    edited: Mapping[str, str], standard: Mapping[str, str]
 ) -> FrozenOrderedDict[str, str]:
     standards = FrozenOrderedDict({
         Module(RUNNER, source("src/checks/runtime/runner.py"), ""): "r",
@@ -530,26 +530,24 @@ def mutation_keys(
 
 
 def test_a_module_s_key_changes_with_its_imports_and_its_tests_only() -> None:
-    before = mutation_keys({})
-    assert changed_keys(before, mutation_keys({CLI: "c2"})) == (
+    before = mutation_keys({}, {})
+    assert changed_keys(before, mutation_keys({CLI: "c2"}, {})) == (
         f"mutation {MAIN}",
         f"mutation {CLI}",
         "tool .",
     )
-    assert changed_keys(before, mutation_keys({"tests/test_cli.py": "t3"})) == (
-        f"mutation {CLI}",
-        f"mutation {CORE}",
-        "tool .",
-    )
-    assert changed_keys(before, mutation_keys({"pyproject.toml": "p2"})) == (
-        tuple(before)
-    )
+    assert changed_keys(
+        before, mutation_keys({"tests/test_cli.py": "t3"}, {})
+    ) == (f"mutation {CLI}", f"mutation {CORE}", "tool .")
+    assert changed_keys(
+        before, mutation_keys({"pyproject.toml": "p2"}, {})
+    ) == (tuple(before))
 
 
 def test_a_module_s_key_holds_none_of_the_standards_its_project_imports() -> (
     None
 ):
-    before = mutation_keys({})
+    before = mutation_keys({}, {})
     edited = mutation_keys({}, {SHARED: "edited"})
     assert changed_keys(before, edited) == ("tool .",)
     assert changed_keys(before, mutation_keys({}, {RUNNER: "edited"})) == (
