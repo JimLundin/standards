@@ -1,0 +1,19 @@
+id: slice
+valid:
+  - 'const ALPN: &[u8] = b"conductor/1";'
+  - "fn total(sizes: &[u64]) -> Option<u64> { sizes.iter().copied().try_fold(0, |sum, size| sum.checked_add(size)) }"
+  - "const PROVIDERS: &[Provider] = &[Provider::Claude, Provider::Codex];"
+  - "fn payload(bytes: &[u8]) -> Option<&[u8]> { match bytes { [0x01, remaining @ ..] => Some(remaining), _ => None } }"
+  - "impl Packet { fn payload(&self) -> Option<&[u8]> { payload(self.bytes.as_slice()) } }"
+  - "impl Packet { fn required(&self) -> Result<&[u8], MissingPayload> { payload(self.bytes.as_slice()).ok_or(MissingPayload::Empty) } }"
+  - "fn view<T>(values: &[T]) -> Option<&[T]> { match values { [_, remaining @ ..] => Some(remaining), [] => None } }"
+  - "fn bytes(packet: &Packet) -> &[u8] { packet.bytes.as_slice() }"
+  - "fn fill(bytes: &mut [u8]) -> usize { bytes.len() }"
+  - "struct RetrySchedule { delays: [Duration; 4] }"
+invalid:
+  - "struct Packet { bytes: Box<[u8]> }"
+  - "struct StoredSlice { bytes: &[u8] }"
+  - "fn mutable_output(bytes: &mut [u8]) -> &mut [u8] { bytes }"
+  - "fn mutable_nested(bytes: &mut [u8]) -> Option<&mut [u8]> { Some(bytes) }"
+  - "fn boxed(bytes: Vec<u8>) -> Box<[u8]> { bytes.into_boxed_slice() }"
+  - "fn listed(bytes: &[u8]) -> Vec<&[u8]> { vec![bytes] }"
