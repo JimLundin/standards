@@ -594,9 +594,26 @@ def test_passes_that_cannot_be_pushed_are_told_and_do_not_fail_the_run(
     assert found.stderr.startswith("git fetch failed: ")
     assert f"\n{UNSTORED}: git push failed: " in found.stderr
     assert len(recorded(work)) == 1
-    quiet = gated(work, (unit("lint"),))
-    assert quiet.stderr.startswith("git fetch failed: ")
-    assert UNSTORED not in quiet.stderr
+    again = gated(work, (unit("lint"),))
+    assert again.stderr.startswith("git fetch failed: ")
+    assert f"\n{UNSTORED}: git push failed: " in again.stderr
+
+
+def test_a_failed_run_pushes_the_passes_recorded_before_it(
+    work: Path,
+) -> None:
+    first = gated(work, (unit("lint"),))
+    assert first.status == 0
+    _ = pygit2.init_repository(str(work / "origin.git"), bare=True)
+    repo = repository(str(work / "project"))
+    assert repo is not None
+    _ = repo.remotes.create("origin", str(work / "origin.git"))
+    found = gated(work, (unit("lint"), unit("format", FAIL)))
+    assert found.status == 1
+    assert not found.stderr
+    origin = repository(str(work / "origin.git"))
+    assert origin is not None
+    assert notes.lookup(origin) == tuple(recorded(work))
 
 
 def test_a_logged_command_writes_both_streams_to_its_log(
