@@ -118,12 +118,7 @@ def standards_of(run: Run, context: Context) -> Standards | None:
 
 def context_of(run: Run) -> Context:
     return Context(
-        run.project,
-        run.home,
-        run.pins,
-        worktree(run.project),
-        run.logs,
-        run.duplication_base,
+        run.project, run.home, run.pins, worktree(run.project), run.logs
     )
 
 
@@ -150,7 +145,6 @@ def keyed(run: Run, declared: Declared, context: Context) -> Keyed:
         return Keyed(project, unkeyed, FrozenList())
     facts = Facts(
         language=language,
-        tier=run.selection.tier,
         standards=standards.files,
         toolchain=declared.toolchain,
         generated=generated,

@@ -1,8 +1,0 @@
-id: sorted-dict-keys-wrap
-language: python
-severity: error
-message: "`sorted(d.keys())` - use `sorted(d)`"
-metadata:
-  category: slop
-rule:
-  pattern: sorted($DICT.keys())

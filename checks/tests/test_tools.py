@@ -3,7 +3,7 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_names_the_fix
 
 from checks.base.schema import InvalidInputError
-from checks.plan.tools import Tool, at_pin, cache_parts, due, mismatch
+from checks.plan.tools import Tool, at_pin, cache_parts, mismatch
 from checks.runtime.pins import Pins, decode_pins
 
 PINS = Pins(
@@ -59,24 +59,6 @@ def test_a_mismatch_names_the_tool_the_pin_and_the_install_command() -> None:
     )
 
 
-def test_a_tool_is_due_from_its_tier_upward() -> None:
-    step = Tool("NODE", FrozenList(("a",)), "b", tier="step")
-    release = Tool("NODE", FrozenList(("c",)), "d", tier="release")
-    declared = FrozenList((NODE, step, release))
-    assert due(declared, "commit") == FrozenList((NODE,))
-    assert due(declared, "step") == FrozenList((NODE, step))
-    assert due(declared, "release") == declared
-
-
-def test_the_standards_cache_wins_over_every_other_folder() -> None:
-    variables = {
-        "STANDARDS_CACHE": "/set",
-        "LOCALAPPDATA": "/local",
-        "XDG_CACHE_HOME": "/xdg",
-    }
-    assert cache_parts(variables, "/home", windows=True) == ("/set",)
-
-
 def test_windows_caches_under_the_local_app_data() -> None:
     variables = {"LOCALAPPDATA": "/local", "XDG_CACHE_HOME": "/xdg"}
     found = cache_parts(variables, "/home", windows=True)
@@ -88,7 +70,7 @@ def test_windows_caches_under_the_local_app_data() -> None:
 
 
 def test_without_a_cache_variable_the_cache_is_in_the_home() -> None:
-    empty = {"STANDARDS_CACHE": "", "LOCALAPPDATA": "", "XDG_CACHE_HOME": ""}
+    empty = {"LOCALAPPDATA": "", "XDG_CACHE_HOME": ""}
     expected = ("/home", ".cache", "standards")
     assert cache_parts(empty, "/home", windows=True) == expected
     assert cache_parts({"LOCALAPPDATA": "/local"}, "/home", windows=False) == (

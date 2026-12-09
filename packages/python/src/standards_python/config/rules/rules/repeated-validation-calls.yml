@@ -1,0 +1,16 @@
+id: repeated-validation-calls
+language: python
+severity: error
+message: "Repeated `validate_*()` calls - loop over a list of validators"
+metadata:
+  category: banned
+rule:
+  kind: expression_statement
+  has:
+    kind: call
+    regex: ^validate_
+  follows:
+    kind: expression_statement
+    has:
+      kind: call
+      regex: ^validate_

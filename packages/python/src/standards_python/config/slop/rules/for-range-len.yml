@@ -1,8 +1,0 @@
-id: for-range-len
-language: python
-severity: error
-message: "`for i in range(len(x))` - use `enumerate(x)` or iterate `x` directly"
-metadata:
-  category: slop
-rule:
-  pattern: "for $I in range(len($SEQ)):\n  $$$\n"

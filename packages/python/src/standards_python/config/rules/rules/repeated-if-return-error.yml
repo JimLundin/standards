@@ -1,0 +1,20 @@
+id: repeated-if-return-error
+language: python
+severity: error
+message: "Repeated `if: return error` checks - collect into one validator or raise"
+metadata:
+  category: banned
+rule:
+  kind: if_statement
+  has:
+    kind: block
+    has:
+      kind: return_statement
+      regex: error|Error|ERROR
+  follows:
+    kind: if_statement
+    has:
+      kind: block
+      has:
+        kind: return_statement
+        regex: error|Error|ERROR

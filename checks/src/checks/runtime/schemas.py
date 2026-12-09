@@ -5,9 +5,9 @@ from ordered.types import FrozenOrderedDict
 from checks.base.ast_grep import AST_GREP_RECORD, AstGrepRecord
 from checks.base.exceptions import (
     EXCEPTION_DOCUMENT,
-    SLOP_DEFINITION,
+    RULE_DEFINITION,
     ExceptionDocument,
-    SlopDefinition,
+    RuleDefinition,
 )
 from checks.base.schema import JSON_TABLE, JSONC_TABLE, JsonValue
 from checks.base.values import required
@@ -36,7 +36,7 @@ KINDS: Kinds = FrozenOrderedDict((
     declared(EXCEPTION_DOCUMENT, ExceptionDocument),
     declared(JSON_TABLE, dict[str, JsonValue]),
     declared(JSONC_TABLE, dict[str, JsonValue]),
-    declared(SLOP_DEFINITION, SlopDefinition),
+    declared(RULE_DEFINITION, RuleDefinition),
     declared(STEP_FILE, StepFile),
 ))
 FORMS: FrozenOrderedDict[str, Decode] = FrozenOrderedDict({

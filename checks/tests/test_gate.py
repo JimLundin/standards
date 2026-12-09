@@ -1,9 +1,7 @@
 import sys
-from dataclasses import replace
 from functools import partial
 from importlib.metadata import EntryPoint, EntryPoints
 from pathlib import Path
-lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -16,14 +14,12 @@ from standards_testkit.helpers import STANDARDS, decode_json
 from standards_testkit.runner import FakeGate, packaged
 
 from checks.base.values import Verdict, required
-from checks.cli import commanded_by, gate, main, package_of
-from checks.plan.arguments import Arguments
+from checks.cli import every, package_of
 from checks.plan.declaration import Command, Unit
 from checks.plan.results import RunResult, UnitResult
 from checks.plan.tools import Tool, probe
 from checks.runtime import pins as runtime_pins
 from checks.runtime.git import git, resolved
-from checks.runtime.package import Subcommand
 from checks.runtime.pins import (
     RUNTIME,
     decode_pins,
@@ -35,16 +31,11 @@ from checks.runtime.pins import (
 )
 from checks.runtime.process import run
 lazy from checks.base.sides import Language
-lazy from checks.plan.declaration import Context
-lazy from checks.plan.results import Tier
-lazy from checks.runtime.package import Write
+lazy from checks.plan.selection import Mode
 lazy from checks.runtime.pins import Pins
 lazy from checks.runtime.process import ProcessResult
 
 LANGUAGES: FrozenList[Language] = FrozenList(("python", "rust", "typescript"))
-PROVEN_PLAN = (
-    '{"status": "proven", "missing": [], "checks": [], "suites": []}\n'
-)
 MEASURE = (
     "npm ci --prefix /s/packages/typescript/config/measure"
     " && npm install -g /s/packages/typescript/config/measure"
@@ -53,20 +44,6 @@ STRYKER = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )
 ABSENT = FrozenList(("no-such-program-of-checks",))
-
-
-def arguments(language: Language, tier: Tier) -> Arguments:
-    return Arguments(
-        language=language,
-        tier=tier,
-        project=".",
-        mode="run",
-        lookup=True,
-        checks=None,
-        suite=None,
-        suites=None,
-        duplication_base=None,
-    )
 
 
 @pytest.fixture
@@ -87,102 +64,12 @@ def register(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("checks.cli.languages", partial(FrozenList, packages))
 
 
-def rejected(capsys: pytest.CaptureFixture[str], *argv: str) -> str:
-    with pytest.raises(SystemExit) as raised:
-        _ = gate(argv)
-    assert raised.value.code == 2
-    captured = capsys.readouterr()
-    assert not captured.out
-    *_, last = captured.err.splitlines()
-    return last
-
-
-@pytest.mark.parametrize(
-    ("argv", "message"),
-    [
-        (
-            ("python", "--verify", "--no-cache"),
-            "--verify reads the recorded passes, which --no-cache ignores",
-        ),
-        (
-            ("python", "--no-cache", "--verify-plan"),
-            "--verify reads the recorded passes, which --no-cache ignores",
-        ),
-        (
-            ("rust", "--verify", "--affected"),
-            "--verify and --affected are two dry runs; pick one",
-        ),
-        (
-            ("typescript", "--duplication-base="),
-            "--duplication-base needs a git revision",
-        ),
-        (
-            ("python", "--duplication-base=HEAD"),
-            "--duplication-base cannot resolve HEAD to a git commit",
-        ),
-        (("python", "commit", "step"), "more than one tier: commit step"),
-        (("python", "a", "b"), "more than one project: a b"),
-        (("python", "absent"), "absent is no project folder"),
-        (("python", "--unknown"), "unrecognized arguments: --unknown"),
-        (("python", "--ver"), "unrecognized arguments: --ver"),
-    ],
-)
-@pytest.mark.usefixtures("project")
-def test_each_rejection_exits_2_with_its_message(
-    capsys: pytest.CaptureFixture[str], argv: FrozenList[str], message: str
-) -> None:
-    assert rejected(capsys, *argv) == f"checks gate: error: {message}"
-
-
-@pytest.mark.usefixtures("project")
-def test_a_language_outside_the_three_is_rejected(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    assert "invalid choice: 'go'" in rejected(capsys, "go")
-    assert "language" in rejected(capsys)
-
-
-def test_a_revision_that_resolves_is_accepted(
-    project: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    declare(monkeypatch)
-    _ = git(str(project), "init", "-q")
-    _ = git(str(project), "commit", "-q", "--allow-empty", "-m", "first")
-    assert gate(("rust", "--duplication-base=HEAD", "--no-cache")) == 0
-    assert not capsys.readouterr().err
-
-
-@pytest.mark.parametrize(
-    ("argv", "environment"),
-    [
-        (("step",), {"CI": "true"}),
-        (("release",), {}),
-        (("step", "--verify"), {}),
-        (("--verify-plan", "release"), {}),
-        (("release", "--affected"), {}),
-    ],
-)
-def test_step_and_release_run_anywhere_and_dry(
-    project: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    argv: FrozenList[str],
-    environment: Mapping[str, str],
-) -> None:
-    declare(monkeypatch)
-    _ = git(str(project), "init", "-q")
-    _ = git(str(project), "commit", "-q", "--allow-empty", "-m", "first")
-    for name, value in environment.items():
-        monkeypatch.setenv(name, value)
-    status = gate(("rust", *argv))
-    captured = capsys.readouterr()
-    assert status == 0, captured
-    if "--verify-plan" in argv:
-        assert captured.out == PROVEN_PLAN
-    elif "--affected" not in argv:
-        assert captured.out.startswith('{"tier":')
+def ran(project: Path, mode: Mode, *lines: str) -> int:
+    part = ("[[part]]", 'language = "rust"', *lines)
+    _ = (project / "checks.toml").write_text(
+        "".join(f"{line}\n" for line in part), encoding="utf-8"
+    )
+    return every(mode, ())
 
 
 def test_an_entry_point_that_is_no_package_stops_the_gate(
@@ -194,11 +81,12 @@ def test_an_entry_point_that_is_no_package_stops_the_gate(
     point = EntryPoint("rust", "checks.gates.shared:SCC", "standards.languages")
     monkeypatch.setattr("checks.cli.package_of", package_of)
     monkeypatch.setattr("checks.cli.entry_points", partial(points, point))
-    assert gate(("rust", str(project))) == 2
-    assert capsys.readouterr().err == (
-        "checks gate: checks.gates.shared:SCC is no language package; fix:"
+    assert ran(project, "run", 'path = "."') == 2
+    told = (
+        ".: checks.gates.shared:SCC is no language package; fix:"
         " register a Package under standards.languages\n"
     )
+    assert capsys.readouterr().err.startswith(told)
 
 
 def points(point: EntryPoint, **_: str) -> EntryPoints:
@@ -221,18 +109,17 @@ def test_the_gate_enters_the_project_and_runs_the_units_of_its_gate(
     script = "import os; print(os.getcwd(), os.environ['UV_PYTHON'])"
     declare(
         monkeypatch,
-        Unit("format", "commit", "project", Verdict("failed", "unasked")),
+        Unit("format", "project", Verdict("failed", "unasked")),
         Unit(
             "lint",
-            "commit",
             "project",
             Command(FrozenList((sys.executable, "-c", script))),
         ),
-        Unit("types", "commit", "project", Verdict("skipped", "no uv.lock")),
+        Unit("types", "project", Verdict("skipped", "no uv.lock")),
     )
     (project / "part").mkdir()
-    assert gate(("--checks=lint,types", "rust", "part", "--no-cache")) == 0
-    assert Path.cwd() == project / "part"
+    checks = 'checks = ["lint", "types"]'
+    assert ran(project, "run", 'path = "part"', checks) == 0
     captured = capsys.readouterr()
     assert not captured.err
     first, second, last = captured.out.splitlines()
@@ -244,48 +131,25 @@ def test_the_gate_enters_the_project_and_runs_the_units_of_its_gate(
     )
     assert decode_json(second, UnitResult).status == "skipped"
     closing = decode_json(last, RunResult)
-    assert closing == RunResult(
-        "commit", "passed", [], str(Path(lint.log or "").parent)
-    )
-    assert last.startswith('{"tier":"commit","status":"passed","errors":[],')
+    assert closing == RunResult("passed", [], str(Path(lint.log or "").parent))
 
 
-def based(context: Context, _: Sequence[str]) -> Verdict:
-    return Verdict("failed", context.duplication_base)
-
-
-def test_the_gate_hands_its_units_the_commit_of_the_duplication_base(
+def test_run_fails_a_missing_tool_and_verify_names_the_check(
     project: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    declare(monkeypatch, Unit("lint", "project", Command(ABSENT)))
     _ = git(str(project), "init", "-q")
     _ = git(str(project), "commit", "-q", "--allow-empty", "-m", "first")
-    declare(monkeypatch, Unit("duplication", "commit", "project", based))
-    assert gate(("rust", "--duplication-base=HEAD", "--no-cache")) == 1
-    failed, _ = capsys.readouterr().out.splitlines()
-    head = resolved(str(project), "HEAD")
-    assert head is not None
-    assert decode_json(failed, UnitResult).reason == head
-    assert gate(("rust", "--no-cache")) == 1
-    unbased, _ = capsys.readouterr().out.splitlines()
-    assert decode_json(unbased, UnitResult).reason is None
-
-
-@pytest.mark.usefixtures("project")
-def test_the_gate_takes_ci_and_the_selection_from_its_caller(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    missing = Command(ABSENT)
-    declare(monkeypatch, Unit("lint", "commit", "project", missing))
-    monkeypatch.setenv("CI", "true")
-    assert gate(("rust",)) == 1
+    assert ran(project, "run", 'path = "."') == 1
     failed, _ = capsys.readouterr().out.splitlines()
     assert decode_json(failed, UnitResult).status == "failed"
-    assert gate(("rust", "--verify")) == 1
-    unproven, _ = capsys.readouterr().out.splitlines()
-    assert decode_json(unproven, UnitResult).status == "unproven"
-    assert gate(("rust", "--suite=one", "--suites=")) == 2
+    assert ran(project, "verify", 'path = "."') == 1
+    told = capsys.readouterr().err
+    assert "no pass for lint in . at key " in told
+    assert_names_the_fix(told)
+    assert ran(project, "run", 'path = "."', 'checks = ["gone"]') == 2
     (closing,) = capsys.readouterr().out.splitlines()
     assert_lines_name_the_fix(decode_json(closing, RunResult).errors)
 
@@ -333,11 +197,12 @@ def test_a_version_mismatch_names_the_tool_the_pin_and_the_install_command(
 
     monkeypatch.setattr(runtime_pins, "run", probe)
     pin = required(read_pins(STANDARDS).versions, "UV")
-    assert gate(("python",)) == 2
-    assert capsys.readouterr().err == (
-        f"uv 0.0.1 (old) is not UV={pin} from {STANDARDS / 'tools.env'};"
+    assert ran(Path.cwd(), "run", 'path = "."') == 2
+    told = (
+        f".: uv 0.0.1 (old) is not UV={pin} from {STANDARDS / 'tools.env'};"
         f" install it with: uv self update {pin}\n"
     )
+    assert capsys.readouterr().err.startswith(told)
 
 
 @pytest.mark.usefixtures("project")
@@ -348,7 +213,7 @@ def test_verifying_checks_no_installed_tool_against_its_pin(
         return run(*printing("uv 0.0.1 (old)\n"))
 
     monkeypatch.setattr(runtime_pins, "run", probe)
-    _ = gate(("python", "--verify-plan"))
+    _ = ran(Path.cwd(), "verify", 'path = "."')
     assert "is not UV=" not in capsys.readouterr().err
 
 
@@ -363,8 +228,8 @@ def test_the_probes_run_with_uv_python_at_the_pin(
 
     monkeypatch.setattr(runtime_pins, "run", probe)
     pins = read_pins(STANDARDS)
-    assert gate(("python",)) == 2
-    assert capsys.readouterr().err.startswith(f"{pins.python} is not UV=")
+    assert ran(Path.cwd(), "run", 'path = "."') == 2
+    assert capsys.readouterr().err.startswith(f".: {pins.python} is not UV=")
 
 
 @pytest.mark.usefixtures("project")
@@ -375,21 +240,10 @@ def test_tools_env_without_python_stops_the_gate(
         return decode_pins("UV=1\n")
 
     monkeypatch.setattr("checks.cli.read_pins", without_python)
-    assert gate(("python",)) == 2
+    assert ran(Path.cwd(), "run", 'path = "."') == 2
     assert capsys.readouterr().err.startswith(
-        "checks gate: tools.env pins no PYTHON"
+        "checks run: tools.env pins no PYTHON"
     )
-
-
-@pytest.mark.usefixtures("project")
-def test_main_hands_gate_its_arguments(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(sys, "argv", ["checks", "gate", "python", "--nope"])
-    with pytest.raises(SystemExit) as raised:
-        _ = main()
-    assert raised.value.code == 2
-    assert "unrecognized arguments: --nope" in capsys.readouterr().err
 
 
 def test_the_standards_are_the_folder_holding_tools_env() -> None:
@@ -471,43 +325,3 @@ def test_the_runtime_probes_each_tool_for_its_version() -> None:
         ("uv", "--version"),
         ("uv", "run", "--no-project", "-q", "python", "-V"),
     )
-
-
-@pytest.mark.usefixtures("project")
-def test_the_gate_plans_and_lists_without_running(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    declare(monkeypatch, Unit("lint", "commit", "project", Command(ABSENT)))
-    assert gate(("rust", "--verify-plan")) == 2
-    captured = capsys.readouterr()
-    assert captured.out == (
-        '{"status": "error", "missing": [], "checks": [], "suites": []}\n'
-    )
-    assert_names_the_fix(captured.err)
-    assert gate(("rust", "--affected", "release")) == 0
-    listed = capsys.readouterr()
-    assert (listed.out, listed.err) == ("", "")
-
-
-def echoed(given: Sequence[str], out: Write, err: Write) -> int:
-    _ = out(f"out {' '.join(given)}\n")
-    _ = err("err\n")
-    return 3
-
-
-def test_a_language_package_adds_its_own_subcommand(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    fixture = replace(
-        packaged(FakeGate(FrozenList(), "rust")),
-        commands=FrozenList((Subcommand("echo", "repeat", echoed),)),
-    )
-    packages = FrozenOrderedDict({"rust": fixture})
-    monkeypatch.setattr("checks.cli.package_of", partial(required, packages))
-    monkeypatch.setattr("checks.cli.languages", partial(FrozenList, packages))
-    assert commanded_by(("echo", "a", "--b")) == 3
-    told = capsys.readouterr()
-    assert (told.out, told.err) == ("out a --b\n", "err\n")
-    with pytest.raises(SystemExit):
-        _ = commanded_by(("--help",))
-    assert "echo" in capsys.readouterr().out

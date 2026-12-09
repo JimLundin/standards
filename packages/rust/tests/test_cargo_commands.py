@@ -4,14 +4,13 @@ from standards_rust.rules.cargo_commands import (
     LIBRARY,
     MUTATED,
     NEXTEST,
-    PROPTEST,
+    PROPTEST_CASES,
     SOURCES,
     library_file,
     mutants_flags,
     mutation_options,
     nextest_argv,
     package_filter,
-    proptest_cases,
     sources_below,
     wraps_sccache,
 )
@@ -20,24 +19,8 @@ CARGO = FrozenList(("cargo", "+nightly"))
 CONFIG = "/standards/packages/rust/config/mutants.toml"
 
 
-def test_proptest_cases_follow_the_tier_and_the_project_config() -> None:
-    assert PROPTEST == "PROPTEST_CASES"
-    assert proptest_cases(b"", release=True) == FrozenOrderedDict({
-        PROPTEST: "1024"
-    })
-    assert proptest_cases(b"PROPTEST_CASES = 8", release=True) == (
-        FrozenOrderedDict({PROPTEST: "1024"})
-    )
-    assert proptest_cases(b"", release=False) == FrozenOrderedDict({
-        PROPTEST: "16"
-    })
-    assert proptest_cases(b"[env]\n", release=False) == FrozenOrderedDict({
-        PROPTEST: "16"
-    })
-    assert (
-        proptest_cases(b"[env]\nPROPTEST_CASES = 8\n", release=False)
-        == FrozenOrderedDict()
-    )
+def test_the_property_tests_run_their_release_cases() -> None:
+    assert FrozenOrderedDict({"PROPTEST_CASES": "1024"}) == PROPTEST_CASES
 
 
 def test_the_package_filter_selects_each_package() -> None:
@@ -61,20 +44,19 @@ def test_nextest_runs_the_selection_with_the_standard_config() -> None:
         "standards:/logs/nextest.toml",
         "--final-status-level",
         "flaky",
+        "--run-ignored",
+        "all",
     )
     assert NEXTEST == "nextest"
-    assert nextest_argv(
-        CARGO, (), "/logs/nextest.toml", release=False
-    ) == FrozenList((*common, *rest))
-    assert nextest_argv(
-        CARGO, ("app",), "/logs/nextest.toml", release=True
-    ) == FrozenList((
+    assert nextest_argv(CARGO, (), "/logs/nextest.toml") == FrozenList((
+        *common,
+        *rest,
+    ))
+    assert nextest_argv(CARGO, ("app",), "/logs/nextest.toml") == FrozenList((
         *common,
         "-E",
         "package(=app)",
         *rest,
-        "--run-ignored",
-        "all",
     ))
 
 

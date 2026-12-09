@@ -7,17 +7,13 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from checks.plan.budget import (
     CEILING,
     FLOOR,
-    Ceiling,
     budget_of,
-    ceiling_of,
     descendants,
     durations_of,
     durations_text,
-    estimate,
     over_budget,
     parents_of,
     place_of,
-    run_line,
     span,
     took,
 )
@@ -32,12 +28,6 @@ def test_a_budget_is_four_times_the_last_run_within_its_bounds() -> None:
     assert budget_of(3000, CEILING) == CEILING
     assert budget_of(3000, 7200) == 7200
     assert budget_of(None, 7200) == 7200
-
-
-def test_the_ceiling_is_an_hour_unless_the_variable_gives_seconds() -> None:
-    assert ceiling_of(None) == Ceiling(CEILING)
-    assert ceiling_of("7200") == Ceiling(7200)
-    assert ceiling_of("1.5").error is not None
 
 
 @pytest.mark.parametrize(
@@ -77,26 +67,6 @@ def test_a_place_is_one_per_origin_folder_and_language() -> None:
     assert len(first) == 32
     assert first != place_of("git@host:a.git", "sub/", "python")
     assert first != place_of("git@host:a.git", "", "rust")
-
-
-def test_a_plan_line_gives_the_last_duration_and_the_budget() -> None:
-    assert run_line("test", 300, CEILING) == (
-        "plan: test run; last took 5m 00s; budget 20m 00s"
-    )
-    assert run_line("test", None, CEILING) == (
-        "plan: test run; no recorded duration; budget 1h 00m"
-    )
-
-
-def test_the_estimate_sums_the_known_durations() -> None:
-    lasted = FrozenOrderedDict({"lint": 30, "test": 90})
-    assert estimate((), lasted) == "nothing"
-    assert estimate(("lint",), lasted) == "1 unit, about 30s"
-    assert estimate(("lint", "test"), lasted) == "2 units, about 2m 00s"
-    assert estimate(("lint", "new"), lasted) == (
-        "2 units, about 30s, not counting 1 with no recorded duration"
-    )
-    assert estimate(("new",), lasted) == "1 unit, none with a recorded duration"
 
 
 def test_the_family_of_a_process_is_its_descendants() -> None:

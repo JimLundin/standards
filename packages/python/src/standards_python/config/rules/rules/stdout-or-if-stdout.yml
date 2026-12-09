@@ -1,0 +1,8 @@
+id: stdout-or-if-stdout
+language: python
+severity: error
+message: "(x or '') if x else '' - the 'or' branch already handles None"
+metadata:
+  category: banned
+rule:
+  pattern: "($X or $EMPTY) if $X else $EMPTY"

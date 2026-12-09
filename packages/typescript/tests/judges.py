@@ -238,7 +238,7 @@ JUDGES = FrozenOrderedDict[str, Judge]({
     "lint": linted,
     "shell": measures,
     "shell-share": measures,
-    "slop": scanned,
+    "rules": scanned,
     "types": typed,
     "unused": unused,
     "unused-members": measures,

@@ -95,10 +95,13 @@ def test_a_test_only_module_under_tests_is_told_to_drop_its_cfg() -> None:
     assert lines(passed) == ("All checks passed",)
 
 
-def test_paths_name_slop_definitions_for_python_alone() -> None:
-    excepted = load(entry("src/a.rs", "slop:for-range-len"))
+def test_paths_name_the_definition_of_an_excepted_rule() -> None:
+    excepted = load(entry("src/a.rs", "pub-field-private-struct"))
     policy = Policy(RUST, STD, FrozenList(("src/a.rs",)))
-    assert not any("slop" in path for path in paths(policy, excepted))
+    *_, definition = paths(policy, excepted)
+    assert definition == (
+        f"{STD}/packages/rust/config/rules/rules/pub-field-private-struct.yml"
+    )
 
 
 def test_flaky_tests_are_named_not_tracked_paths() -> None:

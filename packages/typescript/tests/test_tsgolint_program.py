@@ -64,15 +64,21 @@ def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
         })
     )
     _ = (project / "tsconfig.json").write_text('{"include": ["src"]}\n')
-    monkeypatch.setenv("STANDARDS_TSGOLINT", str(binary))
-    monkeypatch.setenv("STANDARDS_MERGED_TSCONFIG", str(merged))
     source = f"{root}/src/a.ts"
     included = project / "included.txt"
     _ = included.write_text(f"{source}\n")
     resolved = project / "resolved.json"
     _ = resolved.write_text('{"files": []}')
-    monkeypatch.setenv("STANDARDS_COMPILER_FILES", str(included))
-    monkeypatch.setenv("STANDARDS_COMPILER_RESOLVED", str(resolved))
+    launcher = project / "launcher"
+    settings = project / "launcher.json"
+    _ = settings.write_text(
+        json.dumps({
+            "binary": str(binary),
+            "merged": str(merged),
+            "included": str(included),
+            "resolved": str(resolved),
+        })
+    )
     payload: JsonValue = {
         "version": 2,
         "configs": [{"file_paths": [source], "rules": []}],
@@ -81,7 +87,7 @@ def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
         "report_semantic": True,
     }
     monkeypatch.setattr(
-        sys, "argv", [f"{root}/bin/checks-tsgolint", "headless"]
+        sys, "argv", [f"{root}/bin/checks-tsgolint", str(launcher), "headless"]
     )
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
     assert main() == 0
@@ -102,9 +108,8 @@ def test_checks_tsgolint_outside_the_gate_names_what_it_needs(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.delenv("STANDARDS_TSGOLINT", raising=False)
     monkeypatch.setattr(
         sys, "argv", [(project / "checks-tsgolint.exe").as_posix(), "headless"]
     )
     assert main() == 2
-    assert "STANDARDS_TSGOLINT" in capsys.readouterr().err
+    assert "the file of its settings" in capsys.readouterr().err

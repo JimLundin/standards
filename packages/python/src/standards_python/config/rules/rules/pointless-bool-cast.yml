@@ -1,0 +1,9 @@
+id: pointless-bool-cast
+language: python
+severity: error
+message: "`if bool(x):` - drop `bool()`, `if` already tests truthiness"
+metadata:
+  category: banned
+rule:
+  kind: if_statement
+  pattern: "if bool($COND):\n  $$$\n"

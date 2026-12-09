@@ -1,0 +1,42 @@
+lazy from collections.abc import Sequence
+
+from checks.base import ast_grep
+from checks.base.exceptions import RULES, Exceptions
+from checks.base.stale import Finding as ExceptionFinding
+from ordered.types import FrozenList
+lazy from checks.base.schema import Records
+lazy from checks.base.values import Outcome
+
+from standards_python.rules.python_source import (
+    Finding,
+    concluded,
+    excepted,
+    stale_found,
+)
+
+
+def finding(match: ast_grep.Match) -> Finding:
+    return Finding(
+        match.line, match.column, RULES, match.message, scope=match.rule_id
+    )
+
+
+def run(
+    report: str, files: Sequence[str], exceptions: Exceptions, records: Records
+) -> Outcome:
+    found = FrozenList(
+        (match.path, finding(match))
+        for match in ast_grep.at_threshold(ast_grep.parsed(report, records))
+    )
+    evidence = FrozenList(
+        ExceptionFinding(path, judged.key()) for path, judged in found
+    )
+    return concluded(
+        RULES,
+        FrozenList(
+            (path, judged)
+            for path, judged in found
+            if not excepted(path, judged, exceptions)
+        ),
+        stale_found(RULES, files, exceptions, evidence),
+    )

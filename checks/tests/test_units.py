@@ -11,7 +11,7 @@ from standards_testkit.unit_keys import FILES, ROOT, SUITES, Given, changed_keys
 from checks.base.git_index import File, parse_record
 from checks.plan import units
 from checks.plan.declaration import Rule, Unit
-from checks.plan.suites import Trigger
+from checks.plan.suites import Suite
 from checks.plan.units import Context, digest, key
 lazy from checks.base.sides import Side
 lazy from checks.plan import declaration
@@ -20,27 +20,24 @@ lazy from checks.plan import declaration
 def test_suite_problems_are_reported() -> None:
     loaded = load_suites("[other]\n", "rust", FrozenList(), FrozenList())
     assert loaded.problems == (
-        "checks.toml: unknown table `other`; fix: remove it, or make it a [[suite]]",
+        "checks.toml: unknown table `other`; fix: remove it, or make it a [[check]]",
     )
 
 
 def test_a_project_without_packages_has_only_project_units() -> None:
-    declared = (
-        Unit("lint", "commit", "project", TRUE),
-        Unit("test", "commit", "packages", TRUE),
-    )
-    given = Given("python", "step", "s", "uv", suites="")
+    declared = (Unit("lint", "project", TRUE), Unit("test", "packages", TRUE))
+    given = Given("python", "s", "uv", suites="")
     assert tuple(labelled(FILES, declared, given)) == ("lint .",)
 
 
 def test_a_generated_input_changes_every_typescript_key() -> None:
     declared = (
-        Unit("lint", "commit", "project", TRUE, paths=FrozenList(("*.ts",))),
-        Unit("test", "commit", "project", TRUE),
+        Unit("lint", "project", TRUE, paths=FrozenList(("*.ts",))),
+        Unit("test", "project", TRUE),
     )
 
     def generated(input_key: str) -> FrozenOrderedDict[str, str]:
-        given = Given("typescript", "step", generated=input_key, suites="")
+        given = Given("typescript", generated=input_key, suites="")
         return labelled({}, declared, given)
 
     direct, first, second = map(generated, ("", "first", "second"))
@@ -63,7 +60,7 @@ def test_a_suite_naming_an_unpinned_tool_is_a_problem() -> None:
         SUITES, "rust", FrozenList(("app",)), FrozenList(("DX",))
     )
     assert (
-        "checks.toml: suite 3 names no pinned tool `NODE`; fix: pin `NODE` in tools.env, or remove it from `tools`"
+        "checks.toml: check 3 names no pinned tool `NODE`; fix: pin `NODE` in tools.env, or remove it from `tools`"
     ) in loaded.problems
 
 
@@ -79,7 +76,7 @@ PYTHON_FILES = FrozenOrderedDict({
 
 
 def side_unit(check: str, side: Side | None = None) -> Unit:
-    return Unit(check, "commit", "project", TRUE, side=side)
+    return Unit(check, "project", TRUE, side=side)
 
 
 PYTHON_UNITS = (
@@ -141,7 +138,7 @@ MODULES = ("pkg/core.py", "pkg/shell.py")
 
 
 def module_unit(check: str, modules: Sequence[str] = MODULES) -> Unit:
-    return Unit(check, "release", "modules", TRUE, packages=FrozenList(modules))
+    return Unit(check, "modules", TRUE, packages=FrozenList(modules))
 
 
 MUTATION = module_unit("mutation")
@@ -263,7 +260,6 @@ def workflow_keys(*edits: str) -> FrozenOrderedDict[str, str]:
     )
     workflows = Unit(
         "workflows",
-        "commit",
         "project",
         TRUE,
         paths=FrozenList((".github/**", "exceptions.toml")),
@@ -326,20 +322,21 @@ SUITE_FILES = FrozenList((
     File("src/lib.rs", "100644 c"),
 ))
 SUITE_PACKAGES = FrozenOrderedDict({"app": "app inputs", "core": "core inputs"})
-SCOPED = (
-    Trigger("commit", paths=FrozenList(("tools/*.py",))),
-    Trigger("commit", packages=FrozenList(("app",))),
+SCOPED = Suite(
+    "e2e",
+    FrozenList(("e2e",)),
+    owns=FrozenList(("web/**",)),
+    paths=FrozenList(("tools/*.py",)),
+    packages=FrozenList(("app",)),
 )
 
 
 def suite_read(
     files: Sequence[File] = SUITE_FILES,
     packages: Mapping[str, str] = SUITE_PACKAGES,
-    triggers: Sequence[Trigger] = SCOPED,
+    suite: Suite = SCOPED,
 ) -> str:
-    return units.suite_inputs(
-        triggers, ("web/**",), files, packages, ("NODE=26.13.1",)
-    )
+    return units.suite_inputs(suite, files, packages, ("NODE=26.13.1",))
 
 
 def changed_file(path: str) -> FrozenList[File]:
@@ -350,17 +347,17 @@ def changed_file(path: str) -> FrozenList[File]:
 
 
 def test_a_suite_without_paths_or_packages_reads_every_file() -> None:
-    always = (Trigger("commit"),)
-    assert suite_read(triggers=always) == digest((
+    always = Suite("e2e", FrozenList(("e2e",)))
+    assert suite_read(suite=always) == digest((
         units.fingerprint(SUITE_FILES),
         "NODE=26.13.1",
     ))
-    assert suite_read(changed_file("src/lib.rs"), triggers=always) != (
-        suite_read(triggers=always)
+    assert suite_read(changed_file("src/lib.rs"), suite=always) != (
+        suite_read(suite=always)
     )
 
 
-def test_a_suite_reads_its_owned_and_trigger_paths_and_named_packages() -> None:
+def test_a_suite_reads_its_owned_and_named_paths_and_packages() -> None:
     assert suite_read() == digest((
         units.read_by_globs(SUITE_FILES, ("web/**", "tools/*.py")),
         "app inputs",
@@ -398,5 +395,5 @@ def test_a_folder_s_source_modules_are_its_python_files_under_src() -> None:
     assert not units.in_src("checks", "other/src/checks/cli.py")
 
 
-def test_a_rule_row_runs_at_commit_over_the_whole_project_by_default() -> None:
-    assert Rule("judge") == Rule("judge", "commit", "project", None, None)
+def test_a_rule_row_runs_over_the_whole_project_by_default() -> None:
+    assert Rule("judge") == Rule("judge", "project", None, None)

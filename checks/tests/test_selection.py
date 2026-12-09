@@ -1,7 +1,6 @@
 from dataclasses import replace
 lazy from collections.abc import Mapping, Sequence
 
-import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import load_suites as load
@@ -12,14 +11,13 @@ from checks.base.values import Finding, Verdict
 from checks.plan.declaration import Command, Context, Probe, Sources, Unit
 from checks.plan.keys import Facts
 from checks.plan.keys import keys as derive
-from checks.plan.results import Kind, Status, Tier, UnitResult
+from checks.plan.results import Kind, Status, UnitResult
 from checks.plan.selection import (
     Passes,
     Plan,
     Project,
     Scoped,
     Selection,
-    affected,
     chosen_units,
     credited,
     plan,
@@ -27,13 +25,11 @@ from checks.plan.selection import (
     run_scopes,
     unchanged,
 )
-from checks.plan.suites import Suite, Suites, Trigger
+from checks.plan.suites import Suite, Suites
 
 MEMBERS = FrozenList(("proto", "client", "app"))
-COMMIT = Selection("commit")
-VERIFY = Selection("commit", "verify")
-VERIFY_PLAN = Selection("commit", "verify-plan")
-AFFECTED = Selection("commit", "affected")
+COMMIT = Selection()
+VERIFY = Selection("verify")
 CONTEXT = Context("/project", "/standards", FrozenOrderedDict(), None, "/logs")
 HERE = Context("/here", "/standards", FrozenOrderedDict(), None, "/logs")
 
@@ -50,22 +46,16 @@ def unkeyed(context: Context) -> str | None:
     raise AssertionError(context)
 
 
-def unit(check: str, tier: Tier = "commit", last: Tier = "release") -> Unit:
-    return Unit(check, tier, "project", TRUE, last)
+def unit(check: str) -> Unit:
+    return Unit(check, "project", TRUE)
 
 
 def batch(check: str, *packages: str) -> Unit:
-    return Unit(
-        check, "commit", "packages", TRUE, packages=FrozenList(packages)
-    )
+    return Unit(check, "packages", TRUE, packages=FrozenList(packages))
 
 
-def suite(name: str, *tiers: str) -> Suite:
-    return Suite(
-        name,
-        FrozenList((f"tools/{name}.sh",)),
-        FrozenList(Trigger(tier) for tier in tiers or ("commit",)),
-    )
+def suite(name: str) -> Suite:
+    return Suite(name, FrozenList((f"tools/{name}.sh",)))
 
 
 def project(*suites: Suite, problems: Sequence[str] = ()) -> Project:
@@ -147,38 +137,10 @@ def sourced(
 ) -> Unit:
     return Unit(
         check,
-        "commit",
         "project",
         run,
         sources=Sources("host", available, unasked, unkeyed),
     )
-
-
-@pytest.mark.parametrize(
-    ("tier", "expected"),
-    [
-        ("commit", ("lint",)),
-        ("step", ("lint", "test")),
-        ("release", ("lint", "test-release", "mutation")),
-    ],
-)
-def test_a_tier_runs_the_units_from_their_first_tier_to_their_last(
-    tier: Tier, expected: Sequence[str]
-) -> None:
-    units = (
-        unit("lint"),
-        unit("test", "step", "step"),
-        unit("test-release", "release"),
-        unit("mutation", "release"),
-    )
-    found = planned(Selection(tier), units, passes({}))
-    assert tuple(check.declared.check for check in found.checks) == expected
-
-
-def test_a_unit_whose_last_tier_is_commit_runs_at_commit_only() -> None:
-    units = (unit("quick", "commit", "commit"),)
-    assert running(planned(COMMIT, units, passes({}))) == (("quick", (".",)),)
-    assert planned(Selection("step"), units, passes({})).checks == ()
 
 
 def test_checks_selects_the_named_units_in_the_declared_order() -> None:
@@ -196,30 +158,21 @@ def test_an_empty_checks_selection_plans_no_check_and_is_no_error() -> None:
     assert running(found) == (("e", ("e",)),)
 
 
-def test_checks_accepts_a_unit_of_another_tier_and_plans_nothing_for_it() -> (
-    None
-):
-    units = (unit("lint"), unit("mutation", "release"))
-    arguments = replace(COMMIT, checks=FrozenList(("mutation",)))
-    found = planned(arguments, units, passes({}))
-    assert found == Plan()
-
-
 def test_an_unknown_check_is_an_error_naming_the_checks_before_any_unit() -> (
     None
 ):
-    units = (unit("format"), unit("mutation", "release"))
+    units = (unit("format"), unit("mutation"))
     arguments = replace(COMMIT, checks=FrozenList(("format", "nope", "typo")))
     found = planned(arguments, units, passes({}), project(suite("example")))
     assert found == Plan(
         errors=FrozenList((
             (
-                "--checks names nope, which is no check of rust; fix: name one"
-                " of format, mutation"
+                "the part names the check nope, which rust has none of; fix:"
+                " name one of format, mutation"
             ),
             (
-                "--checks names typo, which is no check of rust; fix: name one"
-                " of format, mutation"
+                "the part names the check typo, which rust has none of; fix:"
+                " name one of format, mutation"
             ),
         ))
     )
@@ -231,110 +184,10 @@ def test_an_unknown_check_of_a_gate_without_units_names_no_alternative() -> (
     arguments = replace(VERIFY, checks=FrozenList(("nope",)))
     assert planned(arguments, (), passes({})).errors == (
         (
-            "--checks names nope, which is no check of rust; fix: leave --checks"
-            " out, since there is no check of rust"
+            "the part names the check nope, which rust has none of; fix: name"
+            " one of "
         ),
     )
-
-
-def test_suites_selects_the_named_suites_of_the_tier() -> None:
-    within = project(suite("a"), suite("b"), suite("slow", "release"))
-    arguments = replace(COMMIT, suites=FrozenList(("b",)))
-    assert running(planned(arguments, (), passes({}), within)) == (
-        ("b", ("b",)),
-    )
-    assert running(planned(COMMIT, (), passes({}), within)) == (
-        ("a", ("a",)),
-        ("b", ("b",)),
-    )
-
-
-def test_a_suite_runs_from_the_tier_of_its_earliest_trigger() -> None:
-    within = project(suite("browser", "release", "step"))
-    assert planned(COMMIT, (), passes({}), within).suites == ()
-    for tier in ("step", "release"):
-        found = planned(Selection(tier), (), passes({}), within)
-        assert running(found) == (("browser", ("browser",)),)
-
-
-def test_an_empty_suites_selection_plans_no_suite_and_is_no_error() -> None:
-    arguments = replace(COMMIT, suites=FrozenList())
-    found = planned(arguments, (unit("lint"),), passes({}), project(suite("a")))
-    assert found.errors == ()
-    assert found.suites == ()
-    assert running(found) == (("lint", (".",)),)
-
-
-@pytest.mark.parametrize("names", [("typo",), ("example", "typo")])
-def test_an_unknown_suite_is_an_error_naming_the_suites_before_any_unit(
-    names: Sequence[str],
-) -> None:
-    within = project(suite("example"), suite("other"), suite("slow", "release"))
-    arguments = replace(VERIFY, suites=FrozenList(names))
-    recorded = passes({("suite", "example"): "k1"}, ("k1",))
-    assert planned(arguments, (unit("lint"),), recorded, within) == Plan(
-        errors=FrozenList((
-            (
-                "--suites names typo, which is no suite that commit runs; fix:"
-                " name one of example, other"
-            ),
-        ))
-    )
-
-
-def test_suites_rejects_a_suite_the_tier_does_not_run() -> None:
-    within = project(suite("slow", "release"))
-    arguments = replace(COMMIT, suites=FrozenList(("slow",)))
-    assert planned(arguments, (), passes({}), within).errors == (
-        (
-            "--suites names slow, which is no suite that commit runs; fix: leave"
-            " --suites out, since there is no suite that commit runs"
-        ),
-    )
-    release = replace(arguments, tier="release")
-    assert running(planned(release, (), passes({}), within)) == (
-        ("slow", ("slow",)),
-    )
-
-
-def test_suite_selects_one_suite_of_the_tier() -> None:
-    within = project(suite("a"), suite("b"))
-    arguments = replace(COMMIT, suite="b")
-    assert running(planned(arguments, (), passes({}), within)) == (
-        ("b", ("b",)),
-    )
-
-
-def test_an_empty_suite_name_selects_every_suite() -> None:
-    within = project(suite("a"), suite("b"))
-    found = planned(replace(COMMIT, suite=""), (), passes({}), within)
-    assert running(found) == (("a", ("a",)), ("b", ("b",)))
-
-
-def test_suite_rejects_a_suite_the_tier_does_not_run() -> None:
-    within = project(suite("a"), suite("slow", "release"))
-    arguments = replace(COMMIT, suite="slow")
-    assert planned(arguments, (unit("lint"),), passes({}), within) == Plan(
-        errors=FrozenList((
-            (
-                "--suite names slow, which is no suite that commit runs; fix:"
-                " name one of a"
-            ),
-        ))
-    )
-
-
-def test_suite_rejects_a_suite_that_suites_leaves_out() -> None:
-    within = project(suite("a"), suite("b"))
-    arguments = replace(COMMIT, suite="b", suites=FrozenList(("a",)))
-    assert planned(arguments, (), passes({}), within).errors == (
-        (
-            "--suite names b, which is no suite that commit runs; fix: name one"
-            " of a"
-        ),
-    )
-    both = replace(arguments, suites=FrozenList(("a", "b")))
-    assert running(planned(both, (), passes({}), within)) == (("b", ("b",)),)
 
 
 def test_a_problem_of_checks_toml_is_an_error_before_any_unit() -> None:
@@ -356,22 +209,6 @@ def test_a_recorded_key_proves_a_project_unit_and_nothing_runs() -> None:
         ("types", ".", "k2", "run"),
     )
     assert running(found) == (("types", (".",)),)
-
-
-def test_no_cache_runs_a_unit_whose_key_is_recorded() -> None:
-    arguments = replace(COMMIT, lookup=False)
-    proof = passes(
-        {("api", "."): "k1", ("api", "@sources"): "k2", ("suite", "a"): "k3"},
-        ("k1", "k2", "k3"),
-    )
-    found = planned(
-        arguments, (sourced("api", unasked),), proof, project(suite("a"))
-    )
-    assert actions(found) == (
-        ("api", ".", "k1", "run"),
-        ("a", "a", "k3", "run"),
-    )
-    assert results(found) == ()
 
 
 def test_a_unit_without_a_key_runs_and_has_no_key() -> None:
@@ -413,8 +250,6 @@ def test_the_sources_are_not_asked_about_unless_only_their_key_is_recorded() -> 
     other = replace(COMMIT, checks=FrozenList(("lint",)))
     unchosen = planned(other, (*units, unit("lint")), passes(keys, ("k2",)))
     assert running(unchosen) == (("lint", (".",)),)
-    later = replace(sourced("api", unasked), tier="release")
-    assert planned(COMMIT, (later,), passes(keys, ("k2",))) == Plan()
 
 
 def test_a_unit_that_declares_no_sources_is_not_proven_by_a_sources_key() -> (
@@ -473,26 +308,11 @@ def test_verifying_reports_each_scope_without_a_recorded_pass_as_unproven() -> (
         result("a", "a", "k3", "unproven", "suite"),
         result("b", "b", "k4", "recorded", "suite"),
     )
-    assert planned(replace(VERIFY, mode="verify-plan"), *given) == found
-
-
-def test_verifying_reports_a_scope_without_a_key_as_unproven() -> None:
-    found = planned(
-        VERIFY,
-        (unit("lint"), batch("test", "proto")),
-        passes({("lint", "."): "k1"}, ("k1",)),
-        project(suite("a")),
-    )
-    assert results(found) == (
-        result("lint", ".", "k1", "recorded"),
-        result("test", "proto", None, "unproven"),
-        result("a", "a", None, "unproven", "suite"),
-    )
 
 
 def test_a_verification_plan_of_a_scope_without_a_key_is_an_error() -> None:
     found = planned(
-        VERIFY_PLAN,
+        VERIFY,
         (unit("lint"), batch("test", "proto")),
         passes({("lint", "."): "k1"}, ("k1",)),
         project(suite("a")),
@@ -570,83 +390,14 @@ def test_verifying_a_package_check_reports_only_its_unrecorded_packages() -> (
     assert running(found) == ()
 
 
-def test_affected_marks_what_a_run_would_check_and_runs_nothing() -> None:
-    keys = {
-        ("format", "."): "k0",
-        ("lint", "proto"): "k1",
-        ("lint", "client"): "k2",
-        ("lint", "app"): "k3",
-        ("suite", "a"): "k6",
-    }
-    units = (unit("format"), batch("lint"), batch("empty"))
-    within = Project(
-        "rust",
-        MEMBERS,
-        Suites(FrozenList((suite("a"), suite("b"))), FrozenList()),
-        CONTEXT,
-    )
-    found = planned(AFFECTED, units, passes(keys, ("k1", "k3", "k6")), within)
-    assert actions(found) == (
-        ("format", ".", "k0", "run"),
-        ("lint", "proto", "k1", "recorded"),
-        ("lint", "client", "k2", "run"),
-        ("lint", "app", "k3", "recorded"),
-        ("empty", "proto", None, "run"),
-        ("empty", "client", None, "run"),
-        ("empty", "app", None, "run"),
-        ("a", "a", "k6", "recorded"),
-        ("b", "b", None, "run"),
-    )
-    assert running(found) == ()
-    assert affected(within, found) == ("proto", "client", "app", "b")
-    assert results(found) == (
-        result("lint", "proto", "k1", "recorded"),
-        result("lint", "app", "k3", "recorded"),
-        result("a", "a", "k6", "recorded", "suite"),
-    )
-
-
-def test_affected_lists_packages_in_workspace_order_and_then_suites() -> None:
-    keys = {
-        ("format", "."): "k0",
-        ("lint", "proto"): "k1",
-        ("lint", "client"): "k2",
-        ("lint", "app"): "k3",
-        ("core", "app"): "k4",
-        ("core", "proto"): "k5",
-        ("suite", "a"): "k6",
-        ("suite", "b"): "k7",
-    }
-    units = (unit("format"), batch("core", "app", "proto"), batch("lint"))
-    within = project(suite("a"), suite("b"))
-    proven = passes(keys, ("k1", "k2", "k3", "k5", "k6"))
-    found = planned(AFFECTED, units, proven, within)
-    assert affected(within, found) == ("app", "b")
-    stale = planned(AFFECTED, units, passes(keys, ("k2", "k4", "k7")), within)
-    assert affected(within, stale) == ("proto", "app", "a")
-    everything = passes(keys, ("k1", "k2", "k3", "k4", "k5", "k6", "k7"))
-    assert affected(within, planned(AFFECTED, units, everything, within)) == ()
-    only_checks = replace(AFFECTED, checks=FrozenList(("format",)))
-    unlisted = planned(only_checks, units, passes(keys), within)
-    assert affected(within, unlisted) == ("a", "b")
-
-
-def test_affected_of_a_package_check_of_no_package_runs_nothing() -> None:
-    empty = Project("rust", FrozenList(), NO_SUITES, CONTEXT)
-    found = planned(AFFECTED, (batch("lint"),), passes({}), empty)
-    assert actions(found) == ()
-    assert running(found) == ()
-    assert affected(empty, found) == ()
-
-
 def test_a_unit_declared_failed_cannot_be_planned_from_recorded_passes() -> (
     None
 ):
     units = (
         unit("lint"),
-        Unit("core", "commit", "project", Verdict("failed", "no metadata")),
-        Unit("fork", "commit", "project", Verdict("skipped", "none", "use it")),
-        Unit("bare", "commit", "project", Verdict("failed")),
+        Unit("core", "project", Verdict("failed", "no metadata")),
+        Unit("fork", "project", Verdict("skipped", "none", "use it")),
+        Unit("bare", "project", Verdict("failed")),
     )
     proof = passes({("lint", "."): "k1"})
     unprovable = "failed without running, so no recorded pass can prove it:"
@@ -654,19 +405,10 @@ def test_a_unit_declared_failed_cannot_be_planned_from_recorded_passes() -> (
     core = f"core {unprovable} no metadata; {repair}"
     fork = f"fork {unprovable} none; fix: use it"
     bare = f"bare {unprovable} no reason given; {repair}"
-    assert planned(VERIFY_PLAN, units[:1], proof).errors == ()
-    assert planned(VERIFY_PLAN, units, proof).errors == (core, bare)
-    found = planned(replace(VERIFY_PLAN, strict=True), units, proof)
+    assert planned(VERIFY, units[:1], proof).errors == ()
+    found = planned(VERIFY, units, proof)
     assert found == Plan(errors=FrozenList((core, fork, bare)))
-    verified = planned(replace(VERIFY, strict=True), units, proof)
-    assert verified.errors == ()
-    assert FrozenList(told.status for told in results(verified)) == (
-        "unproven",
-        "failed",
-        "failed",
-        "failed",
-    )
-    unkeyed = planned(replace(VERIFY_PLAN, strict=True), units, passes({}))
+    unkeyed = planned(VERIFY, units, passes({}))
     first, *rest = unkeyed.errors
     assert first.startswith("could not determine the key of . for lint")
     assert FrozenList(rest) == found.errors
@@ -678,13 +420,7 @@ def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:
     proof = passes(
         {("types", "."): "k1", ("types", "@sources"): "k2"}, ("k1", "k2")
     )
-    for arguments in (
-        COMMIT,
-        VERIFY,
-        VERIFY_PLAN,
-        AFFECTED,
-        replace(COMMIT, lookup=False),
-    ):
+    for arguments in (COMMIT, VERIFY):
         found = planned(arguments, units, proof)
         assert actions(found) == (("types", ".", None, "declared"),)
         assert running(found) == ()
@@ -693,12 +429,8 @@ def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:
         )
 
 
-def declared(verdict: Verdict, *, ci: bool) -> UnitResult:
-    found = planned(
-        replace(VERIFY, strict=ci),
-        (Unit("types", "commit", "project", verdict),),
-        passes({}),
-    )
+def declared(verdict: Verdict) -> UnitResult:
+    found = planned(COMMIT, (Unit("types", "project", verdict),), passes({}))
     (only,) = results(found)
     return only
 
@@ -708,47 +440,17 @@ def test_a_declared_verdict_reports_its_status_reason_and_findings() -> None:
     verdict = Verdict(
         "failed", "cargo metadata failed", None, FrozenList((finding,))
     )
-    assert declared(verdict, ci=True) == replace(
+    assert declared(verdict) == replace(
         result("types", ".", None, "failed"),
         reason="cargo metadata failed",
         findings=(finding,),
     )
 
 
-@pytest.mark.parametrize(
-    ("verdict", "ci", "status"),
-    [
-        (Verdict("skipped", "no uv.lock"), False, "skipped"),
-        (Verdict("skipped", "no uv.lock"), True, "skipped"),
-        (Verdict("skipped", "no fork", "use Linux"), False, "skipped"),
-        (Verdict("skipped", "no fork", "use Linux"), True, "failed"),
-        (Verdict("passed", "no libraries", "add one"), True, "passed"),
-        (Verdict("flaky", "retried", "fix the test"), True, "flaky"),
-    ],
-)
-def test_ci_fails_a_declared_skip_that_names_a_fix(
-    verdict: Verdict, *, ci: bool, status: str
-) -> None:
-    found = declared(verdict, ci=ci)
-    assert (found.status, found.reason, found.fix) == (
-        status,
-        verdict.reason,
-        verdict.fix,
-    )
-
-
 CHECKS_TOML = """
-[[suite]]
+[[check]]
 name = "scrub"
 command = ["tools/scrub.py", "--check"]
-[[suite.when]]
-tier = "commit"
-
-[[suite]]
-name = "browser"
-command = ["tools/e2e.sh"]
-[[suite.when]]
-tier = "release"
 """
 
 
@@ -762,9 +464,7 @@ def test_planning_reads_the_keys_and_suites_the_gate_derives() -> None:
         FrozenList((entry,)),
         FrozenList(),
     )
-    facts = Facts(
-        "python", "commit", "tree", "uv 0.13.8", "", FrozenOrderedDict(), None
-    )
+    facts = Facts("python", "tree", "uv 0.13.8", "", FrozenOrderedDict(), None)
     declared = (unit("format"), unit("lint"))
     keys_found = derive(
         facts,
@@ -792,12 +492,12 @@ def test_planning_reads_the_keys_and_suites_the_gate_derives() -> None:
     assert len(FrozenOrderedSet(keys.values())) == len(keys)
 
 
-def test_the_chosen_units_reach_the_tier_and_the_named_checks() -> None:
-    lint, types, format_ = unit("lint"), unit("types", "step"), unit("format")
+def test_the_chosen_units_are_the_named_checks() -> None:
+    lint, types, format_ = unit("lint"), unit("types"), unit("format")
     units = (lint, types, format_)
-    assert chosen_units(COMMIT, units) == (lint, format_)
-    named = Selection("commit", checks=FrozenList(("format", "types")))
-    assert chosen_units(named, units) == (format_,)
+    assert chosen_units(COMMIT, units) == units
+    named = Selection(checks=FrozenList(("format", "types")))
+    assert chosen_units(named, units) == (types, format_)
     assert chosen_units(COMMIT, ()) == ()
 
 

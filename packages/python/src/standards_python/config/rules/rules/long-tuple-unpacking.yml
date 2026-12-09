@@ -1,0 +1,13 @@
+id: long-tuple-unpacking
+language: python
+severity: error
+message: "Unpacking 5+ values from a tuple - use a `NamedTuple` or `@dataclass`"
+metadata:
+  category: banned
+rule:
+  kind: assignment
+  has:
+    kind: pattern_list
+    has:
+      nthChild:
+        position: 5

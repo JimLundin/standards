@@ -1,15 +1,15 @@
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import NotRequired, TypedDict
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenList
+from ordered.types import FrozenList, FrozenOrderedSet
 
-from checks.base.exceptions import SLOP, SLOP_KEY, Exceptions, qualified_key
 from checks.base.schema import Records, Schema, Wanted, accepted
 from checks.base.stale import Finding as Evidence
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding, Outcome, matches, posix, required
+lazy from checks.base.exceptions import Exceptions
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,13 +50,14 @@ class Match:
 
     @property
     def rule(self) -> str:
-        return qualified_key(SLOP, self.rule_id)
+        return self.rule_id
 
 
 @dataclass(frozen=True, slots=True)
 class Scanned:
     report: str
     files: FrozenList[str]
+    rules: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet)
 
 
 AST_GREP_RECORD: Schema[AstGrepRecord] = Schema("AstGrepRecord")
@@ -122,7 +123,7 @@ def run(scanned: Scanned, exceptions: Exceptions, records: Records) -> Outcome:
         FrozenList(
             entry
             for entry in exceptions.entries
-            if SLOP_KEY.fullmatch(entry.rule)
+            if entry.rule in scanned.rules
             and any(matches(path, entry.path) for path in scanned.files)
         ),
         FrozenList(Evidence(match.path, match.rule) for match in found),

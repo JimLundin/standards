@@ -3,8 +3,9 @@ import os
 import sys
 import tempfile
 import time
-from argparse import REMAINDER, ArgumentParser
-from dataclasses import dataclass, replace
+from argparse import ArgumentParser
+from contextlib import chdir
+from dataclasses import dataclass
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import cast
@@ -12,38 +13,14 @@ lazy from collections.abc import Callable, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
-from checks.base.schema import InvalidInputError, Malformed, valid
-from checks.base.values import required
-from checks.plan import verification
-from checks.plan.arguments import (
-    Flags,
-    arguments_of,
-    refused,
-    rejection,
-    selection_of,
-)
-from checks.plan.budget import CEILING_VARIABLE, ceiling_of
-from checks.plan.parts import (
-    PartDocument,
-    gate_outcome,
-    matrix,
-    proof,
-    stopped,
-    toolchain_set,
-    unverified,
-    verifying,
-)
+from checks.base.schema import InvalidInputError, valid
+from checks.plan.parts import PartDocument, failures
 from checks.plan.parts import load as load_parts
-from checks.plan.results import RunResult, UnitResult
+from checks.plan.selection import Selection
 from checks.plan.suites import SUITES
-from checks.plan.summary import Entry, summary
-from checks.plan.tools import due, probed
-from checks.plan.verification import VerificationPlan, projected
-from checks.rules.repository.actions import PUSH_AS, authorized, not_pushed
-from checks.runtime import notes, process
+from checks.runtime import process
 from checks.runtime.decoder import decode_json, decode_toml, optional
-from checks.runtime.git import repository, resolved
-from checks.runtime.package import Package, Run, Subcommand
+from checks.runtime.package import Package, Run
 from checks.runtime.pins import (
     RUNTIME,
     interpreter,
@@ -53,13 +30,9 @@ from checks.runtime.pins import (
     unpinned,
 )
 from checks.runtime.runner import Host
-from checks.runtime.runner import run as run_gate
-from checks.runtime.stale_caches import delete_stale
-from checks.runtime.stream import answer
-lazy from checks.plan.arguments import Arguments
+from checks.runtime.runner import run as run_part
 lazy from checks.plan.parts import Part, Parts
-lazy from checks.plan.results import Tier
-lazy from checks.plan.tools import Tool
+lazy from checks.plan.selection import Mode
 lazy from checks.runtime.pins import Pins
 
 LANGUAGES = "standards.languages"
@@ -82,79 +55,13 @@ def package_of(language: str) -> Package:
     return declared(load(), point.value)
 
 
-def subcommands() -> FrozenOrderedDict[str, Subcommand]:
-    return FrozenOrderedDict(
-        (command.name, command)
-        for language in languages()
-        for command in package_of(language).commands
-    )
-
-
-def gate_usage() -> str:
-    return (
-        f"checks gate {{{','.join(languages())}}} [commit|step|release]"
-        " [--no-cache|--verify|--verify-plan|--affected|--plan]"
-        " [--checks=NAME,...]"
-        " [--suite=NAME|--suites=NAME,...] [--duplication-base=REV] [project]"
-    )
-
-
-def gate_parser() -> ArgumentParser:
-    parser = ArgumentParser(
-        prog="checks gate", usage=gate_usage(), allow_abbrev=False
-    )
-    _ = parser.add_argument("language", choices=languages())
-    _ = parser.add_argument("words", nargs="*")
-    for flag in (
-        "--no-cache",
-        "--verify",
-        "--verify-plan",
-        "--affected",
-        "--plan",
-    ):
-        _ = parser.add_argument(flag, action="store_true")
-    _ = parser.add_argument("--checks", metavar="NAME,...")
-    _ = parser.add_argument("--suite", metavar="NAME")
-    _ = parser.add_argument("--suites", metavar="NAME,...")
-    _ = parser.add_argument("--duplication-base", metavar="REV")
-    return parser
-
-
-def based(parser: ArgumentParser, arguments: Arguments) -> Arguments:
-    base = arguments.duplication_base
-    if base is None:
-        return arguments
-    found = resolved(arguments.project, base)
-    if found is None:
-        parser.error(
-            f"--duplication-base cannot resolve {base} to a git commit"
-        )
-    return replace(arguments, duplication_base=found)
-
-
-def gate_arguments(argv: Sequence[str]) -> Arguments:
-    parser = gate_parser()
-    parsed = vars(parser.parse_intermixed_args(argv))
-    flags = valid(decode_json(json.dumps(parsed), Flags))
-    if message := rejection(flags):
-        parser.error(message)
-    arguments = arguments_of(flags)
-    folder = Path(arguments.project).is_dir()
-    if message := refused(arguments, os.environ, folder=folder):
-        parser.error(message)
-    return based(parser, arguments)
-
-
-def gate_tools(
-    found: Package, tier: Tier, home: Path, project: str
-) -> FrozenList[Tool]:
-    declared = found.tools(home.as_posix(), project)
-    return due(FrozenList((*RUNTIME, *declared)), tier)
-
-
 def told(text: str) -> None:
     _ = sys.stdout.write(text)
     _ = sys.stdout.flush()
+
+
+def complain(lines: Sequence[str]) -> None:
+    _ = sys.stderr.write("".join(f"{line}\n" for line in lines))
 
 
 def host(pins: Pins) -> Host:
@@ -166,153 +73,50 @@ def host(pins: Pins) -> Host:
         execute=process.logged,
         write=told,
         tell=sys.stderr.write,
-        ceiling=ceiling_of(os.environ.get(CEILING_VARIABLE)).seconds,
     )
 
 
-def untried(arguments: Arguments, message: str) -> int:
-    _ = sys.stderr.write(f"{message}\n")
-    if arguments.mode == "verify-plan":
-        answer(told, projected((), (message,)))
-    return 2
+def unready(found: Package, home: Path, pins: Pins, project: str) -> str | None:
+    tools = FrozenList((*RUNTIME, *found.tools(home.as_posix(), project)))
+    return unpinned(tools, pins, home) or found.unready(
+        home.as_posix(), pins.versions
+    )
 
 
-def gate(argv: Sequence[str]) -> int:
-    arguments = gate_arguments(argv)
-    home = standards()
-    try:
-        pins = read_pins(home)
-        found = package_of(arguments.language)
-    except InvalidInputError as error:
-        _ = sys.stderr.write(f"checks gate: {error}\n")
-        return 2
-    os.environ.update(selected(pins))
-    os.chdir(arguments.project)
-    tools = gate_tools(found, arguments.tier, home, str(Path.cwd()))
-    message = unpinned(
-        probed(arguments.mode, tools), pins, home
-    ) or found.unready(home.as_posix(), pins.versions)
-    if message:
-        return untried(arguments, message)
-    started = Run(
-        package=found,
-        selection=selection_of(arguments, os.environ),
-        project=str(Path.cwd()),
-        home=str(home),
-        pins=pins.versions,
-        logs=tempfile.mkdtemp(),
-        duplication_base=arguments.duplication_base,
-    )
-    return run_gate(started, host(pins))
+def blocked(
+    found: Package, part: Part, mode: Mode, home: Path, pins: Pins
+) -> bool:
+    project = str(Path.cwd())
+    message = unready(found, home, pins, project) if mode == "run" else None
+    if message is not None:
+        complain((f"{part.path}: {message}",))
+    return message is not None
 
 
-def parser() -> ArgumentParser:
-    parser = ArgumentParser(
-        prog="checks",
-        description="The standards' gates and the checks they run.",
-        allow_abbrev=False,
-    )
-    commands = parser.add_subparsers(dest="command", required=True)
-    gate_command = commands.add_parser(
-        "gate",
-        help="run a language's gate on a project",
-        usage=gate_usage(),
-        add_help=False,
-    )
-    _ = gate_command.add_argument("given", nargs=REMAINDER)
-    pushing = commands.add_parser(
-        "push-passes",
-        help=f"push the recorded passes to origin, as {PUSH_AS} if set",
-    )
-    _ = pushing.add_argument(
-        "bundles",
-        nargs="?",
-        default="",
-        help="folder of pass bundles that gates wrote, merged in first",
-    )
-    listed = commands.add_parser(
-        "parts",
-        help=f"[github]: print the parts that {SUITES} declares, as JSON",
-    )
-    _ = listed.add_argument(
-        "output",
-        nargs="?",
-        choices=("json", "github"),
-        default="json",
-        help="github appends parts=JSON to $GITHUB_OUTPUT",
-    )
-    every = commands.add_parser(
-        "gate-all",
-        help=f"TIER: run the gate of each part that {SUITES} declares",
-    )
-    _ = every.add_argument(
-        "tier",
-        choices=("commit", "step", "release", "queue", "main"),
-        help="a tier, the merge queue's proof, run locally, or main's in CI",
-    )
-    _ = every.add_argument(
-        "--verify",
-        action="store_true",
-        help="run nothing; fail naming each unit of the proof without a pass",
-    )
-    _ = every.add_argument(
-        "--toolchains",
-        help="gate only the parts that need exactly these, such as node",
-    )
-    summarised = commands.add_parser(
-        "summary",
-        help="[FILE]: summarise a gate run's JSON Lines, from stdin by default",
-    )
-    _ = summarised.add_argument("source", nargs="?", default="-")
-    stale = commands.add_parser(
-        "stale-caches",
-        help="FAMILY: delete this ref's GitHub caches of a key family",
-    )
-    _ = stale.add_argument("family")
-    for command in subcommands().values():
-        found = commands.add_parser(
-            command.name, help=command.summary, add_help=False
+def launched(
+    found: Package, part: Part, mode: Mode, home: Path, pins: Pins
+) -> int:
+    with chdir(part.path):
+        if blocked(found, part, mode, home, pins):
+            return 2
+        started = Run(
+            package=found,
+            selection=Selection(mode, part.checks or None),
+            project=str(Path.cwd()),
+            home=str(home),
+            pins=pins.versions,
+            logs=tempfile.mkdtemp(),
         )
-        _ = found.add_argument("given", nargs=REMAINDER)
-    return parser
+        return run_part(started, host(pins))
 
 
-def push_passes(bundles: str) -> int:
-    if token := os.environ.get(PUSH_AS):
-        os.environ.update(authorized(os.environ, token))
-    failed = notes.shared(repository("."), bundles)
-    if failed is None:
-        return 0
-    _ = sys.stderr.write(not_pushed(failed.operation, failed.diagnostic))
-    return 1
-
-
-def stale_caches(family: str) -> int:
-    done = delete_stale(
-        required(os.environ, "GITHUB_REPOSITORY"),
-        family,
-        required(os.environ, "GITHUB_REF"),
-    )
-    output = sys.stderr if done.status else sys.stdout
-    _ = output.write("".join(f"{line}\n" for line in done.lines))
-    return done.status
-
-
-def entry(line: str) -> Entry | None:
-    decoded = (decode_json(line, schema) for schema in (UnitResult, RunResult))
-    return next((e for e in decoded if not isinstance(e, Malformed)), None)
-
-
-def summarise(source: str) -> int:
-    text = (
-        sys.stdin.read()
-        if source == "-"
-        else Path(source).read_text(encoding="utf-8")
-    )
-    outcome = summary(FrozenList(entry(line) for line in text.splitlines()))
-    output = sys.stderr if outcome.status else sys.stdout
-    _ = output.write("".join(f"{line}\n" for line in outcome.lines))
-    return outcome.status
+def checked(part: Part, mode: Mode, home: Path, pins: Pins) -> int:
+    try:
+        found = package_of(part.language)
+    except InvalidInputError as error:
+        complain((f"{part.path}: {error}",))
+        return 2
+    return launched(found, part, mode, home, pins)
 
 
 def read_parts() -> Parts | None:
@@ -320,148 +124,87 @@ def read_parts() -> Parts | None:
     text = path.read_text(encoding="utf-8") if path.is_file() else None
     loaded = load_parts(optional(decode_toml, text, PartDocument), languages())
     if loaded.problems:
-        _ = sys.stderr.write("".join(f"{line}\n" for line in loaded.problems))
+        complain(loaded.problems)
         return None
     return loaded
 
 
-def parts(output: str) -> int:
-    loaded = read_parts()
-    if loaded is None:
-        return 2
-    listed = json.dumps(matrix(loaded.entries), separators=(",", ":"))
-    if output != "github":
-        _ = sys.stdout.write(f"{listed}\n")
-        return 0
-    target = Path(required(os.environ, "GITHUB_OUTPUT"))
-    with target.open("a", encoding="utf-8") as written:
-        _ = written.write(f"parts={listed}\n")
-    return 0
-
-
-def ran(command: Sequence[str]) -> int:
-    told(f"checks gate-all: gate {' '.join(command)}\n")
-    return process.streamed(
-        sys.executable, "-I", "-m", "checks", "gate", *command
-    )
-
-
-def failed(command: Sequence[str], status: int) -> int:
-    _ = sys.stderr.write("".join(f"{line}\n" for line in stopped(command)))
-    return status
-
-
-def gated(part: Part, run: str) -> int:
-    for command in proof(part, run):
-        if status := ran(command):
-            return failed(command, status)
-    return 0
-
-
-def gate_all(run: str, toolchains: str | None) -> int:
-    loaded = read_parts()
-    if loaded is None:
-        return 2
-    chosen = FrozenList(
-        part
-        for part in loaded.entries
-        if toolchains in {None, toolchain_set(part)}
-    )
-    statuses = FrozenList(gated(part, run) for part in chosen)
-    outcome = gate_outcome(chosen, statuses)
-    _ = sys.stderr.write("".join(f"{line}\n" for line in outcome.lines))
-    return outcome.status
-
-
-def unproven_by(part: Part, command: Sequence[str]) -> FrozenList[str]:
-    done = process.run(sys.executable, "-I", "-m", "checks", "gate", *command)
-    _ = sys.stderr.write(done.stderr)
-    try:
-        plan = verification.checked(
-            str(done.returncode), decode_json(done.stdout, VerificationPlan)
+def chosen(loaded: Parts, given: Sequence[str]) -> FrozenList[Part] | None:
+    paths = FrozenList(part.path for part in loaded.entries)
+    unknown = FrozenList(path for path in given if path not in paths)
+    if unknown:
+        complain(
+            FrozenList(
+                (
+                    f"checks run: {path} is no part of {SUITES}; fix: name"
+                    f" one of {', '.join(paths)}"
+                )
+                for path in unknown
+            )
         )
-    except InvalidInputError as error:
-        return FrozenList((f"{part.path}: {' '.join(command)}: {error}",))
-    if plan.status == "error":
-        return FrozenList((f"{part.path}: {' '.join(command)} failed",))
+        return None
     return FrozenList(
-        f"{part.path}: {missing.unit} in {missing.scope}"
-        for missing in plan.missing
+        part for part in loaded.entries if not given or part.path in given
     )
 
 
-def verify_all(run: str) -> int:
+def declared_parts(given: Sequence[str]) -> FrozenList[Part] | None:
     loaded = read_parts()
-    if loaded is None:
+    return chosen(loaded, given) if loaded is not None else None
+
+
+def pinned(mode: Mode, home: Path) -> Pins | None:
+    try:
+        return read_pins(home)
+    except InvalidInputError as error:
+        complain((f"checks {mode}: {error}",))
+        return None
+
+
+def every(mode: Mode, given: Sequence[str]) -> int:
+    parts = declared_parts(given)
+    return all_checked(mode, parts) if parts is not None else 2
+
+
+def all_checked(mode: Mode, parts: Sequence[Part]) -> int:
+    home = standards()
+    pins = pinned(mode, home)
+    if pins is None:
         return 2
-    unproven = FrozenList(
-        unit
-        for part in loaded.entries
-        for command in verifying(part, run)
-        for unit in unproven_by(part, command)
+    os.environ.update(selected(pins))
+    statuses = FrozenList(checked(part, mode, home, pins) for part in parts)
+    complain(failures(mode, parts, statuses))
+    return max(statuses, default=0)
+
+
+def parser() -> ArgumentParser:
+    found = ArgumentParser(
+        prog="checks",
+        description=f"Run or verify the checks of the parts in {SUITES}.",
+        allow_abbrev=False,
     )
-    outcome = unverified(unproven)
-    _ = sys.stderr.write("".join(f"{line}\n" for line in outcome.lines))
-    return outcome.status
+    commands = found.add_subparsers(dest="command", required=True)
+    running = commands.add_parser(
+        "run",
+        help="run every check without a pass, record the passes and push them",
+    )
+    _ = running.add_argument(
+        "parts", nargs="*", metavar="PART", help="the parts to run, all if none"
+    )
+    _ = commands.add_parser(
+        "verify", help="run nothing; fail naming each check without a pass"
+    )
+    return found
 
 
 @dataclass(frozen=True, slots=True)
 class Commanded:
-    command: str
-    given: Sequence[str] = ()
-    family: str = ""
-    tier: str = ""
-    verify: bool = False
-    output: str = ""
-    source: str = ""
-    bundles: str = ""
-    toolchains: str | None = None
-
-
-def reported(commanded: Commanded) -> int:
-    match commanded.command:
-        case "parts":
-            return parts(commanded.output)
-        case "gate-all" if commanded.verify:
-            return verify_all(commanded.tier)
-        case "gate-all":
-            return gate_all(commanded.tier, commanded.toolchains)
-        case _:
-            return summarise(commanded.source)
-
-
-def dispatched(commanded: Commanded) -> int:
-    match commanded.command:
-        case "push-passes":
-            return push_passes(commanded.bundles)
-        case "stale-caches":
-            return stale_caches(commanded.family)
-        case _:
-            return reported(commanded)
-
-
-def forwarded(commanded: Commanded, unknown: Sequence[str]) -> int | None:
-    arguments = (*unknown, *commanded.given)
-    if commanded.command == "gate":
-        return gate(arguments)
-    named = subcommands()
-    if commanded.command not in named:
-        return None
-    command = required(named, commanded.command)
-    return command.run(arguments, sys.stdout.write, sys.stderr.write)
-
-
-def commanded_by(given: Sequence[str]) -> int:
-    found = parser()
-    parsed, unknown = found.parse_known_args(given)
-    commanded = valid(decode_json(json.dumps(vars(parsed)), Commanded))
-    if (status := forwarded(commanded, unknown)) is not None:
-        return status
-    if unknown:
-        found.error(f"unrecognized arguments: {' '.join(unknown)}")
-    return dispatched(commanded)
+    command: Mode
+    parts: Sequence[str] = ()
 
 
 def main() -> int:
     _, *given = sys.argv
-    return commanded_by(given)
+    parsed = vars(parser().parse_args(given))
+    commanded = valid(decode_json(json.dumps(parsed), Commanded))
+    return every(commanded.command, commanded.parts)

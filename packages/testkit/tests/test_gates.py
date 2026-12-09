@@ -78,14 +78,14 @@ def test_running_a_unit_returns_its_verdict_or_runs_its_step(
 ) -> None:
     given = context(work)
     skipped = Verdict("skipped", "no tool")
-    assert ran(Unit("a", "commit", "project", skipped), given) == skipped
-    step = Unit("b", "commit", "packages", selected)
+    assert ran(Unit("a", "project", skipped), given) == skipped
+    step = Unit("b", "packages", selected)
     assert ran(step, given) == Verdict("passed", f"{work} ")
     assert ran(step, given, ("x", "y")) == Verdict("passed", f"{work} x,y")
 
 
 def test_a_unit_that_runs_a_command_fails_with_its_check(work: Path) -> None:
-    command = Unit("lint", "commit", "project", Command(FrozenList(("x",))))
+    command = Unit("lint", "project", Command(FrozenList(("x",))))
     with pytest.raises(AssertionError, match=r"^lint$"):
         _ = ran(command, context(work))
 

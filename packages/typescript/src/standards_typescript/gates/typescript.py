@@ -1,8 +1,9 @@
+import json
 import os
 import platform
 import sys
 import tempfile
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from fnmatch import fnmatchcase
 from functools import partial
 from hashlib import sha256
@@ -57,6 +58,7 @@ from checks.gates.shared import (
     volume,
 )
 from checks.plan.declaration import Rule, Sources, Unit
+from checks.plan.suites import SUITES, SuiteDocument
 from checks.plan.tools import Tool
 from checks.plan.units import digest, fingerprint
 from checks.plan.verdicts import (
@@ -70,7 +72,12 @@ from checks.plan.verdicts import (
 )
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
-from checks.runtime.decoder import decode_json, decode_jsonc, optional
+from checks.runtime.decoder import (
+    decode_json,
+    decode_jsonc,
+    decode_toml,
+    optional,
+)
 from checks.runtime.package import Package, Readers
 from checks.runtime.process import (
     appended,
@@ -85,7 +92,6 @@ from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.git_index import File
 lazy from checks.base.schema import Wanted
 lazy from checks.plan.declaration import Context
-lazy from checks.plan.results import Tier
 lazy from checks.runtime.schemas import Kinds
 
 from standards_typescript.rules import (
@@ -138,7 +144,7 @@ from standards_typescript.rules.tool_lock import (
     lock_mismatch,
 )
 from standards_typescript.rules.tool_output import KnipJson, OxlintReport
-from standards_typescript.rules.tsgolint import merged
+from standards_typescript.rules.tsgolint import Launch, merged
 from standards_typescript.rules.tsx import tsx_twin
 from standards_typescript.rules.typescript_config import (
     OXLINT_INSPECTION,
@@ -197,7 +203,6 @@ TOOLS = f"{CONFIG}/tools"
 MANIFEST = PACKAGE
 LOCK = "package-lock.json"
 STANDARD = CONFIG
-GENERATED = "STANDARDS_TYPESCRIPT_GENERATED"
 OWN_PARTS = ("fixtures/", "measure/")
 LOCKS = FrozenOrderedSet((
     "package-lock.json",
@@ -211,7 +216,7 @@ REGULAR = FrozenOrderedSet(("100644", "100755"))
 COMPILER = "tsconfig.json"
 OXLINT = "oxlint.config.ts"
 OXFMT_CONFIG = ".oxfmtrc.json"
-SLOP = f"{CONFIG}/slop"
+RULES_FOLDER = f"{CONFIG}/rules"
 SGCONFIG = "sgconfig.yml"
 NO_NODE = Verdict("skipped", "node not installed", "install Node")
 NO_NPM = Verdict(
@@ -235,10 +240,6 @@ LINT_TOOLS = FrozenList((
     "EFFECT_TSGO",
 ))
 TSGOLINT = "checks-tsgolint"
-TSGOLINT_BINARY = "STANDARDS_TSGOLINT"
-MERGED_COMPILER = "STANDARDS_MERGED_TSCONFIG"
-COMPILER_FILES = "STANDARDS_COMPILER_FILES"
-COMPILER_RESOLVED = "STANDARDS_COMPILER_RESOLVED"
 TSGOLINT_PATH = "OXLINT_TSGOLINT_PATH"
 RESOLVE_TSGOLINT = (
     "require.resolve(`@oxlint-tsgolint/${process.platform}-${process.arch}"
@@ -284,8 +285,8 @@ def manifest(package: str) -> str:
     return f"require('./node_modules/{package}/package.json')"
 
 
-def installed(pin: str, script: str, install: str, tier: Tier) -> Tool:
-    return Tool(pin, FrozenList(("node", "-p", script)), install, tier)
+def installed(pin: str, script: str, install: str) -> Tool:
+    return Tool(pin, FrozenList(("node", "-p", script)), install)
 
 
 PROJECT_TOOLS = FrozenOrderedDict({
@@ -294,21 +295,15 @@ PROJECT_TOOLS = FrozenOrderedDict({
             "VITEST",
             f"{manifest('vitest')}.version",
             "npm install -D vitest@{} @vitest/coverage-v8@{}",
-            "step",
         ),
     )),
     "@effect/vitest": FrozenList((
-        installed("EFFECT", f"{manifest('effect')}.version", EFFECT, "step"),
-        installed(
-            "EFFECT", f"{manifest('@effect/vitest')}.version", EFFECT, "step"
-        ),
+        installed("EFFECT", f"{manifest('effect')}.version", EFFECT),
+        installed("EFFECT", f"{manifest('@effect/vitest')}.version", EFFECT),
     )),
     "@stryker-mutator/core": FrozenList((
         installed(
-            "STRYKER",
-            f"{manifest('@stryker-mutator/core')}.version",
-            STRYKER,
-            "release",
+            "STRYKER", f"{manifest('@stryker-mutator/core')}.version", STRYKER
         ),
     )),
 })
@@ -597,7 +592,6 @@ def format_unit(context: Context) -> Unit:
     scoped = formatting(context)
     return Unit(
         "format",
-        "commit",
         "packages" if scoped.scopes else "project",
         partial(formatted, scoped.owners),
         tools=FrozenList(("OXFMT",)),
@@ -648,7 +642,6 @@ def types(context: Context) -> FrozenList[Unit]:
     return FrozenList((
         Unit(
             "types",
-            "commit",
             "project",
             typed,
             tools=FrozenList(("TYPESCRIPT", "EFFECT_TSGO")),
@@ -810,8 +803,8 @@ def script_paths(context: Context) -> FrozenList[str]:
 
 
 def tsx_config(context: Context) -> str:
-    source = Path(context.standards, SLOP)
-    folder = Path(context.logs, "slop-tsx")
+    source = Path(context.standards, RULES_FOLDER)
+    folder = Path(context.logs, "rules-tsx")
     rules = folder / "rules"
     rules.mkdir(parents=True, exist_ok=True)
     for rule in sorted((source / "rules").glob("*.yml")):
@@ -822,10 +815,12 @@ def tsx_config(context: Context) -> str:
     return config.as_posix()
 
 
-def slop_scans(context: Context) -> FrozenList[Scan]:
+def rule_scans(context: Context) -> FrozenList[Scan]:
     scripts = script_paths(context)
     return FrozenList((
-        Scan(Path(context.standards, SLOP, SGCONFIG).as_posix(), scripts),
+        Scan(
+            Path(context.standards, RULES_FOLDER, SGCONFIG).as_posix(), scripts
+        ),
         Scan(
             tsx_config(context),
             FrozenList(path for path in scripts if path.endswith(".tsx")),
@@ -957,21 +952,28 @@ def ui_mounts(context: Context, scripts: Sequence[str]) -> str:
     return measured(context, "lint", scripts).as_posix()
 
 
-def compiler_scope(oxlint: Oxlint) -> FrozenOrderedDict[str, str]:
+def compiler_scope(oxlint: Oxlint) -> FrozenList[str]:
     context = oxlint.context
     compiler = (*effect_tsgo(context, oxlint.tools), "--pretty", "false")
-    scope = FrozenOrderedDict({
-        COMPILER_FILES: Path(context.logs, "compiler-files.txt"),
-        COMPILER_RESOLVED: Path(context.logs, "compiler-resolved.json"),
-    })
+    scope = FrozenList((
+        Path(context.logs, "compiler-files.txt"),
+        Path(context.logs, "compiler-resolved.json"),
+    ))
     for output, flag in zip(
-        scope.values(), ("--listFilesOnly", "--showConfig"), strict=True
+        scope, ("--listFilesOnly", "--showConfig"), strict=True
     ):
         status = started(oxlint.reported(output, (*compiler, flag)), NO_NODE)
         failing(context, oxlint.check, output, failed=status != 0)
-    return FrozenOrderedDict(
-        (name, path.as_posix()) for name, path in scope.items()
-    )
+    return FrozenList(path.as_posix() for path in scope)
+
+
+def launcher_of(context: Context, launch: Launch, program: str) -> str:
+    launcher = Path(context.logs, "tsgolint")
+    settings = Path(f"{launcher}.json")
+    _ = settings.write_text(json.dumps(asdict(launch)), encoding="utf-8")
+    _ = launcher.write_text(f"#!{program}\n", encoding="utf-8")
+    launcher.chmod(0o755)
+    return launcher.as_posix()
 
 
 def type_aware(oxlint: Oxlint, tsgolint: str) -> FrozenOrderedDict[str, str]:
@@ -987,16 +989,13 @@ def type_aware(oxlint: Oxlint, tsgolint: str) -> FrozenOrderedDict[str, str]:
             f"reinstall checks with uv sync --all-packages --project {context.standards}/checks",
         ),
     )
-    scope = compiler_scope(oxlint)
-    return (
-        environment
-        | scope
-        | FrozenOrderedDict({
-            TSGOLINT_BINARY: tsgolint,
-            MERGED_COMPILER: compiler_config(context).as_posix(),
-            TSGOLINT_PATH: launcher,
-        })
+    included, resolved = compiler_scope(oxlint)
+    launch = Launch(
+        tsgolint, compiler_config(context).as_posix(), included, resolved
     )
+    return environment | FrozenOrderedDict({
+        TSGOLINT_PATH: launcher_of(context, launch, launcher)
+    })
 
 
 def tsgolint_binary(oxlint: Oxlint) -> str:
@@ -1423,8 +1422,8 @@ def unused_units(context: Context) -> FrozenList[Unit]:
         return FrozenList()
     knip_tools = FrozenList(("KNIP",))
     return FrozenList((
-        Unit("unused", "commit", "project", unused, tools=knip_tools),
-        Unit("unused-tests", "step", "project", unused_tests, tools=knip_tools),
+        Unit("unused", "project", unused, tools=knip_tools),
+        Unit("unused-tests", "project", unused_tests, tools=knip_tools),
     ))
 
 
@@ -1460,9 +1459,7 @@ RULES = FrozenOrderedDict[str, Rule[MeasureJudge]]({
         partial(against_exceptions, typescript_shell.typescript_share_run)
     ),
     "entry": Rule(entry_points),
-    UNUSED_MEMBERS: Rule(
-        partial(against_exceptions, unused_members.run), tier="release"
-    ),
+    UNUSED_MEMBERS: Rule(partial(against_exceptions, unused_members.run)),
 })
 
 
@@ -1493,7 +1490,6 @@ def rule_unit(
 ) -> Unit:
     return Unit(
         check,
-        row.tier,
         row.scope,
         partial(judged, check, row.judge),
         tools=MEASURE_TOOLS,
@@ -1529,7 +1525,7 @@ def vitested(check: str, context: Context, _: Sequence[str]) -> Verdict:
     report.unlink(missing_ok=True)
     status = started(
         appended(
-            node_commands.vitest_argv(config, check, report.as_posix()),
+            node_commands.vitest_argv(config, report.as_posix()),
             context.project,
             log_of(context, check),
         ),
@@ -1553,21 +1549,7 @@ def test_units(context: Context) -> FrozenList[Unit]:
     if not Path(context.project, MANIFEST).is_file():
         return FrozenList()
     return FrozenList((
-        Unit(
-            "test",
-            "step",
-            "project",
-            partial(vitested, "test"),
-            last="step",
-            tools=VITEST_TOOLS,
-        ),
-        Unit(
-            "test-release",
-            "release",
-            "project",
-            partial(vitested, "test-release"),
-            tools=VITEST_TOOLS,
-        ),
+        Unit("test", "project", partial(vitested, "test"), tools=VITEST_TOOLS),
     ))
 
 
@@ -1774,13 +1756,12 @@ def mutation_units(context: Context) -> FrozenList[Unit]:
         sources = mutable(context)
     except InvalidInputError as error:
         failed = Verdict("failed", str(error))
-        return FrozenList((Unit("mutation", "release", "modules", failed),))
+        return FrozenList((Unit("mutation", "modules", failed),))
     if not sources:
-        return FrozenList((Unit("mutation", "release", "modules", NO_SCRIPTS),))
+        return FrozenList((Unit("mutation", "modules", NO_SCRIPTS),))
     return FrozenList((
         Unit(
             "mutation",
-            "release",
             "modules",
             partial(mutated, sources)
             if Path(context.project, MANIFEST).is_file()
@@ -1836,16 +1817,20 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 
 
 def generated_inputs(context: Context) -> str | None:
-    given = inherited().get(GENERATED)
-    return generated_key(context.project, given) if given is not None else ""
+    found = optional(decode_toml, read(context.project, SUITES), SuiteDocument)
+    match found:
+        case {"generated": str() as given} if given:
+            return generated_key(context.project, given)
+        case _:
+            return ""
 
 
 def units(context: Context) -> FrozenList[Unit]:
     candidate = sources(context)
     return FrozenList((
-        *repository_units(context, excepted, partial(scanned, slop_scans)),
+        *repository_units(context, excepted, partial(scanned, rule_scans)),
         format_unit(context),
-        Unit("lint", "commit", "project", linted, tools=LINT_TOOLS),
+        Unit("lint", "project", linted, tools=LINT_TOOLS),
         *types(context),
         *unused_units(context),
         *(rule_unit(check, row, candidate) for check, row in RULES.items()),

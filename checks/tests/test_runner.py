@@ -2,14 +2,14 @@ import os
 import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Mapping
 
 import pygit2
 import pytest
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.fakes import ABSENT, PASS, PINS, Told, unit
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import decode_json, entry
+from standards_testkit.helpers import entry
 from standards_testkit.runner import (
     FakeGate,
     appended,
@@ -18,7 +18,6 @@ from standards_testkit.runner import (
     checkout,
     fake_runner,
     gated,
-    gone,
     host,
     read,
     recorded,
@@ -29,14 +28,13 @@ from standards_testkit.runner import (
 
 from checks.base.git_index import File, project
 from checks.base.sides import LANGUAGES
-from checks.base.values import Verdict, required
+from checks.base.values import Verdict
 from checks.gates.shared import repository_units
 from checks.plan.declaration import Command, Unit
 from checks.plan.results import RunResult, UnitResult
 from checks.plan.selection import Selection
 from checks.plan.units import package_inputs
 from checks.plan.verdicts import NOT_STARTED
-from checks.plan.verification import MissingPass, VerificationPlan
 from checks.runtime import notes
 from checks.runtime.git import git, repository
 from checks.runtime.package import Package, Run
@@ -50,12 +48,10 @@ lazy from checks.plan.tools import Tool
 FAIL = Command(FrozenList(("fail",)))
 EDIT = Command(FrozenList(("edit", "app.py")))
 SUITE = """\
-[[suite]]
+[[check]]
 name = "scrub"
 command = ["scrub", "--check", "--at=$NODE"]
 tools = ["NODE"]
-[[suite.when]]
-tier = "commit"
 """
 
 
@@ -89,7 +85,7 @@ def test_a_run_writes_a_result_for_each_unit_and_one_for_the_run(
     )
     assert failing.log == str(work / "logs/lint.log")
     assert failing.key != passing.key
-    assert found.run == RunResult("commit", "failed", [], str(work / "logs"))
+    assert found.run == RunResult("failed", [], str(work / "logs"))
     assert found.status == 1
     assert not found.stderr
     assert recorded(work) == {passing.key: "python format ."}
@@ -104,9 +100,6 @@ def test_a_recorded_pass_is_not_run_again(work: Path) -> None:
     )
     assert (again.status, again.run.status) == (0, "passed")
     assert not calls(work)
-    forced = gated(work, (unit("lint"),), Selection("commit", lookup=False))
-    assert forced.statuses() == (("lint", ".", "passed"),)
-    assert calls(work) == ("pass",)
 
 
 def test_a_command_runs_in_its_folder_with_its_environment(work: Path) -> None:
@@ -151,9 +144,7 @@ def test_a_file_changed_during_a_unit_leaves_its_scope_unrecorded(
     )
     assert recorded(work) == {formatted.key: "python format ."}
     verified = gated(
-        work,
-        (unit("lint", EDIT), unit("format")),
-        Selection("commit", "verify"),
+        work, (unit("lint", EDIT), unit("format")), Selection("verify")
     )
     assert verified.statuses() == (
         ("lint", ".", "unproven"),
@@ -199,7 +190,7 @@ def flaky(context: Context, selected: FrozenList[str]) -> Verdict:
 def test_a_test_that_passed_on_its_retry_is_flaky_and_recorded(
     work: Path,
 ) -> None:
-    tests = Unit("test", "commit", "project", flaky)
+    tests = Unit("test", "project", flaky)
     found = gated(work, (tests,))
     (result,) = found.units
     assert result.status == "flaky"
@@ -208,21 +199,18 @@ def test_a_test_that_passed_on_its_retry_is_flaky_and_recorded(
     assert recorded(work) == {result.key: "python test ."}
 
 
-def test_a_missing_tool_skips_the_unit_and_fails_it_in_ci(work: Path) -> None:
+def test_a_missing_tool_fails_the_check(work: Path) -> None:
     lint = unit("lint", Command(FrozenList((ABSENT, "check"))))
-    local = gated(work, (lint,))
-    (skipped,) = local.units
-    assert (skipped.status, skipped.reason, skipped.fix) == (
-        "skipped",
+    found = gated(work, (lint,))
+    (failed,) = found.units
+    assert (failed.status, failed.reason, failed.fix) == (
+        "failed",
         f"{ABSENT} not installed",
         f"install {ABSENT}",
     )
-    assert (skipped.log, skipped.seconds) == (None, None)
-    assert skipped.key is not None
-    assert (local.status, local.run.status) == (0, "passed")
-    in_ci = gated(work, (lint,), Selection("commit", strict=True))
-    assert in_ci.units == (replace(skipped, status="failed"),)
-    assert (in_ci.status, in_ci.run.status) == (1, "failed")
+    assert (failed.log, failed.seconds) == (None, None)
+    assert failed.key is not None
+    assert (found.status, found.run.status) == (1, "failed")
     assert not recorded(work)
     assert not calls(work)
 
@@ -235,18 +223,14 @@ def nothing(*_: object) -> Verdict:
     return Verdict("skipped", "no sources")
 
 
-def test_a_step_that_cannot_run_here_fails_in_ci_only_when_it_names_a_fix(
+def test_a_step_that_cannot_run_here_fails_when_it_names_a_fix(
     work: Path,
 ) -> None:
     units = (
-        Unit("mutation", "commit", "project", unable),
-        Unit("unused", "commit", "project", nothing),
+        Unit("mutation", "project", unable),
+        Unit("unused", "project", nothing),
     )
-    assert gated(work, units).statuses() == (
-        ("mutation", ".", "skipped"),
-        ("unused", ".", "skipped"),
-    )
-    in_ci = gated(work, units, Selection("commit", strict=True))
+    in_ci = gated(work, units)
     assert in_ci.statuses() == (
         ("mutation", ".", "failed"),
         ("unused", ".", "skipped"),
@@ -306,7 +290,7 @@ def test_a_package_with_a_recorded_pass_is_left_out_of_the_next_run(
 
 
 def test_a_declared_verdict_is_reported_and_nothing_runs(work: Path) -> None:
-    types = Unit("types", "commit", "project", Verdict("skipped", "no uv.lock"))
+    types = Unit("types", "project", Verdict("skipped", "no uv.lock"))
     found = gated(work, (types,))
     (result,) = found.units
     assert (result.status, result.reason, result.key) == (
@@ -318,15 +302,9 @@ def test_a_declared_verdict_is_reported_and_nothing_runs(work: Path) -> None:
     assert not (work / "logs/types.log").exists()
 
 
-def test_only_the_chosen_units_of_the_tier_run(work: Path) -> None:
-    units = (
-        unit("format"),
-        unit("lint"),
-        Unit("mutation", "release", "project", FAIL),
-    )
-    found = gated(
-        work, units, Selection("commit", checks=FrozenList(("lint",)))
-    )
+def test_only_the_chosen_units_run(work: Path) -> None:
+    units = (unit("format"), unit("lint"), Unit("mutation", "project", FAIL))
+    found = gated(work, units, Selection(checks=FrozenList(("lint",))))
     assert found.statuses() == (("lint", ".", "passed"),)
 
 
@@ -334,12 +312,12 @@ def test_an_unknown_check_ends_the_run_as_an_error_before_any_unit(
     work: Path,
 ) -> None:
     found = gated(
-        work, (unit("lint"),), Selection("commit", checks=FrozenList(("typo",)))
+        work, (unit("lint"),), Selection(checks=FrozenList(("typo",)))
     )
     assert not found.units
     assert (found.status, found.run.status) == (2, "error")
     (error,) = found.run.errors
-    assert "--checks names typo" in error
+    assert "the part names the check typo" in error
     assert_lines_name_the_fix(found.run.errors)
     assert not calls(work)
 
@@ -362,7 +340,6 @@ def test_a_fingerprint_lost_during_the_run_ends_it_as_an_error(
 ) -> None:
     lint = Unit(
         "lint",
-        "commit",
         "project",
         Command(FrozenList(("edit", "broken"))),
         version=breaking,
@@ -383,12 +360,12 @@ def test_a_fingerprint_lost_during_the_run_ends_it_as_an_error(
 
 def test_a_unit_the_run_leaves_out_is_not_keyed(work: Path) -> None:
     write(work / "project/broken", "")
-    mutation = Unit("mutation", "release", "project", FAIL, version=breaking)
-    unpicked = Unit("types", "commit", "project", FAIL, version=breaking)
+    mutation = Unit("mutation", "project", FAIL, version=breaking)
+    unpicked = Unit("types", "project", FAIL, version=breaking)
     found = gated(
         work,
         (unit("lint"), mutation, unpicked),
-        Selection("commit", checks=FrozenList(("lint",))),
+        Selection(checks=FrozenList(("lint",))),
     )
     assert found.statuses() == (("lint", ".", "passed"),)
     assert (found.status, found.run.errors) == (0, [])
@@ -399,8 +376,8 @@ def test_a_file_an_exception_names_is_read_by_both_sides(work: Path) -> None:
     write(work / "project/exceptions.toml", NAMED)
     write(work / "project/tests/test_core.py", "helper = 1\n")
     write(work / "project/tests/test_other.py", "other = 1\n")
-    unused = Unit("unused", "commit", "project", PASS, side="sources")
-    verify = Selection("commit", "verify")
+    unused = Unit("unused", "project", PASS, side="sources")
+    verify = Selection("verify")
     assert gated(work, (unused,)).statuses() == (("unused", ".", "passed"),)
     write(work / "project/tests/test_other.py", "other = 2\n")
     assert gated(work, (unused,), verify).statuses() == (
@@ -412,16 +389,13 @@ def test_a_file_an_exception_names_is_read_by_both_sides(work: Path) -> None:
     )
 
 
-def test_a_suite_is_keyed_and_recorded_at_the_tier_that_runs_it(
-    work: Path,
-) -> None:
-    write(work / "project/checks.toml", SUITE.replace("commit", "step"))
-    assert not gated(work, ()).units
-    found = gated(work, (), Selection("step"))
+def test_a_declared_check_is_keyed_and_recorded(work: Path) -> None:
+    write(work / "project/checks.toml", SUITE)
+    found = gated(work, ())
     (scrub,) = found.units
     assert scrub.status == "passed"
     assert recorded(work) == {scrub.key: "python suite scrub"}
-    assert gated(work, (), Selection("step")).statuses() == (
+    assert gated(work, (), Selection()).statuses() == (
         ("scrub", "scrub", "recorded"),
     )
 
@@ -433,8 +407,8 @@ def test_out_of_git_every_unit_runs_and_none_is_keyed(tmp_path: Path) -> None:
     (result,) = found.units
     assert (result.status, result.key) == ("passed", None)
     assert found.status == 0
-    verified = gated(tmp_path, (unit("lint"),), Selection("commit", "verify"))
-    assert verified.statuses() == (("lint", ".", "unproven"),)
+    verified = gated(tmp_path, (unit("lint"),), Selection("verify"))
+    assert (verified.status, verified.units) == (2, ())
 
 
 def test_a_project_whose_standards_are_out_of_git_is_not_keyed(
@@ -526,12 +500,12 @@ def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
     assert calls(work) == ("pass", "scrub")
 
 
-def test_a_suite_whose_program_is_missing_is_skipped(work: Path) -> None:
+def test_a_declared_check_whose_program_is_missing_fails(work: Path) -> None:
     write(work / "project/checks.toml", SUITE.replace('"scrub"', f'"{ABSENT}"'))
     found = gated(work, ())
     (scrub,) = found.units
     assert (scrub.status, scrub.reason, scrub.fix) == (
-        "skipped",
+        "failed",
         f"{ABSENT} not installed",
         f"install {ABSENT}",
     )
@@ -625,19 +599,6 @@ def test_passes_that_cannot_be_pushed_are_told_and_do_not_fail_the_run(
     assert UNSTORED not in quiet.stderr
 
 
-def test_a_gate_given_a_bundle_folder_bundles_its_passes_and_pushes_none(
-    work: Path,
-) -> None:
-    repo = repository(str(work / "project"))
-    assert repo is not None
-    _ = repo.remotes.create("origin", str(work / "missing.git"))
-    folder = work / "bundles"
-    found = gated(work, (unit("lint"),), STANDARDS_PASSES_BUNDLES=str(folder))
-    assert found.status == 0
-    assert UNSTORED not in found.stderr
-    assert len(list(folder.glob("*.bundle"))) == 1
-
-
 def test_a_logged_command_writes_both_streams_to_its_log(
     tmp_path: Path,
 ) -> None:
@@ -667,28 +628,7 @@ def test_a_program_is_looked_for_along_the_path_it_would_run_with(
     assert not present(ABSENT, here)
 
 
-PLAN = Selection("commit", "verify-plan")
-AFFECTED = Selection("commit", "affected")
-ERROR = '{"status": "error", "missing": [], "checks": [], "suites": []}\n'
-
-
-@dataclass(frozen=True, slots=True)
-class Dry:
-    status: int
-    stdout: str
-    stderr: str
-
-    def plan(self) -> VerificationPlan:
-        (line,) = self.stdout.splitlines()
-        return decode_json(line, VerificationPlan)
-
-
-def dry(
-    work: Path, gate: FakeGate | Sequence[Unit], selection: Selection
-) -> Dry:
-    given = gate if isinstance(gate, FakeGate) else FakeGate(FrozenList(gate))
-    status = run(started(work, given, selection), host(work))
-    return Dry(status, gone(work / "stdout"), gone(work / "stderr"))
+PLAN = Selection("verify")
 
 
 def workspace() -> FakeGate:
@@ -696,60 +636,41 @@ def workspace() -> FakeGate:
         FrozenList((
             unit("format"),
             batch("lint", remaining),
-            Unit("types", "commit", "project", Verdict("skipped", "no lock")),
+            Unit("types", "project", Verdict("skipped", "no lock")),
             unit("test", FAIL),
         )),
         folders=FrozenList(("a", "b")),
     )
 
 
-def test_a_verification_plan_names_what_has_no_recorded_pass(
+def test_verify_names_each_check_without_a_pass_and_runs_nothing(
     work: Path,
 ) -> None:
     write(work / "project/checks.toml", SUITE)
     gate = workspace()
-    first = dry(work, gate, PLAN)
+    first = gated(work, gate, PLAN)
     assert first.status == 1
-    assert not first.stderr
     assert not calls(work)
     assert not recorded(work)
-    plan = first.plan()
-    assert first.stdout.startswith('{"status": "missing", "missing": [{"scope"')
-    assert FrozenList(
-        (missing.unit, missing.scope) for missing in plan.missing
-    ) == (
-        ("format", "."),
-        ("lint", "a"),
-        ("lint", "b"),
-        ("test", "."),
-        ("scrub", "scrub"),
+    assert first.missing() == (
+        "format in .",
+        "lint in a",
+        "lint in b",
+        "test in .",
+        "scrub in scrub",
     )
-    assert (plan.checks, plan.suites) == (["format", "lint", "test"], ["scrub"])
-    ran = gated(work, gate)
-    keys = FrozenOrderedDict(
-        ((told.unit, told.scope), told.key or "") for told in ran.units
-    )
-    assert FrozenList(plan.missing) == FrozenList(
-        MissingPass(scope, name, key)
-        for (name, scope), key in keys.items()
-        if name != "types"
-    )
-    again = dry(work, gate, PLAN)
+    _ = gated(work, gate)
+    again = gated(work, gate, PLAN)
     assert again.status == 1
-    assert again.plan() == VerificationPlan(
-        "missing",
-        [
-            MissingPass("a", "lint", required(keys, ("lint", "a"))),
-            MissingPass(".", "test", required(keys, ("test", "."))),
-        ],
-        ["lint", "test"],
-        [],
-    )
-    picked = replace(PLAN, checks=FrozenList(("format",)))
-    proven = dry(work, gate, picked)
-    assert (proven.status, proven.stderr) == (0, "")
-    assert proven.stdout == (
-        '{"status": "proven", "missing": [], "checks": [], "suites": []}\n'
+    assert again.missing() == ("lint in a", "test in .")
+    write(work / "project/b/lib.py", "B = 2\n")
+    changed = gated(work, gate, PLAN)
+    assert changed.missing() == (
+        "format in .",
+        "lint in a",
+        "lint in b",
+        "test in .",
+        "scrub in scrub",
     )
 
 
@@ -757,76 +678,51 @@ def test_a_plan_that_cannot_be_made_is_an_error_told_on_stderr(
     work: Path,
 ) -> None:
     unknown = replace(PLAN, checks=FrozenList(("lnt",)))
-    found = dry(work, (unit("lint"),), unknown)
-    assert (found.status, found.stdout) == (2, ERROR)
-    assert found.stderr.startswith("--checks names lnt, which is no check")
+    found = gated(work, (unit("lint"),), unknown)
+    assert found.status == 2
+    assert found.stderr.startswith("the part names the check lnt")
     assert_lines_name_the_fix(found.stderr.splitlines())
     unprintable = FakeGate(FrozenList((unit("lint"),)), inputs=None)
-    lost = dry(work, unprintable, PLAN)
-    assert (lost.status, lost.stdout) == (2, ERROR)
+    lost = gated(work, unprintable, PLAN)
+    assert lost.status == 2
     assert_lines_name_the_fix(lost.stderr.splitlines())
-    failed = Unit("core", "commit", "project", Verdict("failed", "no metadata"))
-    declared = dry(work, (failed,), PLAN)
-    assert (declared.status, declared.stdout) == (2, ERROR)
+    failed = Unit("core", "project", Verdict("failed", "no metadata"))
+    declared = gated(work, (failed,), PLAN)
+    assert declared.status == 2
     assert declared.stderr.startswith("core failed without running")
     assert not calls(work)
 
 
-def test_a_plan_needs_recorded_passes_it_can_fetch_and_read(
+def test_verify_needs_recorded_passes_it_can_fetch_and_read(
     work: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
     assert_lines_name_the_fix((UNFETCHED, UNREAD))
     plain = tmp_path_factory.mktemp("plain")
     for folder in ("home", "project", "logs"):
         (plain / folder).mkdir()
-    outside = dry(plain, (), PLAN)
-    assert outside == Dry(2, ERROR, f"{UNREAD}\n")
-    assert dry(plain, (), AFFECTED) == Dry(0, "", "")
+    outside = gated(plain, (), PLAN)
+    assert (outside.status, outside.stderr) == (2, f"{UNREAD}\n")
     repo = repository(str(work / "project"))
     assert repo is not None
     blob = repo.create_blob(b"no notes")
     _ = repo.references.create(notes.REF, blob)
-    unreadable = dry(work, (), PLAN)
-    assert unreadable == Dry(2, ERROR, f"{UNREAD}\n")
-    verified = gated(work, (unit("lint"),), Selection("commit", "verify"))
-    assert (verified.status, verified.run.errors) == (1, [])
+    unreadable = gated(work, (), PLAN)
+    assert (unreadable.status, unreadable.stderr) == (2, f"{UNREAD}\n")
     repo.references.delete(notes.REF)
     _ = repo.remotes.create("origin", str(work / "missing.git"))
-    unfetched = dry(work, (), PLAN)
-    assert (unfetched.status, unfetched.stdout) == (2, ERROR)
+    unfetched = gated(work, (), PLAN)
+    assert unfetched.status == 2
     assert unfetched.stderr.startswith("git fetch failed: ")
     assert unfetched.stderr.endswith(f"\n{UNFETCHED}\n")
     _ = pygit2.init_repository(str(work / "missing.git"), bare=True)
-    assert dry(work, (), PLAN) == Dry(
-        0,
-        '{"status": "proven", "missing": [], "checks": [], "suites": []}\n',
-        "",
-    )
-
-
-def test_affected_lists_the_packages_and_suites_a_run_would_check(
-    work: Path,
-) -> None:
-    write(work / "project/checks.toml", SUITE)
-    gate = workspace()
-    first = dry(work, gate, AFFECTED)
-    assert first == Dry(0, "a\nb\nscrub\n", "")
-    assert not calls(work)
-    assert not recorded(work)
-    _ = gated(work, gate)
-    assert dry(work, gate, AFFECTED) == Dry(0, "a\n", "")
-    write(work / "project/b/lib.py", "B = 2\n")
-    assert dry(work, gate, AFFECTED) == Dry(0, "a\nb\nscrub\n", "")
-    unknown = replace(AFFECTED, suite="scrb")
-    refused = dry(work, gate, unknown)
-    assert (refused.status, refused.stdout) == (2, "")
-    assert refused.stderr.startswith("--suite names scrb, which is no suite")
+    fetched = gated(work, (), PLAN)
+    assert (fetched.status, fetched.stderr) == (0, "")
 
 
 def test_verifying_an_unknown_check_ends_the_run_as_an_error(
     work: Path,
 ) -> None:
-    unknown = Selection("commit", "verify", checks=FrozenList(("lnt",)))
+    unknown = Selection("verify", checks=FrozenList(("lnt",)))
     found = gated(work, (unit("lint"),), unknown)
     assert not found.units
     assert (found.status, found.run.status) == (2, "error")
@@ -842,8 +738,7 @@ def test_a_recorded_pass_needs_no_program_to_prove_it(work: Path) -> None:
     assert gated(work, lint).statuses() == (("lint", ".", "passed"),)
     assert calls(work) == ("pass",)
     bare = replace(host(work), present=absent)
-    in_ci = Selection("commit", strict=True)
-    status = run(started(work, lint, in_ci), bare)
+    status = run(started(work, lint), bare)
     assert told(work, status).statuses() == (("lint", ".", "recorded"),)
     assert status == 0
     assert not calls(work)
@@ -883,7 +778,7 @@ def test_a_staged_script_mode_change_invalidates_the_mode_pass(
     write(project / "example.txt", "A shell script begins with\n#!/bin/sh\n")
     _ = git(str(project), "add", "--", "launch now", "example.txt")
     write(project / "untracked", "#!/usr/bin/env python3\n")
-    verify = Selection("commit", "verify")
+    verify = Selection("verify")
     assert mode_run(work, project).statuses() == (("mode", ".", "passed"),)
     assert mode_run(work, project, verify).status == 0
     _ = git(str(project), "update-index", "--chmod=-x", "launch now")
@@ -911,7 +806,7 @@ def test_a_nested_project_catches_a_mode_dropped_at_the_root(
     script.chmod(0o755)
     _ = git(str(root), "add", "--", "tools/run", "package/README.md")
     nested = root / "package"
-    verify = Selection("commit", "verify")
+    verify = Selection("verify")
     assert mode_run(work, nested).status == 0
     script.chmod(0o644)
     assert mode_run(work, nested, verify).status == 1
@@ -927,45 +822,6 @@ def test_a_nested_project_catches_a_mode_dropped_at_the_root(
     assert mode_run(work, nested).status == 1
 
 
-def test_step_tells_its_plan_before_its_first_unit(work: Path) -> None:
-    units = (unit("format"), unit("lint", FAIL))
-    first = gated(work, units, Selection("step"))
-    assert first.stderr == (
-        "plan: format run; no recorded duration; budget 1h 00m\n"
-        "plan: lint run; no recorded duration; budget 1h 00m\n"
-        "plan: step runs 2 units, none with a recorded duration\n"
-    )
-    second = gated(work, units, Selection("step"))
-    assert second.stderr == (
-        "plan: format . recorded\n"
-        "plan: lint run; no recorded duration; budget 1h 00m\n"
-        "plan: step runs 1 unit, none with a recorded duration\n"
-    )
-    forced = gated(work, units, Selection("step", lookup=False))
-    first_line, *_ = forced.stderr.splitlines()
-    assert first_line == "plan: format run; last took 1s; budget 10m 00s"
-    assert not gated(work, units).stderr
-
-
-def test_the_plan_mode_prints_the_plan_and_runs_nothing(work: Path) -> None:
-    units = (unit("format"), unit("lint"))
-    _ = gated(work, (unit("format"),))
-    _ = calls(work)
-    planned = run(
-        started(
-            work, FakeGate(FrozenList(units)), Selection("release", "plan")
-        ),
-        host(work),
-    )
-    assert planned == 0
-    assert gone(work / "stdout") == (
-        "plan: format . recorded\n"
-        "plan: lint run; no recorded duration; budget 1h 00m\n"
-        "plan: release runs 1 unit, none with a recorded duration\n"
-    )
-    assert not calls(work)
-
-
 def sleeping(context: Context, _: FrozenList[str]) -> Verdict:
     argv = FrozenList((sys.executable, "-c", "import time; time.sleep(30)"))
     done = logged(Command(argv), str(Path(context.logs, "slow.log")))
@@ -973,7 +829,7 @@ def sleeping(context: Context, _: FrozenList[str]) -> Verdict:
 
 
 def test_a_unit_past_its_budget_fails_with_its_time_and_log(work: Path) -> None:
-    slow = Unit("slow", "commit", "project", sleeping)
+    slow = Unit("slow", "project", sleeping)
     found = gated(work, (slow,), ceiling=1)
     (result,) = found.of("slow")
     assert result.status == "failed"
@@ -1065,18 +921,12 @@ def fixture_run(work: Path, selection: Selection) -> int:
     )
 
 
-def fixture_dry(work: Path, selection: Selection) -> Dry:
-    status = fixture_run(work, selection)
-    return Dry(status, gone(work / "stdout"), gone(work / "stderr"))
-
-
 def test_the_core_plans_keys_records_and_verifies_a_fixture_language(
     work: Path,
 ) -> None:
     write(work / "project/lib/core.fx", "lib\n")
     write(work / "project/app/main.fx", "app\n")
-    assert fixture_dry(work, AFFECTED) == Dry(0, "lib\napp\n", "")
-    ran = told(work, fixture_run(work, Selection("commit")))
+    ran = told(work, fixture_run(work, Selection()))
     assert ran.statuses() == (
         ("lint", "lib", "passed"),
         ("lint", "app", "passed"),
@@ -1088,20 +938,14 @@ def test_the_core_plans_keys_records_and_verifies_a_fixture_language(
         "fixture lint app",
         "fixture lint lib",
     )
-    verified = told(work, fixture_run(work, Selection("commit", "verify")))
+    verified = told(work, fixture_run(work, Selection("verify")))
     assert verified.status == 0
     assert verified.statuses() == (
         ("lint", "lib", "recorded"),
         ("lint", "app", "recorded"),
     )
-    assert fixture_dry(work, PLAN).plan().status == "proven"
-    assert fixture_dry(work, AFFECTED) == Dry(0, "", "")
-    write(work / "project/app/main.fx", "app 2\n")
-    assert fixture_dry(work, AFFECTED) == Dry(0, "app\n", "")
-    write(work / "project/app/main.fx", "app\n")
     write(work / "project/lib/core.fx", "lib 2\n")
-    assert fixture_dry(work, AFFECTED) == Dry(0, "lib\napp\n", "")
-    unproven = told(work, fixture_run(work, Selection("commit", "verify")))
+    unproven = told(work, fixture_run(work, Selection("verify")))
     assert unproven.status == 1
     assert unproven.statuses() == (
         ("lint", "lib", "unproven"),

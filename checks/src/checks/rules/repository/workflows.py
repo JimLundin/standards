@@ -8,7 +8,7 @@ from checks.base.schema import Records, Schema, Wanted, accepted, decoded
 from checks.base.stale import Finding, issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, summarized
-from checks.rules.repository import gate_once, run_steps
+from checks.rules.repository import run_steps, verify_only
 from checks.rules.repository.run_steps import STEP_FILE
 lazy from checks.base.exceptions import Exceptions, Issue
 
@@ -73,7 +73,7 @@ def step_findings(
             for path, file in parsed.items()
             for found in run_steps.findings(path, file)
         ),
-        *gate_once.findings(parsed),
+        *verify_only.findings(parsed),
     ))
 
 

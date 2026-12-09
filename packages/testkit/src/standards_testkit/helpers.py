@@ -44,23 +44,21 @@ class Gated:
 def gated(
     language: str,
     project: Path,
-    *arguments: str,
+    *checks: str,
+    mode: str = "run",
     environment: Mapping[str, str] | None = None,
 ) -> Gated:
+    named = ", ".join(f'"{check}"' for check in checks)
+    declared = f'language = "{language}"\npath = "{project.name}"\n'
+    _ = (project.parent / suites.SUITES).write_text(
+        f"[[part]]\n{declared}checks = [{named}]\n", encoding="utf-8"
+    )
     output = project.parent / f"{project.name}.gate"
     status = logged(
         Command(
-            FrozenList((
-                sys.executable,
-                "-m",
-                "checks",
-                "gate",
-                language,
-                *arguments,
-                str(project),
-            )),
+            FrozenList((sys.executable, "-m", "checks", mode)),
             FrozenOrderedDict({**inherited(), **(environment or {})}),
-            str(project),
+            str(project.parent),
         ),
         str(output),
     )

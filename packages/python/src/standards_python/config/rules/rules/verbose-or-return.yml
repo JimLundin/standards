@@ -1,0 +1,16 @@
+id: verbose-or-return
+language: python
+severity: error
+message: "`if x: return True` - combine with later condition or `return x or ...`"
+metadata:
+  category: banned
+rule:
+  kind: if_statement
+  has:
+    kind: block
+    has:
+      kind: return_statement
+      regex: return True
+  not:
+    has:
+      kind: else_clause

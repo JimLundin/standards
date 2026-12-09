@@ -1,9 +1,0 @@
-id: redundant-none-empty-check
-language: python
-severity: error
-message: "`x is not None and x != ''` - use `if x:` (empty string is also falsy)"
-metadata:
-  category: slop
-rule:
-  kind: boolean_operator
-  regex: is not None.*(!=\s*""|len\(|==\s*""|!=\s*''|==\s*'')

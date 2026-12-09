@@ -20,7 +20,7 @@ from standards_rust.rules.cargo import (
     workspace,
 )
 
-TESTS = FrozenOrderedSet(("test", "test-release"))
+TESTS = FrozenOrderedSet(("test",))
 ANALYSES = FrozenOrderedSet(("core", "api", "shell"))
 REACHED_ONLY_WHERE_BUILT = FrozenOrderedSet(("lint", "core"))
 FOUND_WHERE_OWNED = FrozenOrderedSet(("mutation",))

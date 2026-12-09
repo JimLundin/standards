@@ -7,14 +7,12 @@ from ordered.types import FrozenList, FrozenOrderedSet
 from checks.base.schema import closed_record
 lazy from checks.base.values import Finding
 
-type Tier = Literal["commit", "step", "release"]
 type Kind = Literal["check", "suite"]
 type Status = Literal[
     "passed", "failed", "flaky", "skipped", "recorded", "unproven"
 ]
 type RunStatus = Literal["passed", "failed", "error"]
 
-TIERS: FrozenList[Tier] = FrozenList(("commit", "step", "release"))
 FAILING: FrozenOrderedSet[Status] = FrozenOrderedSet(("failed", "unproven"))
 PASSING: FrozenOrderedSet[Status] = FrozenOrderedSet(("passed", "flaky"))
 EXIT_CODES: FrozenList[RunStatus] = FrozenList(("passed", "failed", "error"))
@@ -48,15 +46,10 @@ class UnitResult:
 @closed_record
 @dataclass(frozen=True, slots=True)
 class RunResult:
-    tier: Tier
     status: RunStatus
     errors: Sequence[str]
     logs: str
     record: Literal["run"] = "run"
-
-
-def at_least(tier: Tier, wanted: Tier) -> bool:
-    return TIERS.index(tier) >= TIERS.index(wanted)
 
 
 def run_status(statuses: Sequence[Status], errors: Sequence[str]) -> RunStatus:

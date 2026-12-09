@@ -7,19 +7,12 @@ lazy from collections.abc import Callable, Iterator, Sequence
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.values import Verdict
-from checks.plan.budget import (
-    CEILING,
-    budget_of,
-    lasted_after,
-    over_budget,
-    plan_lines,
-)
+from checks.plan.budget import CEILING, budget_of, lasted_after, over_budget
 from checks.plan.declaration import Command, program_path
 from checks.plan.results import (
     PASSING,
     RunResult,
     UnitResult,
-    at_least,
     exit_code,
     run_status,
 )
@@ -28,8 +21,6 @@ from checks.plan.selection import (
     Passes,
     Plan,
     Scoped,
-    affected,
-    chosen_suites,
     chosen_units,
     credited,
     declared_status,
@@ -44,16 +35,13 @@ from checks.plan.selection import (
 from checks.plan.suites import argv
 from checks.plan.units import SOURCE_CANDIDATE
 from checks.plan.verdicts import explained, verdict_of
-from checks.plan.verification import exit_code as plan_exit_code
-from checks.plan.verification import projected
 from checks.runtime import durations, notes
 from checks.runtime.budget import OverBudgetError, bounded
 from checks.runtime.git import repository
 from checks.runtime.keying import context_of, declared, keyed
-from checks.runtime.stream import answer, emit
+from checks.runtime.stream import emit
 lazy from checks.plan.declaration import Context, Sources, Step, Unit
 lazy from checks.plan.results import Kind, Status
-lazy from checks.plan.selection import Selection
 lazy from checks.plan.suites import Suite
 lazy from checks.runtime.git import Repository
 lazy from checks.runtime.keying import Declared, Keyed
@@ -233,7 +221,7 @@ def result(
         unit=reached.name,
         scope=scoped.scope,
         key=scoped.key,
-        status=declared_status(verdict, strict=session.run.selection.strict),
+        status=declared_status(verdict),
         reason=verdict.reason,
         fix=verdict.fix,
         log=ran.log,
@@ -359,7 +347,7 @@ def through(session: Session, state: State) -> State:
     after = state
     for unit in chosen_units(session.run.selection, session.declared.units):
         after = checked(session, after, unit)
-    for suite in chosen_suites(session.run.selection, after.keyed.project):
+    for suite in after.keyed.project.suites.entries:
         after = suited(session, after, suite)
     return after
 
@@ -370,18 +358,16 @@ def complained(host: Host, failed: Failure | None, prefix: str = "") -> None:
         _ = host.tell(told)
 
 
-def fetched(repo: Repository | None, host: Host, *, lookup: bool) -> Lookup:
+def fetched(repo: Repository | None, host: Host) -> Lookup:
     if repo is None:
         return Lookup(None)
     failed = notes.fetch(repo, absent_ok=True)
     complained(host, failed)
-    return Lookup(
-        notes.lookup(repo) if lookup else FrozenList(), fetched=failed is None
-    )
+    return Lookup(notes.lookup(repo), fetched=failed is None)
 
 
-def unread(found: Lookup, selection: Selection) -> FrozenList[str]:
-    if selection.mode != "verify-plan":
+def unread(found: Lookup, run: Run) -> FrozenList[str]:
+    if run.selection.mode != "verify":
         return FrozenList()
     return FrozenList(
         message
@@ -395,8 +381,7 @@ def unread(found: Lookup, selection: Selection) -> FrozenList[str]:
 
 def stored(session: Session, state: State) -> Failure | None:
     repo = session.repo
-    folder = session.host.environment.get(notes.BUNDLES)
-    return notes.kept(repo, folder) if state.written and repo else None
+    return notes.push(repo) if state.written and repo else None
 
 
 def finished(session: Session, state: State) -> int:
@@ -404,12 +389,7 @@ def finished(session: Session, state: State) -> int:
     status = run_status(state.statuses, state.errors)
     emit(
         session.host.write,
-        RunResult(
-            session.run.selection.tier,
-            status,
-            tuple(state.errors),
-            session.run.logs,
-        ),
+        RunResult(status, tuple(state.errors), session.run.logs),
     )
     return exit_code(status)
 
@@ -425,59 +405,30 @@ def surveyed(session: Session, state: State) -> Plan:
     )
 
 
-def warned(session: Session, errors: Sequence[str]) -> None:
-    for error in errors:
-        _ = session.host.tell(f"{error}\n")
+def unproven(
+    errors: Sequence[str], results: Sequence[UnitResult]
+) -> FrozenList[str]:
+    return FrozenList((
+        *(f"{error}\n" for error in errors),
+        *(
+            f"no pass for {result.unit} in {result.scope} at key {result.key}\n"
+            for result in results
+            if result.status == "unproven"
+        ),
+    ))
 
 
-def listed(session: Session, state: State, planned: Plan) -> int:
-    warned(session, planned.errors)
-    for name in affected(state.keyed.project, planned):
-        _ = session.host.write(f"{name}\n")
-    return exit_code(run_status((), planned.errors))
-
-
-def told_plan(
-    session: Session, state: State, planned: Plan, tell: Callable[[str], object]
-) -> None:
-    lines = plan_lines(
-        session.run.selection.tier, planned, state.lasted, session.host.ceiling
-    )
-    _ = tell("".join(f"{line}\n" for line in lines))
-
-
-def planned_lines(session: Session, state: State, planned: Plan) -> int:
-    warned(session, planned.errors)
-    told_plan(session, state, planned, session.host.write)
-    return exit_code(run_status((), planned.errors))
-
-
-def announced(session: Session, state: State) -> State:
-    if at_least(session.run.selection.tier, "step"):
-        told_plan(session, state, surveyed(session, state), session.host.tell)
-    return state
-
-
-def dry(session: Session, state: State) -> int:
+def verified(session: Session, state: State) -> int:
     planned = surveyed(session, state)
     results = FrozenList(
         result
         for unit in (*planned.checks, *planned.suites)
         for result in unit.results
     )
-    match session.run.selection.mode:
-        case "verify-plan":
-            warned(session, planned.errors)
-            answered = projected(results, planned.errors)
-            answer(session.host.write, answered)
-            return plan_exit_code(answered.status)
-        case "affected":
-            return listed(session, state, planned)
-        case "plan":
-            return planned_lines(session, state, planned)
-        case _:
-            checked = replace(state, errors=planned.errors)
-            return finished(session, reported(session, checked, results))
+    for line in unproven(planned.errors, results):
+        _ = session.host.tell(line)
+    checked = replace(state, errors=planned.errors)
+    return finished(session, reported(session, checked, results))
 
 
 def carried(session: Session, state: State) -> State:
@@ -486,12 +437,12 @@ def carried(session: Session, state: State) -> State:
     )
     if errors:
         return replace(state, errors=errors)
-    return through(session, announced(session, state))
+    return through(session, state)
 
 
 def run(started: Run, host: Host) -> int:
     repo = repository(started.project)
-    found = fetched(repo, host, lookup=started.selection.lookup)
+    found = fetched(repo, host)
     context = context_of(started)
     kept = durations.location(repo, started.project, started.package.language)
     session = Session(
@@ -505,9 +456,9 @@ def run(started: Run, host: Host) -> int:
     initial = keyed(started, session.declared, context)
     state = State(
         initial,
-        unread(found, started.selection) + initial.errors,
+        unread(found, started) + initial.errors,
         lasted=durations.remembered(kept),
     )
     if started.selection.mode == "run":
         return finished(session, carried(session, state))
-    return dry(session, state)
+    return verified(session, state)

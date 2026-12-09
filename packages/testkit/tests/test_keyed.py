@@ -62,15 +62,14 @@ def test_a_context_reads_its_snapshot_at_the_pinned_versions() -> None:
     )
 
 
-def test_facts_are_of_a_commit_with_what_is_given() -> None:
+def test_facts_are_of_the_tree_with_what_is_given() -> None:
     assert facts() == Facts(
-        "python", "commit", "tree", "uv 0.13.8", "", FrozenOrderedDict(), None
+        "python", "tree", "uv 0.13.8", "", FrozenOrderedDict(), None
     )
     text = entry("a.py", "unused")
     given = facts("rust", generated="g", exceptions=text)
     assert given == Facts(
         "rust",
-        "commit",
         "tree",
         "uv 0.13.8",
         "g",
@@ -81,7 +80,7 @@ def test_facts_are_of_a_commit_with_what_is_given() -> None:
 
 def test_a_unit_runs_true_on_the_project_with_its_tools() -> None:
     assert unit("lint", "RUFF") == Unit(
-        "lint", "commit", "project", TRUE, tools=FrozenList(("RUFF",))
+        "lint", "project", TRUE, tools=FrozenList(("RUFF",))
     )
     assert TRUE.argv == ("true",)
 

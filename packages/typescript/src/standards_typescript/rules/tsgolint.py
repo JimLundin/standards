@@ -4,7 +4,7 @@ from pathlib import PurePosixPath
 from typing import Literal, NotRequired, TypedDict
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from checks.base.schema import InvalidInputError, JsonValue, Malformed, valid
+from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.values import Outcome, absolute, listing, normalized
 from ordered.types import FrozenList, FrozenOrderedSet
 
@@ -57,18 +57,11 @@ class Overlay:
 
 
 @dataclass(frozen=True, slots=True)
-class Evidence:
+class Launch:
+    binary: str
+    merged: str
     included: str
     resolved: str
-
-
-def compiler_scope(included: str | None, resolved: str | None) -> Evidence:
-    if included and resolved:
-        return Evidence(included, resolved)
-    message = (
-        "Compiler scope requires both the included files and resolved config"
-    )
-    raise InvalidInputError(message)
 
 
 def with_files(scope: FileRules, files: Sequence[str]) -> FrozenList[FileRules]:

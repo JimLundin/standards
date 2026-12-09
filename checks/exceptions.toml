@@ -1,6 +1,6 @@
 [[exception]]
 path = "src/checks/runtime/decoder.py"
-rule = "banned-api"
+rule = "TID251"
 reason = "shell-effect: the shell's decoder parses the text the shell read into the schemas the core declares and holds no other logic"
 
 [[exception]]
@@ -10,17 +10,17 @@ reason = "equivalent-mutant: the mutants of run and of pipe that turn check=Fals
 
 [[exception]]
 path = "src/checks/runtime/process.py"
-rule = "suspicious-subprocess-import"
+rule = "S404"
 reason = "shell-effect: the process helper's job is to run the program and argument list its caller supplies, and it holds no other logic"
 
 [[exception]]
 path = "src/checks/runtime/process.py"
-rule = "subprocess-without-shell-equals-true"
+rule = "S603"
 reason = "shell-effect: the process helper's job is to run the program and argument list its caller supplies, and it holds no other logic"
 
 [[exception]]
 path = "src/checks/rules/docs/doc_links.py"
-rule = "boolean-type-hint-positional-argument"
+rule = "FBT001"
 reason = "third-party-shape: markdown-it calls an inline rule callback with its lookahead flag as a positional bool"
 
 [[exception]]

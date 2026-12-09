@@ -1,0 +1,19 @@
+id: list-dict-keys
+language: python
+severity: error
+message: "`list(d.keys())` - use `list(d)`"
+metadata:
+  category: banned
+rule:
+  kind: call
+  all:
+  - has:
+      kind: identifier
+      regex: ^list$
+  - has:
+      kind: argument_list
+      has:
+        kind: call
+        has:
+          kind: attribute
+          regex: \.keys$

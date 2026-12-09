@@ -1,0 +1,19 @@
+id: list-map-filter
+language: python
+severity: error
+message: "`list(map(f, xs))` / `list(filter(p, xs))` - use a list comprehension"
+metadata:
+  category: banned
+rule:
+  kind: call
+  all:
+  - has:
+      kind: identifier
+      regex: ^list$
+  - has:
+      kind: argument_list
+      has:
+        kind: call
+        has:
+          kind: identifier
+          regex: ^(map|filter)$

@@ -10,13 +10,14 @@ from checks.base.exceptions import (
     EXCEPTION_DOCUMENT,
     EXCEPTIONS,
     RECORD_FORMAT,
+    RULES,
     Exceptions,
     Issue,
-    SlopKey,
+    RuleKey,
     load,
-    slop_definitions,
-    slop_rule_files,
-    slop_wanted,
+    rule_definitions,
+    rule_files,
+    rule_wanted,
 )
 from checks.base.git_index import project_ignored
 from checks.base.schema import Records, Wanted, recorded, sought
@@ -103,13 +104,18 @@ def snapshot_of(
     return Snapshot(policy.files, project, shared, resolved, records)
 
 
-def slop_files(
+def definition_files(
     policy: Policy, exceptions: Exceptions
-) -> FrozenOrderedDict[SlopKey, str]:
-    rules = policy.configuration.slop
+) -> FrozenOrderedDict[RuleKey, str]:
+    rules = policy.configuration.rule_folder
     if not rules:
         return FrozenOrderedDict()
-    return slop_rule_files(shared_path(policy, rules), exceptions)
+    banned = FrozenList(
+        entry.rule
+        for entry in exceptions.entries
+        if policy.configuration.rules.kind(entry.rule) == RULES
+    )
+    return rule_files(shared_path(policy, rules), banned)
 
 
 def paths(policy: Policy, exceptions: Exceptions) -> FrozenList[str]:
@@ -120,7 +126,7 @@ def paths(policy: Policy, exceptions: Exceptions) -> FrozenList[str]:
         *project_paths(policy.configuration, policy.files),
         *shared,
         *policy.resolved.values(),
-        *slop_files(policy, exceptions).values(),
+        *definition_files(policy, exceptions).values(),
     ))
 
 
@@ -190,7 +196,7 @@ def wanted(
     if not all(item in records for item in document):
         return asked
     exceptions = exceptions_of(texts, records)
-    return asked + slop_wanted(slop_files(policy, exceptions), texts)
+    return asked + rule_wanted(definition_files(policy, exceptions), texts)
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,7 +218,9 @@ def run(
         for issue in found
         if not exceptions.covers(issue.rule, issue.path)
     )
-    slop = slop_definitions(slop_files(policy, exceptions), texts, records)
+    defined = rule_definitions(
+        definition_files(policy, exceptions), texts, records
+    )
     source_issues = FrozenList((*judged.sourced, *debug_tag_issues(sources)))
     unchecked = FrozenList(
         path
@@ -231,7 +239,7 @@ def run(
             exceptions,
             policy.files,
             attributes,
-            slop,
+            defined,
         ),
         *stale_drift(exceptions, found),
         *judged.suppressed,

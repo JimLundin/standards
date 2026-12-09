@@ -258,4 +258,5 @@ RUST = Configuration(
     RUST_FILES,
     FrozenList((CARGO_FRAGMENT, CLIPPY_STANDARD)),
     RUST_RULES,
+    f"{CONFIG}/rules/rules",
 )

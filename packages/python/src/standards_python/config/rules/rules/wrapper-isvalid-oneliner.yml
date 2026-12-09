@@ -1,0 +1,17 @@
+id: wrapper-isvalid-oneliner
+language: python
+severity: error
+message: One-line is_valid_X wrapping a regex match/search/fullmatch adds no value
+metadata:
+  category: banned
+rule:
+  kind: function_definition
+  all:
+  - has:
+      kind: identifier
+      regex: "^is_valid"
+  - has:
+      kind: block
+      has:
+        kind: return_statement
+        regex: "bool\\(.*\\.(match|fullmatch|search)\\("

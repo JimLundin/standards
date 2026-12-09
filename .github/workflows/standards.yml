@@ -4,17 +4,11 @@ on:
   merge_group:
   push:
     branches: [main]
-  workflow_dispatch:
 
 permissions: {}
 
-concurrency:
-  group: standards-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  gate:
-    if: github.event_name == 'merge_group'
+  verify:
     name: gate / verdict
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -39,11 +33,4 @@ jobs:
           PYTHON: ${{ steps.pins.outputs.PYTHON }}
         run: uv python install "$PYTHON"
 
-      - run: uv run --frozen -q --all-packages --project checks python -I -m checks gate-all queue --verify
-
-  main:
-    if: github.event_name != 'merge_group' && github.ref == 'refs/heads/main'
-    permissions:
-      contents: write
-      actions: write
-    uses: ./.github/workflows/gate.yml
+      - run: uv run --frozen -q --all-packages --project checks python -I -m checks verify

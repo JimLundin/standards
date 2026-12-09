@@ -1,5 +1,5 @@
-from dataclasses import dataclass, field
-lazy from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+lazy from collections.abc import Callable, Iterable, Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -10,21 +10,12 @@ lazy from checks.plan.selection import Selection
 lazy from checks.plan.tools import Tool
 lazy from checks.rules.repository.drift import Snapshot
 
-type Write = Callable[[str], object]
-
 
 @dataclass(frozen=True, slots=True)
 class Readers:
     parse: Callable[[str, str], Source]
     findings: Callable[[Snapshot, Mapping[str, Source]], Iterable[Issue]]
     suppressions: Callable[[Mapping[str, Source], Exceptions], Iterable[Issue]]
-
-
-@dataclass(frozen=True, slots=True)
-class Subcommand:
-    name: str
-    summary: str
-    run: Callable[[Sequence[str], Write, Write], int]
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +32,6 @@ class Package:
         lambda _standards, _pins: None
     )
     suite_packages: bool = False
-    commands: FrozenList[Subcommand] = field(default_factory=FrozenList)
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,4 +42,3 @@ class Run:
     home: str
     pins: FrozenOrderedDict[str, str]
     logs: str
-    duplication_base: str | None = None

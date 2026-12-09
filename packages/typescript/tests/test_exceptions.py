@@ -1,4 +1,5 @@
 import pytest
+from checks.base.catalog import supported_kind
 from checks.base.values import required
 from ordered.types import FrozenOrderedDict
 
@@ -9,7 +10,7 @@ CATALOGS = FrozenOrderedDict({"typescript": TYPESCRIPT_RULES})
 
 def test_a_known_rule_is_exceptable_and_an_unknown_one_is_not() -> None:
     assert TYPESCRIPT_RULES.exceptable("lint/eslint/no-bitwise")
-    assert not TYPESCRIPT_RULES.exceptable("no-such-rule")
+    assert not supported_kind(TYPESCRIPT_RULES, "no-such-rule", ())
 
 
 @pytest.mark.parametrize(
@@ -30,7 +31,7 @@ def test_a_known_rule_is_exceptable_and_an_unknown_one_is_not() -> None:
         ("typescript", "purity:lodash", "purity"),
         ("typescript", "purity:@effect/platform-node/NodeRuntime", "purity"),
         ("typescript", "purity:", ""),
-        ("typescript", "slop:schema-any", "slop"),
+        ("typescript", "schema-any", "rules"),
         ("typescript", "workflows/shellcheck", "workflows"),
     ],
 )

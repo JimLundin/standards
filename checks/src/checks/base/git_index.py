@@ -1,6 +1,6 @@
 from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
-lazy from collections.abc import Container, Sequence
+lazy from collections.abc import Sequence
 
 from ordered.types import FrozenList
 
@@ -96,7 +96,3 @@ def listed(taken: Snapshot | None, globs: Sequence[str]) -> FrozenList[str]:
     if taken is None:
         return FrozenList()
     return matching(FrozenList(entry.path for entry in project(taken)), globs)
-
-
-def excluded(reference: str, references: Container[str]) -> FrozenList[str]:
-    return FrozenList((f"^{reference}",) if reference in references else ())

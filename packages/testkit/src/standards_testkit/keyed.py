@@ -44,7 +44,7 @@ def context(
 
 
 def unit(check: str, *tools: str) -> Unit:
-    return Unit(check, "commit", "project", TRUE, tools=FrozenList(tools))
+    return Unit(check, "project", TRUE, tools=FrozenList(tools))
 
 
 def labelled(found: Keys) -> FrozenOrderedDict[str, str]:

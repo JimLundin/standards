@@ -1,0 +1,22 @@
+id: manual-str-join
+language: python
+severity: error
+message: "building a string with `+=` in a loop - build it in one expression, `''.join(...)` over a generator"
+metadata:
+  category: banned
+rule:
+  kind: augmented_assignment
+  all:
+    - pattern: $S += $X
+    - has:
+        field: right
+        any:
+          - kind: string
+          - pattern: str($_)
+          - pattern: $_.format($$$)
+          - pattern: repr($_)
+    - inside:
+        stopBy: end
+        any:
+          - kind: for_statement
+          - kind: while_statement

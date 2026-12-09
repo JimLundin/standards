@@ -13,7 +13,7 @@ lazy from checks.rules.repository.policy import Policy
 lazy from ordered.types import FrozenList
 
 from standards_python.gates import python as python_gate
-from standards_python.rules import dependencies, purity, slop
+from standards_python.rules import banned, dependencies, purity
 from standards_python.rules import shell as python_shell
 from standards_python.rules import tool_config as python_tool_config
 from standards_python.rules import tool_output as python_output
@@ -44,10 +44,10 @@ def type_findings(report: str, root: str) -> FrozenList[Finding]:
     )
 
 
-def slop_run(
+def banned_run(
     report: str, files: Sequence[str], exceptions: Exceptions
 ) -> Outcome:
-    return slop.run(report, files, exceptions, known(ast_grep.wanted(report)))
+    return banned.run(report, files, exceptions, known(ast_grep.wanted(report)))
 
 
 def python_records(

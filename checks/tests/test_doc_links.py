@@ -206,7 +206,7 @@ def test_code_spans_resolve_from_the_root_the_doc_folder_or_a_bare_name() -> (
         "--config=gone/x.toml",
         "https://example.org/gone.md",
         "<part>/config.toml",
-        "slop:no-gone",
+        "no-gone",
         "PT009",
         "uv run gone/x.py",
         "/etc/gone.toml",

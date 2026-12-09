@@ -49,28 +49,6 @@ def resolved(directory: str, revision: str) -> str | None:
     return str(found.id)
 
 
-def root_of(directory: str) -> str | None:
-    repo = repository(directory)
-    if repo is None or repo.is_bare:
-        return None
-    return Path(repo.workdir).as_posix()
-
-
-def changed_since(root: str, commit: str) -> FrozenList[str]:
-    repo = pygit2.Repository(root)
-    tree = repo.revparse_single(commit).peel(pygit2.Tree)
-    staged = tree.diff_to_index(repo.index)
-    unstaged = repo.index.diff_to_workdir()
-    return FrozenList(
-        FrozenOrderedSet(
-            path
-            for diff in (staged, unstaged)
-            for delta in diff.deltas
-            for path in (str(delta.old_file.path), str(delta.new_file.path))
-        )
-    )
-
-
 def listed(root: str) -> FrozenList[str]:
     return FrozenList(
         FrozenOrderedSet(

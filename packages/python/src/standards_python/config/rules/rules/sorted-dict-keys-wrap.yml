@@ -1,0 +1,8 @@
+id: sorted-dict-keys-wrap
+language: python
+severity: error
+message: "`sorted(d.keys())` - use `sorted(d)`"
+metadata:
+  category: banned
+rule:
+  pattern: sorted($DICT.keys())

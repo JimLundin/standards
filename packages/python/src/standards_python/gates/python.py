@@ -72,7 +72,13 @@ from standards_python.gates.sourced import (
     sourced,
 )
 from standards_python.gates.workspace import dependencies, pure, purity_inputs
-from standards_python.rules import immutability, policy, purity, pyproject, slop
+from standards_python.rules import (
+    banned,
+    immutability,
+    policy,
+    purity,
+    pyproject,
+)
 from standards_python.rules import shell as python_shell
 from standards_python.rules import structure as structure_rule
 from standards_python.rules.dependencies import (
@@ -87,8 +93,8 @@ from standards_python.rules.dependencies import (
 from standards_python.rules.drift import (
     PYTHON,
     PYTHON_STANDARD,
-    SLOP_CONFIG,
-    SLOP_CORE_CONFIG,
+    RULES_CONFIG,
+    RULES_CORE_CONFIG,
     python_drift,
     python_wanted,
 )
@@ -419,7 +425,6 @@ def typed(files: Sequence[str], context: Context, _: Sequence[str]) -> Verdict:
 def types(context: Context, files: Sequence[str]) -> Unit:
     return Unit(
         "types",
-        "commit",
         "project",
         partial(typed, files) if locked(context) else NO_LOCK,
         tools=FrozenList(("BASEDPYRIGHT",)),
@@ -484,29 +489,18 @@ def pytested(
 
 
 @stopping
-def tested(context: Context, _: Sequence[str]) -> Verdict:
-    pytested(context, "test", (), ())
-    return Verdict("passed")
-
-
-@stopping
 def measured(context: Context, _: Sequence[str]) -> Verdict:
-    pytested(
-        context, "test-release", ("coverage", "run", "-m"), thorough(context)
-    )
+    pytested(context, "test", ("coverage", "run", "-m"), thorough(context))
     status = executed(
-        context, "test-release", (*UV_RUN, "python", "-m", "coverage", "report")
+        context, "test", (*UV_RUN, "python", "-m", "coverage", "report")
     )
     return Verdict("passed" if status == 0 else "failed")
 
 
 def tests(context: Context) -> FrozenList[Unit]:
     if not locked(context):
-        return FrozenList((Unit("test", "step", "project", NO_LOCK),))
-    return FrozenList((
-        Unit("test", "step", "project", tested, last="step"),
-        Unit("test-release", "release", "project", measured),
-    ))
+        return FrozenList((Unit("test", "project", NO_LOCK),))
+    return FrozenList((Unit("test", "project", measured),))
 
 
 def survived(
@@ -636,7 +630,6 @@ def mutation(context: Context, sources: Sequence[str]) -> FrozenList[Unit]:
     return FrozenList((
         Unit(
             "mutation",
-            "release",
             "modules",
             partial(mutated, sources) if locked(context) else NO_LOCK,
             packages=FrozenList(sources),
@@ -660,7 +653,6 @@ def rule_unit(check: str, row: Rule[SourceJudge], found: Sides) -> Unit:
     files = found.sources if row.side == "sources" else found.files
     return Unit(
         check,
-        row.tier,
         row.scope,
         partial(checked, check, row.judge, files),
         side=row.side,
@@ -668,11 +660,11 @@ def rule_unit(check: str, row: Rule[SourceJudge], found: Sides) -> Unit:
     )
 
 
-def slop_scans(files: Sequence[str], context: Context) -> FrozenList[Scan]:
+def rule_scans(files: Sequence[str], context: Context) -> FrozenList[Scan]:
     return FrozenList((
-        Scan(Path(HOME, SLOP_CONFIG).as_posix(), FrozenList(files)),
+        Scan(Path(HOME, RULES_CONFIG).as_posix(), FrozenList(files)),
         Scan(
-            Path(HOME, SLOP_CORE_CONFIG).as_posix(),
+            Path(HOME, RULES_CORE_CONFIG).as_posix(),
             purity.core_paths(pyproject_at(context.project), files),
         ),
     ))
@@ -682,11 +674,11 @@ def slop_scans(files: Sequence[str], context: Context) -> FrozenList[Scan]:
 def scanned(
     files: Sequence[str], context: Context, _: Sequence[str]
 ) -> Verdict:
-    report = ast_grep_report(context, slop_scans(files, context))
+    report = ast_grep_report(context, rule_scans(files, context))
     return ruled(
         context,
-        "slop",
-        lambda: slop.run(
+        "rules",
+        lambda: banned.run(
             report,
             files,
             exceptions_at(context.project),
@@ -806,7 +798,6 @@ def swept(
 def unused_unit(check: str, side: Side, files: Sequence[str]) -> Unit:
     return Unit(
         check,
-        "commit",
         "project",
         partial(swept, check, side, files),
         tools=FrozenList(("VULTURE",)),
@@ -840,7 +831,6 @@ def imports(context: Context) -> FrozenList[Unit]:
     return FrozenList((
         Unit(
             "imports",
-            "commit",
             "project",
             Command(argv),
             tools=FrozenList(("IMPORT_LINTER",)),
@@ -866,16 +856,9 @@ def units(context: Context) -> FrozenList[Unit]:
             partial(policed, STANDARD_POLICY, KINDS),
             partial(scanned, found.files),
         ),
-        Unit(
-            "format",
-            "commit",
-            "project",
-            formatted,
-            tools=FrozenList(("RUFF",)),
-        ),
+        Unit("format", "project", formatted, tools=FrozenList(("RUFF",))),
         Unit(
             "lint",
-            "commit",
             "project",
             partial(linted, found.files),
             tools=FrozenList(("RUFF",)),

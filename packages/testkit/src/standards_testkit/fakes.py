@@ -34,13 +34,22 @@ class Told:
             (told.unit, told.scope, told.status) for told in self.units
         )
 
+    def missing(self) -> FrozenList[str]:
+        return FrozenList(
+            where
+            for line in self.stderr.splitlines()
+            for where, _, _ in (
+                line.removeprefix("no pass for ").partition(" at key "),
+            )
+        )
+
 
 def installed(program: str, _: object) -> bool:
     return program != ABSENT
 
 
 def unit(check: str, command: Command = PASS) -> Unit:
-    return Unit(check, "commit", "project", command)
+    return Unit(check, "project", command)
 
 
 def digests(
@@ -68,7 +77,7 @@ def edited(argv: Sequence[str]) -> FrozenList[str]:
 
 
 def chosen(selection: Selection | None) -> Selection:
-    return selection or Selection("commit")
+    return selection or Selection()
 
 
 def path_of(path: PurePath | str | None) -> str:

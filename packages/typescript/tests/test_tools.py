@@ -2,24 +2,21 @@ lazy from pathlib import Path
 
 import pytest
 from checks.base.values import required
-from checks.cli import gate_tools, package_of
-from checks.runtime.pins import read_pins, unpinned
+from checks.cli import package_of
+from checks.runtime.pins import RUNTIME, read_pins, unpinned
 from ordered.types import FrozenList
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.worktrees import write
 lazy from checks.base.sides import Language
-lazy from checks.plan.results import Tier
 
 from standards_typescript.gates import typescript
 
 MEASURED = (STANDARDS / "packages/typescript/config/measure").as_posix()
 
 
-def pins_checked(language: Language, tier: Tier) -> FrozenList[str]:
-    return FrozenList(
-        tool.pin
-        for tool in gate_tools(package_of(language), tier, STANDARDS, MEASURED)
-    )
+def pins_checked(language: Language) -> FrozenList[str]:
+    declared = package_of(language).tools(STANDARDS.as_posix(), MEASURED)
+    return FrozenList(tool.pin for tool in (*RUNTIME, *declared))
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
@@ -38,8 +35,8 @@ STRYKER = (
 )
 
 
-def test_the_gate_checks_the_pins_its_tier_runs() -> None:
-    step_typescript = (
+def test_the_run_checks_the_pins_of_every_tool() -> None:
+    assert pins_checked("typescript") == (
         "UV",
         "PYTHON",
         "NODE",
@@ -47,11 +44,6 @@ def test_the_gate_checks_the_pins_its_tier_runs() -> None:
         "VITEST",
         "EFFECT",
         "EFFECT",
-    )
-    assert pins_checked("typescript", "commit") == step_typescript[:4]
-    assert pins_checked("typescript", "step") == step_typescript
-    assert pins_checked("typescript", "release") == (
-        *step_typescript,
         "STRYKER",
         "SCC",
     )

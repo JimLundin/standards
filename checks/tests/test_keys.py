@@ -41,18 +41,14 @@ NAMED = (
     'names = ["helper"]\nreason = "r"\n'
 )
 READING_SUITES = """
-[[suite]]
+[[check]]
 name = "cases"
 command = ["true"]
 reads = ["outside.txt"]
-[[suite.when]]
-tier = "commit"
 
-[[suite]]
+[[check]]
 name = "own"
 command = ["true"]
-[[suite.when]]
-tier = "commit"
 """
 
 
@@ -87,11 +83,10 @@ def python_keys(
 PYTHON_UNITS = (
     unit("format", "RUFF"),
     unit("lint"),
-    Unit("unused", "commit", "project", TRUE, side="sources"),
-    Unit("unused-tests", "commit", "project", TRUE, side="tests"),
+    Unit("unused", "project", TRUE, side="sources"),
+    Unit("unused-tests", "project", TRUE, side="tests"),
     Unit(
         "workflows",
-        "commit",
         "project",
         TRUE,
         tools=FrozenList(("ACTIONLINT", "SHELLCHECK")),
@@ -163,13 +158,12 @@ def untaken(_: Context) -> str | None:
 def test_a_fingerprint_takes_the_place_of_the_pins_or_the_listing() -> None:
     versioned = Unit(
         "duplication",
-        "commit",
         "project",
         TRUE,
         tools=FrozenList(("RUFF",)),
         version=base,
     )
-    fed = Unit("format", "commit", "project", TRUE, inputs=owned)
+    fed = Unit("format", "project", TRUE, inputs=owned)
     found = labelled(
         keys(facts(), context(PYTHON_FILES), (versioned, fed), NO_SUITES)
     )
@@ -186,8 +180,8 @@ def test_a_fingerprint_takes_the_place_of_the_pins_or_the_listing() -> None:
 
 def test_a_fingerprint_that_cannot_be_taken_is_an_error_with_no_keys() -> None:
     for broken in (
-        Unit("mode", "commit", "project", TRUE, version=untaken),
-        Unit("format", "commit", "project", TRUE, inputs=untaken),
+        Unit("mode", "project", TRUE, version=untaken),
+        Unit("format", "project", TRUE, inputs=untaken),
     ):
         found = keys(
             facts(), context(PYTHON_FILES), (unit("lint"), broken), NO_SUITES
@@ -202,7 +196,7 @@ def test_a_fingerprint_that_cannot_be_taken_is_an_error_with_no_keys() -> None:
 
 
 def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
-    declared = Unit("types", "commit", "project", Verdict("skipped", "none"))
+    declared = Unit("types", "project", Verdict("skipped", "none"))
     found = keys(
         facts(), context(PYTHON_FILES), (declared, unit("lint")), NO_SUITES
     )
@@ -241,7 +235,6 @@ def test_planning_the_runtime_and_the_command_line_name_no_language() -> None:
 def test_module_units_key_each_module_with_their_tools() -> None:
     mutation = Unit(
         "mutation",
-        "commit",
         "modules",
         TRUE,
         tools=FrozenList(("RUFF",)),
@@ -271,7 +264,6 @@ def test_module_units_key_each_module_with_their_tools() -> None:
 def sourced(inputs: str | None) -> Unit:
     return Unit(
         "api",
-        "commit",
         "project",
         TRUE,
         tools=FrozenList(("NODE",)),
@@ -327,30 +319,20 @@ PACKAGES = FrozenOrderedDict({
     "app": "app inputs",
 })
 PACKAGE_SUITES = """
-[[suite]]
+[[check]]
 name = "wasm"
 command = ["tools/wasm.sh"]
 tools = ["NODE"]
 owns = ["web/**"]
-[[suite.when]]
-tier = "commit"
 packages = ["client"]
-
-[[suite]]
-name = "browser"
-command = ["tools/e2e.sh"]
-[[suite.when]]
-tier = "release"
 """
 
 
 def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
     loaded = load(PACKAGE_SUITES, "rust", FrozenList(PACKAGES), ("NODE",))
     declared = (
-        Unit("lint", "commit", "packages", TRUE, tools=FrozenList(("NODE",))),
-        Unit(
-            "core", "commit", "packages", TRUE, packages=FrozenList(("proto",))
-        ),
+        Unit("lint", "packages", TRUE, tools=FrozenList(("NODE",))),
+        Unit("core", "packages", TRUE, packages=FrozenList(("proto",))),
     )
     given = replace(facts("rust"), packages=PACKAGES)
     found = labelled(keys(given, context(PYTHON_FILES), declared, loaded))
@@ -359,8 +341,7 @@ def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
         "rust", "tree", "uv 0.13.8", FrozenOrderedDict({"lint": "26.13.1"})
     )
     listed = files(PYTHON_FILES)
-    wasm, _ = loaded.entries
-    (trigger,) = wasm.triggers
+    (wasm,) = loaded.entries
     assert found == {
         **{
             f"lint {name}": units.key(linted, "lint", name, inputs)
@@ -372,9 +353,7 @@ def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
             "suite tools/wasm.sh",
             "wasm",
             units.digest((
-                units.suite_inputs(
-                    (trigger,), ("web/**",), listed, PACKAGES, ("NODE=26.13.1",)
-                ),
+                units.suite_inputs(wasm, listed, PACKAGES, ("NODE=26.13.1",)),
                 units.read_by_globs(listed, ()),
             )),
         ),
@@ -412,8 +391,8 @@ def coded(
         FrozenOrderedSet((TEST,)),
         ("checks.runtime.runner",),
     )
-    rule = Unit("rule", "commit", "project", TRUE, inputs=ruled)
-    tool = Unit("tool", "commit", "project", TRUE)
+    rule = Unit("rule", "project", TRUE, inputs=ruled)
+    tool = Unit("tool", "project", TRUE)
     found = keys(
         replace(facts(), code=code, gate=FrozenList((ruled.__module__,))),
         context(PYTHON_FILES),
@@ -473,7 +452,6 @@ def test_a_unit_s_callables_are_its_step_and_every_function_it_names() -> None:
     sources = Sources("host", probed, partial(probed), partial(ruled))
     full = Unit(
         "rule",
-        "commit",
         "project",
         stepped,
         version=partial(ruled),
@@ -490,8 +468,6 @@ def test_a_unit_s_callables_are_its_step_and_every_function_it_names() -> None:
         sources.proven,
         sources.inputs,
     ]
-    assert list(callables(Unit("rule", "commit", "project", TRUE))) == []
-    verdict = Unit(
-        "rule", "commit", "project", Verdict("skipped"), inputs=ruled
-    )
+    assert list(callables(Unit("rule", "project", TRUE))) == []
+    verdict = Unit("rule", "project", Verdict("skipped"), inputs=ruled)
     assert list(callables(verdict)) == [ruled]

@@ -1,0 +1,16 @@
+id: chained-dict-get
+language: python
+severity: error
+message: "`.get().get()` chain - extract helper or use `operator.itemgetter` / try-except KeyError"
+metadata:
+  category: banned
+rule:
+  kind: call
+  has:
+    kind: attribute
+    has:
+      kind: call
+      has:
+        kind: attribute
+        regex: \.get$
+    regex: \.get$

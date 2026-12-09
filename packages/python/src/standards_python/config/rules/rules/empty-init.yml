@@ -1,0 +1,16 @@
+id: empty-init
+language: python
+severity: error
+message: "Empty `__init__` - delete it, Python provides a default constructor"
+metadata:
+  category: banned
+rule:
+  kind: function_definition
+  all:
+  - has:
+      kind: identifier
+      regex: ^__init__$
+  - has:
+      kind: block
+      has:
+        kind: pass_statement

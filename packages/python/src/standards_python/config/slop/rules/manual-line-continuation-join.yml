@@ -1,8 +1,0 @@
-id: manual-line-continuation-join
-language: python
-severity: error
-message: "`line += ' ' + part` in loop - collect parts into a list then `' '.join(parts)`"
-metadata:
-  category: slop
-rule:
-  pattern: $LINE += " " + $PART

@@ -6,8 +6,10 @@ lazy from collections.abc import Mapping
 
 import pytest
 from checks.base.values import Verdict, required
-from checks.cli import gate
+from checks.cli import checked
+from checks.plan.parts import Part
 from checks.runtime.cache import cache_root
+from checks.runtime.pins import read_pins
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.gates import PINS, at_pins
 from standards_testkit.helpers import STANDARDS, decode_json
@@ -43,8 +45,6 @@ mkdir -p "$prefix/node_modules"
 echo "npm said ${NPM_STATUS:-0}"
 exit "${NPM_STATUS:-0}"
 """
-
-ERROR_PLAN = '{"status": "error", "missing": [], "checks": [], "suites": []}\n'
 
 
 def real_lock() -> ToolsLock:
@@ -89,7 +89,7 @@ def npm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     calls = tmp_path / "calls"
     monkeypatch.setenv("PATH", f"{bin_folder}{os.pathsep}/usr/bin:/bin")
     monkeypatch.setenv("CALLS", str(calls))
-    monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     return calls
 
 
@@ -168,7 +168,7 @@ def test_the_tools_install_once_into_the_folder_of_the_lock_hash(
     home: Path, npm: Path, tmp_path: Path
 ) -> None:
     digest = sha256((home / TOOLS / LOCK).read_bytes()).hexdigest()[:16]
-    folder = tmp_path / "cache" / "typescript-tools" / digest
+    folder = tmp_path / "cache" / "standards" / "typescript-tools" / digest
     assert tools_folder(str(home)) == folder
     log = tmp_path / "npm.log"
     assert installed_tools(str(home), str(log)) == folder
@@ -214,7 +214,7 @@ def test_without_npm_the_install_is_skipped_with_a_fix(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("PATH", str(tmp_path / "nothing"))
-    monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     found = installed_tools(str(home), str(tmp_path / "log"))
     assert isinstance(found, Verdict)
     assert (found.status, found.reason) == ("skipped", "npm not installed")
@@ -226,7 +226,7 @@ def test_an_install_into_a_cache_it_cannot_write_names_the_cache(
     home: Path, npm: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     write(tmp_path, {"blocked": ""})
-    monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "blocked"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "blocked"))
     with pytest.raises(OSError, match="blocked"):
         _ = installed_tools(str(home), str(tmp_path / "log"))
     assert not npm.exists()
@@ -252,31 +252,16 @@ def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     off_pin_knip(home, tmp_path, monkeypatch)
-    assert gate(("typescript", "--verify")) == 2
+    pins = read_pins(home)
+    assert checked(Part("typescript", "."), "run", home, pins) == 2
     captured = capsys.readouterr()
     assert not captured.out
-    assert f"not KNIP=0.0.1 from {home / 'tools.env'}" in captured.err
-
-
-def test_a_lock_off_its_pins_answers_the_verification_plan_with_an_error(
-    home: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    off_pin_knip(home, tmp_path, monkeypatch)
-    assert gate(("typescript", "--verify-plan")) == 2
-    captured = capsys.readouterr()
-    assert captured.out == ERROR_PLAN
     assert f"not KNIP=0.0.1 from {home / 'tools.env'}" in captured.err
 
 
 def test_the_cache_root_follows_the_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("STANDARDS_CACHE", str(tmp_path / "set"))
-    assert cache_root() == tmp_path / "set"
-    monkeypatch.delenv("STANDARDS_CACHE")
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     assert cache_root() == tmp_path / "xdg" / "standards"

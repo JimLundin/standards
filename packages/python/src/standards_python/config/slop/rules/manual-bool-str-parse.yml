@@ -1,9 +1,0 @@
-id: manual-bool-str-parse
-language: python
-severity: error
-message: "`if s == 'true': ... elif s == 'false': ...` - use `{'true': True, 'false': False}.get(s)`"
-metadata:
-  category: slop
-rule:
-  pattern: "if $VAL == 'true':\n    $OUT = True\nelif $VAL == 'false':\n    $OUT =\
-    \ False\n"

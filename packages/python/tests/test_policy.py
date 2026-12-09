@@ -103,56 +103,56 @@ def test_policy_reports_a_comment_as_a_finding_at_its_line() -> None:
     )
 
 
-def test_paths_name_the_definitions_of_excepted_slop_rules() -> None:
+def test_paths_name_the_definitions_of_excepted_rule_rules() -> None:
     texts = {
-        "exceptions.toml": entry("src/a.py", "slop:for-range-len")
+        "exceptions.toml": entry("src/a.py", "for-range-len")
         + entry("src/a.py", "STR001")
-        + entry("src/a.py", "slop:no-such-rule")
-        + entry("src/b.py", "slop:for-range-len")
+        + entry("src/a.py", "no-such-rule")
+        + entry("src/b.py", "for-range-len")
     }
     policy = Policy(PYTHON, STD, FrozenList(("src/a.py",)))
     found = paths(policy, load(required(texts, "exceptions.toml")))
     assert found[-2:] == (
-        f"{PY}/config/slop/rules/for-range-len.yml",
-        f"{PY}/config/slop/rules/no-such-rule.yml",
+        f"{PY}/config/rules/rules/for-range-len.yml",
+        f"{PY}/config/rules/rules/no-such-rule.yml",
     )
 
 
 @pytest.mark.parametrize(
     "rule_id", ["for-range-len", "'for-range-len'", '"for-range-len"']
 )
-def test_policy_validates_slop_and_structure_rules_against_their_definitions(
+def test_policy_validates_rule_and_structure_rules_against_their_definitions(
     rule_id: str,
 ) -> None:
     texts = {
-        "exceptions.toml": entry("src/a.py", "slop:for-range-len")
-        + entry("src/a.py", "slop:no-such-rule")
+        "exceptions.toml": entry("src/a.py", "for-range-len")
+        + entry("src/a.py", "no-such-rule")
         + entry("src/a.py", "STR001")
         + entry("src/a.py", "STR002:Class.method")
         + entry("src/a.py", "STR009"),
         "src/a.py": "x = 1\n",
-        f"{PY}/config/slop/rules/for-range-len.yml": f"id: {rule_id}\nseverity: warning\n",
+        f"{PY}/config/rules/rules/for-range-len.yml": f"id: {rule_id}\nseverity: warning\n",
     }
     outcome = run(Policy(PYTHON, STD, FrozenList(("src/a.py",))), texts)
     assert lines(outcome) == (
-        f"exceptions.toml (src/a.py, slop:no-such-rule): {UNKNOWN_PYTHON}",
+        f"exceptions.toml (src/a.py, no-such-rule): {UNKNOWN_PYTHON}",
         f"exceptions.toml (src/a.py, STR009): {UNKNOWN_PYTHON}",
         "Found 2 issues",
     )
 
 
-def test_policy_validates_slop_and_structure_paths() -> None:
+def test_policy_validates_rule_and_structure_paths() -> None:
     texts = {
-        "exceptions.toml": entry("src/a.py", "slop:for-range-len")
+        "exceptions.toml": entry("src/a.py", "for-range-len")
         + entry("src/a.py", "STR001")
-        + entry("gone.py", "slop:for-range-len")
+        + entry("gone.py", "for-range-len")
         + entry("gone.py", "STR002"),
         "src/a.py": "x = 1\n",
-        f"{PY}/config/slop/rules/for-range-len.yml": "id: for-range-len\n",
+        f"{PY}/config/rules/rules/for-range-len.yml": "id: for-range-len\n",
     }
     outcome = run(Policy(PYTHON, STD, FrozenList(("src/a.py",))), texts)
     assert lines(outcome) == (
-        f"exceptions.toml (gone.py, slop:for-range-len): {UNTRACKED}",
+        f"exceptions.toml (gone.py, for-range-len): {UNTRACKED}",
         f"exceptions.toml (gone.py, STR002): {UNTRACKED}",
         "Found 2 issues",
     )
@@ -196,18 +196,18 @@ def test_a_drift_exception_that_covers_no_drift_fails_as_stale() -> None:
         "id: 1\n",
     ],
 )
-def test_policy_rejects_a_slop_definition_without_the_excepted_id(
+def test_policy_rejects_a_rule_definition_without_the_excepted_id(
     definition: str,
 ) -> None:
     texts = {
-        "exceptions.toml": entry("src/a.py", "slop:for-range-len"),
+        "exceptions.toml": entry("src/a.py", "for-range-len"),
         "src/a.py": "x = 1\n",
-        f"{PY}/config/slop/rules/for-range-len.yml": definition,
+        f"{PY}/config/rules/rules/for-range-len.yml": definition,
     }
     assert lines(
         run(Policy(PYTHON, STD, FrozenList(("src/a.py",))), texts)
     ) == (
-        f"exceptions.toml (src/a.py, slop:for-range-len): {UNKNOWN_PYTHON}",
+        f"exceptions.toml (src/a.py, for-range-len): {UNKNOWN_PYTHON}",
         "Found 1 issues",
     )
 
@@ -215,7 +215,7 @@ def test_policy_rejects_a_slop_definition_without_the_excepted_id(
 def test_policy_rejects_malformed_reserved_python_keys() -> None:
     notes = {
         "exceptions.toml": entry("src/a.py", "STR001:")
-        + entry("src/a.py", "slop:bogus.rule")
+        + entry("src/a.py", "bogus.rule")
         + entry("src/a.py", "E501")
         + entry("src/a.py", "simplify-boolean-expression"),
         "src/a.py": "x = 1\n",
@@ -224,8 +224,9 @@ def test_policy_rejects_malformed_reserved_python_keys() -> None:
         run(Policy(PYTHON, STD, FrozenList(("src/a.py",))), notes)
     ) == (
         f"exceptions.toml (src/a.py, STR001:): {UNKNOWN_PYTHON}",
-        f"exceptions.toml (src/a.py, slop:bogus.rule): {UNKNOWN_PYTHON}",
-        "Found 2 issues",
+        f"exceptions.toml (src/a.py, bogus.rule): {UNKNOWN_PYTHON}",
+        f"exceptions.toml (src/a.py, simplify-boolean-expression): {UNKNOWN_PYTHON}",
+        "Found 3 issues",
     )
 
 
@@ -238,13 +239,13 @@ def test_a_comment_exception_covers_a_path_holding_a_colon() -> None:
     assert outcome == Outcome(FrozenList(("All checks passed",)), 0)
 
 
-def test_python_flaky_exceptions_are_tracked_paths() -> None:
+def test_python_has_no_flaky_rule() -> None:
     python = run(
         Policy(PYTHON, STD, FrozenList()),
         {"exceptions.toml": entry("test_x", "flaky")},
     )
     first_line, *_ = lines(python)
-    assert first_line == (f"exceptions.toml (test_x, flaky): {UNTRACKED}")
+    assert first_line == f"exceptions.toml (test_x, flaky): {UNKNOWN_PYTHON}"
 
 
 def drift_excepted(rule: str, texts: Mapping[str, str]) -> FrozenList[str]:

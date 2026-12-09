@@ -15,7 +15,6 @@ from standards_testkit.unit_keys import ROOT, Given, snapshot
 def facts(language: Language = "python", **given: str) -> Facts:
     return Facts(
         language=language,
-        tier="commit",
         standards="tree",
         toolchain="uv 0.13.8",
         generated=given.get("generated", ""),
@@ -33,7 +32,6 @@ def labelled(
     )
     facts = Facts(
         given.language,
-        given.tier,
         given.standards,
         given.toolchain,
         given.generated,

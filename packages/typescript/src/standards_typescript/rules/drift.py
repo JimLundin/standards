@@ -392,6 +392,7 @@ TYPESCRIPT = Configuration(
         f"{CONFIG}/vitest.config.ts",
     )),
     TYPESCRIPT_RULES,
+    f"{CONFIG}/rules/rules",
 )
 
 

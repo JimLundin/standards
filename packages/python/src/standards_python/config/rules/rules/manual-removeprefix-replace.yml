@@ -1,0 +1,8 @@
+id: manual-removeprefix-replace
+language: python
+severity: error
+message: s.replace(p, '') if s.startswith(p) else s - use str.removeprefix
+metadata:
+  category: banned
+rule:
+  pattern: "$S.replace($P, $EMPTY) if $S.startswith($P) else $S"

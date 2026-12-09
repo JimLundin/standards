@@ -72,10 +72,5 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
         app.key: "rust test app",
     }
     assert (found.status, found.run.status) == (1, "failed")
-    again = gated(work, gate, Selection("commit", "verify"))
-    assert again.statuses() == (
-        ("test", "proto", "recorded"),
-        ("test", "client", "unproven"),
-        ("test", "home", "unproven"),
-        ("test", "app", "recorded"),
-    )
+    again = gated(work, gate, Selection("verify"))
+    assert again.missing() == ("test in client", "test in home")
