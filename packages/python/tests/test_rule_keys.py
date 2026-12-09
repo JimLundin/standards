@@ -8,6 +8,7 @@ from checks.plan import units
 from checks.plan.keys import keys
 from checks.runtime.keying import RUNNER
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_testkit.gates import context as context_of
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.keyed import NO_SUITES, context, files, labelled
 from standards_testkit.planned import config_keys, facts
@@ -116,25 +117,23 @@ def home(*names: str) -> FrozenOrderedDict[str, str]:
     })
 
 
-
 def test_a_rule_added_at_home_keys_only_the_checks_that_read_rules(
     tmp_path: Path,
 ) -> None:
-    root = project(tmp_path)
-    merged = config_keys(LANGUAGE, root, home("bool", "alpha", "beta"))
+    given = context_of(project(tmp_path))
+    merged = config_keys(LANGUAGE, given, home("bool", "alpha", "beta"))
     for branch in (home("bool"), home("bool", "alpha"), home("bool", "beta")):
-        assert changed_keys(config_keys(LANGUAGE, root, branch), merged) == (
+        assert changed_keys(config_keys(LANGUAGE, given, branch), merged) == (
             "exceptions .",
             "rules .",
         )
 
 
 def test_the_ruff_profile_keys_the_checks_that_read_it(tmp_path: Path) -> None:
-    root = project(tmp_path)
+    given = context_of(project(tmp_path))
     before = home("bool")
     profile = {**before, f"{PACKAGE}/config/pyproject.toml": "c4"}
-    assert changed_keys(config_keys(LANGUAGE, root, before), config_keys(LANGUAGE, root, profile)) == (
-        "exceptions .",
-        "format .",
-        "lint .",
-    )
+    assert changed_keys(
+        config_keys(LANGUAGE, given, before),
+        config_keys(LANGUAGE, given, profile),
+    ) == ("exceptions .", "format .", "lint .")

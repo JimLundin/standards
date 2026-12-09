@@ -5,8 +5,8 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.exceptions import UNUSED, load, mixed_unused, named
 from checks.base import ast_grep
+from checks.base.exceptions import UNUSED, load, mixed_unused, named
 from checks.base.git_index import File, project, project_entries
 from checks.base.values import Verdict, required
 from checks.plan import units

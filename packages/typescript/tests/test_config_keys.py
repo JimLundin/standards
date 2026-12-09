@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import Final
 
 from ordered.types import FrozenOrderedDict
+from standards_testkit.gates import context as context_of
 from standards_testkit.planned import config_keys
 from standards_testkit.unit_keys import changed_keys
 from standards_testkit.worktrees import repository, tracked, write
@@ -27,9 +28,14 @@ def test_a_rule_added_at_home_keys_only_the_checks_that_read_rules(
     root = repository(tmp_path)
     write(root, {"package.json": "{}\n", "src/app.ts": ""})
     tracked(root)
-    merged = config_keys(LANGUAGE, root, home("throw", "alpha", "beta"))
-    for branch in (home("throw"), home("throw", "alpha"), home("throw", "beta")):
-        assert changed_keys(config_keys(LANGUAGE, root, branch), merged) == (
+    given = context_of(root)
+    merged = config_keys(LANGUAGE, given, home("throw", "alpha", "beta"))
+    for branch in (
+        home("throw"),
+        home("throw", "alpha"),
+        home("throw", "beta"),
+    ):
+        assert changed_keys(config_keys(LANGUAGE, given, branch), merged) == (
             "exceptions .",
             "rules .",
         )

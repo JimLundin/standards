@@ -1,6 +1,5 @@
 from dataclasses import replace
 lazy from collections.abc import Mapping, Sequence
-lazy from pathlib import Path
 
 from checks.plan import declaration
 from checks.plan.keys import Facts, keys
@@ -11,7 +10,7 @@ lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Unit
 lazy from checks.runtime.package import Package
 
-from standards_testkit import gates, keyed
+from standards_testkit import keyed
 from standards_testkit.helpers import exception_document, load_suites
 from standards_testkit.unit_keys import ROOT, Given, snapshot
 
@@ -49,9 +48,8 @@ def labelled(
 
 
 def config_keys(
-    package: Package, root: Path, standards: Mapping[str, str]
+    package: Package, given: declaration.Context, standards: Mapping[str, str]
 ) -> FrozenOrderedDict[str, str]:
-    given = gates.context(root)
     found, config = config_split(keyed.files(standards), package.config)
     owned = replace(
         facts(), language=package.language, standards=found, config=config
