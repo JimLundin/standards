@@ -193,8 +193,8 @@ def policed(
 def fetch(context: Context, name: str) -> None:
     pin = required(context.pins, required(FETCHED, name))
     status = captured(
+        context,
         ("uvx", "-q", "--from", f"{name}-py=={pin}", name, "--version"),
-        context.project,
         str(Path(context.logs, f"{name}.version")),
         log_of(context, "workflows"),
     )
@@ -210,6 +210,7 @@ def linted(context: Context, paths: Sequence[str]) -> str:
     errors = Path(context.logs, "actionlint.jsonl")
     _ = config.write_bytes(b"")
     status = captured(
+        context,
         (
             "uvx",
             "-q",
@@ -226,7 +227,6 @@ def linted(context: Context, paths: Sequence[str]) -> str:
             ERRORS_AS_JSON,
             *paths,
         ),
-        context.project,
         str(errors),
         log_of(context, "workflows"),
     )
@@ -539,6 +539,7 @@ def written_in(context: Context, language: Language) -> FrozenList[str]:
 def scan_report(context: Context, number: int, scan: Scan) -> str:
     output = Path(context.logs, f"ast-grep-{number}.jsonl")
     status = captured(
+        context,
         (
             "uvx",
             "-q",
@@ -553,7 +554,6 @@ def scan_report(context: Context, number: int, scan: Scan) -> str:
             "--",
             *scan.files,
         ),
-        context.project,
         str(output),
         log_of(context, RULES),
     )
@@ -595,7 +595,7 @@ def scanned(scans: Scans, context: Context, _: Sequence[str]) -> Verdict:
 
 def into(context: Context, check: str, name: str, argv: Sequence[str]) -> int:
     output = str(Path(context.logs, name))
-    return captured(argv, context.project, output, log_of(context, check))
+    return captured(context, argv, output, log_of(context, check))
 
 
 def repository_units(

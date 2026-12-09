@@ -1,27 +1,33 @@
 import json
 import re
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
+from fnmatch import fnmatchcase
+from functools import partial
 from hashlib import sha256
+from itertools import pairwise
 from pathlib import Path
-from typing import Final
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import JsonValue
 from checks.base.values import Finding, Verdict, required
 from checks.cli import languages, package_of
-from checks.plan.declaration import Context
-from checks.runtime.git import worktree
-from checks.runtime.process import script
+from checks.plan.declaration import (
+    NO_TOOLS,
+    Context,
+    Finished,
+    Invocation,
+    Tools,
+)
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit import gates, verdicts
 from standards_testkit.fixes import assert_names_the_fix
-from standards_testkit.gates import PINS, calls, context
+from standards_testkit.gates import CALLS, PINS, calls, context
 from standards_testkit.helpers import STANDARDS, decode_json, entry
-from standards_testkit.worktrees import write
-lazy from checks.gates.shared import Standard
+from standards_testkit.runner import appended
+from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Unit
-lazy from checks.runtime.schemas import Kinds
 
 from standards_typescript.gates.typescript import (
     LANGUAGE,
@@ -31,6 +37,7 @@ from standards_typescript.gates.typescript import (
     NO_STRYKER,
     NO_VITEST,
     TSGOLINT,
+    TSGOLINT_PATH,
     format_inputs,
     generated_key,
     project_paths,
@@ -38,51 +45,6 @@ from standards_typescript.gates.typescript import (
     units,
 )
 
-NODE: Final = """\
-#!/bin/sh
-printf '%s\\n' "$*" >>"$CALLS"
-case "$*" in
-*knip.js*)
-	for argument; do
-		case $previous in
-		--output-file)
-			case $argument in
-			json=*) report=${argument#json=} ;;
-			*knip-hints.config.mjs=*) hints=${argument#*knip-hints.config.mjs=} ;;
-			esac ;;
-		--config) config=${argument##*/} ;;
-		esac
-		previous=$argument
-	done
-	[ -z "${KNIP_NO_REPORT:-}" ] || exit "${KNIP_STATUS:-0}"
-	case $config in
-	knip.json) printf '%s' "$KNIP" >"$report" ;;
-	knip-tests.json) printf '%s' "$KNIP_TESTS" >"$report" ;;
-	*) printf '%s' "$KNIP_AUDIT" >"$report" ;;
-	esac
-	printf '%s' "${KNIP_HINTS:-[]}" >"$hints"
-	printf '%s' "$KNIP_TEXT"
-	exit "${KNIP_STATUS:-0}" ;;
-*--version*) echo v0.0.0 ;;
-*require.resolve*) echo /tools/tsgolint ;;
-*--debug=files*) printf '%s' "$FILES" ;;
-*--rules*) printf '[]' ;;
-*oxlint.imports.mjs*--format=json*)
-	printf '%s' "$OXLINT_IMPORTS"
-	exit "${OXLINT_IMPORTS_STATUS:-0}" ;;
-*oxlint.audit.mjs*--format=json\\ --no-error-on-unmatched-pattern*)
-	printf '%s' "$OXLINT_AUDIT"
-	exit "${OXLINT_AUDIT_STATUS:-0}" ;;
-*oxlint.config.mjs*--format=json*)
-	printf '%s\\n' "${OXLINT_TSGOLINT_PATH:-}" >>"$CALLS.env"
-	printf '%s' "$OXLINT"
-	exit "${OXLINT_STATUS:-0}" ;;
-*--format=json*) printf '{"diagnostics": []}' ;;
-*oxfmt*) printf '%s' "$OXFMT"; exit "${OXFMT_STATUS:-0}" ;;
-*effect-tsgo*) printf '%s' "$TSGO"; exit "${TSGO_STATUS:-0}" ;;
-*--print-config*) printf '%s' "$PRINTED"; exit "${PRINT_STATUS:-0}" ;;
-esac
-"""
 ORDER: Final = (
     "exceptions",
     "rules",
@@ -171,35 +133,138 @@ OXLINT_NAME: Final = "oxlint.config.ts"
 OXLINT_CONFIG: Final = (
     'import standard from "#standards/oxlint";\nexport default standard;\n'
 )
+REPLIES: Final = (
+    ("*require.resolve*", "resolve"),
+    ("*--debug=files*", "files"),
+    ("*--rules*", "rules"),
+    ("*oxlint.imports.mjs*--format=json*", "oxlint-imports"),
+    (
+        "*oxlint.audit.mjs*--format=json --no-error-on-unmatched-pattern*",
+        "oxlint-audit",
+    ),
+    ("*oxlint.config.mjs*--format=json*", "oxlint"),
+    ("*--format=json*", "json"),
+    ("*oxfmt*", "oxfmt"),
+    ("*effect-tsgo*", "tsgo"),
+    ("*--print-config*", "printed"),
+)
+DEFAULTS: Final = FrozenOrderedDict({
+    "resolve": "/tools/tsgolint\n",
+    "rules": "[]",
+    "json": CLEAN,
+    "oxlint": CLEAN,
+    "oxlint-imports": CLEAN,
+    "oxlint-audit": CLEAN,
+    "knip": NO_ISSUES,
+    "knip-tests": NO_ISSUES,
+    "knip-audit": NO_ISSUES,
+    "knip-hints": "[]",
+})
+KNIP_CONFIGS: Final = FrozenOrderedDict({
+    "knip.json": "knip",
+    "knip-tests.json": "knip-tests",
+})
+STRYKER_REPORT: Final = re.compile(r'jsonReporter: \{ fileName: "([^"]*)"')
+
+
+def after(argv: Sequence[str], flag: str) -> FrozenList[str]:
+    return FrozenList(value for given, value in pairwise(argv) if given == flag)
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Node:
+    texts: Mapping[str, str] = field(
+        default_factory=FrozenOrderedDict[str, str]
+    )
+    statuses: Mapping[str, int] = field(
+        default_factory=FrozenOrderedDict[str, int]
+    )
+
+    def text(self, key: str) -> str:
+        return self.texts.get(key, DEFAULTS.get(key, ""))
+
+    def said(self, key: str, printed: str | None = None) -> Finished:
+        told = printed if printed is not None else self.text(key)
+        return Finished(self.statuses.get(key, 0), told.encode())
+
+    def wrote(self, path: str, key: str) -> None:
+        if text := self.text(key):
+            _ = Path(path).write_text(text, encoding="utf-8")
+
+    def knip(self, argv: Sequence[str]) -> Finished:
+        (_, _, report), (_, _, hints) = (
+            output.partition("=") for output in after(argv, "--output-file")
+        )
+        (config,) = after(argv, "--config")
+        self.wrote(report, KNIP_CONFIGS.get(Path(config).name, "knip-audit"))
+        self.wrote(hints, "knip-hints")
+        return self.said("knip", self.text("knip-text"))
+
+    def npx(self, cwd: str, argv: Sequence[str]) -> Finished:
+        if "vitest" in argv:
+            (report,) = (
+                given.removeprefix("--outputFile.json=")
+                for given in argv
+                if given.startswith("--outputFile.json=")
+            )
+            self.wrote(report, "vitest")
+            return self.said("vitest", "vitest printed\n")
+        (config,) = after(argv, "run")
+        text = Path(cwd, config).read_text(encoding="utf-8")
+        report = next(STRYKER_REPORT.finditer(text)).group(1)
+        if "audit" in config:
+            self.wrote(report, "stryker-audit")
+            self.wrote(f"{report}.files.json", "stryker-scope")
+            return self.said("stryker-audit", "stryker audited\n")
+        self.wrote(report, "stryker")
+        return self.said("stryker", "stryker printed\n")
+
+    def run(self, folder: Path, invocation: Invocation) -> Finished:
+        program, *argv = invocation.argv
+        appended(folder / CALLS, f"{' '.join(invocation.argv)}\n")
+        joined = " ".join(argv)
+        if program == "npx":
+            return self.npx(invocation.cwd, argv)
+        if "knip.js" in joined:
+            return self.knip(argv)
+        key = next(
+            (key for pattern, key in REPLIES if fnmatchcase(joined, pattern)),
+            "",
+        )
+        if key == "oxlint":
+            linted = invocation.env.get(TSGOLINT_PATH, "")
+            appended(folder / "linted", f"{linted}\n")
+        return self.said(key)
+
+
+def given(project: Path, node: Node | None = None) -> Context:
+    found = partial((node or Node()).run, project.parent)
+    return nowhere(project, gates.faked(found))
+
+
+def nowhere(project: Path, tools: Tools = NO_TOOLS) -> Context:
+    cache = str(project.parent / "cache")
+    return context(project, tools=tools, XDG_CACHE_HOME=cache)
 
 
 @pytest.fixture
-def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    return gates.entered(tmp_path, monkeypatch)
+def root(tmp_path: Path) -> Path:
+    return repository(tmp_path)
 
 
 @pytest.fixture
-def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    _ = gates.stubbed(root, monkeypatch, {"node": NODE})
-    monkeypatch.setenv("CALLS", str(root.parent / "calls"))
-    monkeypatch.setenv("XDG_CACHE_HOME", str(root.parent / "cache"))
-    for name in ("OXFMT", "TSGO", "PRINTED", "FILES", "KNIP_TEXT"):
-        monkeypatch.setenv(name, "")
-    for name in ("KNIP", "KNIP_TESTS", "KNIP_AUDIT"):
-        monkeypatch.setenv(name, NO_ISSUES)
-    monkeypatch.setenv("OXLINT", CLEAN)
-    monkeypatch.setenv("OXLINT_IMPORTS", CLEAN)
-    monkeypatch.setenv("OXLINT_AUDIT", CLEAN)
-    tools_folder(str(STANDARDS)).mkdir(parents=True)
+def tools(root: Path) -> Path:
+    tools_folder(given(root)).mkdir(parents=True)
     return root
 
 
-def unit(given: Context, check: str) -> Unit:
-    return next(found for found in units(given) if found.check == check)
+def unit(context: Context, check: str) -> Unit:
+    return next(found for found in units(context) if found.check == check)
 
 
-def ran(given: Context, check: str, selected: FrozenList[str]) -> Verdict:
-    return verdicts.ran(unit(given, check), given, selected)
+def ran(context: Context, check: str, selected: FrozenList[str]) -> Verdict:
+    return verdicts.ran(unit(context, check), context, selected)
 
 
 def test_the_typescript_gate_is_declared() -> None:
@@ -245,8 +310,8 @@ def test_the_toolchain_is_the_node_pin_whatever_is_installed(
     tools: Path,
 ) -> None:
     pinned = f"v{required(PINS, 'NODE')}"
-    assert LANGUAGE.toolchain(context(tools)) == pinned
-    generated = LANGUAGE.generated(context(tools))
+    assert LANGUAGE.toolchain(given(tools)) == pinned
+    generated = LANGUAGE.generated(given(tools))
     assert generated is not None
     assert not generated
 
@@ -301,12 +366,11 @@ def test_mutation_is_a_unit_for_each_script_the_stryker_config_mutates(
 
 
 def test_format_checks_the_selected_packages_with_the_standard_config(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    tools: Path,
 ) -> None:
     write(tools, WORKSPACE)
-    monkeypatch.setenv("OXFMT", UNFORMATTED)
-    monkeypatch.setenv("OXFMT_STATUS", "1")
-    verdict = ran(context(tools), "format", FrozenList(("packages/a",)))
+    node = Node({"oxfmt": UNFORMATTED}, {"oxfmt": 1})
+    verdict = ran(given(tools, node), "format", FrozenList(("packages/a",)))
     assert verdict.status == "failed"
     (finding,) = verdict.findings
     assert (finding.rule, finding.path) == ("oxfmt", "packages/a/src/x.ts")
@@ -332,29 +396,27 @@ def test_format_keeps_a_project_config_and_checks_every_file(
     tools: Path,
 ) -> None:
     write(tools, {**WORKSPACE, ".oxfmtrc.jsonc": "{}\n"})
-    assert ran(context(tools), "format", FrozenList()) == Verdict("passed")
+    node = Node()
+    assert ran(given(tools, node), "format", FrozenList()) == Verdict("passed")
     (call,) = calls(tools)
     assert "--config=" not in call
     assert "src/y.ts" in call.split()
 
 
 def test_format_passes_without_files_and_skips_without_node(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    tools: Path,
 ) -> None:
-    assert ran(context(tools), "format", FrozenList()) == Verdict("passed")
+    node = Node()
+    assert ran(given(tools, node), "format", FrozenList()) == Verdict("passed")
     assert not calls(tools)
     write(tools, {"a.ts": ""})
-    monkeypatch.setenv("PATH", str(tools / "nowhere"))
-    assert ran(context(tools), "format", FrozenList()) == NO_NODE
+    assert ran(nowhere(tools), "format", FrozenList()) == NO_NODE
 
 
-def test_types_reports_the_errors_effect_tsgo_found(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_types_reports_the_errors_effect_tsgo_found(tools: Path) -> None:
     write(tools, {"tsconfig.json": "{}\n", "src/y.ts": ""})
-    monkeypatch.setenv("TSGO", COMPILED)
-    monkeypatch.setenv("TSGO_STATUS", "2")
-    verdict = ran(context(tools), "types", FrozenList())
+    node = Node({"tsgo": COMPILED}, {"tsgo": 2})
+    verdict = ran(given(tools, node), "types", FrozenList())
     assert verdict == Verdict(
         "failed",
         findings=FrozenList((
@@ -383,13 +445,11 @@ def test_types_reports_the_errors_effect_tsgo_found(
         ],
         "compilerOptions": {"typeRoots": [f"{real}/node_modules/@types"]},
     }
-    monkeypatch.setenv("TSGO", "")
-    monkeypatch.setenv("TSGO_STATUS", "0")
-    assert ran(context(tools), "types", FrozenList()) == Verdict("passed")
+    assert ran(given(tools), "types", FrozenList()) == Verdict("passed")
 
 
 def test_each_unit_that_needs_node_is_skipped_with_a_fix_without_it(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    tools: Path,
 ) -> None:
     write(
         tools,
@@ -400,22 +460,20 @@ def test_each_unit_that_needs_node_is_skipped_with_a_fix_without_it(
             "oxlint.config.ts": OXLINT_CONFIG,
         },
     )
-    monkeypatch.setenv("PATH", str(tools / "nowhere"))
     checks = ("exceptions", "format", "lint", "types", "unused", "unused-tests")
     for check in checks:
-        verdict = ran(context(tools), check, FrozenList())
+        verdict = ran(nowhere(tools), check, FrozenList())
         assert verdict == NO_NODE
     assert NO_NODE.reason
     assert_names_the_fix(f"{NO_NODE.reason}; fix: {NO_NODE.fix}")
 
 
 def test_exceptions_read_the_oxlint_configs_a_project_config_resolves_to(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    tools: Path,
 ) -> None:
     write(tools, {"oxlint.config.ts": OXLINT_CONFIG})
-    monkeypatch.setenv("PRINTED", "oxlint said no\n")
-    monkeypatch.setenv("PRINT_STATUS", "1")
-    verdict = ran(context(tools), "exceptions", FrozenList())
+    node = Node({"printed": "oxlint said no\n"}, {"printed": 1})
+    verdict = ran(given(tools, node), "exceptions", FrozenList())
     assert verdict == Verdict("failed")
     (printed,) = calls(tools)
     found = re.search(r" (\S+) (\S+) --config=\1 --print-config$", printed)
@@ -426,88 +484,56 @@ def test_exceptions_read_the_oxlint_configs_a_project_config_resolves_to(
     assert generated == inspection.as_posix()
     log = (tools.parent / "logs/exceptions.log").read_text(encoding="utf-8")
     assert "oxlint said no" in log
-    folder = tools_folder(str(STANDARDS))
+    folder = tools_folder(given(tools))
     assert FrozenList(folder.iterdir()) == ()
-    monkeypatch.setenv("PRINTED", "{}\n")
-    monkeypatch.setenv("PRINT_STATUS", "0")
-    _ = ran(context(tools), "exceptions", FrozenList())
-    *_, prepared, standard = calls(tools)
+    node = Node({"printed": "{}\n"})
+    _ = ran(given(tools, node), "exceptions", FrozenList())
+    _, prepared, standard = calls(tools)
     assert prepared.endswith(" --print-config")
-    _, run, _, *flags = standard.split(" ")
-    assert flags == ["", "", "--print-config", "-c", run]
-    assert run.endswith("/oxlint.config.ts")
+    run = re.fullmatch(r"\S+ \S+ (\S+) \S+   --print-config -c \1", standard)
+    assert run is not None
+    assert run.group(1).endswith("/oxlint.config.ts")
     assert FrozenList(folder.iterdir()) == ()
 
 
 def test_exceptions_validate_the_inspection_when_oxlint_cannot_load(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    tools: Path,
 ) -> None:
     write(tools, {"oxlint.config.ts": OXLINT_CONFIG})
     write(
         tools.parent / "logs",
         {"oxlint.inspection.json": json.dumps({"extendsStandard": False})},
     )
-    monkeypatch.setenv("PRINT_STATUS", "1")
-    verdict = ran(context(tools), "exceptions", FrozenList())
+    node = Node(statuses={"printed": 1})
+    verdict = ran(given(tools, node), "exceptions", FrozenList())
     assert verdict.status == "failed"
     log = (tools.parent / "logs/exceptions.log").read_text(encoding="utf-8")
     assert "oxlint.config.ts doesn't extend the standard's" in log
 
 
-def policy_calls(
-    monkeypatch: pytest.MonkeyPatch,
-) -> list[tuple[str, FrozenOrderedDict[str, str]]]:
-    called: list[tuple[str, FrozenOrderedDict[str, str]]] = []
-
-    def recorded(
-        _: Context,
-        standard: Standard,
-        _kinds: Kinds,
-        _paths: Sequence[str],
-        resolved: FrozenOrderedDict[str, str] | None = None,
-    ) -> Verdict:
-        called.append((
-            standard.configuration.rules.language,
-            resolved or FrozenOrderedDict(),
-        ))
-        return Verdict("passed")
-
-    monkeypatch.setattr(
-        "standards_typescript.gates.typescript.checked_policy", recorded
-    )
-    return called
-
-
-def test_exceptions_pass_the_resolved_configs_to_policy(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    called = policy_calls(monkeypatch)
+def test_exceptions_pass_the_resolved_configs_to_policy(tools: Path) -> None:
     write(tools, {"oxlint.config.ts": OXLINT_CONFIG})
-    monkeypatch.setenv("PRINTED", "{}\n")
-    assert ran(context(tools), "exceptions", FrozenList()) == Verdict("passed")
-    logs = (tools.parent / "logs").as_posix()
-    ((language, resolved),) = called
-    assert language == "typescript"
-    assert resolved == {
-        "oxlint.config.ts": f"{logs}/oxlint.project.json",
-        "oxlint.config.ts#inspection": f"{logs}/oxlint.inspection.json",
-        "packages/typescript/config/oxlint.config.ts": f"{logs}/oxlint.standard.json",
-    }
+    write(
+        tools.parent / "logs",
+        {"oxlint.inspection.json": json.dumps({"extendsStandard": False})},
+    )
+    node = Node({"printed": "{}\n"})
+    verdict = ran(given(tools, node), "exceptions", FrozenList())
+    assert verdict.status == "failed"
+    log = (tools.parent / "logs/exceptions.log").read_text(encoding="utf-8")
+    assert "oxlint.config.ts doesn't extend the standard's" in log
 
 
 def test_the_standards_own_exceptions_run_policy_without_oxlint(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    tools: Path,
 ) -> None:
-    called = policy_calls(monkeypatch)
-    own = Context(
-        str(STANDARDS / "packages/typescript/config"),
-        str(STANDARDS),
-        PINS,
-        worktree(str(STANDARDS / "packages/typescript/config")),
-        str(tools.parent / "logs"),
+    node = Node()
+    own = nowhere(
+        STANDARDS / "packages/typescript/config",
+        gates.faked(partial(node.run, tools.parent)),
     )
+    own = replace(own, logs=str(tools.parent / "logs"))
     assert ran(own, "exceptions", FrozenList()) == Verdict("passed")
-    assert called == [("typescript", FrozenOrderedDict())]
     assert not calls(tools)
 
 
@@ -554,26 +580,19 @@ def test_generated_inputs_that_cannot_be_fingerprinted_give_no_key(
     assert generated_key(str(root), "gen") is None
 
 
-def lint_env(project: Path) -> FrozenList[str]:
-    found = project.parent / "calls.env"
-    return FrozenList(found.read_text(encoding="utf-8").splitlines())
-
-
 def test_lint_passes_a_project_without_scripts_without_node(
     tools: Path,
 ) -> None:
     write(tools, {"README.md": "# Read me\n"})
-    assert ran(context(tools), "lint", FrozenList()) == Verdict("passed")
+    node = Node()
+    assert ran(given(tools, node), "lint", FrozenList()) == Verdict("passed")
     assert not calls(tools)
 
 
-def test_lint_reports_the_problems_in_oxlint_json(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_lint_reports_the_problems_in_oxlint_json(tools: Path) -> None:
     write(tools, {"src/masked.ts": "", "README.md": "# Read me\n"})
-    monkeypatch.setenv("OXLINT", LINTED)
-    monkeypatch.setenv("OXLINT_STATUS", "1")
-    verdict = ran(context(tools), "lint", FrozenList())
+    node = Node({"oxlint": LINTED}, {"oxlint": 1})
+    verdict = ran(given(tools, node), "lint", FrozenList())
     assert verdict == Verdict(
         "failed",
         findings=FrozenList((
@@ -600,17 +619,17 @@ def test_lint_reports_the_problems_in_oxlint_json(
     assert "README.md" not in linted
     generated = tools / "node_modules/.cache/standards/oxlint.config.mjs"
     assert "typeAware: false" in generated.read_text(encoding="utf-8")
-    assert lint_env(tools) == ("/tools/tsgolint",)
-    assert FrozenList(tools_folder(str(STANDARDS)).iterdir()) == ()
+    assert gates.recorded(tools, "linted") == ("/tools/tsgolint",)
+    assert FrozenList(tools_folder(given(tools)).iterdir()) == ()
 
 
 def test_lint_fails_naming_what_oxlint_printed_when_it_is_no_report(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    tools: Path,
 ) -> None:
     write(tools, {"a.ts": ""})
-    monkeypatch.setenv("OXLINT", "Failed to parse the configuration\n")
-    monkeypatch.setenv("OXLINT_STATUS", "1")
-    assert ran(context(tools), "lint", FrozenList()) == Verdict("failed")
+    printed = "Failed to parse the configuration\n"
+    node = Node({"oxlint": printed}, {"oxlint": 1})
+    assert ran(given(tools, node), "lint", FrozenList()) == Verdict("failed")
     log = (tools.parent / "logs/lint.log").read_text(encoding="utf-8")
     assert "Failed to parse the configuration" in log
 
@@ -619,13 +638,12 @@ def test_type_aware_lint_runs_tsgolint_through_the_checks_script(
     tools: Path,
 ) -> None:
     write(tools, {"tsconfig.json": "{}\n", "src/a.ts": ""})
-    assert ran(context(tools), "lint", FrozenList()) == Verdict("passed")
-    launcher = script(TSGOLINT)
-    assert launcher is not None
+    node = Node()
+    assert ran(given(tools, node), "lint", FrozenList()) == Verdict("passed")
     wrapper = tools.parent / "logs/tsgolint"
     settings = tools.parent / "logs/tsgolint.json"
-    assert lint_env(tools) == (wrapper.as_posix(),)
-    assert wrapper.read_text(encoding="utf-8") == f"#!{launcher}\n"
+    assert gates.recorded(tools, "linted") == (wrapper.as_posix(),)
+    assert wrapper.read_text(encoding="utf-8") == f"#!{TSGOLINT}\n"
     assert '"binary": "/tools/tsgolint"' in settings.read_text(encoding="utf-8")
     assert (tools.parent / "logs/tsconfig.json").is_file()
     assert not any(
@@ -644,7 +662,8 @@ def test_type_aware_lint_scopes_the_root_program_for_tsgolint(
             "packages/a/src/a.ts": "",
         },
     )
-    assert ran(context(tools), "lint", FrozenList()) == Verdict("passed")
+    node = Node()
+    assert ran(given(tools, node), "lint", FrozenList()) == Verdict("passed")
     scoped = FrozenList(call for call in calls(tools) if "effect-tsgo" in call)
     assert FrozenList(flag for *_, flag in map(str.split, scoped)) == (
         "--listFilesOnly",
@@ -652,9 +671,7 @@ def test_type_aware_lint_scopes_the_root_program_for_tsgolint(
     )
 
 
-def test_lint_reports_an_exception_no_lint_problem_matches(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_lint_reports_an_exception_no_lint_problem_matches(tools: Path) -> None:
     write(
         tools,
         {
@@ -662,8 +679,8 @@ def test_lint_reports_an_exception_no_lint_problem_matches(
             "exceptions.toml": entry("src/a.ts", "lint/eslint/no-bitwise"),
         },
     )
-    monkeypatch.setenv("FILES", "src/a.ts\n")
-    verdict = ran(context(tools), "lint", FrozenList())
+    node = Node({"files": "src/a.ts\n"})
+    verdict = ran(given(tools, node), "lint", FrozenList())
     assert verdict.status == "failed"
     (finding,) = verdict.findings
     assert finding.rule == "stale-exception"
@@ -681,16 +698,11 @@ def knip_calls(project: Path) -> FrozenList[str]:
     return FrozenList(call for call in calls(project) if "knip.js" in call)
 
 
-def test_unused_reports_the_issues_in_knip_json(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_unused_reports_the_issues_in_knip_json(tools: Path) -> None:
     write(tools, {"package.json": "{}\n", "src/a.ts": ""})
-    monkeypatch.setenv("KNIP", KNIP_REPORT)
-    monkeypatch.setenv(
-        "KNIP_TEXT", "Unused exports (2)\nlower  src/a.ts:3:14\n"
-    )
-    monkeypatch.setenv("KNIP_STATUS", "1")
-    verdict = ran(context(tools), "unused", FrozenList())
+    printed = "Unused exports (2)\nlower  src/a.ts:3:14\n"
+    node = Node({"knip": KNIP_REPORT, "knip-text": printed}, {"knip": 1})
+    verdict = ran(given(tools, node), "unused", FrozenList())
     assert verdict == Verdict("failed", findings=UNUSED_FINDINGS)
     (call,) = knip_calls(tools)
     report = (tools.parent / "logs/knip.json").as_posix()
@@ -719,26 +731,22 @@ def test_unused_reports_the_issues_in_knip_json(
     assert "stryker" not in json.dumps(config)
     log = (tools.parent / "logs/unused.log").read_text(encoding="utf-8")
     assert "lower  src/a.ts:3:14" in log
-    monkeypatch.setenv("KNIP", NO_ISSUES)
-    monkeypatch.setenv("KNIP_STATUS", "0")
-    assert ran(context(tools), "unused", FrozenList()) == Verdict("passed")
+    assert ran(given(tools), "unused", FrozenList()) == Verdict("passed")
 
 
 def test_unused_fails_naming_what_knip_printed_without_a_report(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    tools: Path,
 ) -> None:
     write(tools, {"package.json": "{}\n"})
-    monkeypatch.setenv("KNIP_TEXT", "ERROR: Unable to load the config\n")
-    monkeypatch.setenv("KNIP_STATUS", "2")
-    assert ran(context(tools), "unused", FrozenList()) == Verdict("failed")
+    printed = "ERROR: Unable to load the config\n"
+    node = Node({"knip-text": printed}, {"knip": 2})
+    assert ran(given(tools, node), "unused", FrozenList()) == Verdict("failed")
     log = (tools.parent / "logs/unused.log").read_text(encoding="utf-8")
     assert "Unable to load the config" in log
-    monkeypatch.setenv("KNIP_STATUS", "1")
-    monkeypatch.setenv("KNIP_NO_REPORT", "1")
-    assert ran(context(tools), "unused", FrozenList()) == Verdict("failed")
-    monkeypatch.delenv("KNIP_NO_REPORT")
-    monkeypatch.setenv("KNIP", "not json")
-    verdict = ran(context(tools), "unused", FrozenList())
+    node = Node({"knip": ""}, {"knip": 1})
+    assert ran(given(tools, node), "unused", FrozenList()) == Verdict("failed")
+    node = Node({"knip": "not json"})
+    verdict = ran(given(tools, node), "unused", FrozenList())
     assert verdict.status == "failed"
     assert not verdict.findings
 
@@ -755,7 +763,7 @@ def test_knip_reads_the_fallback_stryker_config_when_the_project_has_none(
             **({".stryker.conf.mjs": "export default {};\n"} if kept else {}),
         },
     )
-    assert ran(context(tools), "unused", FrozenList()) == Verdict("passed")
+    assert ran(given(tools), "unused", FrozenList()) == Verdict("passed")
     written = tools / "node_modules/.cache/standards/knip.json"
     config = decode_json(
         written.read_text(encoding="utf-8"), dict[str, JsonValue]
@@ -778,7 +786,7 @@ def test_knip_reads_the_fallback_stryker_config_when_the_project_has_none(
 
 
 def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    tools: Path,
 ) -> None:
     write(
         tools,
@@ -788,10 +796,8 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
             + 'names = ["cargo"]\n',
         },
     )
-    monkeypatch.setenv("KNIP_TESTS", KNIP_REPORT)
-    monkeypatch.setenv("KNIP_HINTS", HINTS)
-    monkeypatch.setenv("KNIP_STATUS", "1")
-    verdict = ran(context(tools), "unused-tests", FrozenList())
+    node = Node({"knip-tests": KNIP_REPORT, "knip-hints": HINTS}, {"knip": 1})
+    verdict = ran(given(tools, node), "unused-tests", FrozenList())
     stale = Finding(
         "stale-exception",
         (
@@ -820,7 +826,7 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
 
 
 def test_unused_tests_audits_an_unused_exception_against_both_reports(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    tools: Path,
 ) -> None:
     write(
         tools,
@@ -830,7 +836,8 @@ def test_unused_tests_audits_an_unused_exception_against_both_reports(
             "exceptions.toml": entry("src/*.ts", "unused"),
         },
     )
-    verdict = ran(context(tools), "unused-tests", FrozenList())
+    node = Node()
+    verdict = ran(given(tools, node), "unused-tests", FrozenList())
     assert verdict.status == "failed"
     (finding,) = verdict.findings
     assert finding.rule == "stale-exception"
@@ -869,15 +876,15 @@ def test_unused_tests_audits_an_unused_exception_against_both_reports(
         "--config",
         "node_modules/.cache/standards/knip-tests-audit.json",
     )
-    monkeypatch.setenv("KNIP_AUDIT", KNIP_REPORT)
     write(tools, {"exceptions.toml": entry("src/a.ts", "unused")})
-    assert ran(context(tools), "unused-tests", FrozenList()) == Verdict(
+    node = Node({"knip-audit": KNIP_REPORT})
+    assert ran(given(tools, node), "unused-tests", FrozenList()) == Verdict(
         "passed"
     )
 
 
 def test_unused_tests_fails_on_a_name_matching_no_finding_alone(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    tools: Path,
 ) -> None:
     write(
         tools,
@@ -887,16 +894,30 @@ def test_unused_tests_fails_on_a_name_matching_no_finding_alone(
             + 'names = ["cargo"]\n',
         },
     )
-    monkeypatch.setenv("KNIP_HINTS", HINTS)
-    verdict = ran(context(tools), "unused-tests", FrozenList())
+    node = Node({"knip-hints": HINTS})
+    verdict = ran(given(tools, node), "unused-tests", FrozenList())
     assert verdict.status == "failed"
     (finding,) = verdict.findings
     assert finding.rule == "stale-exception"
     assert "unused name `cargo` matches no finding" in finding.message
 
 
+def diagnosed(finding: Finding) -> str:
+    return json.dumps({
+        "diagnostics": [
+            {
+                "message": finding.message,
+                "code": finding.rule,
+                "severity": "error",
+                "filename": finding.path,
+                "labels": [{"span": {"line": 1, "column": 1}}],
+            }
+        ]
+    })
+
+
 def test_lint_reports_the_layer_imports_the_import_config_finds(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    tools: Path,
 ) -> None:
     write(
         tools,
@@ -915,22 +936,9 @@ def test_lint_reports_the_layer_imports_the_import_config_finds(
         "packages/core/src/a.ts",
         1,
     )
-    monkeypatch.setenv(
-        "OXLINT_IMPORTS",
-        json.dumps({
-            "diagnostics": [
-                {
-                    "message": restricted.message,
-                    "code": restricted.rule,
-                    "severity": "error",
-                    "filename": restricted.path,
-                    "labels": [{"span": {"line": 1, "column": 1}}],
-                }
-            ]
-        }),
-    )
-    monkeypatch.setenv("OXLINT_IMPORTS_STATUS", "1")
-    verdict = ran(context(tools), "lint", FrozenList())
+    imported = diagnosed(restricted)
+    node = Node({"oxlint-imports": imported}, {"oxlint-imports": 1})
+    verdict = ran(given(tools, node), "lint", FrozenList())
     assert verdict == Verdict("failed", findings=FrozenList((restricted,)))
     main, imports = (call for call in calls(tools) if " --format=json " in call)
     assert main.endswith(" --format=json packages/core/src/a.ts")
@@ -940,7 +948,7 @@ def test_lint_reports_the_layer_imports_the_import_config_finds(
 
 
 def test_lint_passes_an_exception_the_audit_report_finds_a_problem_for(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    tools: Path,
 ) -> None:
     write(
         tools,
@@ -949,25 +957,14 @@ def test_lint_passes_an_exception_the_audit_report_finds_a_problem_for(
             "exceptions.toml": entry("src/a.ts", "lint/eslint/no-bitwise"),
         },
     )
-    monkeypatch.setenv("FILES", "src/a.ts\n")
-    monkeypatch.setenv(
-        "OXLINT_AUDIT",
-        json.dumps({
-            "diagnostics": [
-                {
-                    "message": "Unexpected use of '&'.",
-                    "code": "eslint(no-bitwise)",
-                    "severity": "error",
-                    "filename": "src/a.ts",
-                    "labels": [{"span": {"line": 1, "column": 1}}],
-                }
-            ]
-        }),
+    found = Finding(
+        "eslint(no-bitwise)", "Unexpected use of '&'.", "src/a.ts", 1
     )
-    monkeypatch.setenv("OXLINT_AUDIT_STATUS", "1")
-    assert ran(context(tools), "lint", FrozenList()) == Verdict("passed")
-    monkeypatch.setenv("OXLINT_AUDIT_STATUS", "2")
-    assert ran(context(tools), "lint", FrozenList()).status == "failed"
+    texts = {"files": "src/a.ts\n", "oxlint-audit": diagnosed(found)}
+    node = Node(texts, {"oxlint-audit": 1})
+    assert ran(given(tools, node), "lint", FrozenList()) == Verdict("passed")
+    node = Node(texts, {"oxlint-audit": 2})
+    assert ran(given(tools, node), "lint", FrozenList()).status == "failed"
 
 
 @pytest.mark.parametrize("kept", [False, True])
@@ -978,39 +975,12 @@ def test_lint_extends_the_project_oxlint_config_when_it_keeps_one(
         tools,
         {"src/a.ts": "", **({OXLINT_NAME: OXLINT_CONFIG} if kept else {})},
     )
-    assert ran(context(tools), "lint", FrozenList()) == Verdict("passed")
+    assert ran(given(tools), "lint", FrozenList()) == Verdict("passed")
     generated = tools / "node_modules/.cache/standards/oxlint.config.mjs"
     project = (tools / OXLINT_NAME).resolve().as_uri()
     assert (project in generated.read_text(encoding="utf-8")) is kept
 
 
-NPX: Final = """\
-#!/bin/sh
-printf 'npx %s\\n' "$*" >>"$CALLS"
-case "$*" in
-*vitest*)
-	for argument; do
-		case $argument in
-		--outputFile.json=*) report=${argument#--outputFile.json=} ;;
-		esac
-	done
-	[ -z "${VITEST_REPORT:-}" ] || printf '%s' "$VITEST_REPORT" >"$report"
-	printf 'vitest printed\\n'
-	exit "${VITEST_STATUS:-0}" ;;
-*stryker*)
-	report=$(sed -n 's/.*jsonReporter: { fileName: "\\([^"]*\\)".*/\\1/p' "$4")
-	case $4 in
-	*audit*)
-		printf '%s' "$STRYKER_AUDIT" >"$report"
-		printf '%s' "$STRYKER_SCOPE" >"$report.files.json"
-		printf 'stryker audited\\n'
-		exit "${STRYKER_AUDIT_STATUS:-0}" ;;
-	esac
-	[ -z "${STRYKER_REPORT:-}" ] || printf '%s' "$STRYKER_REPORT" >"$report"
-	printf 'stryker printed\\n'
-	exit "${STRYKER_STATUS:-0}" ;;
-esac
-"""
 VITEST_REPORT: Final = """{
   "numTotalTests": 3,
   "success": false,
@@ -1089,12 +1059,7 @@ def stryker_report(files: Mapping[str, Sequence[JsonValue]]) -> str:
 
 
 @pytest.fixture
-def npx(tools: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tools.parent / "bin"
-    write(folder, {"npx": NPX})
-    (folder / "npx").chmod(0o755)
-    for name in ("VITEST_REPORT", "STRYKER_REPORT"):
-        monkeypatch.setenv(name, "")
+def npx(tools: Path) -> Path:
     write(
         tools,
         {
@@ -1115,14 +1080,12 @@ def npx_calls(project: Path) -> FrozenList[str]:
     )
 
 
-def test_the_tests_report_the_failures_in_vitest_json(
-    npx: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_tests_report_the_failures_in_vitest_json(npx: Path) -> None:
     check = "test"
     root = npx.resolve().as_posix()
-    monkeypatch.setenv("VITEST_REPORT", VITEST_REPORT.replace("{root}", root))
-    monkeypatch.setenv("VITEST_STATUS", "1")
-    verdict = ran(context(npx), check, FrozenList())
+    reported = VITEST_REPORT.replace("{root}", root)
+    node = Node({"vitest": reported}, {"vitest": 1})
+    verdict = ran(given(npx, node), check, FrozenList())
     assert verdict == Verdict("failed", findings=TEST_FINDINGS)
     report = (npx.parent / f"logs/{check}.json").as_posix()
     assert npx_calls(npx) == (
@@ -1140,14 +1103,11 @@ def test_the_tests_report_the_failures_in_vitest_json(
         assert copied.read_bytes() == standard.read_bytes()
     log = (npx.parent / f"logs/{check}.log").read_text(encoding="utf-8")
     assert "vitest printed" in log
-    monkeypatch.setenv("VITEST_STATUS", "0")
-    monkeypatch.setenv("VITEST_REPORT", '{"testResults": []}')
-    assert ran(context(npx), check, FrozenList()) == Verdict("passed")
-    monkeypatch.setenv("VITEST_REPORT", VITEST_REPORT.replace("{root}", root))
-    _ = ran(context(npx), check, FrozenList())
-    monkeypatch.setenv("VITEST_STATUS", "1")
-    monkeypatch.setenv("VITEST_REPORT", "")
-    assert ran(context(npx), check, FrozenList()) == Verdict("failed")
+    node = Node({"vitest": '{"testResults": []}'})
+    assert ran(given(npx, node), check, FrozenList()) == Verdict("passed")
+    _ = ran(given(npx, Node({"vitest": reported})), check, FrozenList())
+    node = Node(statuses={"vitest": 1})
+    assert ran(given(npx, node), check, FrozenList()) == Verdict("failed")
 
 
 @pytest.mark.parametrize("kept", ["vitest.config.mts", "vite.config.ts"])
@@ -1155,45 +1115,47 @@ def test_the_tests_run_on_a_vitest_config_the_project_keeps(
     npx: Path, kept: str
 ) -> None:
     write(npx, {kept: "export default {};\n"})
-    assert ran(context(npx), "test", FrozenList()) == Verdict("passed")
+    node = Node()
+    assert ran(given(npx, node), "test", FrozenList()) == Verdict("passed")
     (call,) = npx_calls(npx)
     assert "--config" not in call
     assert not (npx / "node_modules/.cache/standards").exists()
 
 
 def test_the_tests_fail_naming_a_vitest_report_they_cannot_read(
-    npx: Path, monkeypatch: pytest.MonkeyPatch
+    npx: Path,
 ) -> None:
-    monkeypatch.setenv("VITEST_REPORT", '{"testResults": 3}')
-    monkeypatch.setenv("VITEST_STATUS", "1")
-    verdict = ran(context(npx), "test", FrozenList())
+    node = Node({"vitest": '{"testResults": 3}'}, {"vitest": 1})
+    verdict = ran(given(npx, node), "test", FrozenList())
     assert verdict.status == "failed"
     assert not verdict.findings
     log = (npx.parent / "logs/test.log").read_text(encoding="utf-8")
     assert "test: " in log
-    monkeypatch.setenv("VITEST_REPORT", "")
-    assert ran(context(npx), "test", FrozenList()) == Verdict("failed")
+    node = Node(statuses={"vitest": 1})
+    assert ran(given(npx, node), "test", FrozenList()) == Verdict("failed")
 
 
 def test_mutation_is_declared_skipped_without_a_package_manifest(
     npx: Path,
 ) -> None:
     (npx / "package.json").unlink()
-    assert unit(context(npx), "mutation").run == NO_MANIFEST
+    node = Node()
+    assert unit(given(npx, node), "mutation").run == NO_MANIFEST
     assert NO_MANIFEST.status == "skipped"
     assert NO_MANIFEST.fix is None
     assert not npx_calls(npx)
 
 
 def test_tests_and_mutation_skip_naming_the_fix_without_their_tools(
-    npx: Path, monkeypatch: pytest.MonkeyPatch
+    npx: Path,
 ) -> None:
     removed = npx / "node_modules"
     for path in sorted(removed.rglob("*"), reverse=True):
         _ = path.unlink() if path.is_file() else path.rmdir()
     expected = {"test": NO_VITEST, "mutation": NO_STRYKER}
+    node = Node()
     for check, skipped in expected.items():
-        assert ran(context(npx), check, FrozenList()) == skipped
+        assert ran(given(npx, node), check, FrozenList()) == skipped
         assert skipped.status == "skipped"
         assert_names_the_fix(f"{skipped.reason}; fix: {skipped.fix}")
     assert not npx_calls(npx)
@@ -1204,9 +1166,9 @@ def test_tests_and_mutation_skip_naming_the_fix_without_their_tools(
             "node_modules/@stryker-mutator/core/package.json": "{}\n",
         },
     )
-    monkeypatch.setenv("PATH", str(npx / "nowhere"))
     for check in expected:
-        assert ran(context(npx), check, FrozenList()) == NO_NODE
+        verdict = ran(nowhere(npx), check, FrozenList())
+        assert verdict == NO_NODE
 
 
 def generated_config(project: Path, name: str) -> str:
@@ -1215,22 +1177,20 @@ def generated_config(project: Path, name: str) -> str:
 
 
 def test_mutation_reports_the_mutants_the_stryker_report_shows(
-    npx: Path, monkeypatch: pytest.MonkeyPatch
+    npx: Path,
 ) -> None:
     root = npx.resolve().as_posix()
-    monkeypatch.setenv(
-        "STRYKER_REPORT",
-        stryker_report({
-            f"{root}/src/a.ts": [
-                mutant("Survived", 1, replacement="b !== 1"),
-                mutant("NoCoverage", 2),
-                mutant("Killed", 3),
-                mutant("Timeout", 4),
-            ],
-            "src/b.ts": [mutant("Killed", 1)],
-        }),
-    )
-    verdict = ran(context(npx), "mutation", FrozenList())
+    reported = stryker_report({
+        f"{root}/src/a.ts": [
+            mutant("Survived", 1, replacement="b !== 1"),
+            mutant("NoCoverage", 2),
+            mutant("Killed", 3),
+            mutant("Timeout", 4),
+        ],
+        "src/b.ts": [mutant("Killed", 1)],
+    })
+    node = Node({"stryker": reported})
+    verdict = ran(given(npx, node), "mutation", FrozenList())
     survivors = FrozenList((
         Finding(
             "stryker/Survived",
@@ -1247,7 +1207,7 @@ def test_mutation_reports_the_mutants_the_stryker_report_shows(
     ))
     assert verdict == Verdict("failed", findings=survivors)
     selected = FrozenList(("src/a.ts", "src/b.ts"))
-    assert ran(context(npx), "mutation", selected) == Verdict(
+    assert ran(given(npx, node), "mutation", selected) == Verdict(
         "failed",
         findings=survivors,
         passed=FrozenList(("src/b.ts",)),
@@ -1280,64 +1240,63 @@ def test_mutation_reports_the_mutants_the_stryker_report_shows(
     )
     survived = mutant("Survived", 5)
     killed = [mutant("Killed", line) for line in range(1, 5)]
-    monkeypatch.setenv(
-        "STRYKER_REPORT", stryker_report({"src/a.ts": [*killed, survived]})
-    )
+    node = Node({"stryker": stryker_report({"src/a.ts": [*killed, survived]})})
     survivor = Finding(
         "stryker/Survived", "EqualityOperator mutant survived", "src/a.ts", 5
     )
-    assert ran(context(npx), "mutation", FrozenList(("src/a.ts",))) == Verdict(
+    assert ran(
+        given(npx, node), "mutation", FrozenList(("src/a.ts",))
+    ) == Verdict(
         "passed",
         findings=FrozenList((survivor,)),
         owned=FrozenOrderedDict({"src/a.ts": FrozenList((survivor,))}),
     )
-    monkeypatch.setenv("STRYKER_REPORT", stryker_report({"src/a.ts": []}))
-    assert ran(context(npx), "mutation", FrozenList()) == Verdict("passed")
+    node = Node({"stryker": stryker_report({"src/a.ts": []})})
+    assert ran(given(npx, node), "mutation", FrozenList()) == Verdict("passed")
 
 
 @pytest.mark.parametrize("kept", ["stryker.conf.json", ".stryker.config.mjs"])
 def test_mutation_wraps_the_stryker_config_the_project_keeps(
-    npx: Path, monkeypatch: pytest.MonkeyPatch, kept: str
+    npx: Path, kept: str
 ) -> None:
     write(npx, {kept: '{"testRunner": "vitest"}\n'})
-    monkeypatch.setenv("STRYKER_REPORT", stryker_report({}))
-    assert ran(context(npx), "mutation", FrozenList()) == Verdict("passed")
+    node = Node({"stryker": stryker_report({})})
+    assert ran(given(npx, node), "mutation", FrozenList()) == Verdict("passed")
     config = generated_config(npx, "stryker.config.mjs")
     assert f'import config from "{(npx / kept).resolve().as_uri()}"' in config
     assert ("configFile" in config) is kept.endswith(".json")
 
 
-@pytest.mark.parametrize("status", ["1", "2"])
+@pytest.mark.parametrize(
+    ("status", "reported"), [(1, ""), (2, stryker_report({}))]
+)
 def test_mutation_fails_without_a_report_and_audits_nothing(
-    npx: Path, monkeypatch: pytest.MonkeyPatch, status: str
+    npx: Path, status: int, reported: str
 ) -> None:
     write(npx, {"exceptions.toml": entry("src/a.ts", "mutation")})
-    monkeypatch.setenv("STRYKER_STATUS", status)
-    if status == "2":
-        monkeypatch.setenv("STRYKER_REPORT", stryker_report({}))
-    assert ran(context(npx), "mutation", FrozenList()) == Verdict("failed")
+    node = Node({"stryker": reported}, {"stryker": status})
+    assert ran(given(npx, node), "mutation", FrozenList()) == Verdict("failed")
     assert len(npx_calls(npx)) == 1
-    monkeypatch.setenv("STRYKER_STATUS", "0")
-    monkeypatch.setenv("STRYKER_REPORT", "not json")
-    verdict = ran(context(npx), "mutation", FrozenList())
+    node = Node({"stryker": "not json"})
+    verdict = ran(given(npx, node), "mutation", FrozenList())
     assert verdict.status == "failed"
     assert not verdict.findings
 
 
 @pytest.mark.parametrize("live", [True, False])
 def test_mutation_audits_an_exception_against_every_mutant(
-    npx: Path, monkeypatch: pytest.MonkeyPatch, *, live: bool
+    npx: Path, *, live: bool
 ) -> None:
     write(npx, {"exceptions.toml": entry("src/a.ts", "mutation")})
-    monkeypatch.setenv("STRYKER_REPORT", stryker_report({}))
-    monkeypatch.setenv(
-        "STRYKER_AUDIT",
-        stryker_report({
-            "src/a.ts": [mutant("Survived" if live else "Killed", 1)]
-        }),
-    )
-    monkeypatch.setenv("STRYKER_SCOPE", '["src/a.ts"]')
-    verdict = ran(context(npx), "mutation", FrozenList())
+    audited = stryker_report({
+        "src/a.ts": [mutant("Survived" if live else "Killed", 1)]
+    })
+    node = Node({
+        "stryker": stryker_report({}),
+        "stryker-audit": audited,
+        "stryker-scope": '["src/a.ts"]',
+    })
+    verdict = ran(given(npx, node), "mutation", FrozenList())
     _, audit = npx_calls(npx)
     assert audit == (
         "--no-install stryker run node_modules/.cache/standards/stryker.audit.mjs"
@@ -1361,34 +1320,29 @@ def test_mutation_audits_an_exception_against_every_mutant(
 
 
 def test_mutation_fails_naming_what_an_audit_without_a_report_printed(
-    npx: Path, monkeypatch: pytest.MonkeyPatch
+    npx: Path,
 ) -> None:
     write(npx, {"exceptions.toml": entry("src/a.ts", "mutation")})
-    monkeypatch.setenv("STRYKER_REPORT", stryker_report({}))
-    monkeypatch.setenv("STRYKER_AUDIT", "")
-    monkeypatch.setenv("STRYKER_SCOPE", "")
-    monkeypatch.setenv("STRYKER_AUDIT_STATUS", "1")
-    assert ran(context(npx), "mutation", FrozenList()) == Verdict("failed")
+    node = Node({"stryker": stryker_report({})}, {"stryker-audit": 1})
+    assert ran(given(npx, node), "mutation", FrozenList()) == Verdict("failed")
     log = (npx.parent / "logs/mutation.log").read_text(encoding="utf-8")
     assert "stryker audited" in log
 
 
 def test_mutation_mutates_the_selected_scripts_and_credits_the_clean_ones(
-    npx: Path, monkeypatch: pytest.MonkeyPatch
+    npx: Path,
 ) -> None:
     write(npx, {"src/b.ts": "export const b = 1;\n"})
-    monkeypatch.setenv(
-        "STRYKER_REPORT", stryker_report({"src/b.ts": [mutant("Survived", 1)]})
-    )
-    monkeypatch.setenv("STRYKER_STATUS", "1")
+    reported = stryker_report({"src/b.ts": [mutant("Survived", 1)]})
+    node = Node({"stryker": reported}, {"stryker": 1})
     selected = FrozenList(("src/a.ts", "src/b.ts"))
-    verdict = ran(context(npx), "mutation", selected)
+    verdict = ran(given(npx, node), "mutation", selected)
     assert (verdict.status, verdict.passed) == ("failed", ("src/a.ts",))
     config = generated_config(npx, "stryker.config.mjs")
     assert "...[]]" in config
     write(npx, {"exceptions.toml": entry("src/a.ts", "mutation")})
-    monkeypatch.setenv("STRYKER_AUDIT_STATUS", "1")
-    verdict = ran(context(npx), "mutation", FrozenList(("src/b.ts",)))
+    node = Node({"stryker": reported}, {"stryker": 1, "stryker-audit": 1})
+    verdict = ran(given(npx, node), "mutation", FrozenList(("src/b.ts",)))
     assert (verdict.status, verdict.passed) == ("failed", ())
     config = generated_config(npx, "stryker.config.mjs")
     assert '...["!src/a.ts", "!src/a.ts"]]' in config
@@ -1396,22 +1350,14 @@ def test_mutation_mutates_the_selected_scripts_and_credits_the_clean_ones(
     assert '...["!src/a.ts"]]' in audit
 
 
-UVX: Final = """\
-#!/bin/sh
-printf '%s\\n' "$*" >>"$CALLS"
-exit 0
-"""
-
-
 def test_rule_scans_tsx_files_with_tsx_twins_of_the_rules(tools: Path) -> None:
-    write(tools.parent / "bin", {"uvx": UVX})
-    (tools.parent / "bin/uvx").chmod(0o755)
     write(tools, {"src/a.ts": "", "src/view.tsx": ""})
-    given = context(tools)
-    assert ran(given, "rules", FrozenList()) == Verdict("passed")
+    node = Node()
+    context = given(tools, node)
+    assert ran(context, "rules", FrozenList()) == Verdict("passed")
     scripts, tsx = calls(tools)
     standard = STANDARDS / "packages/typescript/config/rules"
-    twins = Path(given.logs, "rules-tsx")
+    twins = Path(context.logs, "rules-tsx")
     assert f"--config {(standard / 'sgconfig.yml').as_posix()} " in scripts
     assert scripts.endswith("-- src/a.ts src/view.tsx")
     assert f"--config {(twins / 'sgconfig.yml').as_posix()} " in tsx

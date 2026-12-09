@@ -1,3 +1,4 @@
+import os
 from typing import Final
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
@@ -8,7 +9,6 @@ from standards_testkit.worktrees import write
 
 from checks.base.values import required
 from checks.runtime.git import git
-from checks.runtime.process import inherited
 
 RUNNER_IN_JOB_ENV: Final = """\
 on: push
@@ -67,13 +67,15 @@ def verdicts(
     )
     for tool in ("uvx", "shellcheck", "pyflakes"):
         (tmp_path / "bin" / tool).chmod(0o755)
-    path = f"{tmp_path / 'bin'}:{required(inherited(), 'PATH')}"
+    path = (
+        f"{tmp_path / 'bin'}:{required(FrozenOrderedDict(os.environ), 'PATH')}"
+    )
     found: list[tuple[str, tuple[str, int]]] = []
     for checkout, files in projects.items():
         project = tmp_path / checkout
         write(project, files)
-        _ = git(str(project), "init", "-q")
-        _ = git(str(project), "add", "-A")
+        _ = git({"PATH": path}, str(project), "init", "-q")
+        _ = git({"PATH": path}, str(project), "add", "-A")
         run = gated("python", project, "workflows", environment={"PATH": path})
         (result,) = run.units
         issues = f"\n{run.log('workflows')}".count("\n.github/workflows/")

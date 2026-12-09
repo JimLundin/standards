@@ -1,12 +1,12 @@
 import sys
 from pathlib import Path
+lazy from collections.abc import Mapping
 
 from checks.plan.tools import cache_parts
-from checks.runtime.process import inherited
 
 
-def cache_root() -> Path:
-    home = str(Path.home())
+def cache_root(environment: Mapping[str, str]) -> Path:
+    home = environment.get("HOME") or str(Path.home())
     return Path(
-        *cache_parts(inherited(), home, windows=sys.platform == "win32")
+        *cache_parts(environment, home, windows=sys.platform == "win32")
     )

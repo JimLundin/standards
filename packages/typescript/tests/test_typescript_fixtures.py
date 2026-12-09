@@ -3,7 +3,7 @@ import re
 import shutil
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from typing import Final, final
@@ -62,6 +62,7 @@ class Checked:
 class Fixtures:
     root: Path
     template: Path
+    blocked: Path | None = None
 
     def check(
         self, checks: Sequence[str], files: Mapping[str, str] = NO_FILES
@@ -77,8 +78,17 @@ class Fixtures:
             project,
             *checks,
             mode=mode,
-            environment={"XDG_CACHE_HOME": str(self.root / "cache")},
+            environment={
+                "XDG_CACHE_HOME": str(self.root / "cache"),
+                **self.path(),
+            },
         )
+
+    def path(self) -> Mapping[str, str]:
+        if self.blocked is None:
+            return {}
+        inherited = os.getenv("PATH", os.defpath)
+        return {"PATH": f"{self.blocked}{os.pathsep}{inherited}"}
 
     def project(self, tree: str, files: Mapping[str, str]) -> Path:
         work = Path(tempfile.mkdtemp(prefix=f"{tree}.", dir=self.root))
@@ -192,7 +202,7 @@ def checked(run: Gated) -> Checked:
 
 
 def git(directory: Path, *arguments: str) -> str:
-    done = run_git(str(directory), *arguments)
+    done = run_git({}, str(directory), *arguments)
     assert done.returncode == 0, done.stderr
     return done.stdout
 
@@ -337,7 +347,7 @@ def assert_full(test: Verdict) -> None:
 
 
 def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
-    fixtures: Fixtures, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    fixtures: Fixtures, tmp_path: Path
 ) -> None:
     shared = Fixtures(tmp_path, fixtures.template)
     first = shared.project(COMPLIANT, FULL_RUNS)
@@ -367,10 +377,11 @@ def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
         blocked = tmp_path / command
         _ = blocked.write_text("#!/bin/sh\nexit 99\n", newline="\n")
         blocked.chmod(0o755)
-    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
 
     _ = git(first, "update-ref", "-d", "refs/notes/checks")
-    warm = shared.run(first, "format", "types", "unused", "unused-tests")
+    warm = replace(shared, blocked=tmp_path).run(
+        first, "format", "types", "unused", "unused-tests"
+    )
     assert warm.status == 0, warm.failing()
     assert FrozenList(warm.units) == (
         "format",

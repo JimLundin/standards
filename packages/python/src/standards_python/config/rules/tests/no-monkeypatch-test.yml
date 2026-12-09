@@ -1,0 +1,50 @@
+id: no-monkeypatch
+valid:
+  - |
+    def test_reads(tmp_path):
+        assert gate(context(tmp_path, faked(printed("ok")), PATH="/bin"))
+  - |
+    def test_environment():
+        assert os.environ.get("HOME") is not None
+  - |
+    shell = Shell(environment=FrozenOrderedDict(os.environ))
+  - |
+    def __post_init__(self):
+        object.__setattr__(self, "seen", 1)
+        setattr(self, "seen", 1)
+  - |
+    from unittest.mock import sentinel
+  - |
+    found = environment["PATH"]
+    environment = {**environment, "PATH": "/bin"}
+invalid:
+  - |
+    def test_reads(monkeypatch):
+        monkeypatch.setenv("PATH", "/bin")
+  - |
+    def test_reads(patched: pytest.MonkeyPatch):
+        patched.chdir("/tmp")
+  - |
+    from unittest.mock import patch
+  - |
+    from unittest import mock
+    with mock.patch("checks.cli.standards"):
+        run()
+  - |
+    import unittest.mock
+    with unittest.mock.patch.object(cli, "checked"):
+        run()
+  - |
+    setattr(pins, "run", probe)
+  - |
+    delattr(pins, "run")
+  - |
+    os.environ["PATH"] = "/bin"
+  - |
+    del os.environ["PATH"]
+  - |
+    os.environ.update(selected(pins))
+  - |
+    os.environ.setdefault("CI", "1")
+  - |
+    os.putenv("PATH", "/bin")

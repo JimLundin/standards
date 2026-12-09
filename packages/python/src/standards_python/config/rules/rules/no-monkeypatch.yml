@@ -1,0 +1,54 @@
+id: no-monkeypatch
+language: python
+severity: error
+message: "patching a module, the environment or a collaborator in place hides what the code depends on"
+note: "pass the collaborator or the environment in as a parameter, and hand the test a fake runner or a temporary folder"
+metadata:
+  category: banned
+utils:
+  environ:
+    kind: attribute
+    regex: "^os[.]environ$"
+rule:
+  any:
+  - kind: identifier
+    regex: "^(monkeypatch|MonkeyPatch)$"
+  - kind: attribute
+    regex: "^(unittest[.])?mock[.]patch$"
+  - kind: import_from_statement
+    regex: "^from\\s+unittest[.]mock\\s+import\\b.*\\bpatch\\b"
+  - kind: call
+    has:
+      field: function
+      regex: "^(setattr|delattr|os[.]putenv|os[.]unsetenv)$"
+    not:
+      has:
+        field: arguments
+        has:
+          nthChild: 1
+          regex: "^(self|cls)$"
+  - kind: assignment
+    has:
+      field: left
+      kind: subscript
+      has:
+        field: value
+        matches: environ
+  - kind: delete_statement
+    has:
+      stopBy: end
+      kind: subscript
+      has:
+        field: value
+        matches: environ
+  - kind: call
+    has:
+      field: function
+      kind: attribute
+      all:
+      - has:
+          field: object
+          matches: environ
+      - has:
+          field: attribute
+          regex: "^(update|pop|popitem|setdefault|clear|__setitem__|__delitem__)$"

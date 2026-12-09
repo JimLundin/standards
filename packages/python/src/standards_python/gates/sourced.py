@@ -13,7 +13,7 @@ from standards_python.rules.pyproject import Pyproject
 
 PYPROJECT: Final = "pyproject.toml"
 
-type SourceJudge = Callable[[str, Sequence[str]], Outcome]
+type SourceJudge = Callable[[Context, Sequence[str]], Outcome]
 type Sources = Mapping[str, str]
 type Manifest = Pyproject | Malformed | None
 
@@ -24,9 +24,10 @@ def pyproject_at(root: str) -> Manifest:
 
 def sourced(
     judge: Callable[[Sources, Exceptions], Outcome],
-    root: str,
+    context: Context,
     files: Sequence[str],
 ) -> Outcome:
+    root = context.project
     return judge(texts(root, files), exceptions_at(root))
 
 
@@ -37,4 +38,4 @@ def checked(
     context: Context,
     _: Sequence[str],
 ) -> Verdict:
-    return ruled(context, check, partial(judge, context.project, files))
+    return ruled(context, check, partial(judge, context, files))

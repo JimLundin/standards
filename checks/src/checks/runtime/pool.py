@@ -8,8 +8,6 @@ lazy from pathlib import Path
 
 from ordered.types import FrozenList
 
-from checks.runtime.cache import cache_root
-
 FOLDER: Final = "slots"
 PAUSE: Final = 0.1
 
@@ -39,15 +37,14 @@ def taken(paths: Sequence[Path], wanted: int) -> list[int]:
 
 @contextmanager
 def granted(
+    folder: Path,
     wanted: int | None = None,
     size: int | None = None,
-    folder: Path | None = None,
     pause: Callable[[float], object] = time.sleep,
 ) -> Generator[int]:
     count = size or cores()
-    where = folder or cache_root() / FOLDER
-    where.mkdir(parents=True, exist_ok=True)
-    paths = [where / str(index) for index in range(count)]
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = [folder / str(index) for index in range(count)]
     limit = min(wanted or count, count)
     descriptors = taken(paths, limit)
     while not descriptors:

@@ -1,20 +1,23 @@
 import json
+import shutil
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
-from typing import Final
+from typing import Final, final
 
 import pytest
 from checks.base.schema import JsonValue
 from checks.base.values import Finding, Verdict, required
 from checks.cli import languages, package_of
 from checks.gates.shared import NO_UVX
-from checks.plan.declaration import Command, Context
+from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.selection import credited
+from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit import gates, verdicts
-from standards_testkit.gates import PINS, calls, context, log
+from standards_testkit.gates import PINS, context, log
 from standards_testkit.helpers import STANDARDS, decode_json, entry
 from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Unit
@@ -26,44 +29,14 @@ from standards_python.gates.python import (
     NO_FORK,
     NO_LOCK,
     NO_UV,
+    NOTHING_MATCHES,
     locked,
     units,
 )
 from standards_python.rules.drift import PYTHON_STANDARD
 
-UVX: Final = """\
-#!/bin/sh
-printf '%s\\n' "$*" >>"$CALLS"
-case "$*" in
-*--show-files*) printf '%s\\n' "$SHOWN" ;;
-*E501*) printf '%s' "$FOUND" ;;
-*) printf '%s' "$PROBED"; exit "${PROBE_STATUS:-${STATUS:-0}}" ;;
-esac
-exit "${STATUS:-0}"
-"""
-UV: Final = """\
-#!/bin/sh
-printf '%s\\n' "$*" >>"$UV_CALLS"
-case "$*" in
-*sys.executable*) echo /usr/bin/python3; exit 0 ;;
-*os.fork*) exit "${FORK_STATUS:-0}" ;;
-*"mutmut run"* | *do_not_mutate*)
-	[ -z "$MUTANTS" ] || cp -R "$MUTANTS" mutants
-	if [ -n "$META_PATH" ]; then
-		mkdir -p "$(dirname "mutants/$META_PATH")"
-		printf '%s' "$META" >"mutants/$META_PATH.meta"
-	fi
-	echo "mutmut ran${MUTMUT_SAYS:+: $MUTMUT_SAYS}"; exit "${MUTMUT_STATUS:-0}" ;;
-*"coverage report"*) exit "${REPORT_STATUS:-0}" ;;
-esac
-for argument; do
-	case $argument in
-	--junitxml=*) [ "$REPORT" = none ] ||
-		printf '%s' "$REPORT" >"${argument#--junitxml=}" ;;
-	esac
-done
-exit "${TEST_STATUS:-0}"
-"""
+JUNIT_AT: Final = "--junitxml="
+MISSING: Final = FrozenList(("uv", "uvx"))
 JUNIT: Final = """\
 <?xml version="1.0" encoding="utf-8"?>
 <testsuites><testsuite name="pytest">
@@ -110,26 +83,92 @@ STATIC: Final = (
 )
 
 
-@pytest.fixture
-def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    return gates.entered(tmp_path, monkeypatch)
+@final
+@dataclass(frozen=True, slots=True)
+class Fake:
+    status: int = 0
+    probed: str = ""
+    probe_status: int | None = None
+    shown: str = ""
+    found: str = ""
+    report: str | None = ""
+    test_status: int = 0
+    report_status: int = 0
+    fork_status: int = 0
+    mutmut_status: int = 0
+    says: str = ""
+    mutants: Path | None = None
+    meta: tuple[str, str] | None = None
+    workspace: str = ""
+    missing: FrozenList[str] = field(default_factory=FrozenList)
+
+    def run(self, project: Path, invocation: Invocation) -> Finished:
+        program, *arguments = invocation.argv
+        if program in self.missing:
+            return Finished(NOT_STARTED)
+        with (project.parent / gates.CALLS).open("a", encoding="utf-8") as seen:
+            _ = seen.write(f"{json.dumps(invocation.argv)}\n")
+        given = " ".join(arguments)
+        reports = (found for found in arguments if found.startswith(JUNIT_AT))
+        if (path := next(reports, None)) and self.report is not None:
+            _ = Path(path.removeprefix(JUNIT_AT)).write_text(
+                self.report, encoding="utf-8"
+            )
+        if program == "uvx":
+            return self.uvx(given)
+        return self.uv(Path(invocation.cwd), given)
+
+    def uvx(self, given: str) -> Finished:
+        match given:
+            case _ if "--show-files" in given:
+                return Finished(self.status, f"{self.shown}\n".encode())
+            case _ if "E501" in given:
+                return Finished(self.status, self.found.encode())
+            case _ if self.probe_status is not None:
+                return Finished(self.probe_status, self.probed.encode())
+            case _:
+                return Finished(self.status, self.probed.encode())
+
+    def uv(self, cwd: Path, given: str) -> Finished:
+        match given:
+            case _ if "sys.executable" in given:
+                return Finished(0, b"/usr/bin/python3\n")
+            case _ if "os.fork" in given:
+                return Finished(self.fork_status)
+            case _ if "mutmut run" in given or "do_not_mutate" in given:
+                return self.mutated(cwd)
+            case _ if "coverage report" in given:
+                return Finished(self.report_status)
+            case _ if given.startswith("workspace"):
+                return Finished(0, self.workspace.encode())
+            case _:
+                return Finished(self.test_status)
+
+    def mutated(self, cwd: Path) -> Finished:
+        if self.mutants is not None:
+            _ = shutil.copytree(self.mutants, cwd / "mutants")
+        if self.meta is not None:
+            path, text = self.meta
+            write(cwd / "mutants", {f"{path}.meta": text})
+        says = f": {self.says}" if self.says else ""
+        return Finished(self.mutmut_status, f"mutmut ran{says}\n".encode())
 
 
 @pytest.fixture
-def tools(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    _ = gates.stubbed(root, monkeypatch, {"uvx": UVX, "uv": UV})
-    monkeypatch.setenv("CALLS", str(root.parent / "calls"))
-    monkeypatch.setenv("UV_CALLS", str(root.parent / "uv-calls"))
-    for name in (
-        "SHOWN",
-        "FOUND",
-        "PROBED",
-        "REPORT",
-        "MUTMUT_SAYS",
-        "MUTANTS",
-    ):
-        monkeypatch.setenv(name, "")
-    return root
+def root(tmp_path: Path) -> Path:
+    return repository(tmp_path)
+
+
+def faked(project: Path, fake: Fake) -> Context:
+    return context(project, tools=gates.faked(partial(fake.run, project)))
+
+
+def calls(project: Path, program: str = "uvx") -> FrozenList[str]:
+    seen = gates.recorded(project, gates.CALLS)
+    argvs = (decode_json(line, tuple[str, ...]) for line in seen)
+    return FrozenList(
+        " ".join(args) for name, *args in argvs if name == program
+    )
 
 
 def unit(given: Context, check: str) -> Unit:
@@ -214,12 +253,11 @@ def test_a_project_with_only_tests_declares_only_unused_tests(
 
 
 def test_the_toolchain_is_the_uv_and_python_pins_whatever_is_installed(
-    root: Path, monkeypatch: pytest.MonkeyPatch
+    root: Path,
 ) -> None:
     write(root, {"pyproject.toml": '[project]\nname = "a"\nversion = "0"\n'})
     chain = LANGUAGE.toolchain(context(root))
-    monkeypatch.setenv("PATH", str(root / "nowhere"))
-    assert LANGUAGE.toolchain(context(root)) == chain
+    assert LANGUAGE.toolchain(faked(root, Fake(missing=MISSING))) == chain
     assert chain == (
         f"UV={required(PINS, 'UV')} PYTHON={required(PINS, 'PYTHON')}"
     )
@@ -239,7 +277,7 @@ def test_a_workspace_member_is_locked_by_the_workspace_lock(root: Path) -> None:
             "a/pyproject.toml": member,
         },
     )
-    given = context(root / "a")
+    given = faked(root / "a", Fake(workspace=f"{root}\n"))
     assert locked(given)
     first = LANGUAGE.generated(given)
     assert first
@@ -258,12 +296,12 @@ def test_a_project_outside_any_workspace_needs_its_own_lock(root: Path) -> None:
 
 
 def test_format_checks_with_the_standard_config_and_the_exceptions(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    root: Path,
 ) -> None:
-    write(tools, {"a.py": ""})
-    given = context(tools)
-    assert ran(given, "format") == Verdict("passed")
-    (call,) = calls(tools)
+    write(root, {"a.py": ""})
+    fake = Fake()
+    assert ran(faked(root, fake), "format") == Verdict("passed")
+    (call,) = calls(root)
     standard = f"{HOME}/{PYTHON_STANDARD}"
     ruff = f"-q ruff@{required(PINS, 'RUFF')}"
     excepted = "lint.extend-per-file-ignores"
@@ -271,10 +309,8 @@ def test_format_checks_with_the_standard_config_and_the_exceptions(
         f"{ruff} format --config {standard} --config {excepted}"
     )
     assert call.endswith(" --check .")
-    monkeypatch.setenv("STATUS", "1")
-    assert ran(given, "format") == Verdict("failed")
-    monkeypatch.setenv("PATH", str(tools / "nowhere"))
-    assert ran(given, "format") == NO_UVX
+    assert ran(faked(root, Fake(status=1)), "format") == Verdict("failed")
+    assert ran(faked(root, Fake(missing=MISSING)), "format") == NO_UVX
 
 
 def ruff(path: Path, code: str | None, row: int) -> str:
@@ -289,77 +325,63 @@ def ruff(path: Path, code: str | None, row: int) -> str:
     ])
 
 
-def test_lint_reports_the_findings_of_ruff(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_lint_reports_the_findings_of_ruff(root: Path) -> None:
     write(
-        tools,
+        root,
         {"a.py": "", "pyproject.toml": "[tool.ruff]\n", "exceptions.toml": ""},
     )
-    monkeypatch.setenv("PROBED", ruff(tools / "a.py", "E501", 3))
-    monkeypatch.setenv("STATUS", "1")
-    given = context(tools)
+    fake = Fake(status=1, probed=ruff(root / "a.py", "E501", 3))
+    given = faked(root, fake)
     assert ran(given, "lint") == Verdict(
         "failed",
         findings=FrozenList((Finding("E501", "Line too long", "a.py", 3),)),
     )
-    (call,) = calls(tools)
+    (call,) = calls(root)
     assert " check --config lint.extend-per-file-ignores" in call
     assert call.endswith(" --output-format=json .")
     assert "a.py:3: E501 Line too long" in log(given, "lint")
 
 
-def test_lint_reports_an_exception_no_ruff_finding_needs(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    write(tools, {"a.py": "", "exceptions.toml": entry("a.py", "E501")})
-    monkeypatch.setenv("FOUND", "[]")
-    monkeypatch.setenv("SHOWN", str(tools / "a.py"))
-    monkeypatch.setenv("PROBED", "[]")
-    given = context(tools)
-    verdict = ran(given, "lint")
+def test_lint_reports_an_exception_no_ruff_finding_needs(root: Path) -> None:
+    write(root, {"a.py": "", "exceptions.toml": entry("a.py", "E501")})
+    fake = Fake(found="[]", shown=str(root / "a.py"), probed="[]")
+    verdict = ran(faked(root, fake), "lint")
     assert verdict.status == "failed"
     (stale,) = verdict.findings
     assert (stale.rule, stale.path) == ("ruff", "exceptions.toml")
     assert "matches no finding" in stale.message
-    assert len(calls(tools)) == 3
-    monkeypatch.setenv("PROBED", ruff(tools / "a.py", "E501", 1))
-    assert ran(given, "lint") == Verdict("passed")
+    assert len(calls(root)) == 3
+    found = replace(fake, probed=ruff(root / "a.py", "E501", 1))
+    assert ran(faked(root, found), "lint") == Verdict("passed")
 
 
 def test_lint_fails_when_the_stale_exception_probe_cannot_run(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    root: Path,
 ) -> None:
-    write(tools, {"a.py": "", "exceptions.toml": entry("a.py", "E501")})
-    monkeypatch.setenv("FOUND", "[]")
-    monkeypatch.setenv("SHOWN", str(tools / "a.py"))
-    monkeypatch.setenv("PROBED", ruff(tools / "a.py", "E501", 1))
-    monkeypatch.setenv("PROBE_STATUS", "2")
-    assert ran(context(tools), "lint") == Verdict("failed")
+    write(root, {"a.py": "", "exceptions.toml": entry("a.py", "E501")})
+    fake = Fake(
+        found="[]",
+        shown=str(root / "a.py"),
+        probed=ruff(root / "a.py", "E501", 1),
+        probe_status=2,
+    )
+    assert ran(faked(root, fake), "lint") == Verdict("failed")
 
 
-def test_lint_fails_when_ruff_cannot_run(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    write(tools, {"a.py": ""})
-    monkeypatch.setenv("STATUS", "2")
-    given = context(tools)
-    assert ran(given, "lint") == Verdict("failed")
-    monkeypatch.setenv("STATUS", "0")
-    monkeypatch.setenv("PROBED", "not json")
+def test_lint_fails_when_ruff_cannot_run(root: Path) -> None:
+    write(root, {"a.py": ""})
+    assert ran(faked(root, Fake(status=2)), "lint") == Verdict("failed")
+    given = faked(root, Fake(probed="not json"))
     assert ran(given, "lint") == Verdict("failed")
     assert log(given, "lint").startswith("lint: ")
-    monkeypatch.setenv("PATH", str(tools / "nowhere"))
-    assert ran(given, "lint") == NO_UVX
+    assert ran(faked(root, Fake(missing=MISSING)), "lint") == NO_UVX
 
 
-def test_types_reports_the_errors_basedpyright_found(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    write(tools, {"src/a.py": "", "uv.lock": ""})
+def test_types_reports_the_errors_basedpyright_found(root: Path) -> None:
+    write(root, {"src/a.py": "", "uv.lock": ""})
     diagnostics = [
         {
-            "file": str(tools / "src/a.py"),
+            "file": str(root / "src/a.py"),
             "severity": severity,
             "message": "wrong",
             "rule": "reportArgumentType",
@@ -368,16 +390,15 @@ def test_types_reports_the_errors_basedpyright_found(
         for severity in ("error", "information")
     ]
     report = {"version": "1", "generalDiagnostics": diagnostics}
-    monkeypatch.setenv("PROBED", json.dumps(report))
-    monkeypatch.setenv("STATUS", "1")
-    given = context(tools)
+    fake = Fake(status=1, probed=json.dumps(report))
+    given = faked(root, fake)
     assert ran(given, "types") == Verdict(
         "failed",
         findings=FrozenList((
             Finding("reportArgumentType", "wrong", "src/a.py", 5),
         )),
     )
-    (call,) = calls(tools)
+    (call,) = calls(root)
     assert call == (
         f"-q basedpyright@{required(PINS, 'BASEDPYRIGHT')} --project"
         f" {Path(given.logs).as_posix()} --pythonpath /usr/bin/python3"
@@ -388,36 +409,31 @@ def test_types_reports_the_errors_basedpyright_found(
         Mapping[str, JsonValue],
     )
     assert config.get("extraPaths") == [
-        f"{tools.as_posix()}/src",
-        tools.as_posix(),
+        f"{root.as_posix()}/src",
+        root.as_posix(),
     ]
 
 
-def test_types_reads_a_config_the_project_keeps(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_types_reads_a_config_the_project_keeps(root: Path) -> None:
     write(
-        tools,
+        root,
         {"a.py": "", "uv.lock": "", "pyproject.toml": "[tool.basedpyright]\n"},
     )
-    monkeypatch.setenv("PROBED", '{"generalDiagnostics": []}')
-    assert ran(context(tools), "types") == Verdict("passed")
-    (call,) = calls(tools)
+    fake = Fake(probed='{"generalDiagnostics": []}')
+    assert ran(faked(root, fake), "types") == Verdict("passed")
+    (call,) = calls(root)
     assert " --project pyproject.toml " in call
 
 
 def test_types_skips_without_uv_and_fails_when_its_environment_does(
-    tools: Path,
+    root: Path,
 ) -> None:
-    write(tools, {"a.py": "", "uv.lock": ""})
-    given = context(tools)
-    _ = (tools.parent / "bin/uv").write_text(
-        "#!/bin/sh\nexit 1\n", encoding="utf-8"
-    )
-    assert ran(given, "types") == Verdict("failed")
-    (tools.parent / "bin/uv").unlink()
-    assert ran(given, "types") == NO_UV
-    assert not (tools.parent / "calls").exists()
+    write(root, {"a.py": "", "uv.lock": ""})
+    failing = context(root, tools=gates.faked(gates.printed(status=1)))
+    assert ran(failing, "types") == Verdict("failed")
+    fake = Fake(missing=FrozenList(("uv",)))
+    assert ran(faked(root, fake), "types") == NO_UV
+    assert not calls(root)
 
 
 def test_the_python_rules_run_in_process_and_report_findings(
@@ -462,17 +478,13 @@ def test_purity_trusts_the_core_a_path_dependency_declares(root: Path) -> None:
     ]
 
 
-def test_rules_with_no_python_files_passes_without_ast_grep(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("PATH", str(tools / "nowhere"))
-    assert ran(context(tools), "rules") == Verdict("passed")
+def test_rules_with_no_python_files_passes_without_ast_grep(root: Path) -> None:
+    given = faked(root, Fake(missing=MISSING))
+    assert ran(given, "rules") == Verdict("passed")
 
 
-def test_rules_reports_what_ast_grep_matched(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    write(tools, {"a.py": "x = 1\n"})
+def test_rules_reports_what_ast_grep_matched(root: Path) -> None:
+    write(root, {"a.py": "x = 1\n"})
     match = {
         "file": "a.py",
         "range": {"start": {"line": 0, "column": 0}},
@@ -480,18 +492,18 @@ def test_rules_reports_what_ast_grep_matched(
         "message": "use enumerate",
         "metadata": {},
     }
-    monkeypatch.setenv("PROBED", f"{json.dumps(match)}\n")
-    verdict = ran(context(tools), "rules")
+    fake = Fake(probed=f"{json.dumps(match)}\n")
+    verdict = ran(faked(root, fake), "rules")
     assert verdict.findings == (
         Finding("for-range-len", "use enumerate", "a.py", 1),
     )
-    (call,) = calls(tools)
+    (call,) = calls(root)
     assert call.endswith("--json=stream --include-metadata -- a.py")
 
 
-def test_banned_runs_the_core_rules_over_the_core_alone(tools: Path) -> None:
+def test_banned_runs_the_core_rules_over_the_core_alone(root: Path) -> None:
     write(
-        tools,
+        root,
         {
             "pyproject.toml": (
                 '[[tool.importlinter.contracts]]\ntype = "layers"\n'
@@ -501,8 +513,9 @@ def test_banned_runs_the_core_rules_over_the_core_alone(tools: Path) -> None:
             "src/app/shell.py": "",
         },
     )
-    assert ran(context(tools), "rules") == Verdict("passed")
-    everything, core = calls(tools)
+    fake = Fake()
+    assert ran(faked(root, fake), "rules") == Verdict("passed")
+    everything, core = calls(root)
     assert everything.endswith("-- src/app/core.py src/app/shell.py")
     config = Path(HOME, "config/rules-core/sgconfig.yml").as_posix()
     assert f"--config {config} " in core
@@ -532,7 +545,7 @@ def unused_name(message: str) -> str:
 
 
 def test_unused_counts_the_uses_of_the_packages_around_the_project(
-    root: Path, monkeypatch: pytest.MonkeyPatch
+    root: Path,
 ) -> None:
     sourced = '[tool.uv.sources]\napp = {{ path = "../app" }}\n{}'
     write(
@@ -568,7 +581,6 @@ def test_unused_counts_the_uses_of_the_packages_around_the_project(
         },
     )
     project = root / "app"
-    monkeypatch.chdir(project)
     given = Context(
         str(project),
         str(STANDARDS),
@@ -584,89 +596,69 @@ def test_unused_counts_the_uses_of_the_packages_around_the_project(
     assert ran(given, "unused-tests") == Verdict("passed")
 
 
-def uv_calls(project: Path) -> FrozenList[str]:
-    return FrozenList(
-        (project.parent / "uv-calls").read_text(encoding="utf-8").splitlines()
-    )
-
-
-def test_test_reports_the_failures_of_the_junit_report(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    write(tools, {"tests/test_a.py": "", "uv.lock": ""})
-    monkeypatch.setenv("REPORT", JUNIT)
-    monkeypatch.setenv("TEST_STATUS", "1")
-    given = context(tools)
+def test_test_reports_the_failures_of_the_junit_report(root: Path) -> None:
+    write(root, {"tests/test_a.py": "", "uv.lock": ""})
+    fake = Fake(report=JUNIT, test_status=1)
+    given = faked(root, fake)
     assert ran(given, "test") == FAILED
-    (call,) = uv_calls(tools)
+    (call,) = calls(root, "uv")
     report = Path(given.logs, "test.xml").as_posix()
     assert call == (
         "run --frozen -q python -m coverage run -m pytest -q -m "
         f" --junitxml={report} -o junit_family=xunit1"
     )
-    monkeypatch.setenv("TEST_STATUS", "0")
-    assert ran(given, "test") == Verdict("passed")
+    passing = faked(root, replace(fake, test_status=0))
+    assert ran(passing, "test") == Verdict("passed")
 
 
-def test_test_fails_when_the_junit_report_cannot_be_read(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    write(tools, {"tests/test_a.py": "", "uv.lock": ""})
-    monkeypatch.setenv("REPORT", "<testsuites>")
-    monkeypatch.setenv("TEST_STATUS", "2")
-    given = context(tools)
+def test_test_fails_when_the_junit_report_cannot_be_read(root: Path) -> None:
+    write(root, {"tests/test_a.py": "", "uv.lock": ""})
+    fake = Fake(report="<testsuites>", test_status=2)
+    given = faked(root, fake)
     assert ran(given, "test") == Verdict("failed")
     assert "test: Invalid XML" in log(given, "test")
-    monkeypatch.setenv("REPORT", "none")
-    assert ran(given, "test") == Verdict("failed")
-    monkeypatch.setenv("PATH", str(tools / "nowhere"))
-    assert ran(given, "test") == NO_UV
+    unreported = faked(root, replace(fake, report=None))
+    assert ran(unreported, "test") == Verdict("failed")
+    assert ran(faked(root, Fake(missing=MISSING)), "test") == NO_UV
 
 
-def test_test_measures_coverage_under_the_full_profile(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_test_measures_coverage_under_the_full_profile(root: Path) -> None:
     conftest = 'settings.register_profile(  "full", max_examples=1000)\n'
-    write(tools, {"uv.lock": "", "tests/conftest.py": conftest})
-    given = context(tools)
+    write(root, {"uv.lock": "", "tests/conftest.py": conftest})
+    fake = Fake()
+    given = faked(root, fake)
     assert ran(given, "test") == Verdict("passed")
-    measure, report = uv_calls(tools)
+    measure, report = calls(root, "uv")
     junit = Path(given.logs, "test.xml").as_posix()
     assert measure == (
         "run --frozen -q python -m coverage run -m pytest -q -m "
         f" --hypothesis-profile=full --junitxml={junit} -o junit_family=xunit1"
     )
     assert report == "run --frozen -q python -m coverage report"
-    monkeypatch.setenv("REPORT_STATUS", "2")
-    assert ran(given, "test") == Verdict("failed")
+    unmeasured = faked(root, Fake(report_status=2))
+    assert ran(unmeasured, "test") == Verdict("failed")
 
 
-def test_test_reports_failures_without_a_coverage_report(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_test_reports_failures_without_a_coverage_report(root: Path) -> None:
     write(
-        tools,
+        root,
         {
             "uv.lock": "",
             "tests/conftest.py": "import pytest\n",
             "tests/profiles_conftest.py": 'register_profile("full")\n',
         },
     )
-    monkeypatch.setenv("REPORT", JUNIT)
-    monkeypatch.setenv("TEST_STATUS", "1")
-    assert ran(context(tools), "test") == FAILED
-    (measure,) = uv_calls(tools)
+    fake = Fake(report=JUNIT, test_status=1)
+    assert ran(faked(root, fake), "test") == FAILED
+    (measure,) = calls(root, "uv")
     assert " -m  --junitxml=" in measure
 
 
-def test_mutation_reports_the_mutants_that_survived(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    write(tools, {"uv.lock": "", "src/app/core.py": "", "mutants/old": ""})
+def test_mutation_reports_the_mutants_that_survived(root: Path) -> None:
+    write(root, {"uv.lock": "", "src/app/core.py": "", "mutants/old": ""})
     codes = {"app.core.x_f__mutmut_1": 0, "app.core.x_f__mutmut_2": 1}
-    monkeypatch.setenv("META_PATH", "src/app/core.py")
-    monkeypatch.setenv("META", json.dumps({"exit_code_by_key": codes}))
-    given = context(tools)
+    fake = Fake(meta=("src/app/core.py", meta(codes)))
+    given = faked(root, fake)
     survivor = Finding(
         "mutation", "app.core.x_f__mutmut_1: survived", "src/app/core.py"
     )
@@ -675,8 +667,8 @@ def test_mutation_reports_the_mutants_that_survived(
         findings=FrozenList((survivor,)),
         owned=FrozenOrderedDict({"src/app/core.py": FrozenList((survivor,))}),
     )
-    assert not (tools / "mutants/old").exists()
-    assert uv_calls(tools) == (
+    assert not (root / "mutants/old").exists()
+    assert calls(root, "uv") == (
         "run --frozen -q python -c import os; os.fork",
         (
             "run --frozen -q mutmut run --max-children 1"
@@ -687,8 +679,8 @@ def test_mutation_reports_the_mutants_that_survived(
     assert "mutmut ran" in log(given, "mutation")
     assert "app.core.x_f__mutmut_1: survived" in log(given, "mutation")
     assert "src/app/core.py: kill score 50%" in log(given, "mutation")
-    monkeypatch.setenv("META", json.dumps({"exit_code_by_key": {}}))
-    assert ran(given, "mutation") == Verdict(
+    unmutated = replace(fake, meta=("src/app/core.py", meta({})))
+    assert ran(faked(root, unmutated), "mutation") == Verdict(
         "passed",
         passed=FrozenList(("src/app/core.py",)),
         owned=FrozenOrderedDict({"src/app/core.py": FrozenList()}),
@@ -700,12 +692,12 @@ def meta(codes: Mapping[str, int | None]) -> str:
 
 
 def test_mutation_credits_each_module_without_its_own_survivor(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    root: Path,
 ) -> None:
     core, other, clean = (f"src/app/core/{name}.py" for name in "abc")
     shell = "src/app/shell/io.py"
     write(
-        tools,
+        root,
         {
             "uv.lock": "",
             "pyproject.toml": LAYERS,
@@ -722,8 +714,7 @@ def test_mutation_credits_each_module_without_its_own_survivor(
             f"mocked/{clean}.meta": meta({"app.core.c.x_h__mutmut_1": 3}),
         },
     )
-    monkeypatch.setenv("MUTANTS", str(tools / "mocked"))
-    verdict = ran(context(tools), "mutation")
+    verdict = ran(faked(root, Fake(mutants=root / "mocked")), "mutation")
     survivor, unchecked, stale = verdict.findings
     assert (survivor.path, unchecked.path) == (core, core)
     assert unchecked.message == "app.core.a.x_f__mutmut_2: not checked"
@@ -753,13 +744,11 @@ REWORDED: Final = """\
 """
 
 
-def test_mutation_leaves_reworded_mutants_out_of_the_score(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_mutation_leaves_reworded_mutants_out_of_the_score(root: Path) -> None:
     core = "src/app/core.py"
     key = "app.core.x_f__mutmut_1"
     write(
-        tools,
+        root,
         {
             "uv.lock": "",
             core: "",
@@ -767,8 +756,7 @@ def test_mutation_leaves_reworded_mutants_out_of_the_score(
             f"mocked/{core}.diffs": json.dumps({key: REWORDED}),
         },
     )
-    monkeypatch.setenv("MUTANTS", str(tools / "mocked"))
-    given = context(tools)
+    given = faked(root, Fake(mutants=root / "mocked"))
     verdict = ran(given, "mutation")
     assert verdict.status == "passed"
     assert "kill score 100% (0 of 0 counted mutants killed)" in log(
@@ -784,11 +772,9 @@ layers = ["shell", "core"]
 """
 
 
-def test_mutation_leaves_the_shell_unmutated(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_mutation_leaves_the_shell_unmutated(root: Path) -> None:
     write(
-        tools,
+        root,
         {
             "uv.lock": "",
             "pyproject.toml": LAYERS,
@@ -798,12 +784,9 @@ def test_mutation_leaves_the_shell_unmutated(
             "tests/test_app.py": "",
         },
     )
-    monkeypatch.setenv("META_PATH", "src/app/core/model.py")
-    monkeypatch.setenv(
-        "META",
-        json.dumps({"exit_code_by_key": {"app.core.model.x_f__mutmut_1": 0}}),
-    )
-    verdict = ran(context(tools), "mutation")
+    codes = meta({"app.core.model.x_f__mutmut_1": 0})
+    fake = Fake(meta=("src/app/core/model.py", codes))
+    verdict = ran(faked(root, fake), "mutation")
     assert verdict.findings == (
         Finding(
             "mutation",
@@ -811,7 +794,7 @@ def test_mutation_leaves_the_shell_unmutated(
             "src/app/core/model.py",
         ),
     )
-    _, run, _ = uv_calls(tools)
+    _, run, _ = calls(root, "uv")
     assert run.startswith("run --frozen -q python -c import sys; ")
     shell_last = (
         "src/app/__main__.py src/app/shell/[[]io].py -- --max-children 1"
@@ -820,28 +803,22 @@ def test_mutation_leaves_the_shell_unmutated(
         " app.shell.[io].x_* app.shell.[io].x\u01c1*"
     )
     assert run.endswith(shell_last)
-    write(tools, {"pyproject.toml": "[tool.importlinter\n"})
-    assert ran(context(tools), "mutation") == Verdict("failed")
+    write(root, {"pyproject.toml": "[tool.importlinter\n"})
+    assert ran(faked(root, Fake()), "mutation") == Verdict("failed")
 
 
 def test_mutation_is_skipped_without_fork_and_fails_when_mutmut_fails(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
+    root: Path,
 ) -> None:
-    write(tools, {"uv.lock": "", "src/a.py": ""})
-    given = context(tools)
-    monkeypatch.setenv("MUTMUT_STATUS", "1")
-    assert ran(given, "mutation") == Verdict("failed")
-    monkeypatch.setenv("FORK_STATUS", "1")
-    assert ran(given, "mutation") == NO_FORK
-    monkeypatch.setenv("FORK_STATUS", "0")
-    monkeypatch.setenv("MUTMUT_STATUS", "1")
-    monkeypatch.setenv(
-        "MUTMUT_SAYS", "Filtered for specific mutants, but nothing matches"
-    )
-    assert ran(given, "mutation") == Verdict("passed")
-    monkeypatch.setenv("MUTMUT_SAYS", "")
-    monkeypatch.setenv("PATH", str(tools / "nowhere"))
-    assert ran(given, "mutation") == NO_UV
+    write(root, {"uv.lock": "", "src/a.py": ""})
+    failing = Fake(mutmut_status=1)
+    assert ran(faked(root, failing), "mutation") == Verdict("failed")
+    unforked = faked(root, replace(failing, fork_status=1))
+    assert ran(unforked, "mutation") == NO_FORK
+    nothing = replace(failing, says=NOTHING_MATCHES.decode())
+    assert ran(faked(root, nothing), "mutation") == Verdict("passed")
+    missing = faked(root, Fake(missing=MISSING))
+    assert ran(missing, "mutation") == NO_UV
 
 
 LIBRARY: Final = "def helper():\n    return 1\n\n\ndef stale():\n    return 2\n"
@@ -973,10 +950,10 @@ def test_unused_reads_an_untracked_file(root: Path) -> None:
 
 
 def test_test_names_in_a_source_fail_unused_under_a_test_checkout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
 ) -> None:
-    checkout = repository(tmp_path / "test", monkeypatch)
-    monkeypatch.chdir(checkout)
+    (tmp_path / "test").mkdir()
+    checkout = repository(tmp_path / "test")
     write(
         checkout, {"src/ordered/__init__.py": "", "src/ordered/able.py": ABLE}
     )
@@ -1038,18 +1015,15 @@ def test_a_vulture_error_fails_the_unused_unit(root: Path) -> None:
     assert not verdict.findings
 
 
-def test_a_failed_ast_grep_reports_no_stale_exception(
-    tools: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    write(tools, {"a.py": "", "exceptions.toml": entry("a.py", "x")})
-    monkeypatch.setenv("STATUS", "2")
-    given = context(tools)
+def test_a_failed_ast_grep_reports_no_stale_exception(root: Path) -> None:
+    write(root, {"a.py": "", "exceptions.toml": entry("a.py", "x")})
+    given = faked(root, Fake(status=2))
     assert ran(given, "rules") == Verdict("failed")
     assert "matches no finding" not in log(given, "rules")
 
 
 def test_mutation_maps_each_test_and_module_to_the_modules_it_reaches(
-    root: Path, monkeypatch: pytest.MonkeyPatch
+    root: Path,
 ) -> None:
     write(
         root,
@@ -1068,9 +1042,7 @@ def test_mutation_maps_each_test_and_module_to_the_modules_it_reaches(
             "app/tests/test_cli.py": "import subprocess\n",
         },
     )
-    project = root / "app"
-    monkeypatch.chdir(project)
-    given = context(project)
+    given = context(root / "app")
     reach = unit(given, "mutation").reached
     assert reach is not None
     assert reach(given) == {
