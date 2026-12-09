@@ -15,6 +15,8 @@ type Fingerprint = Callable[[Context], str | None]
 type Reach = Callable[[Context], Mapping[str, FrozenList[str]] | None]
 type Probe = Callable[[Context], bool]
 type Step = Callable[[Context, FrozenList[str]], Verdict]
+type Launch = Callable[[Invocation], Finished]
+type Locate = Callable[[str, Mapping[str, str]], str | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,8 +37,8 @@ class Finished:
 
 @dataclass(frozen=True, slots=True)
 class Tools:
-    run: Callable[[Invocation], Finished]
-    locate: Callable[[str, Mapping[str, str]], str | None]
+    run: Launch
+    locate: Locate
 
 
 NO_TOOLS = Tools(lambda _: Finished(NOT_STARTED), lambda _program, _env: None)
