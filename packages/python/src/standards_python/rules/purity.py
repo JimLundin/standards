@@ -278,24 +278,33 @@ def builtin_findings(tree: Module) -> Iterator[Finding]:
     )
 
 
+def callback(node: ClassDef) -> bool:
+    members = FrozenList(
+        member.name for member in node.body if isinstance(member, FunctionDef)
+    )
+    return members == ("__call__",)
+
+
+def port(node: ClassDef) -> bool:
+    return not callback(node) and (
+        any(
+            isinstance(base, Name | Attribute) and name_of(base) in PORT_BASES
+            for base in node.bases
+        )
+        or any(
+            keyword.arg == "metaclass"
+            and isinstance(keyword.value, Name | Attribute)
+            and name_of(keyword.value) == "ABCMeta"
+            for keyword in node.keywords
+        )
+    )
+
+
 def ports(tree: Module) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         node.name
         for node in walk(tree)
-        if isinstance(node, ClassDef)
-        and (
-            any(
-                isinstance(base, Name | Attribute)
-                and name_of(base) in PORT_BASES
-                for base in node.bases
-            )
-            or any(
-                keyword.arg == "metaclass"
-                and isinstance(keyword.value, Name | Attribute)
-                and name_of(keyword.value) == "ABCMeta"
-                for keyword in node.keywords
-            )
-        )
+        if isinstance(node, ClassDef) and port(node)
     )
 
 

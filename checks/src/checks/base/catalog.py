@@ -72,7 +72,8 @@ class Defined(TypedDict, closed=True):
 
 
 class Known(Protocol):
-    def __call__(self, rule: str, /, **defined: Unpack[Defined]) -> bool: ...
+    @staticmethod
+    def __call__(rule: str, /, **defined: Unpack[Defined]) -> bool: ...
 
 
 def known_to_entries(_rule: str, **_: Unpack[Defined]) -> bool:

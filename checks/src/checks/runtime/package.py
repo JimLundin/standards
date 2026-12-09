@@ -5,7 +5,7 @@ lazy from collections.abc import Callable, Iterable, Mapping
 from ordered.types import FrozenList, FrozenOrderedDict
 
 lazy from checks.base.comments import Source
-lazy from checks.base.exceptions import Exceptions, Issue
+lazy from checks.base.exceptions import Excepted, Issue
 lazy from checks.plan.declaration import Context, Tools, Unit
 lazy from checks.plan.selection import Selection
 lazy from checks.plan.tools import Tool
@@ -13,22 +13,21 @@ lazy from checks.rules.repository.drift import Snapshot
 
 
 class Parse(Protocol):
-    def __call__(self, file: str, /, *, text: str) -> Source: ...
+    @staticmethod
+    def __call__(file: str, /, *, text: str) -> Source: ...
 
 
 class Findings(Protocol):
+    @staticmethod
     def __call__(
-        self, snapshot: Snapshot, /, *, parsed: Mapping[str, Source]
+        snapshot: Snapshot, /, *, parsed: Mapping[str, Source]
     ) -> Iterable[Issue]: ...
 
 
-class Excepted(TypedDict, closed=True):
-    exceptions: Exceptions
-
-
 class Suppressions(Protocol):
+    @staticmethod
     def __call__(
-        self, parsed: Mapping[str, Source], /, **excepted: Unpack[Excepted]
+        parsed: Mapping[str, Source], /, **excepted: Unpack[Excepted]
     ) -> Iterable[Issue]: ...
 
 
@@ -37,8 +36,9 @@ class Project(TypedDict, closed=True):
 
 
 class ToolsOf(Protocol):
+    @staticmethod
     def __call__(
-        self, standards: str, /, **project: Unpack[Project]
+        standards: str, /, **project: Unpack[Project]
     ) -> FrozenList[Tool]: ...
 
 
@@ -47,9 +47,8 @@ class Pinned(TypedDict, closed=True):
 
 
 class Unready(Protocol):
-    def __call__(
-        self, standards: str, /, **pinned: Unpack[Pinned]
-    ) -> str | None: ...
+    @staticmethod
+    def __call__(standards: str, /, **pinned: Unpack[Pinned]) -> str | None: ...
 
 
 def always_ready(_standards: str, **_: Unpack[Pinned]) -> None:

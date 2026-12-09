@@ -49,7 +49,8 @@ type Watched = list[tuple[FrozenList[str], Finished]]
 
 
 class Gate(Protocol):
-    def __call__(self, project: Path, /, *, unit: str, tools: Tools) -> str: ...
+    @staticmethod
+    def __call__(project: Path, /, *, unit: str, tools: Tools) -> str: ...
 
 
 def unprepared(_: Path) -> None:

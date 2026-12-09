@@ -265,6 +265,26 @@ def test_ports_defined_in_the_core() -> None:
     )
 
 
+def test_a_callback_protocol_is_not_a_port() -> None:
+    texts = FrozenOrderedDict({
+        "pyproject.toml": PYPROJECT,
+        "src/app/core/ports.py": (
+            "class Judge(Protocol):\n"
+            "    @staticmethod\n"
+            "    def __call__(root: str, /, *, scope: str) -> bool: ...\n"
+            "class Store(Protocol):\n"
+            "    def __call__(self) -> None: ...\n"
+            "    def save(self) -> None: ...\n"
+        ),
+        "src/app/core/use.py": "def a(j: Judge, s: Store) -> None: ...\n",
+    })
+    outcome = checked(("src/app/core/ports.py", "src/app/core/use.py"), texts)
+    assert FrozenList(outcome.lines) == (
+        f"src/app/core/use.py:1:1: PUR003 `a` takes `Store`; {ONLY_DATA}",
+        "Found 1 issues",
+    )
+
+
 def test_each_forbidden_type_is_reported_once() -> None:
     code = "def f(a: Callable, b: Callable, c: Iterable) -> Callable: ...\n"
     assert findings(code) == (

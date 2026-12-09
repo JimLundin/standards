@@ -17,15 +17,13 @@ type Sources = Mapping[str, str]
 
 
 class SourceJudge(Protocol):
-    def __call__(
-        self, context: Context, /, *, files: Sequence[str]
-    ) -> Outcome: ...
+    @staticmethod
+    def __call__(context: Context, /, *, files: Sequence[str]) -> Outcome: ...
 
 
 class SourcesJudge(Protocol):
-    def __call__(
-        self, sources: Sources, /, *, exceptions: Exceptions
-    ) -> Outcome: ...
+    @staticmethod
+    def __call__(sources: Sources, /, *, exceptions: Exceptions) -> Outcome: ...
 
 
 type Manifest = Pyproject | Malformed | None

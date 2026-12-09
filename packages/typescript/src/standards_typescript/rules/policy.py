@@ -23,8 +23,8 @@ from ordered.types import (
 )
 from tree_sitter import Language, Node, Parser
 lazy from checks.base.comments import Kind
+lazy from checks.base.exceptions import Excepted
 lazy from checks.rules.repository.drift import Snapshot
-lazy from checks.runtime.package import Excepted
 
 type SyntaxNode = Node
 

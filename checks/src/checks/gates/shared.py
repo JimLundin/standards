@@ -388,7 +388,8 @@ def defined(root: str, *, scope: Scope) -> Outcome:
 
 
 class ScopeJudge(Protocol):
-    def __call__(self, root: str, /, *, scope: Scope) -> Outcome: ...
+    @staticmethod
+    def __call__(root: str, /, *, scope: Scope) -> Outcome: ...
 
 
 def documented(

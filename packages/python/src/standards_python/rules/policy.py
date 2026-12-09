@@ -29,9 +29,8 @@ from checks.rules.repository.record_formats import (
 )
 from checks.rules.repository.suppressions import marker_issues
 from ordered.types import FrozenList, FrozenOrderedDict
-lazy from checks.base.exceptions import Issue
+lazy from checks.base.exceptions import Excepted, Issue
 lazy from checks.rules.repository.drift import Snapshot
-lazy from checks.runtime.package import Excepted
 
 from standards_python.rules import untyped_adapters
 

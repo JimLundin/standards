@@ -22,8 +22,9 @@ class Selected(TypedDict, closed=True):
 
 
 class Step(Protocol):
+    @staticmethod
     def __call__(
-        self, context: Context, /, **selected: Unpack[Selected]
+        context: Context, /, **selected: Unpack[Selected]
     ) -> Verdict: ...
 
 
@@ -32,8 +33,9 @@ class Environment(TypedDict, closed=True):
 
 
 class Locate(Protocol):
+    @staticmethod
     def __call__(
-        self, program: str, /, **environment: Unpack[Environment]
+        program: str, /, **environment: Unpack[Environment]
     ) -> str | None: ...
 
 

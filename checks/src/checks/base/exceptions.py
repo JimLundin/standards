@@ -179,6 +179,10 @@ class Exceptions:
         )
 
 
+class Excepted(TypedDict, closed=True):
+    exceptions: Exceptions
+
+
 def parse_names(
     where: str, *, rule: str, names: Sequence[str] | None
 ) -> FrozenList[str] | Issue:
