@@ -1,0 +1,39 @@
+id: static-str
+valid:
+  - |
+    struct Row { marker: &'static str, name: &'static str }
+    const DEVICES: &[Row] = &[Row { marker: "iPhone", name: "iPhone" }, Row { marker: "Linux", name: "Linux" }];
+    pub(crate) fn device_name(user_agent: &str) -> ClientName {
+        let name = DEVICES.iter().find(|row| user_agent.contains(row.marker)).map_or("Browser", |row| row.name);
+        ClientName(String::from(name))
+    }
+  - |
+    mod table {
+        struct Row { marker: &'static str }
+        const DEVICES: &[Row] = &[Row { marker: "a" }, Row { marker: "b" }];
+    }
+  - "fn label(name: &str) -> Label { Label::from(name) }"
+invalid:
+  - |
+    struct Row { marker: &'static str, name: &'static str }
+    const DEVICES: &[Row] = &[Row { marker: "iPhone", name: "iPhone" }];
+    fn extra() -> Row { Row { marker: "Mac", name: "Mac" } }
+  - "struct Label { text: &'static str }"
+  - "const PAIRS: &[(&'static str, Kind)] = &[(\"a\", Kind::A)];"
+  - "fn label(kind: Kind) -> &'static str { match kind { Kind::A => \"a\" } }"
+  - |
+    struct Config { host: &'static str, path: &'static str }
+    const UNUSED: &[Config] = &[];
+    const CONFIG: Config = Config { host: "example.com", path: "/api" };
+  - |
+    struct Mine { marker: &'static str }
+    const MINES: &[Mine] = &[];
+    fn mine() -> Mine { const MINE: Mine = Mine { marker: "local" }; MINE }
+  - |
+    mod table {
+        struct Row { marker: &'static str }
+        const DEVICES: &[Row] = &[Row { marker: "a" }];
+    }
+    mod elsewhere {
+        struct Row { label: &'static str }
+    }
