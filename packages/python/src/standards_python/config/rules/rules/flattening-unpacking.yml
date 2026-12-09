@@ -1,0 +1,21 @@
+id: flattening-unpacking
+language: python
+severity: error
+message: "a second `for` that only yields each item of the first flattens the rows by hand"
+note: "unpack each row in one `for`: `[*row for row in rows]`"
+metadata:
+  category: banned
+rule:
+  all:
+    - pattern: $FLAT
+    - any:
+        - pattern: "[$X for $ROW in $ROWS for $X in $ROW]"
+        - pattern: "{$X for $ROW in $ROWS for $X in $ROW}"
+        - pattern: "($X for $ROW in $ROWS for $X in $ROW)"
+constraints:
+  X: { kind: identifier }
+  ROW: { kind: identifier }
+transform:
+  OPEN: { substring: { source: $FLAT, endChar: 1 } }
+  CLOSE: { substring: { source: $FLAT, startChar: -1 } }
+fix: "$OPEN*$ROW for $ROW in $ROWS$CLOSE"

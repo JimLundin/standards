@@ -1,0 +1,22 @@
+id: readability-budget
+valid:
+  - |
+    def is_selectable(cell, *, player):
+        return cell.visible and cell.owner == player and not cell.frozen
+
+
+    cells = [c for row in grid for c in row if is_selectable(c, player=player)]
+  - "pairs = [(a, b) for a in lefts for b in rights if a and b]"
+  - "kept = {k: v for k, v in items if k if v}"
+invalid:
+  - |
+    cells = [
+        c
+        for row in grid
+        for c in row
+        if c.visible and c.owner == player and not c.frozen
+    ]
+  - "cubes = [(a, b, c) for a in xs for b in ys for c in zs]"
+  - "kept = (x for x in xs if x if x.ok if x.live)"
+  - "kept = {x for x in xs if x.ok or x.live if x}"
+  - "kept = {k: v for k, v in items if k if v and v.ok}"

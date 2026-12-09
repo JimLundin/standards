@@ -1,0 +1,56 @@
+id: mapping-merge
+valid:
+  - |
+    def merged(patches):
+        acc = {}
+        for patch in patches:
+            acc.update(normalize(patch))
+        return acc
+  - |
+    def merged(patches):
+        acc = {"base": 1}
+        for patch in patches:
+            acc.update(patch)
+        return acc
+  - |
+    def merged(patches):
+        acc = {}
+        count = 0
+        for patch in patches:
+            acc.update(patch)
+            count += 1
+        return acc, count
+  - |
+    def merged(patches):
+        return frozendict(
+            {key: value for patch in patches for key, value in patch.items()},
+        )
+invalid:
+  - |
+    def merged(patches):
+        acc = {}
+        for patch in patches:
+            acc.update(patch)
+        return acc
+  - |
+    settings = dict()
+    for override in overrides:
+        settings.update(override)
+  - |
+    async def merged(patches):
+        result = {}
+        async for patch in patches:
+            result.update(patch)
+        return result
+  - |
+    def merged(patches):
+        acc = {}
+        for patch in patches:
+            acc |= patch
+        return acc
+  - |
+    def merged(patches):
+        acc = dict()
+        for patch in patches:
+            acc = acc | patch
+        return acc

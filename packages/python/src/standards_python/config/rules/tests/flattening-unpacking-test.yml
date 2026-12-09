@@ -1,0 +1,10 @@
+id: flattening-unpacking
+valid:
+  - "kept = [x for row in rows for x in row if x]"
+  - "labels = [label(x) for row in rows for x in row]"
+  - "pairs = [b for a in lefts for b in rights]"
+  - "flat = [*row for row in rows]"
+invalid:
+  - "flat = [x for row in rows for x in row]"
+  - "flat = {x for row in rows for x in row}"
+  - "flat = tuple(x for row in rows for x in row)"

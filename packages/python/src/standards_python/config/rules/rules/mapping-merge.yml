@@ -1,0 +1,35 @@
+id: mapping-merge
+language: python
+severity: error
+message: "a loop that only merges each item into a mapping seeded empty above it builds the mapping one patch at a time"
+note: "build it once: `FrozenOrderedDict({key: value for patch in patches for key, value in patch.items()})`"
+metadata:
+  category: banned
+utils:
+  merge:
+    any:
+      - pattern: $D.update($P)
+      - pattern: $D |= $P
+      - pattern: $D = $D | $P
+  empty-seed:
+    kind: expression_statement
+    has:
+      kind: assignment
+      all:
+        - has: { field: left, pattern: $D }
+        - has:
+            field: right
+            any:
+              - pattern: "{}"
+              - pattern: dict()
+rule:
+  kind: for_statement
+  all:
+    - has: { field: left, pattern: $P }
+    - has:
+        field: body
+        not: { has: { nthChild: 2, pattern: $SECOND } }
+        has:
+          kind: expression_statement
+          has: { matches: merge }
+    - follows: { stopBy: end, matches: empty-seed }
