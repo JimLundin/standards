@@ -1,0 +1,11 @@
+id: env
+valid:
+  - "const VERSION: &str = env!(\"CARGO_PKG_VERSION\");"
+  - "const NAME: &str = env!(\"CARGO_PKG_NAME\");"
+  - "fn fixtures() -> PathBuf { Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"fixtures\") }"
+  - "fn home() -> Option<String> { std::env::var(\"HOME\").ok() }"
+invalid:
+  - "const HOME: &str = env!(\"HOME\");"
+  - "const TARGET: &str = std::env!(\"TARGET\");"
+  - "const OUT: &str = env!(\"OUT_DIR\");"
+  - "const PROFILE: &str = env!(\"CARGO_CFG_TARGET_OS\");"

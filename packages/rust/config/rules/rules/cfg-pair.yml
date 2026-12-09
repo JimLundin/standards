@@ -1,0 +1,56 @@
+id: cfg-pair
+language: rust
+severity: error
+message: "this `cfg` item has no counterpart of the same kind and name under another predicate in this file"
+note: "pair each `cfg` `fn`, `impl` and `use` with one under the other predicate in the same file, `#[cfg(unix)] fn socket` with `#[cfg(not(unix))] fn socket`, so every target builds the same names"
+utils:
+  cfg-item:
+    kind: attribute_item
+    has:
+      kind: attribute
+      has: { nthChild: 1, regex: ^cfg$ }
+      not: { has: { field: arguments, regex: ^\(\s*test\s*\)$ } }
+  type-name:
+    any:
+      - kind: type_identifier
+        pattern: $NAME
+      - kind: scoped_type_identifier
+        has: { field: name, pattern: $NAME }
+      - kind: generic_type
+        has:
+          field: type
+          any:
+            - { kind: type_identifier, pattern: $NAME }
+            - { kind: scoped_type_identifier, has: { field: name, pattern: $NAME } }
+  named-fn:
+    kind: function_item
+    has: { field: name, pattern: $NAME }
+  named-impl:
+    kind: impl_item
+    has: { field: type, matches: type-name }
+  pairs-fn:
+    matches: cfg-item
+    not: { pattern: $CFG }
+    precedes: { stopBy: { not: { kind: attribute_item } }, matches: named-fn }
+  pairs-impl:
+    matches: cfg-item
+    not: { pattern: $CFG }
+    precedes: { stopBy: { not: { kind: attribute_item } }, matches: named-impl }
+  pairs-use:
+    matches: cfg-item
+    not: { pattern: $CFG }
+    precedes: { stopBy: { not: { kind: attribute_item } }, kind: use_declaration }
+rule:
+  all:
+    - matches: cfg-item
+    - pattern: $CFG
+    - any:
+        - all:
+            - precedes: { stopBy: { not: { kind: attribute_item } }, matches: named-fn }
+            - not: { inside: { kind: source_file, stopBy: end, has: { stopBy: end, matches: pairs-fn } } }
+        - all:
+            - precedes: { stopBy: { not: { kind: attribute_item } }, matches: named-impl }
+            - not: { inside: { kind: source_file, stopBy: end, has: { stopBy: end, matches: pairs-impl } } }
+        - all:
+            - precedes: { stopBy: { not: { kind: attribute_item } }, kind: use_declaration }
+            - not: { inside: { kind: source_file, stopBy: end, has: { stopBy: end, matches: pairs-use } } }

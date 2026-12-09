@@ -1,0 +1,10 @@
+id: serde-other
+valid:
+  - "#[derive(Debug, Serialize, Deserialize)] #[serde(tag = \"kind\")] pub enum Event { Open, #[serde(other)] Other }"
+  - "#[derive(Debug, Serialize, Deserialize)] #[serde(tag = \"kind\", content = \"payload\")] pub enum Adjacent { Known(String), #[serde(other)] Other }"
+  - "#[derive(Deserialize)] #[serde(tag = \"kind\")] enum Event { #[serde(other)] #[doc(hidden)] Other, Open }"
+invalid:
+  - "#[derive(Deserialize)] enum UntaggedByDefault { Known, #[serde(other)] Other }"
+  - "#[derive(Deserialize)] #[serde(tag = \"kind\")] enum PayloadFallback { Known, #[serde(other)] Other(String) }"
+  - "#[serde(tag = \"kind\")] enum NotWire { Known, #[serde(other)] Other }"
+  - "#[derive(Deserialize)] #[serde(untagged)] enum Reply { Known(String), #[serde(other)] Other }"

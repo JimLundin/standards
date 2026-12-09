@@ -1,0 +1,8 @@
+id: value-parser
+valid:
+  - "#[derive(Parser)] struct Args { #[arg(long, value_enum)] provider: Provider }"
+  - "#[derive(Parser)] struct Args { #[arg(long)] verbose: bool }"
+  - "#[derive(Parser)] struct Args { #[arg(long, value_parser = clap::value_parser!(u16).range(1..))] port: u16 }"
+invalid:
+  - "#[derive(Parser)] struct Args { #[arg(long, value_parser = [\"claude\", \"codex\"])] provider: String }"
+  - "#[derive(Parser)] struct Args { #[clap(long, value_parser = [\"claude\", \"codex\"])] provider: String }"
