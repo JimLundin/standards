@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field, replace
-from typing import Literal
+from typing import Literal, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, Exceptions
@@ -20,6 +20,7 @@ from standards_typescript.rules.typescript_layers import (
 from standards_typescript.rules.typescript_stale import audited_entries, result
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Mutant:
     status: Literal[
@@ -34,11 +35,13 @@ class Mutant:
     ]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class MutationFile:
     mutants: Sequence[Mutant]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class MutationReport:
     files: Mapping[str, MutationFile]
@@ -53,6 +56,7 @@ def mutation_scope(
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class MutationRun:
     report: MutationReport | Malformed

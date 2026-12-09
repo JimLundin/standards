@@ -1,3 +1,5 @@
+from typing import Final
+
 import pytest
 from checks.base.catalog import supported_kind
 from checks.base.values import required
@@ -5,7 +7,7 @@ from ordered.types import FrozenOrderedDict
 
 from standards_typescript.rules.catalog import TYPESCRIPT_RULES
 
-CATALOGS = FrozenOrderedDict({"typescript": TYPESCRIPT_RULES})
+CATALOGS: Final = FrozenOrderedDict({"typescript": TYPESCRIPT_RULES})
 
 
 def test_a_known_rule_is_exceptable_and_an_unknown_one_is_not() -> None:

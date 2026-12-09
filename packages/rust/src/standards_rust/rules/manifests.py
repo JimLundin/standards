@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from pathlib import PurePosixPath
+from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.schema import InvalidInputError
@@ -26,23 +27,23 @@ from standards_rust.rules.rust_config import (
     DependencySpec,
 )
 
-MANIFEST = "Cargo.toml"
-LIBRARY = "src/lib.rs"
-MAIN = "src/main.rs"
-BUILD = "build.rs"
-SECTIONS = FrozenOrderedDict({
+MANIFEST: Final = "Cargo.toml"
+LIBRARY: Final = "src/lib.rs"
+MAIN: Final = "src/main.rs"
+BUILD: Final = "build.rs"
+SECTIONS: Final = FrozenOrderedDict({
     "bin": "src/bin",
     "example": "examples",
     "test": "tests",
     "bench": "benches",
 })
-AUTO = FrozenOrderedDict({
+AUTO: Final = FrozenOrderedDict({
     "bin": "autobins",
     "example": "autoexamples",
     "test": "autotests",
     "bench": "autobenches",
 })
-LAYOUT = FrozenList((
+LAYOUT: Final = FrozenList((
     LIBRARY,
     MAIN,
     BUILD,
@@ -54,6 +55,7 @@ LAYOUT = FrozenList((
 ))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Member:
     folder: str

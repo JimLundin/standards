@@ -1,4 +1,5 @@
 from functools import partial
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.gates.shared import standard_run, standard_wanted
@@ -37,9 +38,9 @@ from standards_typescript.rules.typescript_stale import (
     LintRule,
 )
 
-KINDS = typescript_gate.KINDS
-known = typescript_gate.known
-staged = typescript_gate.staged
+KINDS: Final = typescript_gate.KINDS
+known: Final = typescript_gate.known
+staged: Final = typescript_gate.staged
 
 
 def layer_maps(

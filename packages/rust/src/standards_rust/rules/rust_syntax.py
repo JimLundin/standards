@@ -1,5 +1,5 @@
 from itertools import pairwise
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from checks.base.exceptions import RECORD_FORMAT, Issue
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -15,9 +15,9 @@ if TYPE_CHECKING:
     from standards_rust.rules.clippy import ClippyBan
     from standards_rust.rules.sources import SyntaxNode
 
-ASSERT_COMPARISON = "assert-comparison"
-ASSERTIONS = FrozenOrderedSet(("assert", "debug_assert"))
-LOOSER = FrozenOrderedSet(("&&", "||", "|", "..", "..=", "="))
+ASSERT_COMPARISON: Final = "assert-comparison"
+ASSERTIONS: Final = FrozenOrderedSet(("assert", "debug_assert"))
+LOOSER: Final = FrozenOrderedSet(("&&", "||", "|", "..", "..=", "="))
 
 
 def use_references(node: SyntaxNode, line: int) -> Iterator[tuple[int, str]]:

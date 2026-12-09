@@ -2,6 +2,7 @@ from contextlib import ExitStack, chdir, redirect_stdout
 from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
+from typing import Final, final
 from unittest import mock
 lazy from collections.abc import Callable, Mapping, Sequence
 
@@ -32,8 +33,8 @@ from standards_testkit.recorded import (
 from standards_testkit.worktrees import tracked, write
 lazy from standards_testkit.catalogued import Case
 
-SUFFIX = ".json"
-EDITS = (
+SUFFIX: Final = ".json"
+EDITS: Final = (
     pygit2.enums.FileStatus.WT_MODIFIED
     | pygit2.enums.FileStatus.WT_DELETED
     | pygit2.enums.FileStatus.WT_TYPECHANGE
@@ -44,6 +45,7 @@ type Gate = Callable[[Path, str], str]
 type Launch = Callable[..., int]
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Launcher:
     owner: object
@@ -55,6 +57,7 @@ def unprepared(_: Path) -> None:
     return None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Recorder:
     laid: Callable[[Case], Mapping[str, str]]

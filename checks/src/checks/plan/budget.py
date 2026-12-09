@@ -1,4 +1,5 @@
 import hashlib
+from typing import Final
 lazy from collections.abc import Mapping
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -6,12 +7,12 @@ from ordered.types import FrozenList, FrozenOrderedDict
 from checks.plan.results import PASSING
 lazy from checks.plan.results import Status
 
-MULTIPLE = 4
-FLOOR = 600
-CEILING = 3600
-HOUR = 3600
-MINUTE = 60
-OVER = "over budget"
+MULTIPLE: Final = 4
+FLOOR: Final = 600
+CEILING: Final = 3600
+HOUR: Final = 3600
+MINUTE: Final = 60
+OVER: Final = "over budget"
 
 
 def budget_of(last: int | None, ceiling: int) -> int:

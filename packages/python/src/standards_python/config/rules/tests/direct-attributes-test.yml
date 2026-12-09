@@ -1,0 +1,85 @@
+id: direct-attributes
+valid:
+  - |
+    class Journal:
+        def __init__(self) -> None:
+            self._entries: tuple[str, ...] = ()
+
+        def append(self, entry: str) -> None:
+            self._entries += (entry,)
+
+        @property
+        def entries(self) -> tuple[str, ...]:
+            return self._entries
+  - |
+    class Basket:
+        def __init__(self) -> None:
+            self._lines = ()
+
+        @property
+        def total(self) -> int:
+            return len(self._lines)
+  - |
+    class Client:
+        def __init__(self, timeout: object) -> None:
+            self._timeout = timeout
+
+        @property
+        def timeout(self) -> object:
+            return self._timeout
+
+        @timeout.setter
+        def timeout(self, timeout: object) -> None:
+            self._timeout = Timeout(timeout)
+  - |
+    class Cache:
+        def __init__(self) -> None:
+            self._entries = ()
+
+        @property
+        def entries(self) -> object:
+            return self._entries
+
+        @entries.deleter
+        def entries(self) -> None:
+            self._entries = ()
+  - |
+    class Client:
+        def __init__(self) -> None:
+            self.owner_value = ""
+
+        @property
+        def owner(self) -> str:
+            return self.owner_value
+
+        @owner.setter
+        def owner(self, owner: str) -> None:
+            self.owner_value = owner.strip()
+invalid:
+  - |
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True, slots=True, kw_only=True)
+    class Basket:
+        _owner: str
+
+        @property
+        def owner(self) -> str:
+            return self._owner
+  - |
+    class Client:
+        def __init__(self) -> None:
+            self.owner_value = ""
+            self._timeout = 0
+
+        @property
+        def owner(self) -> str:
+            return self.owner_value
+
+        @property
+        def timeout(self) -> int:
+            return self._timeout
+
+        @timeout.setter
+        def timeout(self, timeout: int) -> None:
+            self._timeout = int(timeout)

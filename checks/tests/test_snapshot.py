@@ -1,6 +1,7 @@
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final, final
 
 import pytest
 from ordered.types import FrozenList, FrozenOrderedSet
@@ -17,7 +18,7 @@ from checks.runtime.process import inherited, run
 from checks.runtime.process import output as binary
 lazy from checks.runtime.process import ProcessResult
 
-IDENTITY = (
+IDENTITY: Final = (
     "-c",
     "user.name=fixture",
     "-c",
@@ -25,8 +26,8 @@ IDENTITY = (
     "-c",
     "commit.gpgsign=false",
 )
-SCRIPT = "#!/bin/sh\necho ran\n"
-GREP = (
+SCRIPT: Final = "#!/bin/sh\necho ran\n"
+GREP: Final = (
     "grep",
     "--cached",
     "--no-full-name",
@@ -43,7 +44,7 @@ GREP = (
     "--",
     ".",
 )
-EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+EMPTY_BLOB: Final = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
 
 
 def shebangs(found: str) -> FrozenOrderedSet[str]:
@@ -82,6 +83,7 @@ def output(
     return done.stdout
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Oracle:
     scratch: Path

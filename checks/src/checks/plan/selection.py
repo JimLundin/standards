@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field, replace
-from typing import Literal
+from typing import Final, Literal, final
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -14,18 +14,19 @@ type Mode = Literal["run", "verify"]
 type Action = Literal["run", "recorded", "unproven", "declared"]
 type Stage = Literal["fast", "slow", "all"]
 
-SUITE = "suite"
-TESTING = FrozenOrderedSet(("test", "doctest", "mutation"))
-STAGES: FrozenOrderedDict[Mode, FrozenList[Stage]] = FrozenOrderedDict({
+SUITE: Final = "suite"
+TESTING: Final = FrozenOrderedSet(("test", "doctest", "mutation"))
+STAGES: Final[FrozenOrderedDict[Mode, FrozenList[Stage]]] = FrozenOrderedDict({
     "run": FrozenList(("fast", "slow")),
     "verify": FrozenList(("all",)),
 })
-SETTLED: FrozenList[Status] = FrozenList(("recorded", "unproven"))
-FOLLOWING: FrozenOrderedDict[str, FrozenList[str]] = FrozenOrderedDict({
+SETTLED: Final[FrozenList[Status]] = FrozenList(("recorded", "unproven"))
+FOLLOWING: Final[FrozenOrderedDict[str, FrozenList[str]]] = FrozenOrderedDict({
     PROJECT: FrozenList((SOURCE_CANDIDATE,))
 })
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Selection:
     mode: Mode = "run"
@@ -33,6 +34,7 @@ class Selection:
     stage: Stage = "all"
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Project:
     language: str
@@ -41,6 +43,7 @@ class Project:
     context: Context
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Passes:
     keys: FrozenOrderedDict[tuple[str, str], str]
@@ -53,6 +56,7 @@ class Passes:
         return self.key(check, scope) in self.recorded
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Scoped:
     scope: str
@@ -60,6 +64,7 @@ class Scoped:
     action: Action
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Planned[T: (Unit, Suite)]:
     declared: T
@@ -68,6 +73,7 @@ class Planned[T: (Unit, Suite)]:
     selected: FrozenList[str] | None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Plan:
     checks: FrozenList[Planned[Unit]] = field(default_factory=FrozenList)

@@ -2,6 +2,7 @@ import hashlib
 from dataclasses import dataclass
 from functools import partial, wraps
 from pathlib import Path, PurePosixPath
+from typing import Final, final
 lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -58,29 +59,32 @@ lazy from checks.rules.repository.policy import Policy
 lazy from checks.runtime.package import Readers
 lazy from checks.runtime.schemas import Kinds
 
-SCC = Tool(
+SCC: Final = Tool(
     "SCC",
     FrozenList(("scc", "--version")),
     "go install github.com/boyter/scc/v4@v{}",
 )
-WORKFLOWS = FrozenList((".github/workflows/*.yml", ".github/workflows/*.yaml"))
-ACTIONS = FrozenList((
+WORKFLOWS: Final = FrozenList((
+    ".github/workflows/*.yml",
+    ".github/workflows/*.yaml",
+))
+ACTIONS: Final = FrozenList((
     "action.yml",
     "action.yaml",
     ".github/actions/*/action.yml",
     ".github/actions/*/action.yaml",
 ))
-STEP_FILES = WORKFLOWS + ACTIONS
-NO_WORKFLOWS = Verdict("skipped", "no workflows in .github/workflows")
-NO_WORKTREE = Verdict("skipped", "no Git worktree")
-NO_UVX = Verdict("skipped", "uvx not installed", "install uvx")
-FETCHED = FrozenOrderedDict({
+STEP_FILES: Final = WORKFLOWS + ACTIONS
+NO_WORKFLOWS: Final = Verdict("skipped", "no workflows in .github/workflows")
+NO_WORKTREE: Final = Verdict("skipped", "no Git worktree")
+NO_UVX: Final = Verdict("skipped", "uvx not installed", "install uvx")
+FETCHED: Final = FrozenOrderedDict({
     "actionlint": "ACTIONLINT",
     "shellcheck": "SHELLCHECK",
 })
-ERRORS_AS_JSON = "{{range $err := .}}{{json $err}}\\n{{end}}"
+ERRORS_AS_JSON: Final = "{{range $err := .}}{{json $err}}\\n{{end}}"
 
-UNCOUNTED = ".git,mutants,mutants.out,mutants.out.old,.stryker-tmp"
+UNCOUNTED: Final = ".git,mutants,mutants.out,mutants.out.old,.stryker-tmp"
 
 
 def stopping[**P, T](step: Callable[P, T]) -> Callable[P, T | Verdict]:
@@ -101,6 +105,7 @@ def accepted(context: Context, check: str, judge: Judge) -> Outcome:
     return found
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Standard:
     configuration: Configuration
@@ -510,6 +515,7 @@ def logged_text(path: str) -> str:
     )
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Scan:
     config: str

@@ -1,5 +1,5 @@
 from itertools import groupby
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 import tree_sitter_rust
 from checks.base.comments import Attribute, Comment, Source
@@ -11,12 +11,15 @@ if TYPE_CHECKING:
 
 type SyntaxNode = Node
 
-RUST = Language(tree_sitter_rust.language())
-RUST_COMMENTS = FrozenOrderedSet(("line_comment", "block_comment"))
-ATTRIBUTES = FrozenOrderedSet(("attribute_item", "inner_attribute_item"))
-BEFORE_ITEM = FrozenOrderedSet(("attribute_item", *RUST_COMMENTS))
-STATEMENTS = FrozenOrderedSet(("expression_statement", "let_declaration"))
-UNSAFE = "unsafe_block"
+RUST: Final = Language(tree_sitter_rust.language())
+RUST_COMMENTS: Final = FrozenOrderedSet(("line_comment", "block_comment"))
+ATTRIBUTES: Final = FrozenOrderedSet(("attribute_item", "inner_attribute_item"))
+BEFORE_ITEM: Final = FrozenOrderedSet(("attribute_item", *RUST_COMMENTS))
+STATEMENTS: Final = FrozenOrderedSet((
+    "expression_statement",
+    "let_declaration",
+))
+UNSAFE: Final = "unsafe_block"
 
 
 def node_text(node: Node) -> str:

@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
@@ -23,13 +24,13 @@ from standards_typescript.rules.typescript_mutation import (
 from tests.texts import audit, lint_audit, mutation_run, stale_knip
 lazy from standards_typescript.rules.typescript_stale import LintAudit
 
-PATH = "src/a.ts"
-GLOB = "src/*.ts"
-EXCEPTIONS = "exceptions.toml"
-MAIN = "main.json"
-IMPORTS = "imports.json"
-MAIN_FILES = "main-files"
-IMPORT_FILES = "import-files"
+PATH: Final = "src/a.ts"
+GLOB: Final = "src/*.ts"
+EXCEPTIONS: Final = "exceptions.toml"
+MAIN: Final = "main.json"
+IMPORTS: Final = "imports.json"
+MAIN_FILES: Final = "main-files"
+IMPORT_FILES: Final = "import-files"
 
 
 def audited(texts: Mapping[str, str], *, imports: bool) -> LintAudit:
@@ -189,7 +190,7 @@ def stale_lint(path: str, rule: str) -> str:
     return f"exceptions.toml ({path}, {rule}): matches no finding; fix: remove the entry"
 
 
-LAYER_RULES = (
+LAYER_RULES: Final = (
     "eslint(no-restricted-imports)",
     "eslint(no-restricted-globals)",
     "eslint(no-restricted-properties)",
@@ -266,7 +267,7 @@ def restricted(module: str, code: str = "eslint(no-restricted-imports)") -> str:
     })
 
 
-PURITY = "purity:some-package"
+PURITY: Final = "purity:some-package"
 
 
 def test_a_core_import_diagnostic_keeps_its_purity_exception_live() -> None:
@@ -400,11 +401,11 @@ def test_a_script_scores_its_counted_mutants() -> None:
     }
 
 
-MANIFESTS: Manifests = FrozenOrderedDict({
+MANIFESTS: Final[Manifests] = FrozenOrderedDict({
     "package.json": {"name": "root", "imports": {"#test/*": "./test/*.ts"}},
     "core/package.json": {"name": "@app/core"},
 })
-SCRIPTS = FrozenOrderedDict({
+SCRIPTS: Final = FrozenOrderedDict({
     "src/a.ts": 'import { b } from "./b.js";\n',
     "src/b.ts": "export const b = 1;\n",
     "src/c.ts": 'export * from "@app/core";\n',
@@ -416,7 +417,12 @@ SCRIPTS = FrozenOrderedDict({
     "src/dynamic.test.ts": 'await import("./a.ts");\n',
     "src/unmapped.test.ts": 'import "#nothing";\n',
 })
-SOURCES = FrozenList(("src/a.ts", "src/b.ts", "src/c.ts", "core/src/d.ts"))
+SOURCES: Final = FrozenList((
+    "src/a.ts",
+    "src/b.ts",
+    "src/c.ts",
+    "core/src/d.ts",
+))
 
 
 def test_a_test_or_script_reaches_the_scripts_its_static_imports_resolve_to() -> (

@@ -1,3 +1,4 @@
+from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
@@ -14,9 +15,9 @@ from checks.plan.suites import (
     owned_by_suites,
 )
 
-PACKAGES = ("proto", "client", "app")
-PINNED = ("NODE", "DX")
-CONDUCTOR = """
+PACKAGES: Final = ("proto", "client", "app")
+PINNED: Final = ("NODE", "DX")
+CONDUCTOR: Final = """
 [[check]]
 name = "ip-scrub"
 command = ["tools/scrub.sh", "--check"]
@@ -75,11 +76,11 @@ def test_load_reports_invalid_toml() -> None:
     assert loaded.entries == ()
 
 
-KEPT = "`name`, `command`, `tools`, `owns`, `reads`, `paths`, `packages`"
-NO_NAME = 'has no name of lowercase letters, digits and -; fix: set `name`, such as `name = "ip-scrub"`'
-NO_COMMAND = 'has no command; fix: set `command` to the list of arguments that runs the check, such as `command = ["tools/scrub", "--check"]`'
-LINE_BREAK = "command holds a line break or a tab; fix: write each argument on one line without tabs, or move it into a script"
-CHECK = '[[check]]\nname = "a"\n'
+KEPT: Final = "`name`, `command`, `tools`, `owns`, `reads`, `paths`, `packages`"
+NO_NAME: Final = 'has no name of lowercase letters, digits and -; fix: set `name`, such as `name = "ip-scrub"`'
+NO_COMMAND: Final = 'has no command; fix: set `command` to the list of arguments that runs the check, such as `command = ["tools/scrub", "--check"]`'
+LINE_BREAK: Final = "command holds a line break or a tab; fix: write each argument on one line without tabs, or move it into a script"
+CHECK: Final = '[[check]]\nname = "a"\n'
 
 
 @pytest.mark.parametrize(
@@ -188,7 +189,7 @@ def test_a_suite_names_the_pinned_tools_it_runs() -> None:
     assert suite.tools == ()
 
 
-PINNING = """\
+PINNING: Final = """\
 [[check]]
 name = "a"
 command = ["fetch", "--from", "dx==$DX", "$NODE$DX", "$1 $dx $OTHER", "a b"]
@@ -226,7 +227,7 @@ def test_packages_are_nameable_only_where_suites_name_them() -> None:
     assert nameable(("proto", "app"), named=False) is None
 
 
-OWNING = """
+OWNING: Final = """
 [[check]]
 name = "browser"
 command = ["tools/e2e.sh"]

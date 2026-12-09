@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Literal
+from typing import Final, Literal, final
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
@@ -8,15 +8,15 @@ from checks.base.values import matches, required
 type Side = Literal["sources", "tests"]
 type Language = Literal["python", "rust", "typescript"]
 
-SIDES: FrozenOrderedDict[str, Side] = FrozenOrderedDict({
+SIDES: Final[FrozenOrderedDict[str, Side]] = FrozenOrderedDict({
     "sources": "sources",
     "tests": "tests",
 })
-OTHER: FrozenOrderedDict[Side, Side] = FrozenOrderedDict({
+OTHER: Final[FrozenOrderedDict[Side, Side]] = FrozenOrderedDict({
     "sources": "tests",
     "tests": "sources",
 })
-TYPESCRIPT_EXTENSIONS = FrozenList((
+TYPESCRIPT_EXTENSIONS: Final = FrozenList((
     "js",
     "mjs",
     "cjs",
@@ -26,17 +26,22 @@ TYPESCRIPT_EXTENSIONS = FrozenList((
     "mts",
     "cts",
 ))
-TEST_FOLDERS = FrozenList(("**/test/**", "**/tests/**", "**/__tests__/**"))
-PYTEST_MODULES = FrozenList(("**/test_*.py",))
+TEST_FOLDERS: Final = FrozenList((
+    "**/test/**",
+    "**/tests/**",
+    "**/__tests__/**",
+))
+PYTEST_MODULES: Final = FrozenList(("**/test_*.py",))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Files:
     files: FrozenList[str]
     tests: FrozenList[str]
 
 
-LANGUAGES: FrozenOrderedDict[Language, Files] = FrozenOrderedDict({
+LANGUAGES: Final[FrozenOrderedDict[Language, Files]] = FrozenOrderedDict({
     "python": Files(
         FrozenList(("**/*.py", "**/*.pyw")),
         PYTEST_MODULES + FrozenList(("**/conftest.py",)),

@@ -1,3 +1,5 @@
+from typing import Final
+
 from checks.runtime import schemas
 from ordered.types import FrozenOrderedSet
 from standards_testkit.declarations import declared_schemas
@@ -5,7 +7,7 @@ from standards_testkit.declarations import declared_schemas
 import standards_typescript.rules
 from standards_typescript.gates.typescript import KINDS
 
-PACKAGES = (standards_typescript.rules,)
+PACKAGES: Final = (standards_typescript.rules,)
 
 
 def test_the_gate_adds_every_schema_its_rules_declare() -> None:

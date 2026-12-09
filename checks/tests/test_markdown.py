@@ -1,8 +1,9 @@
+from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.rules.repository.markdown import FIX, budgeted
 
-OTHER = (
+OTHER: Final = (
     "is Markdown, which only AGENTS.md, CLAUDE.md, README.md, PRINCIPLES.md,"
     f" GLOSSARY.md may be; {FIX}"
 )

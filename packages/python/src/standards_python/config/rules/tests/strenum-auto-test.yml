@@ -1,0 +1,35 @@
+id: strenum-auto
+valid:
+  - |
+    from enum import StrEnum, auto
+
+    class ShipmentStatus(StrEnum):
+        PENDING = auto()
+        IN_TRANSIT = auto()
+  - |
+    from enum import Enum
+
+    class Colour(Enum):
+        RED = "red"
+invalid:
+  - |
+    from enum import StrEnum
+
+    class ShipmentStatus(StrEnum):
+        PENDING = "pending"
+        IN_TRANSIT = "in_transit"
+  - |
+    from enum import StrEnum
+
+    class ShipmentStatus(StrEnum):
+        PENDING = "waiting"
+  - |
+    from enum import StrEnum
+
+    class ShipmentStatus(StrEnum):
+        IN_TRANSIT = "in-transit"
+  - |
+    import enum
+
+    class Operator(enum.StrEnum):
+        MINUS = "-"

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Final, final
 lazy from collections.abc import Container, Mapping, Sequence
 
 from checks.base.exceptions import EXCEPTIONS, named
@@ -14,6 +15,7 @@ from standards_rust.rules.cargo import owned, relative
 lazy from standards_rust.rules.cargo import CargoMetadata, Package
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Reads:
     inputs: Sequence[str]
@@ -66,7 +68,7 @@ def suite_files(
     )
 
 
-RUST_INPUTS = FrozenList((
+RUST_INPUTS: Final = FrozenList((
     "**/*.rs",
     "**/Cargo.toml",
     "**/Cargo.lock",
@@ -85,6 +87,7 @@ RUST_INPUTS = FrozenList((
 ))
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class ProjectFiles:
     rust_inputs: Sequence[File]

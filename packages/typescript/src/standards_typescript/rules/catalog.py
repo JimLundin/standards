@@ -1,11 +1,14 @@
 import re
+from typing import Final
 
 from checks.base.catalog import RULE_FAMILY, Family, Rule, catalog
 from checks.base.exceptions import UNUSED
 
-OXLINT_PLUGIN = r"(?:@[\w-]+/[\w-]+|@[\w-]+|[\w-]+)"
-OXLINT = re.compile(rf"lint/({OXLINT_PLUGIN}/[\w-]+)")
-TYPESCRIPT_PURITY = re.compile(r"purity:((?:@[\w.-]+/)?[\w.-]+(?:/[\w.-]+)*)")
+OXLINT_PLUGIN: Final = r"(?:@[\w-]+/[\w-]+|@[\w-]+|[\w-]+)"
+OXLINT: Final = re.compile(rf"lint/({OXLINT_PLUGIN}/[\w-]+)")
+TYPESCRIPT_PURITY: Final = re.compile(
+    r"purity:((?:@[\w.-]+/)?[\w.-]+(?:/[\w.-]+)*)"
+)
 
 
 def oxlint_rule(rule: str) -> str:
@@ -13,7 +16,7 @@ def oxlint_rule(rule: str) -> str:
     return found.group(1) if found else ""
 
 
-TYPESCRIPT_RULES = catalog(
+TYPESCRIPT_RULES: Final = catalog(
     "typescript",
     (
         Family("oxlint", "Code passes the standards' oxlint rules.", OXLINT),

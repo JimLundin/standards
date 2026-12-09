@@ -1,4 +1,5 @@
 from functools import partial
+from typing import Final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from checks.gates.judging import exceptions_at, read, ruled, texts
@@ -10,7 +11,7 @@ lazy from checks.plan.declaration import Context
 
 from standards_python.rules.pyproject import Pyproject
 
-PYPROJECT = "pyproject.toml"
+PYPROJECT: Final = "pyproject.toml"
 
 type SourceJudge = Callable[[str, Sequence[str]], Outcome]
 type Sources = Mapping[str, str]

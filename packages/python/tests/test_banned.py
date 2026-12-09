@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.base.exceptions import RULES
@@ -7,9 +8,9 @@ lazy from checks.base.values import Outcome
 
 from tests.texts import banned_run as run
 
-SENTINEL = "sentinel-fallback-function"
-GUARD = "isinstance-guard-raise"
-MESSAGE = "swallows every error and returns a sentinel"
+SENTINEL: Final = "sentinel-fallback-function"
+GUARD: Final = "isinstance-guard-raise"
+MESSAGE: Final = "swallows every error and returns a sentinel"
 
 
 def fields(

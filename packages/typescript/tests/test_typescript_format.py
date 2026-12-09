@@ -1,4 +1,5 @@
 import json
+from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
@@ -17,8 +18,8 @@ from standards_typescript.rules.typescript_format import (
     workspace_format,
 )
 
-MEMBERS = ("packages/a/package.json", "packages/b/package.json")
-PATHS = (
+MEMBERS: Final = ("packages/a/package.json", "packages/b/package.json")
+PATHS: Final = (
     "package.json",
     *MEMBERS,
     "apps/x/package.json",
@@ -32,7 +33,7 @@ def tracked(*paths: str, mode: str = "100644") -> FrozenList[File]:
     return FrozenList(File(path, f"{mode} sha") for path in paths)
 
 
-FILES = tracked(*PATHS)
+FILES: Final = tracked(*PATHS)
 
 
 def workspaces(declared: Sequence[str] | WorkspacePackages) -> PackageManifest:
@@ -116,7 +117,7 @@ def test_a_pattern_with_any_other_part_is_unsupported(pattern: str) -> None:
     assert not pattern_supported(pattern)
 
 
-NAMED = FrozenOrderedDict({
+NAMED: Final = FrozenOrderedDict({
     "package.json": json.dumps({"workspaces": ["packages/*"]}),
     "packages/a/package.json": '{"name": "a"}',
     "packages/b/package.json": '{"name": "b"}',
@@ -157,7 +158,7 @@ def test_a_path_is_owned_by_its_deepest_scope() -> None:
     assert owner("apps/x.ts", found) == "."
 
 
-WORKSPACE = FrozenOrderedDict({
+WORKSPACE: Final = FrozenOrderedDict({
     "package.json": json.dumps({"workspaces": ["packages/*"]}),
     "packages/a/package.json": '{"name":"a"}',
     "packages/b/package.json": '{"name":"b"}',
