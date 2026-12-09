@@ -119,6 +119,7 @@ def rendered(base: ClippyConfig, standard: ClippyConfig, *, core: bool) -> str:
     )
     merged = FrozenOrderedDict({
         **base.settings,
+        **standard.settings,
         "disallowed-types": ban_settings((*types, *pointers)),
         "disallowed-methods": ban_settings(
             merged_bans(base.disallowed_methods, standard.disallowed_methods)

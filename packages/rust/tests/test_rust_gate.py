@@ -382,11 +382,13 @@ def test_lints_come_from_the_fragment_unless_the_manifest_declares_them(
 ) -> None:
     given = context(root)
     found = lints(given)
-    assert found[:6] == (
+    assert found[:8] == (
         "-D",
         "warnings",
         "-D",
         "unsafe_code",
+        "-D",
+        "unreachable_pub",
         "-D",
         "clippy::all",
     )

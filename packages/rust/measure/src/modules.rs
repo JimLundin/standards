@@ -14,7 +14,7 @@ struct Module {
 
 #[derive(Serialize)]
 #[serde(untagged)]
-pub enum Measurement {
+pub(crate) enum Measurement {
     Function {
         decisions: usize,
         function: String,
@@ -29,12 +29,15 @@ pub enum Measurement {
     },
 }
 
-pub fn measure(root: &Path) -> Vec<Measurement> {
+pub(crate) fn measure(root: &Path) -> Vec<Measurement> {
     file(root, root, &parent(root))
 }
 
 fn parent(path: &Path) -> PathBuf {
-    path.parent().map_or_else(PathBuf::new, Path::to_path_buf)
+    match path.parent() {
+        Some(dir) => dir.to_path_buf(),
+        None => PathBuf::new(),
+    }
 }
 
 fn shown(path: &Path) -> String {
@@ -79,11 +82,14 @@ fn parsed(path: &Path) -> Result<syn::File, String> {
 fn modules(items: &[Item], dir: &Path, base: &Path) -> Vec<Module> {
     items
         .iter()
-        .filter_map(|item| match item {
-            Item::Mod(module) if !decisions::is_test(&module.attrs) => {
+        .filter_map(|item| {
+            if let Item::Mod(module) = item
+                && !decisions::is_test(&module.attrs)
+            {
                 Some(module)
+            } else {
+                None
             }
-            _ => None,
         })
         .flat_map(|module| declared(module, dir, base))
         .collect()
@@ -124,19 +130,24 @@ fn path_attribute(attrs: &[Attribute]) -> Option<String> {
     attrs
         .iter()
         .find(|attr| attr.path().is_ident("path"))
-        .and_then(|attr| match &attr.meta {
-            Meta::NameValue(pair) => literal(&pair.value),
-            _ => None,
+        .and_then(|attr| {
+            if let Meta::NameValue(pair) = &attr.meta {
+                literal(&pair.value)
+            } else {
+                None
+            }
         })
 }
 
 fn literal(expr: &Expr) -> Option<String> {
-    match expr {
-        Expr::Lit(ExprLit {
-            lit: Lit::Str(text),
-            ..
-        }) => Some(text.value()),
-        _ => None,
+    if let Expr::Lit(ExprLit {
+        lit: Lit::Str(text),
+        ..
+    }) = expr
+    {
+        Some(text.value())
+    } else {
+        None
     }
 }
 

@@ -43,11 +43,11 @@ fn found(root: &Path, record: &Measurement) -> (String, String) {
 }
 
 fn walked(root: &Path) -> io::Result<Vec<(String, String)>> {
-    FILES.iter().try_for_each(|(path, contents)| {
+    for (path, contents) in FILES {
         let file = root.join(path);
         fs::create_dir_all(file.parent().unwrap_or(root))?;
-        fs::write(file, contents)
-    })?;
+        fs::write(file, contents)?;
+    }
     let records = measure(&root.join("src/main.rs"));
     fs::remove_dir_all(root)?;
     Ok(records.iter().map(|record| found(root, record)).collect())

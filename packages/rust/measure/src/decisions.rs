@@ -11,36 +11,31 @@ use syn::{
 };
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Function {
-    pub name: String,
-    pub line: usize,
-    pub decisions: usize,
+pub(crate) struct Function {
+    pub(crate) name: String,
+    pub(crate) line: usize,
+    pub(crate) decisions: usize,
 }
 
-pub fn functions(file: &File) -> Vec<Function> {
+pub(crate) fn functions(file: &File) -> Vec<Function> {
     let mut found = Functions::default();
     found.visit_file(file);
     found.0
 }
 
-pub fn is_test(attrs: &[Attribute]) -> bool {
+pub(crate) fn is_test(attrs: &[Attribute]) -> bool {
     attrs
         .iter()
         .any(|attr| is_test_attribute(attr) || is_cfg_test(attr))
 }
 
 fn is_test_attribute(attr: &Attribute) -> bool {
-    attr.path()
-        .segments
-        .last()
-        .is_some_and(|segment| segment.ident == "test")
+    matches!(attr.path().segments.last(), Some(segment) if segment.ident == "test")
 }
 
 fn is_cfg_test(attr: &Attribute) -> bool {
     attr.path().is_ident("cfg")
-        && attr
-            .parse_args::<Ident>()
-            .is_ok_and(|ident| ident == "test")
+        && matches!(attr.parse_args::<Ident>(), Ok(ident) if ident == "test")
 }
 
 #[derive(Default)]
@@ -128,10 +123,7 @@ impl<'ast> Visit<'ast> for Counter {
 
     fn visit_local(&mut self, local: &'ast Local) {
         self.0 += usize::from(
-            local
-                .init
-                .as_ref()
-                .is_some_and(|init| init.diverge.is_some()),
+            matches!(&local.init, Some(init) if init.diverge.is_some()),
         );
         visit::visit_local(self, local);
     }
@@ -162,17 +154,14 @@ fn continues(left: &Expr, op: &BinOp) -> bool {
 }
 
 fn in_macro(tokens: &TokenStream) -> usize {
-    Punctuated::<Expr, Token![,]>::parse_terminated
-        .parse2(tokens.clone())
-        .map_or_else(
-            |_| in_groups(tokens.clone()),
-            |exprs| {
-                exprs
-                    .iter()
-                    .map(|expr| counted(|counter| counter.visit_expr(expr)))
-                    .sum()
-            },
-        )
+    match Punctuated::<Expr, Token![,]>::parse_terminated.parse2(tokens.clone())
+    {
+        Ok(exprs) => exprs
+            .iter()
+            .map(|expr| counted(|counter| counter.visit_expr(expr)))
+            .sum(),
+        Err(_) => in_groups(tokens.clone()),
+    }
 }
 
 fn in_groups(tokens: TokenStream) -> usize {
@@ -180,27 +169,29 @@ fn in_groups(tokens: TokenStream) -> usize {
         .into_iter()
         .map(|tree| match tree {
             TokenTree::Group(group) => in_group(&group),
-            _ => 0,
+            TokenTree::Ident(_)
+            | TokenTree::Punct(_)
+            | TokenTree::Literal(_) => 0,
         })
         .sum()
 }
 
 fn in_group(group: &Group) -> usize {
-    statements(group).map_or_else(
-        || in_groups(group.stream()),
-        |stmts| {
-            stmts
-                .iter()
-                .map(|stmt| counted(|counter| counter.visit_stmt(stmt)))
-                .sum()
-        },
-    )
+    match statements(group) {
+        Some(stmts) => stmts
+            .iter()
+            .map(|stmt| counted(|counter| counter.visit_stmt(stmt)))
+            .sum(),
+        None => in_groups(group.stream()),
+    }
 }
 
 fn statements(group: &Group) -> Option<Vec<Stmt>> {
-    (group.delimiter() == Delimiter::Brace)
-        .then(|| Block::parse_within.parse2(group.stream()).ok())
-        .flatten()
+    if group.delimiter() == Delimiter::Brace {
+        Block::parse_within.parse2(group.stream()).ok()
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
