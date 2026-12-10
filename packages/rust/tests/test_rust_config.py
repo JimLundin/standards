@@ -88,12 +88,13 @@ def test_nextest_config_retries_each_flaky_test_once() -> None:
         + entry("src/a.rs", rule="api")
         + entry("tests::slow", rule="flaky")
     })
-    assert nextest_config(excepted(texts)) == (
-        "[[profile.default.overrides]]",
-        'filter = "test(#provider_refresh_*)"',
-        "retries = 1",
-        "[[profile.default.overrides]]",
-        'filter = "test(#tests::slow)"',
-        "retries = 1",
+    junit = '[profile.default.junit]\npath = "t.xml"\n'
+    assert nextest_config(excepted(texts), junit="t.xml") == (
+        "[[profile.default.overrides]]\n"
+        'filter = "test(#provider_refresh_*)"\n'
+        "retries = 1\n"
+        "[[profile.default.overrides]]\n"
+        'filter = "test(#tests::slow)"\n'
+        f"retries = 1\n{junit}"
     )
-    assert nextest_config(load(None)) == ()
+    assert nextest_config(load(None), junit="t.xml") == junit
