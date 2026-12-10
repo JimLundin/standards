@@ -1,0 +1,88 @@
+id: immutable-annotations
+valid:
+  - |
+    from collections.abc import Mapping, Sequence
+
+    def counted(rows: Mapping[str, Sequence[int]]) -> int:
+        seen: FrozenOrderedSet[str] = FrozenOrderedSet(())
+        return len(seen) + len(rows)
+  - |
+    def counted(rows: list[int]) -> dict[str, int]:
+        return FrozenOrderedDict({"rows": len(rows)})
+  - |
+    def fill(rows: list[int] | None) -> None:
+        rows.append(1)
+  - |
+    from collections.abc import Mapping, Sequence, Set
+
+    def counted(
+        rows: Sequence[int],
+        index: Mapping[str, int],
+        seen: Set[str],
+    ) -> None:
+        print(rows, index, seen)
+  - |
+    class Report:
+        def __init__(self) -> None:
+            self._rows: list[int] = FrozenList(())
+  - |
+    def timed(work: Callable[[int], str]) -> str:
+        return work(1)
+  - |
+    def described(rows: Sequence[int]) -> str:
+        label: str = "rows: list[int]"
+        return label
+invalid:
+  - |
+    from collections.abc import Mapping
+
+    def counted(rows: Mapping[str, list[int]]) -> int:
+        return len(rows)
+  - |
+    def counted(rows: Sequence[int]) -> int:
+        seen: set[str] = FrozenOrderedSet(())
+        return len(seen) + len(rows)
+  - |
+    def counted(rows: list[dict[str, int]]) -> None:
+        print(rows)
+  - |
+    from collections import deque
+
+    def counted(rows: deque[int]) -> None:
+        print(rows)
+  - |
+    def counted(rows: collections.deque[int]) -> None:
+        print(rows)
+  - |
+    def counted(*rows: list[int]) -> None:
+        print(rows)
+  - |
+    def counted(**named: dict[str, int]) -> None:
+        print(named)
+  - |
+    @record
+    class Report:
+        rows: deque[int]
+  - |
+    class Report:
+        rows: list[int]
+  - |
+    def counted(rows: MutableSequence[int]) -> None:
+        print(rows)
+  - |
+    def counted(index: MutableMapping[str, int]) -> None:
+        print(index)
+  - |
+    def counted(seen: MutableSet[str]) -> None:
+        print(seen)
+  - |
+    def counted(index: ChainMap[str, int]) -> None:
+        print(index)
+  - |
+    def counted() -> Sequence[bytearray]:
+        return FrozenList(())
+  - |
+    class Report:
+        def __init__(self) -> None:
+            self.rows: list[int] = FrozenList(())
+  - "TABLE: Final[dict[str, int]] = FrozenOrderedDict({})"

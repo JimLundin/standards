@@ -106,7 +106,7 @@ class Config:
 KNIP_FIELDS: Final[Schema[KnipFields]] = Schema(name="KnipFields", form="data")
 
 
-def written_as(path: str) -> Schema[dict[str, JsonValue]]:
+def written_as(path: str) -> Schema[Mapping[str, JsonValue]]:
     return JSONC_TABLE if path.endswith(".jsonc") else JSON_TABLE
 
 

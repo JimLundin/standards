@@ -64,7 +64,7 @@ def test_ruff_config_groups_rules_by_path() -> None:
         "exceptions.toml": entry("a.py", rule="E501")
         + entry("b.py", rule="F401")
         + entry("a.py", rule="T201")
-        + entry("a.py", rule="IMM002")
+        + entry("a.py", rule="IMM005")
         + entry("a.py", rule="unused")
         + entry("a.py", rule="for-range-len")
         + entry("a.py", rule="STR001")

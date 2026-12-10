@@ -44,6 +44,7 @@ from checks.gates.shared import (
     item_report,
     policed,
     repository_units,
+    rules_fixed,
     volume,
 )
 from checks.gates.shared import files as indexed
@@ -923,6 +924,28 @@ def scanned(
     )
 
 
+def rules_rewritten(
+    context: Context, *, files: Sequence[str], **_: Unpack[Selected]
+) -> Verdict:
+    loaded = pyproject_loaded(context.project)
+    if isinstance(loaded, Err):
+        return undecoded(context, check="rules", error=loaded.error)
+    declared = declared_exceptions(context.project)
+    if isinstance(declared, Err):
+        return undecoded(context, check="rules", error=declared.error)
+    return rules_fixed(
+        context,
+        scans=rule_scans(files, declared=loaded.value),
+        exceptions=declared.value,
+    )
+
+
+def rewriting(unit: Unit, *, files: Sequence[str]) -> Unit:
+    if unit.check != "rules":
+        return unit
+    return replace(unit, fix=partial(rules_rewritten, files=files))
+
+
 def banned_judged(
     context: Context, *, report: str, items: str, files: Sequence[str]
 ) -> Result[Outcome, Malformed]:
@@ -1159,12 +1182,15 @@ def toolchain(context: Context) -> str:
 def units(context: Context) -> FrozenList[Unit]:
     found = sides_of(context)
     return FrozenList((
-        *repository_units(
-            context,
-            policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
-            scan=partial(scanned, files=found.files),
-            rules=(*files_of("python").files, PYPROJECT),
-            reads=READS,
+        *(
+            rewriting(unit, files=found.files)
+            for unit in repository_units(
+                context,
+                policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
+                scan=partial(scanned, files=found.files),
+                rules=(*files_of("python").files, PYPROJECT),
+                reads=READS,
+            )
         ),
         Unit(
             check="format",

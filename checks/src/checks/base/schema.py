@@ -171,9 +171,9 @@ def sought(schema: Schema[object], *sources: str | None) -> FrozenList[Wanted]:
     )
 
 
-JSON_TABLE: Final[Schema[dict[str, JsonValue]]] = Schema(
+JSON_TABLE: Final[Schema[Mapping[str, JsonValue]]] = Schema(
     name="dict[str, JsonValue]"
 )
-JSONC_TABLE: Final[Schema[dict[str, JsonValue]]] = Schema(
+JSONC_TABLE: Final[Schema[Mapping[str, JsonValue]]] = Schema(
     name="commented dict[str, JsonValue]", form="jsonc"
 )

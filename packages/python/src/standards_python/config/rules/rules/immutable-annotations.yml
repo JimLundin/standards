@@ -1,0 +1,67 @@
+id: immutable-annotations
+language: python
+severity: error
+message: an annotation names a mutable container, so it promises every holder that they may change it
+note: "name the read-only type it is read through: `Sequence`, `Mapping`, or `OrderedSet` from standards_runtime.collections; or a frozen one: `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet`"
+metadata:
+  category: banned
+utils:
+  mutable-name:
+    regex: "^((collections|typing)[.](abc[.])?)?(list|dict|set|bytearray|deque|defaultdict|OrderedDict|Counter|ChainMap|MutableSequence|MutableMapping|MutableSet)$"
+  parameter-type:
+    kind: type
+    inside:
+      field: type
+      any: [{ kind: typed_parameter }, { kind: typed_default_parameter }]
+      not:
+        has:
+          any: [{ kind: list_splat_pattern }, { kind: dictionary_splat_pattern }]
+  return-type:
+    kind: type
+    inside: { field: return_type, kind: function_definition }
+  private-state:
+    kind: assignment
+    has:
+      field: left
+      kind: attribute
+      regex: "^self[.]_[^_]"
+  binding-type:
+    kind: type
+    inside:
+      field: type
+      kind: assignment
+      not: { matches: private-state }
+  splat-type:
+    kind: type
+    inside:
+      field: type
+      kind: typed_parameter
+      has:
+        any: [{ kind: list_splat_pattern }, { kind: dictionary_splat_pattern }]
+  annotation:
+    any:
+      - matches: parameter-type
+      - matches: return-type
+      - matches: binding-type
+      - matches: splat-type
+  head-type:
+    kind: type
+    any:
+      - matches: parameter-type
+      - matches: return-type
+      - inside: { kind: union_type, inside: { matches: head-type } }
+  owned-head:
+    regex: "^(list|dict|set)$"
+    any:
+      - inside: { matches: head-type }
+      - all:
+          - nthChild: 1
+          - inside: { kind: generic_type, inside: { matches: head-type } }
+rule:
+  any:
+    - kind: identifier
+      not: { inside: { kind: attribute } }
+    - kind: attribute
+  matches: mutable-name
+  inside: { matches: annotation, stopBy: end }
+  not: { matches: owned-head }

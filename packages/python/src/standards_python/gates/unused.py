@@ -2,13 +2,8 @@ from importlib import import_module
 from pathlib import Path
 from pkgutil import get_data
 from typing import Final, Protocol, final, runtime_checkable
-lazy from collections.abc import (
-    Callable,
-    Container,
-    Mapping,
-    MutableMapping,
-    Sequence,
-)
+lazy from collections.abc import Callable, Container, Mapping, Sequence
+lazy from types import ModuleType
 
 from checks.base.sides import side_of
 from checks.base.values import Outcome, normalized, posix
@@ -57,16 +52,16 @@ class Scan(Protocol):
     def get_unused_code(self) -> list[Item]: ...
 
 
-def namespace(module: str) -> MutableMapping[str, object]:
-    return vars(import_module(module))
+CORE: Final = import_module("vulture.core")
+NOQA: Final = import_module("vulture.noqa")
 
 
-CORE: Final = namespace("vulture.core")
-NOQA: Final = namespace("vulture.noqa")
+def defined(module: ModuleType) -> Mapping[str, object]:
+    return vars(module)
 
 
 def hook(name: str) -> object:
-    match CORE.get(name):
+    match defined(CORE).get(name):
         case None:
             message = f"vulture.core has no {name}"
             raise ImportError(message)
@@ -166,8 +161,10 @@ def read_from(
 
 
 def hooked(*, ignore_variable: Callable[[Path, str], bool]) -> None:
-    CORE.update(_is_test_file=no_test_file, _ignore_variable=ignore_variable)
-    NOQA.update(ignore_line=no_noqa)
+    vars(CORE).update(
+        _is_test_file=no_test_file, _ignore_variable=ignore_variable
+    )
+    vars(NOQA).update(ignore_line=no_noqa)
 
 
 def findings(
