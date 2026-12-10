@@ -2,7 +2,7 @@ id: array-value
 language: rust
 severity: error
 message: an array literal is made mutable here, by a `&mut` borrow or a `let mut` binding
-note: "keep the array immutable: bind it with `let`, pass it by value or by `&`, and build a changed copy with `map` instead of writing into it"
+note: "keep the array immutable: bind it with `let`, pass it by value or by `&`, and build a changed copy with `map` instead of writing into it. An immutable array keeps its count a fact the compiler checks, and a changed value flows forward as a new array."
 utils:
   mutable-borrow:
     kind: reference_expression

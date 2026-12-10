@@ -2,7 +2,7 @@ id: unit-value
 language: rust
 severity: error
 message: "`()` is a value here, passed to or stored in something this file declares"
-note: "end the fn with no return value, or name the state in a type of ours; `()` stays only as an argument of a fn, method or variant this file doesn't declare, such as `Ok(())` or `tx.send(())`, or as a field of a struct it doesn't declare"
+note: "end the fn with no return value, or name the state in a type of ours; `()` stays only as an argument of a fn, method or variant this file doesn't declare, such as `Ok(())` or `tx.send(())`, or as a field of a struct it doesn't declare. Where a library's signature asks for `()`, the call explains the shape where it stands; past that edge our own items name what they hold."
 utils:
   declared-type:
     inside:

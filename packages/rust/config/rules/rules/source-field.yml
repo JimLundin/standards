@@ -2,7 +2,7 @@ id: source-field
 language: rust
 severity: error
 message: "`#[source]` here takes arguments, marks no field of a `thiserror` error, or marks a second cause in one error or variant"
-note: "write a plain `#[source]` on the one field of a `thiserror::Error` struct or variant that holds its cause"
+note: "write a plain `#[source]` on the one field of a `thiserror::Error` struct or variant that holds its cause. The context names the failed operation while the cause keeps its type and source chain, and one cause per error keeps one chain."
 utils:
   thiserror-type:
     any:

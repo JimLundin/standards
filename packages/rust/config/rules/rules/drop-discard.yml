@@ -2,7 +2,7 @@ id: drop-discard
 language: rust
 severity: error
 message: "`drop` of a value with no name discards it rather than releasing a resource early"
-note: "discard a value with `let _ = value;`; keep `drop` for a named value whose resource it releases early, as in `drop(guard);`"
+note: "discard a value with `let _ = value;`; keep `drop` for a named value whose resource it releases early, as in `drop(guard);`. `let _ =` is then the one discard idiom, and `drop` keeps one meaning: releasing a held resource early."
 rule:
   kind: call_expression
   has: { field: function, regex: ^(drop|(\w+::)*mem::drop)$ }
