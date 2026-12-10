@@ -1,0 +1,18 @@
+id: verbose-string-literal-plus-str
+language: rust
+severity: error
+message: "a string literal is made a `String` and extended with `+`"
+note: "write one `format!` with the literal as its template, `format!(\"port {port}\")`"
+rule:
+  kind: binary_expression
+  all:
+    - has: { field: operator, regex: ^\+$ }
+    - has:
+        field: left
+        any:
+          - pattern: $LIT.to_string()
+          - pattern: $LIT.to_owned()
+          - pattern: $LIT.into()
+          - pattern: String::from($LIT)
+constraints:
+  LIT: { kind: string_literal }

@@ -1,0 +1,7 @@
+id: verbose-string-literal-plus-str
+valid:
+  - "fn label(port: Port) -> String { format!(\"port {port}\") }"
+  - "fn label(name: &str, port: Port) -> String { name.to_owned() + &port.to_string() }"
+invalid:
+  - "fn label(port: Port) -> String { \"port \".to_string() + &port.to_string() }"
+  - "fn label(name: &str) -> String { String::from(\"name \") + name }"

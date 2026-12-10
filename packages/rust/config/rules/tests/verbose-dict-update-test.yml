@@ -1,0 +1,11 @@
+id: verbose-dict-update
+valid:
+  - "fn index(rows: &[Row]) -> BTreeMap<Key, Value> { rows.iter().filter(|row| row.live).map(|row| (row.key, row.value)).collect() }"
+  - "fn report(entries: &[Entry]) { for entry in entries { log(entry); } }"
+  - "fn report(entries: &[Entry], seen: &mut BTreeSet<Key>) { for entry in entries { log(entry); let _ = seen.insert(entry.key); } }"
+  - "fn group(rows: &[Row], groups: &mut BTreeMap<Key, Vec<Value>>) { for row in rows { groups.entry(row.key).or_default().push(row.value); } }"
+invalid:
+  - "fn fill(rows: &[Row], index: &mut BTreeMap<Key, Value>) { for row in rows { let _ = index.insert(row.key, row.value); } }"
+  - "fn fill(rows: &[Row], names: &mut Vec<Name>) { for row in rows { if row.live { names.push(row.name); } } }"
+  - "fn fill(rows: &[Row], index: &mut BTreeMap<Key, Value>) { for row in rows { index.insert(row.key, row.value); } }"
+  - "fn read(&mut self, count: usize, items: &mut Vec<Item>) -> Result<(), Lost> { for _ in 0..count { items.push(self.item()?); } Ok(()) }"

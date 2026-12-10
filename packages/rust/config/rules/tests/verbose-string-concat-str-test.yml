@@ -1,0 +1,6 @@
+id: verbose-string-concat-str
+valid:
+  - "fn address(host: Host, port: Port) -> String { format!(\"{host}{port}\") }"
+invalid:
+  - "fn address(host: Host, port: Port) -> String { host.to_string() + &port.to_string() }"
+  - "fn address(host: Host, port: Port) -> String { host.to_string() + port.to_string().as_str() }"

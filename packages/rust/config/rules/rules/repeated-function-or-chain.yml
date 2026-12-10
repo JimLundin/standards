@@ -1,0 +1,12 @@
+id: repeated-function-or-chain
+language: rust
+severity: error
+message: "the same call is joined by `||` or `&&` over four or more values"
+note: "test the values in one adapter, `[a, b, c, d].iter().any(is_stale)` for `||` and `all` for `&&`, with the method path for a method, `.all(String::is_empty)`"
+rule:
+  kind: binary_expression
+  any:
+    - pattern: $F($$$A) || $F($$$B) || $F($$$C) || $F($$$D)
+    - pattern: $F($$$A) && $F($$$B) && $F($$$C) && $F($$$D)
+    - pattern: $W.$M($$$A) || $X.$M($$$B) || $Y.$M($$$C) || $Z.$M($$$D)
+    - pattern: $W.$M($$$A) && $X.$M($$$B) && $Y.$M($$$C) && $Z.$M($$$D)

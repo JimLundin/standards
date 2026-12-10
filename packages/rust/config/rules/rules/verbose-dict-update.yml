@@ -1,0 +1,44 @@
+id: verbose-dict-update
+language: rust
+severity: error
+message: "this `for` loop only inserts or pushes one value per item, perhaps under an `if`"
+note: "build the collection with `collect`, `rows.iter().filter(..).map(|row| (row.key, row.value)).collect()`, with `filter` in place of the `if`; when each item can fail, collect into a `Result` and apply `?` once"
+utils:
+  add-call:
+    kind: call_expression
+    has:
+      field: function
+      kind: field_expression
+      all:
+        - has: { field: field, regex: ^(insert|push|push_back|push_str)$ }
+        - has: { field: value, any: [{ kind: identifier }, { kind: self }, { kind: field_expression }] }
+  add:
+    any:
+      - kind: expression_statement
+        has: { matches: add-call }
+      - kind: let_declaration
+        all:
+          - has: { field: pattern, regex: ^_$ }
+          - has: { field: value, matches: add-call }
+  only-add:
+    kind: block
+    all:
+      - has: { nthChild: 1, matches: add }
+      - not: { has: { nthChild: 2 } }
+rule:
+  kind: for_expression
+  has:
+    field: body
+    kind: block
+    all:
+      - not: { has: { nthChild: 2 } }
+      - has:
+          nthChild: 1
+          any:
+            - matches: add
+            - kind: expression_statement
+              has:
+                kind: if_expression
+                all:
+                  - has: { field: consequence, matches: only-add }
+                  - not: { has: { field: alternative, kind: else_clause } }
