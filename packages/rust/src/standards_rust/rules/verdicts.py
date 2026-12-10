@@ -45,6 +45,11 @@ def library_verdicts(
     return FrozenOrderedDict()
 
 
+def unstarted(log: str) -> Verdict:
+    *_, error = ("", *log.splitlines())
+    return Verdict(status=Failed(reason=Reason(text=error) if error else None))
+
+
 def nextest_verdict(
     findings: Sequence[Finding], *, stale: Verdict, retried: bool
 ) -> Verdict:

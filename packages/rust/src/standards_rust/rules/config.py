@@ -10,7 +10,7 @@ from checks.base.schema import (
     Schema,
     TomlValue,
 )
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Exceptions
 
@@ -197,8 +197,8 @@ def nextest_retries(config: NextestConfig) -> bool:
     )
 
 
-def nextest_config(exceptions: Exceptions) -> FrozenList[str]:
-    return FrozenList(
+def nextest_config(exceptions: Exceptions, *, junit: str) -> str:
+    overrides = (
         line
         for glob in exceptions.paths(FLAKY)
         for line in (
@@ -206,4 +206,58 @@ def nextest_config(exceptions: Exceptions) -> FrozenList[str]:
             f"filter = {dumps(f'test(#{glob})')}",
             "retries = 1",
         )
+    )
+    return "".join(
+        f"{line}\n"
+        for line in (
+            *overrides,
+            "[profile.default.junit]",
+            f"path = {dumps(junit)}",
+        )
+    )
+
+
+BANS: Final = FrozenList((
+    "-D",
+    "clippy::disallowed_types",
+    "-D",
+    "clippy::disallowed_methods",
+    "-D",
+    "clippy::disallowed_macros",
+))
+FLAGS: Final = FrozenOrderedDict({
+    "allow": "-A",
+    "warn": "-W",
+    "deny": "-D",
+    "forbid": "-F",
+})
+
+
+def declares_lints(manifest: CargoManifest) -> bool:
+    return "lints" in manifest or "lints" in manifest.get(
+        "workspace", EMPTY_MAPPING
+    )
+
+
+def fragment_lints(fragment: CargoManifest) -> FrozenList[str]:
+    lints = fragment.get("lints", CargoLints())
+    sections = (
+        ("", lints.get("rust", EMPTY_MAPPING)),
+        ("clippy::", lints.get("clippy", EMPTY_MAPPING)),
+    )
+    settings = (
+        (prefix, name, setting)
+        for prefix, section in sections
+        for name, setting in section.items()
+    )
+    return FrozenList(
+        word
+        for prefix, name, setting in settings
+        if (
+            flag := FLAGS.get(
+                setting if isinstance(setting, str) else setting.get("level")
+            )
+        )
+        is not None
+        for word in (flag, f"{prefix}{name}")
     )
