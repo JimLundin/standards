@@ -25,8 +25,12 @@ def broken(given: Shell) -> int:
     raise ValueError(message)
 
 
+def cached(folder: Path) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict({"XDG_CACHE_HOME": str(folder)})
+
+
 def pooled(folder: Path) -> Shell:
-    return shell(folder, environment={"XDG_CACHE_HOME": str(folder)})
+    return shell(folder, environment=cached(folder))
 
 
 def collected(tmp_path: Path) -> tuple[Shell, Spy[str]]:
@@ -43,13 +47,11 @@ def test_tasks_run_in_their_own_processes_keeping_their_lines_together(
         ("b", partial(telling, "b", 3)),
         ("c", broken),
     )
-    assert concurrently(tasks, shell=given) == FrozenOrderedDict(
-        {
-            "a": 0,
-            "b": 3,
-            "c": UNFINISHED,
-        }
-    )
+    assert concurrently(tasks, shell=given) == FrozenOrderedDict({
+        "a": 0,
+        "b": 3,
+        "c": UNFINISHED,
+    })
     *lines, crash = seen.seen()
     first, told, second, other = lines
     assert told == "a told\n"
@@ -83,7 +85,7 @@ def parts_run(pool: Path, given: Shell, *, run: str, spans: Path) -> int:
         (str(index), partial(spanned, spans / f"{run}{index}"))
         for index in range(cores())
     )
-    placed = replace(given, environment={"XDG_CACHE_HOME": str(pool)})
+    placed = replace(given, environment=cached(pool))
     return max(concurrently(tasks, shell=placed).values())
 
 
