@@ -300,13 +300,13 @@ def installed(context: Context, *programs: str) -> None:
 def cargo_of(context: Context) -> FrozenList[str]:
     if existing(context, names=TOOLCHAINS):
         return FrozenList(("cargo",))
-    return FrozenList(("cargo", f"+{context.pins['RUST']}"))
+    return FrozenList(("cargo", f"+{context.pins.get('RUST')}"))
 
 
 def toolchain(context: Context) -> str:
     if existing(context, names=TOOLCHAINS):
         return ""
-    return f"{RUST_PIN}={context.pins['RUST']}"
+    return f"{RUST_PIN}={context.pins.get('RUST')}"
 
 
 def environment(
@@ -938,7 +938,7 @@ def doctested(context: Context, **_: Unpack[Selected]) -> Verdict:
 
 
 def runner_version(context: Context) -> str:
-    return f"{NEXTEST} {context.pins['NEXTEST']}"
+    return f"{NEXTEST} {context.pins.get('NEXTEST')}"
 
 
 def children_of(folder: Path) -> FrozenList[Path]:

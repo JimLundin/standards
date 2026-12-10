@@ -89,7 +89,7 @@ def unpinned(
 
 def interpreter(shell: Shell, *, pins: Pins) -> str | None:
     found = probed(
-        shell, argv=("uv", "python", "find", "--no-project", pins["PYTHON"])
+        shell, argv=("uv", "python", "find", "--no-project", pins.get("PYTHON"))
     )
     path = found.stdout.decode(errors="replace").strip()
     if found.status != 0 or not path:
@@ -98,4 +98,4 @@ def interpreter(shell: Shell, *, pins: Pins) -> str | None:
 
 
 def selected(pins: Pins) -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict({"UV_PYTHON": pins["PYTHON"]})
+    return FrozenOrderedDict({"UV_PYTHON": pins.get("PYTHON")})

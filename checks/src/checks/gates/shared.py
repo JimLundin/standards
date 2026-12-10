@@ -16,7 +16,7 @@ from standards_runtime.records import record
 from checks.base import ast_grep
 from checks.base.exceptions import EXCEPTIONS, RULES
 from checks.base.git_index import File, listed, project, records
-from checks.base.pins import PinName
+from checks.base.pins import PinName, version_of
 from checks.base.schema import InvalidInputError
 from checks.base.sides import LANGUAGES, language_of
 from checks.base.values import Outcome, Verdict, summarized
@@ -230,7 +230,7 @@ def policed(
 
 
 def fetch(context: Context, *, name: str, pin: PinName) -> None:
-    pinned = context.pins[pin]
+    pinned = version_of(context.pins, pin=pin)
     status = captured(
         context,
         argv=("uvx", "-q", "--from", f"{name}-py=={pinned}", name, "--version"),
@@ -256,9 +256,9 @@ def linted(context: Context, *, paths: Sequence[str]) -> str:
             "uvx",
             "-q",
             "--from",
-            f"actionlint-py=={context.pins['ACTIONLINT']}",
+            f"actionlint-py=={context.pins.get('ACTIONLINT')}",
             "--with",
-            f"shellcheck-py=={context.pins['SHELLCHECK']}",
+            f"shellcheck-py=={context.pins.get('SHELLCHECK')}",
             "actionlint",
             "-config-file",
             config.as_posix(),
@@ -537,7 +537,7 @@ def covered(context: Context, **_: Unpack[Selected]) -> Verdict:
 
 
 def duplication_version(context: Context) -> str:
-    return context.pins["JSCPD"]
+    return context.pins.get("JSCPD")
 
 
 def duplication(context: Context, *, formats: str) -> Unit:
@@ -548,7 +548,7 @@ def duplication(context: Context, *, formats: str) -> Unit:
             argv=FrozenList((
                 "npx",
                 "-y",
-                f"jscpd@{context.pins['JSCPD']}",
+                f"jscpd@{context.pins.get('JSCPD')}",
                 "--config",
                 Path(context.standards, "jscpd.json").as_posix(),
                 "--format",
@@ -613,7 +613,7 @@ def ast_grep_cli(context: Context) -> FrozenList[str]:
         "uvx",
         "-q",
         "--from",
-        f"ast-grep-cli=={context.pins['AST_GREP']}",
+        f"ast-grep-cli=={context.pins.get('AST_GREP')}",
         "ast-grep",
     ))
 

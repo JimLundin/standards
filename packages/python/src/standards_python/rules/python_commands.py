@@ -50,6 +50,6 @@ def import_linter(pins: Pins, *, locked: bool) -> FrozenList[str]:
         "uvx",
         "-q",
         "--from",
-        f"import-linter=={pins['IMPORT_LINTER']}",
+        f"import-linter=={pins.get('IMPORT_LINTER')}",
         "lint-imports",
     ))

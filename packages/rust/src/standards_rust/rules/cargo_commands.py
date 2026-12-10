@@ -9,7 +9,7 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
-lazy from checks.base.pins import Pins
+lazy from checks.base.pins import Pins, version_of
 lazy from checks.plan.tools import Tool
 
 PROPTEST: Final = "PROPTEST_CASES"
@@ -93,5 +93,5 @@ def install_fix(program: str, *, tools: Sequence[Tool], pins: Pins) -> str:
     found = next((tool for tool in tools if program_of(tool) == program), None)
     if found is None:
         return f"install {program}"
-    pinned = pins[found.pin]
+    pinned = version_of(pins, pin=found.pin)
     return f"run {found.install.replace(PLACEHOLDER, pinned)}"

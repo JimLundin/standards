@@ -99,3 +99,7 @@ PIN_NAMES: Final[FrozenOrderedSet[PinName]] = FrozenOrderedSet((
 
 def is_pin(name: str) -> TypeIs[PinName]:
     return name in PIN_NAMES
+
+
+def version_of(pins: Pins, *, pin: PinName) -> str:
+    return next(found for name, found in pins.items() if name == pin)

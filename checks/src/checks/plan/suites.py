@@ -14,7 +14,7 @@ from standards_runtime.collections import (
 )
 from standards_runtime.records import record
 
-from checks.base.pins import PinName, is_pin
+from checks.base.pins import PinName, is_pin, version_of
 from checks.base.schema import Malformed, Recoverable, TomlValue
 lazy from checks.base.pins import Pins
 
@@ -252,7 +252,7 @@ def line(suite: Suite) -> str:
 def pin(suite: Suite, pins: Pins, found: Match[str]) -> str:
     name = found.group(1)
     if is_pin(name) and name in suite.tools:
-        return pins[name]
+        return version_of(pins, pin=name)
     return found.group()
 
 

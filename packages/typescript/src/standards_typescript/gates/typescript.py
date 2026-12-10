@@ -606,7 +606,7 @@ def effect_tsgo(context: Context, *, tools: Path) -> FrozenList[str]:
     return FrozenList((
         "node",
         (tools / "node_modules/@effect/tsgo/dist/effect-tsgo.cjs").as_posix(),
-        f"tsc@{context.pins['TYPESCRIPT']}",
+        f"tsc@{context.pins.get('TYPESCRIPT')}",
         "-p",
         compiler_config(context).as_posix(),
     ))
@@ -1308,13 +1308,16 @@ class Knip:
     def audited(self) -> Outcome | Verdict:
         if not audit_globs(self.context, check=self.check, family=UNUSED):
             return Outcome()
-        audits: FrozenOrderedDict[Path, tuple[KnipMode, tuple[str, ...]]] = (
+        audits: FrozenOrderedDict[Path, tuple[KnipMode, FrozenList[str]]] = (
             FrozenOrderedDict({
                 Path(self.context.logs, "knip-audit.json"): (
                     "production",
-                    ("--production",),
+                    FrozenList(("--production",)),
                 ),
-                Path(self.context.logs, "knip-tests-audit.json"): ("tests", ()),
+                Path(self.context.logs, "knip-tests-audit.json"): (
+                    "tests",
+                    FrozenList(),
+                ),
             })
         )
         for report, (config, flags) in audits.items():
@@ -1752,7 +1755,7 @@ def generated_key(root: str, *, given: str) -> str | None:
 
 
 def toolchain(context: Context) -> str:
-    return f"v{context.pins['NODE']}"
+    return f"v{context.pins.get('NODE')}"
 
 
 def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:

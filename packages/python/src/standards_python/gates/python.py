@@ -277,7 +277,7 @@ STANDARD: Final = Path(HOME, PYTHON_STANDARD).as_posix()
 
 
 def ruff_of(context: Context) -> FrozenList[str]:
-    return FrozenList(("uvx", "-q", f"ruff@{context.pins['RUFF']}"))
+    return FrozenList(("uvx", "-q", f"ruff@{context.pins.get('RUFF')}"))
 
 
 def config_line(
@@ -451,7 +451,7 @@ def typed(
             argv=(
                 "uvx",
                 "-q",
-                f"basedpyright@{context.pins['BASEDPYRIGHT']}",
+                f"basedpyright@{context.pins.get('BASEDPYRIGHT')}",
                 "--project",
                 config,
                 "--pythonpath",
@@ -934,8 +934,8 @@ def tools(_standards: str, **_: Unpack[Project]) -> FrozenList[Tool]:
 
 def toolchain(context: Context) -> str:
     return " ".join((
-        f"UV={context.pins['UV']}",
-        f"PYTHON={context.pins['PYTHON']}",
+        f"UV={context.pins.get('UV')}",
+        f"PYTHON={context.pins.get('PYTHON')}",
     ))
 
 
