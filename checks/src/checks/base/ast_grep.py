@@ -198,20 +198,27 @@ def named_files(
     )
 
 
+@final
+class UnnamedItemError(InvalidInputError):
+    def __init__(self, origin: str) -> None:
+        super().__init__("the item binds no $NAME", origin)
+
+
 def counted(position: Position) -> Position:
     return Position(position.line + 1, position.column)
 
 
 def parse_item(record: AstGrepRecord, origin: str) -> Item:
     span = record.get("range")
-    name = record.get("metaVariables", Captures(Bound())).single.get("NAME")
-    if name is None:
-        raise InvalidInputError("the item binds no $NAME", origin)
-    return Item(
-        posix(record.get("file")),
-        Span(counted(span.start), counted(span.end)),
-        name.text,
-    )
+    match record.get("metaVariables", Captures(Bound())).single:
+        case {"NAME": Captured(text=name)}:
+            return Item(
+                posix(record.get("file")),
+                Span(counted(span.start), counted(span.end)),
+                name,
+            )
+        case _:
+            raise UnnamedItemError(origin)
 
 
 def item_at(records: Records, number: int, line: str) -> Item:
