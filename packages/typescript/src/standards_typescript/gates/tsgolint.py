@@ -8,7 +8,7 @@ from checks.base.values import required
 from checks.runtime import process
 from checks.runtime.decoder import decode_json
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok
+from standards_runtime.results import Err
 
 from standards_typescript.gates.typescript import COMPILER, TSGOLINT
 from standards_typescript.rules.tsgolint import (
@@ -70,11 +70,10 @@ def launched(given: Sequence[str], *, stdin: TextIO, cwd: str) -> int:
     match given:
         case [launcher, *flags] if Path(cwd, f"{launcher}.json").is_file():
             text = Path(cwd, f"{launcher}.json").read_text(encoding="utf-8")
-            match valid(decode_json(text, schema=Launch)):
-                case Ok(value=launch):
-                    return tsgolint(launch, flags=flags, stdin=stdin, cwd=cwd)
-                case Err(error=error):
-                    return refused(error)
+            launch = valid(decode_json(text, schema=Launch))
+            if isinstance(launch, Err):
+                return refused(launch.error)
+            return tsgolint(launch.value, flags=flags, stdin=stdin, cwd=cwd)
         case _:
             told = (
                 f"{TSGOLINT}: run it through the TypeScript lint, which gives"

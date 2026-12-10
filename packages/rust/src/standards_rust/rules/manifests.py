@@ -277,7 +277,10 @@ def standards_of(package: CargoPackageTable) -> PackageMetadata | None:
 
 
 class UnnamedPackageError(ValueError):
-    pass
+    def __init__(self, folder: str) -> None:
+        super().__init__(
+            f"{folder}/{MANIFEST} names no package; fix: set package.name"
+        )
 
 
 def package_payload(
@@ -285,8 +288,7 @@ def package_payload(
 ) -> PackagePayload:
     package = package_of(member.manifest)
     if "name" not in package:
-        message = f"{member.folder}/{MANIFEST} names no package; fix: set package.name"
-        raise UnnamedPackageError(message)
+        raise UnnamedPackageError(member.folder)
     name = package.get("name", "")
     return PackagePayload(
         name=name,

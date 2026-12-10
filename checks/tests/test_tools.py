@@ -1,12 +1,13 @@
 from typing import Final
 
 import pytest
-from checks.base.schema import Malformed
-from checks.plan.tools import Tool, at_pin, cache_parts, mismatch
-from checks.runtime.pins import Pins, decode_pins
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.helpers import present
+
+from checks.base.schema import Malformed
+from checks.plan.tools import Tool, at_pin, cache_parts, mismatch
+from checks.runtime.pins import Pins, decode_pins
 
 PINS: Final = Pins(
     python="3.15.2",

@@ -301,7 +301,9 @@ def mutation_run(
     if isinstance(discovered, Malformed):
         return Err(error=discovered)
     report = (
-        MutationReport(outcomes=()) if ran.outcomes is None else ran.outcomes
+        ran.outcomes
+        if ran.outcomes is not None
+        else MutationReport(outcomes=())
     )
     if isinstance(report, Malformed):
         return Err(error=report)
@@ -314,7 +316,7 @@ def mutation_run(
                 ))
             )
         )
-    eligible = () if ran.eligible is None else ran.eligible
+    eligible = ran.eligible if ran.eligible is not None else ()
     if isinstance(eligible, Malformed):
         return Err(error=eligible)
     omitted = FrozenOrderedSet(eligible) - FrozenOrderedSet(discovered)

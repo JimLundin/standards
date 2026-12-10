@@ -12,8 +12,9 @@ from standards_runtime.records import record
 from standards_testkit import gates
 from standards_testkit.helpers import STANDARDS, decode_json, present
 from standards_testkit.worktrees import write
-from standards_typescript.gates import typescript
 lazy from checks.base.sides import Language
+
+from standards_typescript.gates import typescript
 
 FIXTURE: Final = (
     STANDARDS / "packages/typescript/config/fixtures/compliant"

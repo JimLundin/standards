@@ -48,9 +48,11 @@ def members(
     root: Path, *, manifest: CargoManifest
 ) -> Result[FrozenList[Member], Malformed]:
     return all_valid(
-        member_at(found.parent)
-        for pattern in member_patterns(manifest)
-        for found in sorted(root.glob(f"{pattern}/{MANIFEST}"))
+        FrozenList(
+            member_at(found.parent)
+            for pattern in member_patterns(manifest)
+            for found in sorted(root.glob(f"{pattern}/{MANIFEST}"))
+        )
     )
 
 

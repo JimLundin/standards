@@ -141,7 +141,9 @@ def run(
     completed: bool,
 ) -> Result[Outcome, Malformed]:
     read = all_decoded(
-        read_crate(document, records=records) for document in documented
+        FrozenList(
+            read_crate(document, records=records) for document in documented
+        )
     )
     if isinstance(read, Err):
         return read

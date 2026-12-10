@@ -15,6 +15,16 @@ from checks.rules.repository.script_mode import Modes
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.git import headed
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_testkit.cases import ran
+from standards_testkit.helpers import STANDARDS, excepted, ok
+from standards_testkit.recorded import overlaid
+lazy from standards_testkit.catalogued import Case
+
 from standards_python.gates import python as gate
 from standards_python.gates import unused
 from standards_python.gates.sourced import PYPROJECT
@@ -26,16 +36,6 @@ from standards_python.rules.tool_output import (
     ruff_findings,
 )
 from standards_python.rules.vulture import pairs_tests
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_testkit.cases import ran
-from standards_testkit.helpers import STANDARDS, excepted, ok
-from standards_testkit.recorded import overlaid
-lazy from standards_testkit.catalogued import Case
-
 from tests.cases import CASES, EXAMPLE, SCANS
 
 type Project = Mapping[str, str]

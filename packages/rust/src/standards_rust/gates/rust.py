@@ -8,7 +8,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import FLAKY
 from checks.base.git_index import listed, project
-from checks.base.schema import Malformed, Records, all_decoded
+from checks.base.schema import Malformed, Records, valid_entries
 from checks.base.sides import LANGUAGES
 from checks.base.values import Outcome, Verdict, required
 from checks.gates.judging import (
@@ -539,10 +539,10 @@ def linted(context: Context, *, selected: Sequence[str]) -> Verdict:
     if status == NOT_STARTED:
         return NO_CARGO
     emitted = logged_text(str(report))
-    found = compiler_messages(emitted, records=cargo_known(emitted))
-    if isinstance(found, Err):
-        return undecoded(context, check="lint", error=found.error)
-    messages = found.value
+    decoded = compiler_messages(emitted, records=cargo_known(emitted))
+    if isinstance(decoded, Err):
+        return undecoded(context, check="lint", error=decoded.error)
+    messages = decoded.value
     with Path(log_of(context, name="lint")).open("ab") as log:
         _ = log.write(rendered_messages(messages).encode())
     found = clippy_findings(Path(context.project).as_posix(), messages=messages)
@@ -1214,8 +1214,11 @@ def public_of(
     index = scip_index(context)
     if isinstance(index, Malformed):
         return Err(error=index)
-    libraries = all_decoded(
-        read_public(source, records=records) for source in sources.values()
+    libraries = valid_entries(
+        FrozenOrderedDict(
+            (name, read_public(source, records=records))
+            for name, source in sources.items()
+        )
     )
     if isinstance(libraries, Err):
         return libraries
@@ -1231,7 +1234,7 @@ def public_of(
                 unused_public.Library(
                     package=name, root=roots.get(name, ""), items=items
                 )
-                for name, items in zip(sources, libraries.value, strict=True)
+                for name, items in libraries.value.items()
             ),
             exceptions=exceptions_at(root),
             completed=completed,

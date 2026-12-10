@@ -4,6 +4,9 @@ from re import compile as regex
 from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_testkit.helpers import entry, lines, load, ok
+
 from checks.base.catalog import Family, catalog
 from checks.base.comments import Attribute, Comment, Source
 from checks.base.exceptions import (
@@ -31,8 +34,6 @@ from checks.rules.repository.record_formats import record_format_issues
 from checks.rules.repository.suppressions import marker_issues
 from checks.runtime import schemas
 from checks.runtime.package import Readers
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import entry, lines, load, ok
 lazy from checks.base.exceptions import Exceptions
 
 STD: Final = "/standards"

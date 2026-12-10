@@ -7,6 +7,12 @@ from checks.gates.shared import standard_run, standard_wanted
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.markup import decode_xml
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_testkit.helpers import ok, present
+lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.schema import Malformed, Records
+lazy from checks.base.values import Outcome
+lazy from checks.rules.repository.policy import Policy
+
 from standards_rust.gates import rust as rust_gate
 from standards_rust.rules import (
     cargo,
@@ -32,11 +38,6 @@ from standards_rust.rules.rust_test_evidence import (
     MutationReport,
     NextestList,
 )
-from standards_testkit.helpers import ok, present
-lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Malformed, Records
-lazy from checks.base.values import Outcome
-lazy from checks.rules.repository.policy import Policy
 lazy from standards_rust.rules.cargo import CompilerMessage
 lazy from standards_rust.rules.clippy import ClippyConfig
 lazy from standards_rust.rules.rust_layers import Layers
@@ -108,7 +109,11 @@ def cargo_records(
     lines: Sequence[str],
 ) -> FrozenList[Artifact | CompilerMessage]:
     text = "\n".join(lines)
-    return ok(all_decoded(cargo.cargo_records(text, records=cargo_known(text))))
+    return ok(
+        all_decoded(
+            FrozenList(cargo.cargo_records(text, records=cargo_known(text)))
+        )
+    )
 
 
 def nextest_run(report: str) -> rust_test_evidence.NextestRun:

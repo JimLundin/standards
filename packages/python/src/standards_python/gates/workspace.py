@@ -5,7 +5,7 @@ lazy from collections.abc import Sequence
 
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import project_entries
-from checks.base.schema import Malformed, all_valid
+from checks.base.schema import Malformed, all_valid, valid_by_key
 from checks.base.sides import language_of
 from checks.gates.judging import guarded, texts
 from checks.plan.keys import filed
@@ -33,14 +33,17 @@ def workspace_members(
 ) -> Result[FrozenOrderedDict[str, str], Malformed]:
     found = invoked(context, argv=("uv", "workspace", "list", "--paths"))
     listed = found.stdout.decode().splitlines() if found.status == 0 else ()
-    paths = FrozenList(path for path in listed if path)
-    loaded = all_valid(map(pyproject_loaded, paths))
+    loaded = valid_by_key(
+        FrozenOrderedDict(
+            (path, pyproject_loaded(path)) for path in listed if path
+        )
+    )
     if isinstance(loaded, Err):
         return loaded
     return Ok(
         value=FrozenOrderedDict(
             (declared.project.name, path)
-            for path, declared in zip(paths, loaded.value, strict=True)
+            for path, declared in loaded.value.items()
         )
     )
 
@@ -70,7 +73,10 @@ def trusted_cores(context: Context) -> Result[FrozenList[str], Malformed]:
     if isinstance(found, Err):
         return found
     loaded = all_valid(
-        pyproject_loaded(dependency.as_posix()) for dependency in found.value
+        FrozenList(
+            pyproject_loaded(dependency.as_posix())
+            for dependency in found.value
+        )
     )
     if isinstance(loaded, Err):
         return loaded
@@ -114,23 +120,20 @@ def pure(
     context: Context, *, files: Sequence[str]
 ) -> Result[Outcome, Malformed]:
     root = context.project
-    match (
-        pyproject_loaded(root),
-        declared_exceptions(root),
-        trusted_cores(context),
-    ):
-        case (Ok(value=declared), Ok(value=exceptions), Ok(value=trusted)):
-            return Ok(
-                value=purity.run(
-                    declared,
-                    sources=texts(root, paths=files),
-                    exceptions=exceptions,
-                    trusted=trusted,
-                )
-            )
-        case (
-            (Err() as failure, _, _)
-            | (_, Err() as failure, _)
-            | (_, _, Err() as failure)
-        ):
-            return failure
+    declared = pyproject_loaded(root)
+    if isinstance(declared, Err):
+        return declared
+    exceptions = declared_exceptions(root)
+    if isinstance(exceptions, Err):
+        return exceptions
+    trusted = trusted_cores(context)
+    if isinstance(trusted, Err):
+        return trusted
+    return Ok(
+        value=purity.run(
+            declared.value,
+            sources=texts(root, paths=files),
+            exceptions=exceptions.value,
+            trusted=trusted.value,
+        )
+    )

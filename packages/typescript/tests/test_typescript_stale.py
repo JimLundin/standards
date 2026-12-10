@@ -9,6 +9,9 @@ from checks.base.values import Finding, Outcome, required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Result
 from standards_testkit.helpers import entry, excepted, load, ok
+lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.package_json import Manifests
+
 from standards_typescript.rules import (
     typescript_layers,
     typescript_mutation,
@@ -20,11 +23,8 @@ from standards_typescript.rules.typescript_mutation import (
     MutationReport,
     MutationRun,
 )
-lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.package_json import Manifests
-lazy from standards_typescript.rules.typescript_stale import LintAudit
-
 from tests.texts import audit, lint_audit, mutation_run, refusal, stale_knip
+lazy from standards_typescript.rules.typescript_stale import LintAudit
 
 PATH: Final = "src/a.ts"
 GLOB: Final = "src/*.ts"

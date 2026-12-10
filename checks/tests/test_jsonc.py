@@ -1,7 +1,8 @@
 import pytest
+from standards_testkit.helpers import decode_jsonc
+
 from checks.base.schema import Malformed
 from checks.runtime import decoder
-from standards_testkit.helpers import decode_jsonc
 
 
 def test_jsonc_preserves_comment_markers_and_commas_in_strings() -> None:

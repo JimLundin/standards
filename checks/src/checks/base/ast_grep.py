@@ -182,13 +182,15 @@ def parsed(
     report: str, *, records: Records
 ) -> Result[FrozenList[Match], Malformed]:
     found = all_valid(
-        accepted(
-            records,
-            schema=AST_GREP_RECORD,
-            source=line,
-            origin=f"ast-grep line {number}",
+        FrozenList(
+            accepted(
+                records,
+                schema=AST_GREP_RECORD,
+                source=line,
+                origin=f"ast-grep line {number}",
+            )
+            for number, line in numbered(report)
         )
-        for number, line in numbered(report)
     )
     if isinstance(found, Err):
         return found

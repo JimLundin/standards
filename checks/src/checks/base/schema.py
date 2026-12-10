@@ -1,6 +1,6 @@
 from datetime import date, datetime, time
 from typing import Annotated, Final, TypeIs, final
-lazy from collections.abc import Iterable, Mapping, Sequence
+lazy from collections.abc import Mapping, Sequence
 
 from pydantic import BeforeValidator, ConfigDict, Field, with_config
 from pydantic.alias_generators import to_camel
@@ -130,25 +130,23 @@ def valid[T](
 
 
 def all_valid[T](
-    results: Iterable[Result[T, Malformed]],
+    results: Sequence[Result[T, Malformed]],
 ) -> Result[FrozenList[T], Malformed]:
-    found = FrozenList(results)
     failure = next(
-        (result for result in found if isinstance(result, Err)), None
+        (result for result in results if isinstance(result, Err)), None
     )
     if failure is not None:
         return failure
     return Ok(
         value=FrozenList(
-            result.value for result in found if isinstance(result, Ok)
+            result.value for result in results if isinstance(result, Ok)
         )
     )
 
 
 def all_decoded[T](
-    found: Iterable[T | Malformed],
+    items: Sequence[T | Malformed],
 ) -> Result[FrozenList[T], Malformed]:
-    items = FrozenList(found)
     failure = next(
         (item for item in items if isinstance(item, Malformed)), None
     )
@@ -161,13 +159,39 @@ def all_decoded[T](
     )
 
 
+def valid_by_key[K, T](
+    results: Mapping[K, Result[T, Malformed]],
+) -> Result[FrozenOrderedDict[K, T], Malformed]:
+    failure = next(
+        (result for result in results.values() if isinstance(result, Err)), None
+    )
+    if failure is not None:
+        return failure
+    return Ok(
+        value=FrozenOrderedDict(
+            (key, result.value)
+            for key, result in results.items()
+            if isinstance(result, Ok)
+        )
+    )
+
+
 def valid_entries[K, T](
     found: Mapping[K, T | Malformed],
 ) -> Result[FrozenOrderedDict[K, T], Malformed]:
-    checked = all_decoded(found.values())
-    if isinstance(checked, Err):
-        return checked
-    return Ok(value=FrozenOrderedDict(zip(found, checked.value, strict=True)))
+    failure = next(
+        (value for value in found.values() if isinstance(value, Malformed)),
+        None,
+    )
+    if failure is not None:
+        return Err(error=failure)
+    return Ok(
+        value=FrozenOrderedDict(
+            (key, value)
+            for key, value in found.items()
+            if not isinstance(value, Malformed)
+        )
+    )
 
 
 ABSENT: Final = object()

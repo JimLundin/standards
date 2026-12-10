@@ -4,6 +4,9 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.values import Outcome, required
 from standards_runtime.collections import FrozenList
+from standards_testkit.fixes import assert_findings_name_the_fix
+from standards_testkit.helpers import entry, excepted, ok
+
 from standards_rust.rules.rust_core import (
     BUILDS_NO_STD,
     NO_POINTER,
@@ -12,9 +15,6 @@ from standards_rust.rules.rust_core import (
     run,
     sources_of,
 )
-from standards_testkit.fixes import assert_findings_name_the_fix
-from standards_testkit.helpers import entry, excepted, ok
-
 from tests.texts import core_run, read_metadata
 
 ROOT: Final = "C:\\work"

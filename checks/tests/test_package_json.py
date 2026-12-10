@@ -1,6 +1,7 @@
+from standards_runtime.results import Err, Ok
+
 from checks.base.package_json import PackageManifest, load_package_json
 from checks.base.schema import Malformed
-from standards_runtime.results import Err, Ok
 
 
 def test_a_missing_manifest_is_empty_and_a_valid_one_is_kept() -> None:

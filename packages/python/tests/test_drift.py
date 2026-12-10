@@ -3,13 +3,6 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.schema import Malformed, all_decoded
-from standards_python.rules.drift import (
-    CONFTEST_STANDARD,
-    PYTHON_STANDARD,
-    hypothesis_profiles,
-    python_drift,
-    python_wanted,
-)
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.drift import Drift, issues, refused
 from standards_testkit.helpers import ok
@@ -17,6 +10,13 @@ from standards_testkit.snapshots import Snapshots
 lazy from checks.base.exceptions import Issue
 lazy from checks.rules.repository.drift import Snapshot
 
+from standards_python.rules.drift import (
+    CONFTEST_STANDARD,
+    PYTHON_STANDARD,
+    hypothesis_profiles,
+    python_drift,
+    python_wanted,
+)
 from tests.texts import KINDS
 
 snapshot: Final = Snapshots(kinds=KINDS, want=python_wanted)
@@ -60,7 +60,7 @@ PYTHON_STANDARDS: Final = FrozenOrderedDict({
 
 
 def drifted(taken: Snapshot) -> FrozenList[Issue]:
-    return ok(all_decoded(python_drift(taken)))
+    return ok(all_decoded(FrozenList(python_drift(taken))))
 
 
 def test_python_project_matching_the_standard_has_no_drift() -> None:

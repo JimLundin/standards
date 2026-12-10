@@ -1,6 +1,6 @@
 from dataclasses import field
 from typing import Final, Literal, final
-lazy from collections.abc import Iterable, Iterator, Mapping, Sequence
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed, Schema, valid
 from standards_runtime.collections import FrozenOrderedDict
@@ -100,7 +100,7 @@ def unknown_severity(path: str, *, setting: str, value: JsonValue) -> Malformed:
 
 
 def checked_severities[T](
-    config: T, *, checked: Iterable[tuple[OxlintConfig, str]]
+    config: T, *, checked: Sequence[tuple[OxlintConfig, str]]
 ) -> Result[T, Malformed]:
     unknown = next(
         (

@@ -4,6 +4,7 @@ from typing import Final
 from checks.base.schema import Malformed
 from standards_runtime.results import Err
 from standards_testkit.helpers import ok
+
 from standards_typescript.rules.tsgolint import (
     HeadlessPayload,
     MergedConfig,

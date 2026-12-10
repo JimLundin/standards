@@ -28,7 +28,7 @@ def primary(message: Diagnostic) -> DiagnosticSpan | None:
 def compiler_messages(
     text: str, *, records: Records
 ) -> Result[FrozenList[CompilerMessage], Malformed]:
-    found = all_decoded(cargo_records(text, records=records))
+    found = all_decoded(FrozenList(cargo_records(text, records=records)))
     if isinstance(found, Err):
         return found
     return Ok(

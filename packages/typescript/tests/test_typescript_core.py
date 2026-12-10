@@ -5,6 +5,7 @@ from checks.base.git_index import Entry, Snapshot, project_entries
 from checks.base.values import Finding
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import ok
+
 from standards_typescript.rules.generated import inside, listing_key
 from standards_typescript.rules.node_commands import (
     NPX,
@@ -15,7 +16,6 @@ from standards_typescript.rules.typescript_format import (
     config_flags,
     selected_paths,
 )
-
 from tests.texts import refusal, vitest_report
 
 PATHS: Final = FrozenList(("a.ts", "web/b.ts", "api/c.ts", "README.md"))

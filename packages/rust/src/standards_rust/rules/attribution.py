@@ -75,7 +75,9 @@ def outside(path: str) -> bool:
 def compiled(
     evidence: Evidence,
 ) -> FrozenList[Artifact | CompilerMessage] | Malformed:
-    found = all_decoded(cargo_records(evidence.built, records=evidence.records))
+    found = all_decoded(
+        FrozenList(cargo_records(evidence.built, records=evidence.records))
+    )
     if isinstance(found, Err):
         return found.error
     return found.value

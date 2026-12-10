@@ -7,6 +7,7 @@ from typing import Final, Protocol, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
+from checks import cli
 from checks.plan.declaration import Finished, Invocation, Tools
 from checks.plan.parts import Part
 from checks.plan.results import RunResult
@@ -18,7 +19,6 @@ from checks.runtime.shell import Shell
 from standards_runtime import records
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
-from checks import cli
 from standards_testkit.catalogued import NO_RECORDS, Recorded
 from standards_testkit.helpers import STANDARDS, present
 from standards_testkit.recorded import (

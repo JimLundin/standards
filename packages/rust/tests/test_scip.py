@@ -2,6 +2,7 @@ from typing import Final
 
 import pytest
 from standards_runtime.collections import FrozenList
+
 from standards_rust.rules.scip import (
     Descriptor,
     Document,

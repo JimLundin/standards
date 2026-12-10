@@ -21,7 +21,10 @@ type Judge = Callable[[], Result[Outcome, Malformed]]
 
 
 class UnreadableError(ValueError):
-    pass
+    def __init__(self, path: str, *, error: UnicodeDecodeError) -> None:
+        super().__init__(
+            f"{path} is not UTF-8: {error.reason} at byte {error.start}"
+        )
 
 
 def read(root: str, *, path: str) -> str | None:
@@ -31,8 +34,7 @@ def read(root: str, *, path: str) -> str | None:
     try:
         return found.read_bytes().decode().replace("\r\n", "\n")
     except UnicodeDecodeError as error:
-        message = f"{path} is not UTF-8: {error.reason} at byte {error.start}"
-        raise UnreadableError(message) from None
+        raise UnreadableError(path, error=error) from None
 
 
 def texts(root: str, *, paths: Iterable[str]) -> FrozenOrderedDict[str, str]:

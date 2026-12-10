@@ -3,9 +3,6 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed
 from checks.base.values import Outcome, matches, required
-from standards_python.rules import tool_config as python_tool_config
-from standards_python.rules.pyproject import Ruff
-from standards_python.rules.tool_config import ruff_config, ruff_stale
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.results import Err, Ok
 from standards_testkit.helpers import (
@@ -17,6 +14,9 @@ from standards_testkit.helpers import (
     ok,
 )
 
+from standards_python.rules import tool_config as python_tool_config
+from standards_python.rules.pyproject import Ruff
+from standards_python.rules.tool_config import ruff_config, ruff_stale
 from tests.texts import basedpyright_config, ruff_run
 
 

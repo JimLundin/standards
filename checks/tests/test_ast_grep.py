@@ -1,13 +1,8 @@
-import re
 from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base import ast_grep
-from checks.base.schema import Malformed
-from checks.base.values import Finding
-from checks.runtime.schemas import KINDS, known
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -15,6 +10,11 @@ from standards_runtime.collections import (
 )
 from standards_runtime.results import Err, Result
 from standards_testkit.helpers import entry, load, ok
+
+from checks.base import ast_grep
+from checks.base.schema import Malformed
+from checks.base.values import Finding
+from checks.runtime.schemas import KINDS, known
 
 RULE: Final = "pub-field-private-struct"
 MESSAGE: Final = "a `pub` field on a private struct reaches no further"
@@ -179,10 +179,10 @@ def test_a_malformed_record_reports_its_line_and_field(
     line: str, field: str
 ) -> None:
     location = f" in {field}" if field else ""
-    message = f"^ast-grep line 2: Invalid JSON for AstGrepRecord{location} "
+    message = f"ast-grep line 2: Invalid JSON for AstGrepRecord{location} "
     found = parsed_result(record(), line)
     assert isinstance(found, Err)
-    assert re.match(message, found.error.message)
+    assert found.error.message.startswith(message)
 
 
 def test_each_rule_reads_its_case_and_the_files_its_config_shares() -> None:

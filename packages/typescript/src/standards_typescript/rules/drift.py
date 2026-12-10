@@ -252,18 +252,17 @@ def typescript_oxlint_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
         return
     standard_path = f"{CONFIG}/{path}"
     if inspection := snapshot.resolved.get(f"{path}#inspection"):
-        match oxlint_inspection_of(
+        inspected = oxlint_inspection_of(
             decoded(
                 snapshot.records, schema=OXLINT_INSPECTION, source=inspection
             ),
             path=path,
             standard_path=standard_path,
-        ):
-            case Ok(value=inspected):
-                yield from oxlint_inspection_drift(path, inspected=inspected)
-            case Err(error=error):
-                yield error
-                return
+        )
+        if isinstance(inspected, Err):
+            yield inspected.error
+            return
+        yield from oxlint_inspection_drift(path, inspected=inspected.value)
     match snapshot.resolved.get(path):
         case None:
             return
@@ -292,11 +291,13 @@ def oxlint_settings_drift(
         decoded(snapshot.records, schema=OXLINT_SETTINGS, source=resolved),
         path=path,
     )
-    match wanted, project:
-        case Ok(value=wanted_config), Ok(value=project_config):
-            yield from oxlint_drift(wanted_config, project=project_config)
-        case (Err(error=error), _) | (_, Err(error=error)):
-            yield error
+    if isinstance(wanted, Err):
+        yield wanted.error
+        return
+    if isinstance(project, Err):
+        yield project.error
+        return
+    yield from oxlint_drift(wanted.value, project=project.value)
 
 
 def vitest_runs(source: str) -> FrozenOrderedDict[str, int]:
@@ -446,22 +447,22 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
     yield from tsconfig_drift(snapshot)
     stryker = snapshot.project.get(STRYKER)
     if stryker is not None:
-        match (
-            stryker_config_of(
-                recorded(
-                    snapshot,
-                    schema=STRYKER_FIELDS,
-                    source=snapshot.standards.get(STRYKER_STANDARD),
-                )
-            ),
-            stryker_config_of(
-                recorded(snapshot, schema=STRYKER_FIELDS, source=stryker)
-            ),
-        ):
-            case Ok(value=standard), Ok(value=project):
-                yield from stryker_drift(standard, project=project)
-            case (Err(error=error), _) | (_, Err(error=error)):
-                yield error
+        standard = stryker_config_of(
+            recorded(
+                snapshot,
+                schema=STRYKER_FIELDS,
+                source=snapshot.standards.get(STRYKER_STANDARD),
+            )
+        )
+        project = stryker_config_of(
+            recorded(snapshot, schema=STRYKER_FIELDS, source=stryker)
+        )
+        if isinstance(standard, Err):
+            yield standard.error
+        elif isinstance(project, Err):
+            yield project.error
+        else:
+            yield from stryker_drift(standard.value, project=project.value)
     vitest = next(
         (
             path

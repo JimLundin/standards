@@ -13,7 +13,7 @@ lazy from collections.abc import Callable, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok
+from standards_runtime.results import Err
 
 from checks.base.schema import Malformed, valid
 from checks.base.values import required
@@ -337,12 +337,11 @@ class Commanded:
 
 def commanded(shell: Shell, *, given: Sequence[str]) -> int:
     parsed = vars(parser().parse_args(given))
-    match valid(decode_json(dumps(parsed), schema=Commanded)):
-        case Ok(value=command):
-            return every(shell, mode=command.command, given=command.parts)
-        case Err(error=error):
-            complain((f"checks: {error.message}",))
-            return 2
+    command = valid(decode_json(dumps(parsed), schema=Commanded))
+    if isinstance(command, Err):
+        complain((f"checks: {command.error.message}",))
+        return 2
+    return every(shell, mode=command.value.command, given=command.value.parts)
 
 
 def main() -> int:

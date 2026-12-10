@@ -6,11 +6,6 @@ from checks.base import ast_grep
 from checks.base.schema import JsonValue
 from checks.gates.shared import standard_run, standard_wanted
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
-from standards_python.gates import python as python_gate
-from standards_python.rules import banned, dependencies, purity
-from standards_python.rules import tool_config as python_tool_config
-from standards_python.rules import tool_output as python_output
-from standards_python.rules.pyproject import Pyproject, load_pyproject
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Result
 from standards_testkit.helpers import ok
@@ -18,6 +13,12 @@ lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository.policy import Policy
+
+from standards_python.gates import python as python_gate
+from standards_python.rules import banned, dependencies, purity
+from standards_python.rules import tool_config as python_tool_config
+from standards_python.rules import tool_output as python_output
+from standards_python.rules.pyproject import Pyproject, load_pyproject
 
 KINDS: Final = python_gate.KINDS
 known: Final = python_gate.known

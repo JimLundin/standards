@@ -210,8 +210,10 @@ def mutation_exclusions(
     exceptions: Exceptions, *, layer_maps: LayerMaps, audit: bool
 ) -> Result[FrozenList[str], Malformed]:
     outer = all_valid(
-        typescript_layers.outer_files(source, path=path)
-        for path, source in layer_maps.items()
+        FrozenList(
+            typescript_layers.outer_files(source, path=path)
+            for path, source in layer_maps.items()
+        )
     )
     if isinstance(outer, Err):
         return outer

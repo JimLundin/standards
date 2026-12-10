@@ -1,10 +1,11 @@
 from typing import Final
 
 import pytest
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+
 from checks.base.markup import XmlElement
 from checks.base.schema import Malformed
 from checks.runtime.markup import decode_xml
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 
 def test_xml_decodes_into_nested_elements_with_their_attributes() -> None:

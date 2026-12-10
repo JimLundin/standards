@@ -256,9 +256,11 @@ def item_parts(inner: RustdocInner) -> Iterator[JsonValue]:
 
 def api_item(item: RustdocItem, *, records: Records) -> Item | Malformed:
     found = all_decoded(
-        effect
-        for part in item_parts(item.inner)
-        for effect in effects(part, records=records)
+        FrozenList(
+            effect
+            for part in item_parts(item.inner)
+            for effect in effects(part, records=records)
+        )
     )
     if isinstance(found, Err):
         return found.error
@@ -366,9 +368,11 @@ def read_crate(
         return document
     excluded = foreign_methods(document.index)
     items = all_decoded(
-        api_item(item, records=records)
-        for identifier, item in document.index.items()
-        if identifier not in excluded and own_item(item)
+        FrozenList(
+            api_item(item, records=records)
+            for identifier, item in document.index.items()
+            if identifier not in excluded and own_item(item)
+        )
     )
     if isinstance(items, Err):
         return items.error

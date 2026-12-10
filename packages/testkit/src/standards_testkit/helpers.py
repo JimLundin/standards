@@ -17,7 +17,7 @@ from checks.runtime.decoder import optional
 from checks.runtime.process import SUBPROCESSES, logged
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Result
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 
@@ -107,11 +107,9 @@ def load_suites(
 
 
 def ok[T](result: Result[T, Malformed]) -> T:
-    match result:
-        case Ok(value=value):
-            return value
-        case Err(error=error):
-            raise AssertionError(error.message)
+    if isinstance(result, Err):
+        raise AssertionError(result.error.message)
+    return result.value
 
 
 def present[T](found: T | Malformed) -> T:

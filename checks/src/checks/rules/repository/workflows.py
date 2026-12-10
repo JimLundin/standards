@@ -125,8 +125,10 @@ def run(
     records: Records,
 ) -> Result[Outcome, Malformed]:
     found = all_valid(
-        accepted(records, schema=ACTIONLINT_ERROR, source=line)
-        for line in reported_lines(errors)
+        FrozenList(
+            accepted(records, schema=ACTIONLINT_ERROR, source=line)
+            for line in reported_lines(errors)
+        )
     )
     if isinstance(found, Err):
         return found

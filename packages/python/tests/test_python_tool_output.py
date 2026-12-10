@@ -5,6 +5,10 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.markup import XmlElement
 from checks.base.values import Finding, Outcome
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err, Ok
+from standards_testkit.helpers import ok
+
 from standards_python.rules.tool_output import (
     failed_case,
     failures,
@@ -15,10 +19,6 @@ from standards_python.rules.tool_output import (
     reported,
     ruff_finding,
 )
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok
-from standards_testkit.helpers import ok
-
 from tests.texts import ruff_findings, type_findings
 
 ROOT: Final = "/work"

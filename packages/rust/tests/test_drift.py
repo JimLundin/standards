@@ -5,13 +5,13 @@ import pytest
 from checks.base.exceptions import Issue
 from checks.base.schema import Malformed, all_decoded
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_rust.rules.drift import rust_drift, rust_sources, rust_wanted
-from standards_rust.rules.sources import rust_source
 from standards_testkit.drift import Drift, issues
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.helpers import ok
 from standards_testkit.snapshots import Snapshots
 
+from standards_rust.rules.drift import rust_drift, rust_sources, rust_wanted
+from standards_rust.rules.sources import rust_source
 from tests.texts import KINDS, proptest_cases
 
 snapshot: Final = Snapshots(kinds=KINDS, want=rust_wanted)
@@ -133,8 +133,10 @@ pedantic = { level = "warn" }
 def test_rust_nextest_retries_are_drift(config: str) -> None:
     found = ok(
         all_decoded(
-            rust_drift(
-                snapshot({".config/nextest.toml": config}, RUST_STANDARDS)
+            FrozenList(
+                rust_drift(
+                    snapshot({".config/nextest.toml": config}, RUST_STANDARDS)
+                )
             )
         )
     )
@@ -302,7 +304,11 @@ def test_an_allowed_lint_is_overridden_only_by_a_stricter_later_entry(
     lints: str, drifted: Sequence[str]
 ) -> None:
     project = {"Cargo.toml": f"[lints.clippy]\n{lints}"}
-    found = ok(all_decoded(rust_drift(snapshot(project, DOC_LINT_STANDARDS))))
+    found = ok(
+        all_decoded(
+            FrozenList(rust_drift(snapshot(project, DOC_LINT_STANDARDS)))
+        )
+    )
     assert FrozenList(issue.rule.removeprefix("drift:") for issue in found) == (
         drifted
     )

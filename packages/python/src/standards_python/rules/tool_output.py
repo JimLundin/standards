@@ -52,15 +52,14 @@ def ruff_finding(root: str, *, found: RuffFinding) -> Finding:
 def ruff_findings(
     report: Sequence[RuffFinding] | Malformed, *, root: str
 ) -> Result[FrozenList[Finding], Malformed]:
-    match valid(report):
-        case Ok(value=items):
-            return Ok(
-                value=FrozenList(
-                    ruff_finding(root, found=item) for item in items
-                )
-            )
-        case Err() as failure:
-            return failure
+    checked = valid(report)
+    if isinstance(checked, Err):
+        return checked
+    return Ok(
+        value=FrozenList(
+            ruff_finding(root, found=item) for item in checked.value
+        )
+    )
 
 
 def finding_line(finding: Finding) -> str:
@@ -104,27 +103,25 @@ def diagnosed(root: str, *, found: Diagnostic) -> Finding:
 def diagnostics_of(
     report: Mapping[str, JsonValue] | Malformed,
 ) -> Result[JsonValue, Malformed]:
-    match valid(report):
-        case Ok(value=found):
-            return Ok(value=found.get(DIAGNOSTICS))
-        case Err() as failure:
-            return failure
+    checked = valid(report)
+    if isinstance(checked, Err):
+        return checked
+    return Ok(value=checked.value.get(DIAGNOSTICS))
 
 
 def type_findings(
     diagnostics: Sequence[Diagnostic] | Malformed, *, root: str
 ) -> Result[FrozenList[Finding], Malformed]:
-    match valid(diagnostics):
-        case Ok(value=items):
-            return Ok(
-                value=FrozenList(
-                    diagnosed(root, found=item)
-                    for item in items
-                    if item.get("severity") in REPORTED
-                )
-            )
-        case Err() as failure:
-            return failure
+    checked = valid(diagnostics)
+    if isinstance(checked, Err):
+        return checked
+    return Ok(
+        value=FrozenList(
+            diagnosed(root, found=item)
+            for item in checked.value
+            if item.get("severity") in REPORTED
+        )
+    )
 
 
 def junit_cases(element: XmlElement) -> FrozenList[XmlElement]:

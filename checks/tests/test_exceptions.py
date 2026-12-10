@@ -1,6 +1,14 @@
 from typing import Final
 
 import pytest
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err, Ok, Result
+from standards_testkit.fixes import (
+    assert_each_names_the_fix,
+    assert_names_the_fix,
+)
+from standards_testkit.helpers import entry, load, present
+
 from checks.base.catalog import Rule, catalog, validate
 from checks.base.exceptions import (
     ExceptionDocument,
@@ -18,13 +26,6 @@ from checks.base.exceptions import parse_entry as parse_fields
 from checks.base.schema import TomlValue
 from checks.base.values import required
 from checks.runtime.decoder import validate as validate_payload
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok, Result
-from standards_testkit.fixes import (
-    assert_each_names_the_fix,
-    assert_names_the_fix,
-)
-from standards_testkit.helpers import entry, load, present
 
 CATALOGS: Final = FrozenOrderedDict({"go": catalog("go", entries=())})
 

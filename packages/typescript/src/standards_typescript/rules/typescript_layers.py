@@ -6,7 +6,7 @@ from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import MANIFEST, Manifests, load_package_json
-from checks.base.schema import Malformed, all_valid, valid
+from checks.base.schema import Malformed, valid, valid_by_key
 from checks.base.sides import tests_of
 from checks.base.values import Outcome, listing, matches, normalized, required
 from standards_runtime.collections import (
@@ -188,13 +188,20 @@ def nearest(file: str, *, manifests: Manifests) -> str:
 def placed(
     files: Sequence[str], *, manifests: Manifests
 ) -> Result[Placed, Malformed]:
-    found = all_valid(
-        package_at(manifests, folder=nearest(file, manifests=manifests))
-        for file in files
+    found = valid_by_key(
+        FrozenOrderedDict(
+            (
+                file,
+                package_at(
+                    manifests, folder=nearest(file, manifests=manifests)
+                ),
+            )
+            for file in files
+        )
     )
     if isinstance(found, Err):
         return found
-    located = FrozenList(zip(files, found.value, strict=True))
+    located = found.value.items()
     return Ok(
         value=Placed(
             placements=FrozenList(

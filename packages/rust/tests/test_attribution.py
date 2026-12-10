@@ -6,9 +6,9 @@ import pytest
 from checks.base.values import Finding, Verdict
 from checks.runtime.markup import decode_xml
 from standards_runtime.collections import FrozenList
-from standards_rust.rules.attribution import Evidence, analysis_findings, passed
 from standards_testkit.helpers import present
 
+from standards_rust.rules.attribution import Evidence, analysis_findings, passed
 from tests.texts import cargo_known, read_metadata
 
 ROOT: Final = "/work"

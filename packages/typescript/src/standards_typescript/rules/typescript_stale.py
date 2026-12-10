@@ -218,7 +218,7 @@ class KnipReport:
 def knip(
     reports: Sequence[KnipReport | Malformed], *, exceptions: Exceptions
 ) -> Result[Outcome, Malformed]:
-    checked = all_valid(map(valid, reports))
+    checked = all_valid(FrozenList(map(valid, reports)))
     if isinstance(checked, Err):
         return checked
     found = FrozenList(

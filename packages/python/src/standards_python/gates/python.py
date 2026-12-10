@@ -7,7 +7,7 @@ from importlib.resources import files
 from pathlib import Path
 from posixpath import basename, relpath
 from sys import stdlib_module_names
-from typing import Final, Unpack, final
+from typing import Final, Unpack, assert_never, final
 
 from checks.base import ast_grep
 from checks.base.git_index import project_entries
@@ -377,14 +377,15 @@ def lint_configs(
     if isinstance(loaded, Err):
         return loaded
     shell = purity.shell_paths(loaded.value, paths=sources)
-    match (
-        config_line(context, shell=shell),
-        config_line(context, shell=shell, excepted=False),
-    ):
-        case (Ok(value=excepted), Ok(value=defaults)):
-            return Ok(value=LintConfigs(excepted=excepted, defaults=defaults))
-        case (Err() as failure, _) | (_, Err() as failure):
-            return failure
+    excepted = config_line(context, shell=shell)
+    if isinstance(excepted, Err):
+        return excepted
+    defaults = config_line(context, shell=shell, excepted=False)
+    if isinstance(defaults, Err):
+        return defaults
+    return Ok(
+        value=LintConfigs(excepted=excepted.value, defaults=defaults.value)
+    )
 
 
 def ruff_stale_of(
@@ -440,7 +441,7 @@ def linted(
     stop = stopped(status, missing=NO_UVX, failure=FAILED, tolerated=1)
     if stop is not None:
         return stop
-    match guarded(
+    judged = guarded(
         partial(
             lint_judged,
             context,
@@ -448,13 +449,18 @@ def linted(
             sources=sources,
             status=status,
         )
-    ):
-        case Verdict() as verdict:
-            return verdict
-        case (Malformed() as error) | Err(error=error):
+    )
+    match judged:
+        case Verdict():
+            return judged
+        case Malformed():
+            return undecoded(context, check="lint", error=judged)
+        case Err(error=error):
             return undecoded(context, check="lint", error=error)
         case Ok(value=outcome):
             return told(context, check="lint", outcome=outcome)
+        case _:
+            assert_never(judged)
 
 
 def types_config(context: Context) -> str | None:
@@ -628,10 +634,12 @@ def survived(
     context: Context, *, modules: Sequence[str], log: Path
 ) -> Result[MutmutJudgement, Malformed]:
     diffs = all_valid(
-        valid(decode_json(text, schema=Mapping[str, str]))
-        for text in texts(
-            context.project, paths=map(mutant_diffs, modules)
-        ).values()
+        FrozenList(
+            valid(decode_json(text, schema=Mapping[str, str]))
+            for text in texts(
+                context.project, paths=map(mutant_diffs, modules)
+            ).values()
+        )
     )
     if isinstance(diffs, Err):
         return diffs
@@ -913,20 +921,19 @@ def caller_entries(
     if taken is None:
         return Ok(value=FrozenList())
     folder = folder_of(taken)
-    match (
-        pyproject_loaded(context.project),
-        dependency_folders(context, taken=taken),
-    ):
-        case (Ok(value=declared), Ok(value=folders)):
-            name = declared.project.name
-        case (Err() as failure, _) | (_, Err() as failure):
-            return failure
+    declared = pyproject_loaded(context.project)
+    if isinstance(declared, Err):
+        return declared
+    folders = dependency_folders(context, taken=taken)
+    if isinstance(folders, Err):
+        return folders
+    name = declared.value.project.name
     return Ok(
         value=FrozenList((
             *own_callers(taken, side=side),
             *(
                 entry
-                for found in folders
+                for found in folders.value
                 for entry in python_entries(taken, folder=found, side="sources")
             ),
             *(
@@ -1004,23 +1011,20 @@ def vultured(
     cwd = context.project
     excepted = exceptions_at(cwd)
     paired = pairs_tests(side, entries=excepted.entries, paths=paths)
-    match (
-        callers(context, side=side),
-        tested_callers(context, paired=paired),
-        pyproject_loaded(cwd),
-    ):
-        case (Ok(value=found), Ok(value=tested), Ok(value=declared)):
-            reach = unused.Reach(
-                callers=found,
-                tests=tested,
-                loaded=loaded(declared, paths=paths),
-            )
-        case (
-            (Err() as failure, _, _)
-            | (_, Err() as failure, _)
-            | (_, _, Err() as failure)
-        ):
-            return failure
+    found = callers(context, side=side)
+    if isinstance(found, Err):
+        return found
+    tested = tested_callers(context, paired=paired)
+    if isinstance(tested, Err):
+        return tested
+    declared = pyproject_loaded(cwd)
+    if isinstance(declared, Err):
+        return declared
+    reach = unused.Reach(
+        callers=found.value,
+        tests=tested.value,
+        loaded=loaded(declared.value, paths=paths),
+    )
     sources = texts(cwd, paths=(*paths, *reach.callers, *(reach.tests or ())))
     return Ok(
         value=unused.swept(

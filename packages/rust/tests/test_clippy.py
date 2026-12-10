@@ -4,6 +4,7 @@ import pytest
 from checks.base.schema import Malformed
 from checks.runtime.decoder import decode_toml
 from standards_runtime.collections import FrozenOrderedDict
+
 from standards_rust.rules.clippy import (
     PLAIN,
     POINTERS,
@@ -11,7 +12,6 @@ from standards_rust.rules.clippy import (
     ClippyPayload,
     rendered,
 )
-
 from tests.texts import clippy_config
 
 

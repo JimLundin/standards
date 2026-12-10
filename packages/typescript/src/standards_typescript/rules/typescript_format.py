@@ -54,9 +54,12 @@ def member_manifests(
     loaded = load_package_json(manifest)
     if isinstance(loaded, Err):
         return FrozenList()
-    declared = loaded.value.get("workspaces", ())
-    if isinstance(declared, dict):
-        declared = declared.get("packages", ())
+    workspaces = loaded.value.get("workspaces", ())
+    declared = (
+        workspaces.get("packages", ())
+        if isinstance(workspaces, dict)
+        else workspaces
+    )
     patterns = FrozenList(
         pattern.removeprefix("./").removesuffix("/") for pattern in declared
     )
@@ -83,7 +86,9 @@ def scopes(files: Sequence[File], *, manifests: Manifests) -> FrozenList[str]:
     ):
         return FrozenList()
     loaded = all_valid(
-        load_package_json(manifests.get(path)) for path in candidates
+        FrozenList(
+            load_package_json(manifests.get(path)) for path in candidates
+        )
     )
     if isinstance(loaded, Err):
         return FrozenList()

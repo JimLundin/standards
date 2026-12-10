@@ -962,14 +962,13 @@ def oxlint_report(
     status = oxlint.reported(output, argv=argv, env=env)
     if status == NOT_STARTED:
         return NO_NODE
-    match oxlint_outcome(
+    found = oxlint_outcome(
         output.read_bytes().decode(errors="replace"), status=status
-    ):
-        case Ok(value=outcome):
-            return outcome
-        case Err():
-            shown(oxlint.context, check=oxlint.check, output=output)
-            return FAILED
+    )
+    if isinstance(found, Err):
+        shown(oxlint.context, check=oxlint.check, output=output)
+        return FAILED
+    return found.value
 
 
 def audit_report(
@@ -1321,11 +1320,10 @@ class Knip:
         )
         if isinstance(status, Verdict):
             return status
-        match knip_outcome(report.read_text(encoding="utf-8"), status=status):
-            case Ok(value=outcome):
-                return outcome
-            case Err(error=error):
-                return undecoded(self.context, check=self.check, error=error)
+        found = knip_outcome(report.read_text(encoding="utf-8"), status=status)
+        if isinstance(found, Err):
+            return undecoded(self.context, check=self.check, error=found.error)
+        return found.value
 
     def audited(self) -> Outcome | Verdict:
         globs = audit_globs(self.context, check=self.check, family=UNUSED)

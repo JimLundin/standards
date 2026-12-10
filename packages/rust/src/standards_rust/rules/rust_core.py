@@ -199,7 +199,9 @@ def run(
     metadata = ran.metadata
     found = libraries(metadata)
     root = metadata.root
-    diagnosed = all_decoded(diagnostic_findings(ran, found=found, root=root))
+    diagnosed = all_decoded(
+        FrozenList(diagnostic_findings(ran, found=found, root=root))
+    )
     if isinstance(diagnosed, Err):
         return diagnosed
     findings = FrozenList((

@@ -3,7 +3,7 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import PackageManifest, load_package_json
-from checks.base.schema import Malformed, all_valid
+from checks.base.schema import Malformed, valid_by_key
 from checks.base.values import normalized, reach, required
 from standards_runtime.collections import (
     FrozenList,
@@ -51,13 +51,15 @@ def folder_of(path: str) -> str:
 def project_of(
     scripts: Sequence[str], *, manifests: Manifests
 ) -> Result[Project, Malformed]:
-    loaded = all_valid(
-        load_package_json(document, path=path)
-        for path, document in manifests.items()
+    loaded = valid_by_key(
+        FrozenOrderedDict(
+            (path, load_package_json(document, path=path))
+            for path, document in manifests.items()
+        )
     )
     if isinstance(loaded, Err):
         return loaded
-    declared = FrozenOrderedDict(zip(manifests, loaded.value, strict=True))
+    declared = loaded.value
     return Ok(
         value=Project(
             scripts=FrozenOrderedSet(scripts),

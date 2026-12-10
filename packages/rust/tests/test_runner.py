@@ -8,11 +8,11 @@ from checks.plan.results import Reason
 from checks.plan.selection import Selection
 from checks.runtime.markup import decode_xml
 from standards_runtime.collections import FrozenList
-from standards_rust.rules.attribution import Evidence, passed
 from standards_testkit.helpers import present
 from standards_testkit.runner import FakeGate, batch, checkout, gated, recorded
 lazy from checks.plan.declaration import Context
 
+from standards_rust.rules.attribution import Evidence, passed
 from tests.test_attribution import METADATA
 from tests.texts import read_metadata
 

@@ -7,6 +7,11 @@ from checks.runtime.decoder import decode_json, optional
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Result
 from standards_testkit.helpers import manifests, ok
+lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.schema import Malformed
+lazy from checks.base.values import Finding, Outcome
+lazy from checks.rules.repository.policy import Policy
+
 from standards_typescript.gates import typescript as typescript_gate
 from standards_typescript.rules import knip as knip_rule
 from standards_typescript.rules import (
@@ -33,10 +38,6 @@ from standards_typescript.rules.typescript_stale import (
     LintReport,
     LintRule,
 )
-lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Malformed
-lazy from checks.base.values import Finding, Outcome
-lazy from checks.rules.repository.policy import Policy
 
 KINDS: Final = typescript_gate.KINDS
 known: Final = typescript_gate.known

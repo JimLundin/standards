@@ -15,6 +15,8 @@ from checks.runtime.decoder import decode_json
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok, Result
 from standards_testkit.helpers import STANDARDS, excepted, ok
+lazy from standards_testkit.catalogued import Case, Recorded
+
 from standards_typescript.gates import typescript as gate
 from standards_typescript.rules import knip, tool_output, typescript_stale
 from standards_typescript.rules.drift import oxlint_validate
@@ -26,8 +28,6 @@ from standards_typescript.rules.typescript_stale import (
     LintReport,
     LintRule,
 )
-lazy from standards_testkit.catalogued import Case, Recorded
-
 from tests.cases import SCANS
 
 type Project = Mapping[str, str]
@@ -86,7 +86,7 @@ def lint_audit(case: Case, project: Project) -> Result[Outcome, Malformed]:
 def joined(
     outcomes: Iterable[Result[Outcome, Malformed]],
 ) -> Result[Outcome, Malformed]:
-    found = all_valid(outcomes)
+    found = all_valid(FrozenList(outcomes))
     if isinstance(found, Err):
         return found
     return Ok(value=gate.joined_outcomes(found.value))
@@ -172,13 +172,12 @@ def shared_text(case: Case, project: Project, path: str) -> str | None:
 
 def validated(case: Case, project: Project) -> Outcome:
     inspection = decode_json(text(case, INSPECTION), schema=OxlintInspection)
-    match oxlint_validate(inspection, exceptions=excepted(project)):
-        case Ok(value=outcome):
-            return outcome
-        case Err(error=error):
-            return Outcome(
-                lines=FrozenList((f"exceptions: {error.message}",)), status=1
-            )
+    found = oxlint_validate(inspection, exceptions=excepted(project))
+    if isinstance(found, Err):
+        return Outcome(
+            lines=FrozenList((f"exceptions: {found.error.message}",)), status=1
+        )
+    return found.value
 
 
 def rejected(case: Case, project: Project) -> Outcome | None:

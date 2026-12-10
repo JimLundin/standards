@@ -167,7 +167,7 @@ def standard_run(
     held: Records,
 ) -> Result[Outcome, Malformed]:
     snapshot = policy.snapshot_of(asked, texts=found, records=held)
-    drifted = all_decoded(standard.drift(snapshot))
+    drifted = all_decoded(FrozenList(standard.drift(snapshot)))
     if isinstance(drifted, Err):
         return drifted
     readers = standard.readers

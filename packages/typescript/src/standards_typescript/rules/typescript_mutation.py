@@ -80,7 +80,7 @@ def mutation(
     scope = valid(ran.scope)
     if isinstance(scope, Err):
         return scope
-    layer_maps = all_valid(map(valid, ran.layer_maps))
+    layer_maps = all_valid(FrozenList(map(valid, ran.layer_maps)))
     if isinstance(layer_maps, Err):
         return layer_maps
     files = report.value.files

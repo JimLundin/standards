@@ -5,11 +5,12 @@ from checks.cli import package_of
 from checks.plan.tools import Tool
 from checks.runtime.pins import RUNTIME, Pins, read_pins
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_rust.gates import rust
-from standards_rust.rules.cargo_commands import install_fix, program_of
 from standards_testkit.helpers import STANDARDS, present
 from standards_testkit.worktrees import write
 lazy from checks.base.sides import Language
+
+from standards_rust.gates import rust
+from standards_rust.rules.cargo_commands import install_fix, program_of
 
 PINS: Final = Pins(
     python="3.15.2",

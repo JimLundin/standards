@@ -6,6 +6,21 @@ lazy from collections.abc import Mapping, Sequence
 
 import pygit2
 import pytest
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
+from standards_runtime.results import Err, Ok
+from standards_testkit.gates import PINS, context, faked, log, printed
+from standards_testkit.helpers import STANDARDS, entry, load_suites
+from standards_testkit.keyed import NO_SUITES, labelled
+from standards_testkit.planned import facts
+from standards_testkit.unit_keys import changed_keys
+from standards_testkit.verdicts import ran
+from standards_testkit.worktrees import repository, tracked, write
+
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import File, listed, project_ignored
 from checks.base.schema import Malformed
@@ -31,20 +46,6 @@ from checks.plan.selection import (
 from checks.plan.units import digest, read_by_globs
 from checks.plan.verdicts import FAILED, NOT_STARTED
 from checks.runtime.git import worktree
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-    OrderedSet,
-)
-from standards_runtime.results import Err, Ok
-from standards_testkit.gates import PINS, context, faked, log, printed
-from standards_testkit.helpers import STANDARDS, entry, load_suites
-from standards_testkit.keyed import NO_SUITES, labelled
-from standards_testkit.planned import facts
-from standards_testkit.unit_keys import changed_keys
-from standards_testkit.verdicts import ran
-from standards_testkit.worktrees import repository, tracked, write
 lazy from checks.plan.declaration import Unit
 lazy from checks.plan.suites import Suites
 

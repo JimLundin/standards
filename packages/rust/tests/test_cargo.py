@@ -6,6 +6,7 @@ import pytest
 from checks.base.schema import Malformed
 from checks.base.values import reach
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
+
 from standards_rust.rules import cargo
 from standards_rust.rules.cargo import (
     Artifact,
@@ -24,7 +25,6 @@ from standards_rust.rules.cargo import (
     relative,
     workspace,
 )
-
 from tests.texts import cargo_known, cargo_records, metadata, read_metadata
 
 ROOT: Final = "C:\\work"
