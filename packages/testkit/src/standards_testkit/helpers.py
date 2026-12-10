@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from sys import executable
 from typing import Final, final
-lazy from collections.abc import Collection, Mapping, Sequence
+lazy from collections.abc import Container, Mapping, Sequence
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
 from checks.base.exceptions import load as load_exceptions
@@ -17,10 +17,10 @@ from checks.runtime import decoder
 from checks.runtime.decoder import optional
 from checks.runtime.process import SUBPROCESSES, logged
 from ordered.types import FrozenList, FrozenOrderedDict
-
-from standards_testkit.worktrees import tracked_project
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
+
+from standards_testkit.worktrees import tracked_project
 
 NO_ENVIRONMENT: Final = FrozenOrderedDict[str, str]()
 STANDARDS: Final = next(
@@ -86,10 +86,7 @@ def entry(path: str, rule: str, reason: str = "r") -> str:
 
 
 def unnamed(
-    language: str,
-    root: Path,
-    files: Mapping[str, str],
-    rules: Collection[str],
+    language: str, root: Path, files: Mapping[str, str], rules: Container[str]
 ) -> FrozenList[str]:
     project = tracked_project(root, files)
     (result,) = gated(language, project, "rules").units

@@ -285,6 +285,7 @@ def test_an_impl_s_trait_is_named_under_the_impl_s_type() -> None:
 
 def test_an_item_that_binds_no_name_reports_its_line() -> None:
     with pytest.raises(
-        InvalidInputError, match="^item line 1: Invalid JSON for ItemRecord in metaVariables "
+        InvalidInputError,
+        match=r"^item line 1: Invalid JSON for ItemRecord in metaVariables ",
     ):
         _ = judged(match_at(2), files=("src/a.rs",), items=(record(),))

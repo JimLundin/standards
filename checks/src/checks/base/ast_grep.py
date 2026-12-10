@@ -6,13 +6,7 @@ lazy from collections.abc import Container, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.schema import (
-    JsonValue,
-    Records,
-    Schema,
-    Wanted,
-    accepted,
-)
+from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
 from checks.base.stale import Finding as Evidence
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding, Outcome, matches, posix, required

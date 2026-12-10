@@ -13,7 +13,7 @@ from checks.cli import languages, package_of
 from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.process import SUBPROCESSES, run
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.gates import CALLS, PINS, calls, context, faked, log
 from standards_testkit.helpers import STANDARDS, entry
 from standards_testkit.planned import config_keys
@@ -1397,7 +1397,7 @@ def test_rules_reports_each_match_with_its_rules_note(cargo: Cargo) -> None:
         "core/src/lib.rs",
         1,
     )
-    assert {*verdict.findings} == {reported}
+    assert FrozenOrderedSet(verdict.findings) == FrozenOrderedSet((reported,))
     every, core = probed.called("uvx")
     config = STANDARDS / "packages/rust/config/rules/sgconfig.yml"
     assert f"--config {config.as_posix()} " in every
@@ -1438,7 +1438,7 @@ def rules_key(given: Context) -> str:
     return required(config_keys(LANGUAGE, given, {}), "rules .")
 
 
-def core_async(given: Context) -> FrozenList[str]:
+def core_async(given: Context) -> FrozenList[str | None]:
     return FrozenList(
         found.path
         for found in ran(given, "rules").findings

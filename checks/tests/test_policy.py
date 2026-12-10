@@ -278,7 +278,10 @@ def test_a_rule_exception_needs_its_definition() -> None:
         " rule the fake checks print, or remove the entry"
     )
     assert checked(texts) == (unknown, "Found 1 issues")
-    defined_texts = {**texts, f"{STD}/rules/tidy.yml": "id: tidy\nrule:\n  kind: x\n"}
+    defined_texts = {
+        **texts,
+        f"{STD}/rules/tidy.yml": "id: tidy\nrule:\n  kind: x\n",
+    }
     assert run(
         Policy(FAKE, STD, FrozenList(("a.src",))), defined_texts
     ).lines == ("All checks passed",)

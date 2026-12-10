@@ -378,8 +378,8 @@ def test_a_pattern_name_over_one_manifest_is_refused_with_the_fix() -> None:
 
 
 def test_a_rule_definition_defines_only_the_rule_it_names() -> None:
-    assert defines_rule({"id": "tidy"}, RuleKey("tidy"))
-    assert not defines_rule({"id": "other"}, RuleKey("tidy"))
+    assert defines_rule({"id": "tidy", "rule": {}}, RuleKey("tidy"))
+    assert not defines_rule({"id": "other", "rule": {}}, RuleKey("tidy"))
 
 
 def test_names_over_one_python_file_are_valid() -> None:
