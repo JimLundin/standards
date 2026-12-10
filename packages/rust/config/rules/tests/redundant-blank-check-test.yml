@@ -1,0 +1,8 @@
+id: redundant-blank-check
+valid:
+  - "fn blank(line: &str) -> Blank { if line.trim().is_empty() { Blank::Yes } else { Blank::No } }"
+  - "fn blank(line: &str, name: &str) -> Blank { if name.is_empty() || line.trim().is_empty() { Blank::Yes } else { Blank::No } }"
+invalid:
+  - "fn blank(line: &str) -> Blank { if line.is_empty() || line.trim().is_empty() { Blank::Yes } else { Blank::No } }"
+  - "fn blank(line: &str) -> Blank { if line.chars().all(char::is_whitespace) || line.is_empty() { Blank::Yes } else { Blank::No } }"
+  - "fn filled(line: &str) -> Blank { if !line.is_empty() && !line.trim().is_empty() { Blank::No } else { Blank::Yes } }"

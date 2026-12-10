@@ -1,0 +1,32 @@
+id: manual-dict-counter-if-else
+language: typescript
+severity: error
+message: incrementing a count per key in a map or record counts by hand
+note: "count in one expression: group with `Array.groupBy` and map each group to its length with `Record.map`"
+rule:
+  any:
+    - kind: call_expression
+      any:
+        - pattern: $M.set($K, ($M.get($K) ?? 0) + 1)
+        - pattern: $M.set($K, ($M.get($K) || 0) + 1)
+        - pattern: $M.set($K, $M.get($K)! + 1)
+    - kind: assignment_expression
+      any:
+        - pattern: $M[$K] = ($M[$K] ?? 0) + 1
+        - pattern: $M[$K] = ($M[$K] || 0) + 1
+    - kind: if_statement
+      all:
+        - has:
+            field: condition
+            has:
+              any:
+                - pattern: $M.has($K)
+                - pattern: $K in $M
+        - has:
+            field: consequence
+            has:
+              stopBy: end
+              any:
+                - pattern: $M[$K] += 1
+                - pattern: $M[$K]++
+                - pattern: $M.set($K, $M.get($K)! + 1)

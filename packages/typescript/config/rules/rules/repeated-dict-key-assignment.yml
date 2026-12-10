@@ -1,0 +1,20 @@
+id: repeated-dict-key-assignment
+language: typescript
+severity: error
+message: "consecutive `d[k] = f(...)` statements build an object one key at a time"
+note: "build it in one expression, such as `Object.fromEntries(keys.map((key) => [key, f(key)]))` or an object literal"
+utils:
+  keyed:
+    any:
+      - pattern: $D[$K] = $F($$$)
+      - pattern: $D.$P = $F($$$)
+rule:
+  kind: expression_statement
+  has: { kind: assignment_expression, matches: keyed }
+  follows:
+    kind: expression_statement
+    has:
+      kind: assignment_expression
+      any:
+        - pattern: $D[$K2] = $F($$$)
+        - pattern: $D.$P2 = $F($$$)

@@ -1,0 +1,6 @@
+id: repeated-if-return-error
+valid:
+  - "export const check = (a: boolean, b: boolean): string => {\n\tif (a) {\n\t\treturn \"error: a\";\n\t}\n\tif (b) {\n\t\treturn \"ok\";\n\t}\n\treturn \"\";\n};"
+invalid:
+  - "export const check = (a: boolean, b: boolean): string => {\n\tif (a) {\n\t\treturn \"error: a\";\n\t}\n\tif (b) {\n\t\treturn \"error: b\";\n\t}\n\treturn \"\";\n};"
+  - "const check = Effect.fn(function* (a: boolean, b: boolean) {\n\tif (a) {\n\t\treturn yield* new MissingError();\n\t}\n\tif (b) {\n\t\treturn yield* new EmptyError();\n\t}\n\treturn 1;\n});"

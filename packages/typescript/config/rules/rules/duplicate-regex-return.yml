@@ -1,0 +1,17 @@
+id: duplicate-regex-return
+language: typescript
+severity: error
+message: two regex tests in a row return the same value
+note: "join the patterns into one with `|`, or test a readonly array of patterns with `.some`"
+utils:
+  earlier-test:
+    kind: if_statement
+    any:
+      - pattern: "if ($Q.test($TEXT)) return $VALUE;"
+      - pattern: "if ($Q.test($TEXT)) { return $VALUE; }"
+rule:
+  kind: if_statement
+  any:
+    - pattern: "if ($P.test($TEXT)) return $VALUE;"
+    - pattern: "if ($P.test($TEXT)) { return $VALUE; }"
+  follows: { matches: earlier-test }

@@ -1,0 +1,6 @@
+id: verbose-or-return
+valid:
+  - "export const ready = (task: Task): boolean => task.ok || task.ready();"
+  - "export const ready = (task: Task): boolean => {\n\tif (task.ok) {\n\t\treturn task.ready();\n\t}\n\treturn false;\n};"
+invalid:
+  - "export const ready = (task: Task): boolean => {\n\tif (task.ok) {\n\t\treturn true;\n\t}\n\treturn task.ready();\n};"

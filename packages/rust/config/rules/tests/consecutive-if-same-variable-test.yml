@@ -1,0 +1,9 @@
+id: consecutive-if-same-variable
+valid:
+  - "fn drive(mode: Mode) { match mode { Mode::Run => start(), Mode::Stop => halt(), Mode::Idle => wait() } }"
+  - "fn drive(mode: Mode, gear: Gear) { if mode == Mode::Run { start(); } if gear == Gear::Low { slow(); } }"
+  - "fn drive(mode: Mode) { if mode == Mode::Run { start(); } log(mode); if mode == Mode::Stop { halt(); } }"
+invalid:
+  - "fn drive(mode: Mode) { if mode == Mode::Run { start(); } if mode == Mode::Stop { halt(); } }"
+  - "fn route(command: &str) { if command == \"start\" { start(); } if command == \"stop\" { halt(); } }"
+  - "impl Machine { fn drive(&self) { if self.mode == Mode::Run { start(); } else { wait(); } if self.mode == Mode::Stop { halt(); } } }"

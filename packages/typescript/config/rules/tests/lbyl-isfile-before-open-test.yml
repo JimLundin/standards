@@ -1,0 +1,29 @@
+id: lbyl-isfile-before-open
+valid:
+  - |
+    const read = (path: string) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        return yield* fs.readFileString(path);
+      });
+  - |
+    const read = (path: string, other: string) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        if (yield* fs.exists(path)) {
+          return yield* fs.readFileString(other);
+        }
+        return "";
+      });
+invalid:
+  - |
+    const read = (path: string) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        if (yield* fs.exists(path)) {
+          return yield* fs.readFileString(path);
+        }
+        return "";
+      });
+  - |
+    const read = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");

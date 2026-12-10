@@ -1,0 +1,40 @@
+id: multi-none-or-chain
+language: typescript
+severity: error
+message: testing several values for `undefined` or `null` before leaving polices absence the types could rule out
+note: "make the values required at the boundary, or combine them with `Option.all` and handle absence once"
+utils:
+  absent:
+    kind: binary_expression
+    any:
+      - pattern: $_V === undefined
+      - pattern: $_V === null
+      - pattern: $_V == null
+      - pattern: $_V == undefined
+  leaves:
+    any:
+      - kind: return_statement
+      - kind: throw_statement
+      - kind: continue_statement
+      - kind: break_statement
+rule:
+  kind: if_statement
+  all:
+    - has:
+        field: condition
+        has:
+          kind: binary_expression
+          pattern: $L || $R
+          all:
+            - has:
+                {
+                  field: left,
+                  any: [{ matches: absent }, { has: { stopBy: end, matches: absent } }],
+                }
+            - has: { field: right, matches: absent }
+    - has:
+        field: consequence
+        any:
+          - matches: leaves
+          - kind: statement_block
+            has: { matches: leaves }

@@ -1,0 +1,30 @@
+id: manual-find-return-none
+language: typescript
+severity: error
+message: a loop that returns the first match and then a fallback is a find written by hand
+note: "use `items.find(predicate)`, or effect's `Array.findFirst`, which returns an `Option`"
+utils:
+  returns:
+    any:
+      - kind: return_statement
+      - kind: statement_block
+        all:
+          - has: { kind: return_statement }
+          - not: { has: { nthChild: 2 } }
+  match-and-return:
+    kind: if_statement
+    all:
+      - not: { has: { field: alternative, kind: else_clause } }
+      - has: { field: consequence, matches: returns }
+rule:
+  kind: for_in_statement
+  all:
+    - has:
+        field: body
+        any:
+          - matches: match-and-return
+          - kind: statement_block
+            all:
+              - has: { matches: match-and-return }
+              - not: { has: { nthChild: 2 } }
+    - precedes: { stopBy: neighbor, kind: return_statement }

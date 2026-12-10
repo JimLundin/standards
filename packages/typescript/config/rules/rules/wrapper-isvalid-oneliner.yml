@@ -1,0 +1,31 @@
+id: wrapper-isvalid-oneliner
+language: typescript
+severity: error
+message: "an `isValid*` function that only runs one regex adds a name and no behaviour"
+note: "call `pattern.test(value)` where it is needed, or decode with a Schema whose pattern filter names the format"
+utils:
+  regex-test:
+    any:
+      - pattern: $R.test($$$)
+      - pattern: Boolean($S.match($$$))
+      - pattern: $S.match($$$) !== null
+      - pattern: RegExp($$$).test($$$)
+  only-returns-test:
+    any:
+      - matches: regex-test
+      - kind: statement_block
+        has: { kind: return_statement, has: { matches: regex-test } }
+        not: { has: { nthChild: 2 } }
+rule:
+  any:
+    - kind: function_declaration
+      all:
+        - has: { field: name, regex: "^isValid" }
+        - has: { field: body, matches: only-returns-test }
+    - kind: variable_declarator
+      all:
+        - has: { field: name, regex: "^isValid" }
+        - has:
+            field: value
+            any: [{ kind: arrow_function }, { kind: function_expression }]
+            has: { field: body, matches: only-returns-test }

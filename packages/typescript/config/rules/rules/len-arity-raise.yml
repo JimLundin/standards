@@ -1,0 +1,42 @@
+id: len-arity-raise
+language: typescript
+severity: error
+message: a `.length` test that fails checks an arity by hand
+note: "type the values as a tuple, or decode them with `Schema.Tuple`, so the arity is in the type"
+utils:
+  failure:
+    kind: call_expression
+    has:
+      {
+        field: function,
+        regex: '^(Effect\.(fail|failSync|die|dieMessage)|Result\.fail|Exit\.fail)$',
+      }
+  fails:
+    any:
+      - kind: throw_statement
+      - kind: return_statement
+        has: { stopBy: end, matches: failure }
+      - kind: expression_statement
+        has: { stopBy: end, matches: failure }
+  arity-test:
+    kind: binary_expression
+    any:
+      - pattern: $A.length !== $N
+      - pattern: $A.length != $N
+      - pattern: $A.length < $N
+      - pattern: $A.length > $N
+    has:
+      field: right
+      any:
+        - { kind: number, regex: "^[1-9][0-9]*$" }
+        - { kind: identifier, regex: "^[A-Z][A-Z0-9_]*$" }
+rule:
+  kind: if_statement
+  all:
+    - has: { field: condition, has: { matches: arity-test } }
+    - has:
+        field: consequence
+        any:
+          - matches: fails
+          - kind: statement_block
+            has: { matches: fails }

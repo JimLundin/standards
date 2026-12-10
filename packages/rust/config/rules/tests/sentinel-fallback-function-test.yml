@@ -1,0 +1,10 @@
+id: sentinel-fallback-function
+valid:
+  - "fn config(path: &Path) -> Result<Config, ReadError> { read(path) }"
+  - "fn config(path: &Path) -> Result<Config, ReadError> { match read(path) { Ok(config) => Ok(config), Err(ReadError::Missing) => Ok(Config::default()), Err(other) => Err(other) } }"
+  - "fn config(path: &Path) -> Result<Config, LoadError> { match read(path) { Ok(config) => Ok(config), Err(source) => Err(LoadError::Read { path: path.to_owned(), source }) } }"
+invalid:
+  - "fn config(path: &Path) -> Option<Config> { match read(path) { Ok(config) => Some(config), Err(_) => None } }"
+  - "fn names(path: &Path) -> Vec<Name> { match list(path) { Ok(names) => names, Err(_) => Vec::new() } }"
+  - "fn count(path: &Path) -> u64 { match size(path) { Ok(size) => size, Err(_err) => 0 } }"
+  - "fn save(path: &Path, config: &Config) { match write(path, config) { Ok(()) => log(path), Err(_) => {} } }"

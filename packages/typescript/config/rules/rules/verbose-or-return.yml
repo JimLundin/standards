@@ -1,0 +1,18 @@
+id: verbose-or-return
+language: typescript
+severity: error
+message: "`if (x) return true` spells out a disjunction as a guard"
+note: "fold the check into the final return: `return x || …`"
+utils:
+  returns-true:
+    any:
+      - kind: return_statement
+        regex: '^return\s+true\s*;?$'
+      - kind: statement_block
+        has: { kind: return_statement, regex: '^return\s+true\s*;?$' }
+        not: { has: { nthChild: 2 } }
+rule:
+  kind: if_statement
+  all:
+    - has: { field: consequence, matches: returns-true }
+    - not: { has: { kind: else_clause } }

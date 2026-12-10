@@ -1,0 +1,10 @@
+id: if-pass-else-action
+language: rust
+severity: error
+message: "this `if` has an empty block and does its work in the `else`"
+note: "negate the condition and drop the empty block, `if !ready { wait() }`"
+rule:
+  kind: if_expression
+  all:
+    - has: { field: consequence, kind: block, not: { has: { nthChild: 1 } } }
+    - has: { field: alternative, kind: else_clause }

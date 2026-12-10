@@ -1,0 +1,8 @@
+id: defensive-isinstance-return
+valid:
+  - "export const size = (value: string) => value.length;"
+  - "export const size = (value: string | number) => {\n  if (typeof value === \"string\") {\n    return value.length;\n  }\n  return value;\n};"
+invalid:
+  - "export const size = (value: unknown) => {\n  if (typeof value !== \"string\") {\n    return 0;\n  }\n  return value.length;\n};"
+  - "export const message = (cause: unknown) => {\n  if (!(cause instanceof Failure)) return \"unknown\";\n  return cause.message;\n};"
+  - "export const count = (value: unknown) => {\n  if (!Array.isArray(value)) return 0;\n  return value.length;\n};"

@@ -1,0 +1,28 @@
+id: dispatch-by-string-equality
+language: typescript
+severity: error
+message: 'a run of `if (op === "…")` tests routes on a string by hand'
+note: "type the value as a union of string literals and `switch` over it, which `switch-exhaustiveness-check` keeps complete, or use `Match.value`"
+utils:
+  next-test:
+    kind: if_statement
+    has:
+      field: condition
+      has: { pattern: "$V === $T" }
+rule:
+  kind: if_statement
+  has:
+    field: condition
+    has: { pattern: "$V === $S" }
+  not:
+    any:
+      - inside: { kind: else_clause }
+      - follows: { matches: next-test }
+  any:
+    - has:
+        field: alternative
+        has: { matches: next-test }
+    - precedes: { matches: next-test }
+constraints:
+  S: { kind: string }
+  T: { kind: string }

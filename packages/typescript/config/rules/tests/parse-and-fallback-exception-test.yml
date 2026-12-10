@@ -1,0 +1,18 @@
+id: parse-and-fallback-exception
+valid:
+  - |
+    const port = (text: string) => Schema.decodeUnknownEffect(Schema.NumberFromString)(text);
+  - |
+    const port = (text: string) =>
+      Schema.decodeUnknownEffect(Schema.NumberFromString)(text).pipe(Effect.mapError((cause) => new BadPort({ cause })));
+  - |
+    const size = (count: number): number => count || 1;
+invalid:
+  - |
+    const port = (text: string): number => Number.parseInt(text, 10) || 8080;
+  - |
+    const port = (text: string) =>
+      Schema.decodeUnknownEffect(Schema.NumberFromString)(text).pipe(Effect.orElseSucceed(() => 8080));
+  - |
+    const port = (text: string): number =>
+      Option.getOrElse(Schema.decodeUnknownOption(Schema.NumberFromString)(text), () => 8080);

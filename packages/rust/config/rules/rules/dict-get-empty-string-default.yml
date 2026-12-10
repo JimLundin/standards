@@ -1,0 +1,24 @@
+id: dict-get-empty-string-default
+language: rust
+severity: error
+message: "this lookup falls back to an empty value, so a missing key or range reads the same as an empty one"
+note: "match the lookup and handle `None` in its own arm, `match names.get(&id) { Some(name) => greet(name), None => Greeting::Anonymous }`"
+utils:
+  lookup:
+    kind: call_expression
+    has:
+      field: function
+      kind: field_expression
+      any:
+        - has: { field: field, regex: ^get$ }
+        - all:
+            - has: { field: field, regex: ^(copied|cloned|map|as_deref|as_ref)$ }
+            - has: { field: value, matches: lookup }
+rule:
+  kind: call_expression
+  any:
+    - pattern: $VALUE.unwrap_or("")
+    - pattern: $VALUE.unwrap_or_default()
+  has:
+    field: function
+    has: { field: value, matches: lookup }

@@ -1,0 +1,27 @@
+id: type-probe-ladder
+language: typescript
+severity: error
+message: "consecutive `typeof` or `instanceof` checks on one value probe its type branch by branch"
+note: "dispatch once with effect's `Match`, or model the value as a tagged union and `switch` on `_tag`"
+utils:
+  probe:
+    kind: if_statement
+    has:
+      field: condition
+      has:
+        any:
+          - pattern: typeof $V === $T1
+          - pattern: $V instanceof $T1
+  next-probe:
+    kind: if_statement
+    has:
+      field: condition
+      has:
+        any:
+          - pattern: typeof $V === $T2
+          - pattern: $V instanceof $T2
+rule:
+  matches: probe
+  any:
+    - precedes: { matches: next-probe }
+    - has: { kind: else_clause, has: { matches: next-probe } }

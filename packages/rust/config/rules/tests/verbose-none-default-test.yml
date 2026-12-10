@@ -1,0 +1,7 @@
+id: verbose-none-default
+valid:
+  - "fn port(given: Option<Port>) -> Port { given.unwrap_or(Port::DEFAULT) }"
+  - "fn warn(entry: Option<Entry>) { if entry.is_none() { report_missing(); } }"
+invalid:
+  - "fn port(mut given: Option<Port>) -> Option<Port> { if given.is_none() { given = Some(Port::DEFAULT); } given }"
+  - "impl Session { fn start(&mut self) { if self.port.is_none() { self.port = Some(Port::DEFAULT); } } }"

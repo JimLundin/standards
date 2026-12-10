@@ -1,0 +1,6 @@
+id: verbose-type-conversion-chain
+valid:
+  - "export const text = (x: number): string => String(x);"
+invalid:
+  - "export const text = (x: string): string => String(Number(x));"
+  - "export const count = (x: number): number => Number(String(x));"

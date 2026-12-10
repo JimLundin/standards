@@ -1,0 +1,9 @@
+id: verbose-string-concat-str
+language: typescript
+severity: error
+message: "`String(x) + String(y)` converts each part by hand to join them"
+note: "use a template literal: `` `${x}${y}` ``"
+rule:
+  any:
+    - pattern: String($X) + String($Y)
+    - pattern: $X.toString() + $Y.toString()

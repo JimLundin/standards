@@ -1,0 +1,6 @@
+id: tail-predicate-chain
+valid:
+  - "export const same = (a: boolean, b: boolean): boolean => a && b && a === b;"
+  - "export const same = (a: boolean, b: boolean): boolean => {\n\tif (!a) {\n\t\treturn false;\n\t}\n\treturn a === b;\n};"
+invalid:
+  - "export const same = (a: boolean, b: boolean): boolean => {\n\tif (!a) {\n\t\treturn false;\n\t}\n\tif (!b) {\n\t\treturn false;\n\t}\n\treturn a === b;\n};"

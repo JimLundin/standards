@@ -1,0 +1,6 @@
+id: verbose-string-concat-str
+valid:
+  - "export const join = (x: number, y: number): string => `${x}${y}`;"
+invalid:
+  - "export const join = (x: number, y: number): string => String(x) + String(y);"
+  - "export const join = (x: number, y: number): string => x.toString() + y.toString();"

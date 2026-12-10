@@ -1,0 +1,7 @@
+id: manual-removeprefix-replace
+valid:
+  - |
+    const bare = (text: string, prefix: string): string => (text.startsWith(prefix) ? text.slice(prefix.length) : text);
+invalid:
+  - |
+    const bare = (text: string, prefix: string): string => (text.startsWith(prefix) ? text.replace(prefix, "") : text);

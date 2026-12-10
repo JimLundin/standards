@@ -1,0 +1,13 @@
+id: verbose-string-concat-str
+language: rust
+severity: error
+message: "two values are turned into strings with `to_string` and joined with `+`"
+note: "write one `format!`, `format!(\"{host}{port}\")`"
+rule:
+  kind: binary_expression
+  any:
+    - pattern: $X.to_string() + &$Y.to_string()
+    - pattern: $X.to_string() + $Y.to_string().as_str()
+constraints:
+  X:
+    not: { kind: string_literal }

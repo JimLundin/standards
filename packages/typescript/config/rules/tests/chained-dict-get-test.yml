@@ -1,0 +1,7 @@
+id: chained-dict-get
+valid:
+  - "export const price = (prices: ReadonlyMap<string, number>, sku: string) => prices.get(sku);"
+  - "export const price = (prices: ReadonlyMap<readonly [string, string], number>, key: readonly [string, string]) => prices.get(key);"
+invalid:
+  - "export const price = (prices: ReadonlyMap<string, ReadonlyMap<string, number>>, shop: string, sku: string) => prices.get(shop)?.get(sku);"
+  - "export const price = (prices: Lookup, shop: string, sku: string) => prices.get(shop).get(sku);"

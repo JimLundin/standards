@@ -1,0 +1,26 @@
+id: redundant-bool-in-condition
+language: typescript
+severity: error
+message: "`Boolean(value)` as an operand of `&&` or `||` in a condition casts what the condition already tests"
+note: "compare the value explicitly, such as `value !== undefined`, and drop the `Boolean` call"
+rule:
+  kind: call_expression
+  pattern: Boolean($X)
+  inside:
+    kind: binary_expression
+    any:
+      - pattern: $A && $B
+      - pattern: $A || $B
+    inside:
+      stopBy:
+        not:
+          any:
+            - kind: binary_expression
+            - kind: parenthesized_expression
+            - kind: unary_expression
+      any:
+        - kind: if_statement
+        - kind: while_statement
+        - kind: do_statement
+        - kind: for_statement
+        - kind: ternary_expression

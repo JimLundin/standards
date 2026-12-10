@@ -1,0 +1,10 @@
+id: multi-none-or-chain
+valid:
+  - "fn span(start: Option<Mark>, end: Option<Mark>) -> Option<Span> { match (start, end) { (Some(start), Some(end)) => Some(Span::new(start, end)), _ => None } }"
+  - "fn open(job: &Job) -> Gate { if job.owner.is_none() || job.closed { Gate::Shut } else { Gate::Open } }"
+  - "fn fits(cell: Cell) -> Fit { if cell.x.checked_mul(SCALE).is_some() && cell.y.checked_mul(SCALE).is_some() { Fit::Inside } else { Fit::Outside } }"
+invalid:
+  - "fn span(start: Option<Mark>, end: Option<Mark>) -> Result<Span, SpanError> { if start.is_none() || end.is_none() { Err(SpanError::Open) } else { Span::from_marks(start, end) } }"
+  - "fn ready(job: &Job) -> Gate { if job.owner.is_some() && job.lane.is_some() && job.ready { Gate::Open } else { Gate::Shut } }"
+  - "fn ready(job: &Job) -> Gate { if job.ready && job.owner.is_some() && job.lane.is_some() { Gate::Open } else { Gate::Shut } }"
+  - "fn ready(job: &Job) -> Gate { if job.owner.is_none() || job.lane.is_none() || job.base.is_none() { Gate::Shut } else { Gate::Open } }"

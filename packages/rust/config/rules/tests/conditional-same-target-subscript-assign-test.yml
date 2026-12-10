@@ -1,0 +1,8 @@
+id: conditional-same-target-subscript-assign
+valid:
+  - "impl Machine { fn arm(&mut self, ready: Ready) { self.mode = if ready.is_set() { Mode::Run } else { Mode::Wait }; } }"
+  - "impl Machine { fn arm(&mut self, ready: Ready) { if ready.is_set() { self.mode = Mode::Run; } else { self.retries = Retries::FIRST; } } }"
+invalid:
+  - "impl Machine { fn arm(&mut self, ready: Ready) { if ready.is_set() { self.mode = Mode::Run; } else { self.mode = Mode::Wait; } } }"
+  - "impl Machine { fn arm(&mut self, ready: Ready) { if ready.is_set() { self.mode = Mode::Run } else { self.mode = Mode::Wait } } }"
+  - "fn mark(seen: &mut Seen, key: Key, fresh: Fresh) -> Option<State> { if fresh.is_new() { seen.insert(key, State::New) } else { seen.insert(key, State::Old) } }"

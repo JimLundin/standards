@@ -1,0 +1,17 @@
+id: tokenizer-char-append-branch
+language: rust
+severity: error
+message: "a `push` sits next to a `+= 1` on a counter, so the code walks its input by a position it keeps by hand"
+note: "map each item to its result with one `match` and collect from an iterator over the input, `source.chars().map(Token::of).collect()`; the iterator keeps the position, and `enumerate` gives it where a result needs it"
+utils:
+  push:
+    kind: expression_statement
+    has: { kind: call_expression, pattern: $ITEMS.push($$$) }
+  step:
+    kind: expression_statement
+    has: { kind: compound_assignment_expr, pattern: $POS += 1 }
+rule:
+  matches: push
+  any:
+    - precedes: { matches: step }
+    - follows: { matches: step }

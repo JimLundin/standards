@@ -1,0 +1,8 @@
+id: update-if-present-dict
+valid:
+  - "fn fields(name: Option<Name>, port: Option<Port>) -> Fields { Fields { name, port } }"
+  - "fn note(seen: &mut BTreeSet<Name>, name: Option<Name>) { if let Some(name) = name { let _ = seen.insert(name); } }"
+  - "fn note(names: &mut BTreeSet<Name>, ports: &mut BTreeSet<Port>, name: Option<Name>, port: Option<Port>) { if let Some(name) = name { let _ = names.insert(name); } if let Some(port) = port { let _ = ports.insert(port); } }"
+invalid:
+  - "fn fill(fields: &mut BTreeMap<Key, Value>, name: Option<Value>, port: Option<Value>) { if let Some(name) = name { let _ = fields.insert(Key::Name, name); } if let Some(port) = port { let _ = fields.insert(Key::Port, port); } }"
+  - "fn fill(fields: &mut BTreeMap<Key, Value>, name: Option<Value>, port: Option<Value>) { if let Some(name) = name { fields.insert(Key::Name, name); } if let Some(port) = port { fields.insert(Key::Port, port); } }"

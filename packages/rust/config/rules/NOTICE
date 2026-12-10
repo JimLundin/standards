@@ -1,0 +1,91 @@
+The scb-check rules below are ported to Rust from the Python rules that
+packages/python copies from scb-check 0.2.0
+(https://github.com/gabeorlanski/scb-check, tag v0.2.0, commit
+f808b0fb214501092ae3c7d914dfe98fe2a312af). Each keeps its scb-check id. The
+patterns, messages, notes and cases are the standards' own, written for Rust
+and the advice its standard allows. The other rules here come from subset.
+
+Ported: conditional-same-target-subscript-assign,
+consecutive-if-same-variable, dict-get-empty-string-default,
+get-then-none-check, if-pass-else-action, lbyl-isfile-before-open,
+len-arity-raise, manual-float-dot-check, manual-removeprefix-replace,
+multi-none-or-chain, optional-param-self-getter-fallback,
+oswalk-relpath-sep-replace, parse-and-fallback-exception,
+redundant-blank-check, repeated-dict-key-assignment,
+repeated-function-or-chain, sentinel-fallback-function,
+ternary-none-comparison, tokenizer-char-append-branch, unnecessary-list-call,
+update-if-present-dict, verbose-dict-update, verbose-none-default,
+verbose-string-concat-str, verbose-string-literal-plus-str,
+verbose-type-conversion-chain and wrapper-isvalid-oneliner.
+
+Already held by a rule that is on, or by the compiler:
+
+- bool-numeric-triple-guard, defensive-function-isinstance-heavy,
+  defensive-isinstance-raise-heavy, defensive-validator-function,
+  isinstance-guard-raise, isinstance-return-ladder,
+  repeated-isinstance-validation, type-probe-ladder: rustc has no runtime
+  type test, and ast-grep dyn bans dyn Any
+- comprehension-used-but-ignored-result: rustc unused_must_use and
+  unused_results
+- deep-dict-access, sorted-key-indexed-dict-comprehension,
+  slice-assign-listcomp-self, verbose-dict-elif-updates,
+  verbose-dict-key-access: ast-grep construct-expr-index
+- defensive-function-nullable-heavy, defensive-none-return-heavy,
+  guard-return-none: ast-grep construct-expr-return and clippy::question_mark
+- defensive-if-return-same, defensive-isinstance-return,
+  defensive-validator-returnmix, duplicate-regex-return,
+  function-with-many-type-guards, raise-guard-ladder,
+  repeated-if-return-error, return-none-guard-ladder, tail-predicate-chain,
+  verbose-and-return, verbose-or-return: ast-grep construct-expr-return
+- dispatch-by-string-equality: ast-grep consecutive-if-same-variable and
+  if-chain
+- double-conversion-int-float: ast-grep construct-expr-cast
+- double-guard-same-value, isinstance-return-constructor,
+  isinstance-then-bound-check, mutual-isinstance-or-and,
+  pointless-bool-cast, redundant-bool-in-condition, redundant-coerce-to-str:
+  the type system, with clippy::useless_conversion
+- duplicated-if-condition: clippy::ifs_same_cond
+- empty-exception-subclass: ast-grep construct-item-struct-unit and
+  thiserror-host
+- empty-init: clippy::derivable_impls
+- fixed-chunk-file-hash: ast-grep break, construct-expr-while and
+  construct-expr-index
+- for-range-len: clippy::needless_range_loop
+- generic-with-any: ast-grep dyn and clippy disallowed_types
+- go-style-err-tuple-return, long-tuple-unpacking,
+  tuple-value-err-caller-unpack: ast-grep tuple-ours
+- init-populate-iterate-dict, manual-line-continuation-join,
+  manual-set-union-loop, materialize-then-sort-return,
+  verbose-missing-remove-loop: ast-grep let-mut
+- join-list-comprehension: clippy::unnecessary_join
+- len-as-condition, len-comparison: clippy::len_zero
+- manual-bool-str-parse, repetitive-list-append-elif: ast-grep if-chain
+- manual-dict-counter-if-else: clippy::map_entry
+- manual-find-return-none: clippy::manual_find
+- manual-quote-strip, suffix-slice-removesuffix: clippy::manual_strip
+- none-continue-in-loop, redundant-continue, repeated-if-continue: ast-grep
+  construct-expr-continue
+- per-method-assert-not-none: ast-grep construct-macro and
+  clippy::unwrap_used
+- redundant-guard-same-return: clippy::if_same_then_else
+- returncode-int-cast: clippy::unnecessary_cast
+
+No Rust counterpart:
+
+- chained-dict-get: get is the checked access construct-expr-index asks for
+- defensive-except-exception-heavy, defensive-try-soup-function,
+  dict-get-default-inside-keyerror-try: there are no exceptions
+- defensive-fstring-raise-heavy: errors take their text from thiserror's
+  #[error]
+- except-return-static-sentinel: clippy::manual_ok_err recommends .ok() for
+  this shape; sentinel-fallback-function covers the Err(_) arm
+- fetchone-none-check: database APIs already return Option or Result
+- lambda-generator-throw: there is no generator throw
+- list-dict-keys: keys() is already the direct form
+- list-map-filter: there are no comprehensions; adapters are the idiom
+- redundant-none-empty-check, stdout-or-if-stdout,
+  triple-attr-none-default-chain: there is no truthiness
+- repeated-validation-calls: the fix needs function pointers, which ast-grep
+  construct-type-fn-ptr bans
+- sorted-dict-keys-wrap: BTreeMap keys come out sorted
+- sorted-list-comprehension-wrap: iterators are already lazy

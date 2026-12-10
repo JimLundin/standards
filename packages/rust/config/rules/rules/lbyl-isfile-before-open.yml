@@ -1,0 +1,19 @@
+id: lbyl-isfile-before-open
+language: rust
+severity: error
+message: "this `if` checks that a path exists before it opens or reads it, and the file can change between the check and the read"
+note: "open or read the file once and match the result, `Err(error) if error.kind() == ErrorKind::NotFound => ..`"
+rule:
+  kind: if_expression
+  all:
+    - has:
+        field: condition
+        any:
+          - regex: \.(is_file|exists|try_exists)\(\s*\)
+          - regex: \b(is_file|exists|try_exists)\(
+    - has:
+        stopBy: end
+        kind: call_expression
+        has:
+          field: function
+          regex: (^|::|\.)(open|read|read_to_string|read_to_end|read_dir)$

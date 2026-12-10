@@ -1,0 +1,23 @@
+id: tail-predicate-chain
+language: typescript
+severity: error
+message: "consecutive `if (!x) return false` guards before a final return spell out a conjunction"
+note: "return the conjunction: `return a && b && …`"
+utils:
+  returns-false:
+    any:
+      - kind: return_statement
+        regex: '^return\s+false\s*;?$'
+      - kind: statement_block
+        has: { kind: return_statement, regex: '^return\s+false\s*;?$' }
+        not: { has: { nthChild: 2 } }
+  false-guard:
+    kind: if_statement
+    has: { field: condition, has: { kind: unary_expression, regex: "^!" } }
+    all:
+      - has: { field: consequence, matches: returns-false }
+      - not: { has: { kind: else_clause } }
+rule:
+  matches: false-guard
+  follows: { matches: false-guard }
+  precedes: { kind: return_statement }

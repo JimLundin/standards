@@ -1,0 +1,33 @@
+id: tuple-value-err-caller-unpack
+language: typescript
+severity: error
+message: "`const [value, error] = f(…); if (error) return error` passes failures back as a tuple"
+note: "return an `Effect` that fails with a tagged error, and let the caller `yield*` it"
+utils:
+  called:
+    any:
+      - kind: call_expression
+      - kind: await_expression
+        has: { kind: call_expression }
+      - kind: yield_expression
+        has: { kind: call_expression }
+  returns-error:
+    kind: return_statement
+    has: { pattern: $E }
+rule:
+  kind: lexical_declaration
+  has:
+    kind: variable_declarator
+    all:
+      - has: { field: name, kind: array_pattern }
+      - has: { field: value, matches: called }
+  precedes:
+    kind: if_statement
+    all:
+      - has: { field: condition, has: { stopBy: end, kind: identifier, pattern: $E } }
+      - has:
+          field: consequence
+          any:
+            - matches: returns-error
+            - kind: statement_block
+              has: { matches: returns-error }

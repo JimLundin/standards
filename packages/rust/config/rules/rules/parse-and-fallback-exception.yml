@@ -1,0 +1,49 @@
+id: parse-and-fallback-exception
+language: rust
+severity: error
+message: "this parse falls back to a default when it fails, so a malformed input passes as if it held the default"
+note: "propagate the parse error with `?`, or match it and name the case, `Err(error) => Err(ConfigError::Port(error))`"
+utils:
+  parse:
+    kind: call_expression
+    has:
+      field: function
+      any:
+        - kind: field_expression
+          has: { field: field, regex: ^(parse|from_str|from_str_radix)$ }
+        - kind: generic_function
+          has:
+            field: function
+            any:
+              - kind: field_expression
+                has: { field: field, regex: ^parse$ }
+              - regex: (^|::)(from_str|from_slice|from_reader|from_str_radix)$
+        - regex: (^|::)(from_str|from_slice|from_reader|from_str_radix)$
+  parsed:
+    any:
+      - matches: parse
+      - kind: call_expression
+        has:
+          field: function
+          kind: field_expression
+          all:
+            - has: { field: field, regex: ^ok$ }
+            - has: { field: value, matches: parse }
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        kind: field_expression
+        all:
+          - has: { field: field, regex: ^(unwrap_or|unwrap_or_default)$ }
+          - has: { field: value, matches: parsed }
+    - kind: match_expression
+      all:
+        - has: { field: value, matches: parse }
+        - has:
+            stopBy: end
+            kind: match_arm
+            all:
+              - has: { field: pattern, regex: ^Err\(\s*_\s*\)$ }
+              - not: { has: { field: value, stopBy: end, kind: identifier, regex: ^Err$ } }

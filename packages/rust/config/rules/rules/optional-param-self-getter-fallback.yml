@@ -1,0 +1,39 @@
+id: optional-param-self-getter-fallback
+language: rust
+severity: error
+message: "this method takes an `Option` parameter and falls back to a value of `self` when it is `None`"
+note: "split it into two methods, one that reads the value from `self` and one that takes it as a plain parameter, so each caller says which it means"
+utils:
+  self-read:
+    any:
+      - pattern: self.$FIELD
+      - pattern: self.$GETTER()
+      - pattern: '&self.$FIELD'
+  fallback:
+    any:
+      - all:
+          - kind: match_expression
+          - has: { field: value, kind: identifier, pattern: $PARAM }
+          - has:
+              stopBy: end
+              kind: match_arm
+              all:
+                - has: { field: pattern, regex: ^None$ }
+                - has: { field: value, matches: self-read }
+      - all:
+          - pattern: $PARAM.unwrap_or($DEFAULT)
+          - has: { field: arguments, has: { matches: self-read } }
+rule:
+  matches: fallback
+  inside:
+    stopBy: end
+    kind: function_item
+    has:
+      field: parameters
+      all:
+        - has: { kind: self_parameter }
+        - has:
+            kind: parameter
+            all:
+              - has: { field: pattern, pattern: $PARAM }
+              - has: { field: type, regex: ^Option\s*< }

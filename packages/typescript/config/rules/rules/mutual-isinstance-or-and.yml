@@ -1,0 +1,11 @@
+id: mutual-isinstance-or-and
+language: typescript
+severity: error
+message: testing each value's type in the condition and again in the result repeats the same check
+note: "leave early when the two values' types differ, `typeof left !== typeof right`, then compare them once"
+rule:
+  kind: if_statement
+  pattern: |
+    if (typeof $L === $T || typeof $R === $T) {
+      return typeof $L === $T && typeof $R === $T && $BODY;
+    }

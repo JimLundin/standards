@@ -1,0 +1,7 @@
+id: guard-return-none
+valid:
+  - "export const city = (user: User | undefined) => user?.address.city;"
+  - "export const city = (user: User | undefined) => {\n  if (user === undefined) {\n    return \"nowhere\";\n  }\n  return user.address.city;\n};"
+invalid:
+  - "export const city = (user: User | undefined) => {\n  if (user === undefined) {\n    return undefined;\n  }\n  return user.address.city;\n};"
+  - "export const city = (user: User | null) => {\n  if (user == null) return;\n  return user.address.city;\n};"

@@ -1,0 +1,6 @@
+id: verbose-dict-key-access
+valid:
+  - 'export const name = (record: Readonly<Record<string, string>>): string | undefined => record["name"];'
+invalid:
+  - "export const name = (record: Readonly<Record<string, string>>): string | undefined => {\n\tlet value;\n\tif (\"name\" in record) {\n\t\tvalue = record[\"name\"];\n\t}\n\treturn value;\n};"
+  - "export const name = (names: ReadonlyMap<string, string>, key: string): string | undefined => {\n\tlet value;\n\tif (names.has(key)) {\n\t\tvalue = names.get(key);\n\t}\n\treturn value;\n};"

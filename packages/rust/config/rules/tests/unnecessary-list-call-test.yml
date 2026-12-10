@@ -1,0 +1,6 @@
+id: unnecessary-list-call
+valid:
+  - "fn report(entries: &[Entry]) { for entry in entries.iter().filter(|entry| entry.is_error()) { log(entry); } }"
+  - "fn report(entries: &[Entry]) { for entry in entries { log(entry); } }"
+invalid:
+  - "fn report(entries: &[Entry]) { for entry in entries.iter().filter(|entry| entry.is_error()).collect::<Vec<&Entry>>() { log(entry); } }"

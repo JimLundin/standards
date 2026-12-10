@@ -1,0 +1,16 @@
+id: manual-float-dot-check
+valid:
+  - |
+    const decodeSize = Schema.decodeUnknownEffect(Schema.FiniteFromString);
+  - |
+    const version = (text: string): string => (text.includes(".") ? text : `${text}.0`);
+invalid:
+  - |
+    const size = (text: string): number => (text.includes(".") ? Number.parseFloat(text) : 0);
+  - |
+    const size = (text: string): number => {
+      if (text.includes(".")) {
+        return Number(text);
+      }
+      return 0;
+    };

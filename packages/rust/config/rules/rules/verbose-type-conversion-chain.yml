@@ -1,0 +1,14 @@
+id: verbose-type-conversion-chain
+language: rust
+severity: error
+message: "a value is turned into a string and parsed back, so its type changes by a trip through text"
+note: "convert the value directly, `u64::from(count)` or `u64::try_from(count)`, or parse the original text once with `parse`"
+rule:
+  kind: call_expression
+  any:
+    - pattern: $X.to_string().parse()
+    - pattern: $X.to_string().parse::<$T>()
+    - pattern: $X.to_owned().parse()
+    - pattern: $X.to_owned().parse::<$T>()
+    - pattern: String::from($X).parse()
+    - pattern: String::from($X).parse::<$T>()

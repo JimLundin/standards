@@ -1,0 +1,53 @@
+id: defensive-function-isinstance-heavy
+language: typescript
+severity: error
+message: a function that checks its values' types in several `if`s polices types its signature should guarantee
+note: "decode unknown input with Schema at the boundary and pass the decoded type on; narrow a union with `Match` or its `_tag`"
+utils:
+  negative-guard:
+    any:
+      - pattern: "!($_ instanceof $_)"
+      - pattern: "typeof $_ !== $_"
+      - pattern: "typeof $_ != $_"
+      - pattern: "!Array.isArray($_)"
+      - kind: unary_expression
+        has:
+          field: argument
+          kind: call_expression
+          has: { field: function, regex: "^Predicate\\.is[A-Z]" }
+  guard:
+    any:
+      - matches: negative-guard
+      - pattern: "$_ instanceof $_"
+      - pattern: "typeof $_ === $_"
+      - pattern: "typeof $_ == $_"
+      - pattern: "Array.isArray($_)"
+      - kind: call_expression
+        has: { field: function, regex: "^Predicate\\.is[A-Z]" }
+  guard-if:
+    kind: if_statement
+    has:
+      field: condition
+      has: { stopBy: end, matches: guard }
+rule:
+  any:
+    - kind: function_declaration
+    - kind: generator_function_declaration
+    - kind: function_expression
+    - kind: generator_function
+    - kind: arrow_function
+    - kind: method_definition
+  has:
+    field: body
+    kind: statement_block
+    all:
+      - has:
+          stopBy: end
+          kind: if_statement
+          has:
+            field: condition
+            has: { stopBy: end, matches: negative-guard }
+      - has:
+          stopBy: end
+          matches: guard-if
+          precedes: { stopBy: end, matches: guard-if }

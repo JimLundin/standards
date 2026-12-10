@@ -1,0 +1,29 @@
+id: isinstance-guard-raise
+valid:
+  - |
+    const decode = Schema.decodeUnknownEffect(Schema.String);
+  - |
+    const isText = (value: unknown): value is string => typeof value === "string";
+  - |
+    const label = (value: number | string): string => {
+      if (typeof value !== "string") {
+        return String(value);
+      }
+      return value;
+    };
+invalid:
+  - |
+    const size = (value: unknown) =>
+      Effect.gen(function* () {
+        if (typeof value !== "number") {
+          return yield* Effect.fail(new NotNumber());
+        }
+        return value;
+      });
+  - |
+    const first = (value: unknown) => {
+      if (!Array.isArray(value)) {
+        return Effect.fail(new NotList());
+      }
+      return Effect.succeed(value);
+    };

@@ -1,0 +1,10 @@
+id: manual-removeprefix-replace
+language: typescript
+severity: error
+message: "`replace` after `startsWith` reads as if the prefix could sit anywhere in the text"
+note: "cut the prefix by its length, `text.slice(prefix.length)`"
+rule:
+  kind: ternary_expression
+  any:
+    - pattern: '$S.startsWith($P) ? $S.replace($P, "") : $S'
+    - pattern: '$S.startsWith($P) ? $S.replaceAll($P, "") : $S'

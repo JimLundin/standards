@@ -1,0 +1,8 @@
+id: get-then-none-check
+valid:
+  - "fn visit(index: &Index, key: Key) -> Visit { match index.get(&key) { Some(entry) => Visit::Hit(entry.label()), None => Visit::Miss(key) } }"
+  - "fn visit(index: &Index, key: Key, cache: &Cache) { let found = index.get(&key); if cache.is_none() { warm(found); } }"
+  - "fn visit(index: &Index, key: Key) { if index.contains_key(&key) { touch(key); } }"
+invalid:
+  - "fn visit(index: &Index, key: Key) { let found = index.get(&key); if found.is_none() { miss(key); } }"
+  - "fn visit(index: &Index, key: Key) { let found = index.get(&key).copied(); if found.is_some() { hit(found); } else { miss(key); } }"

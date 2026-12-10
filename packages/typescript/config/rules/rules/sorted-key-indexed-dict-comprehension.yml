@@ -1,0 +1,13 @@
+id: sorted-key-indexed-dict-comprehension
+language: typescript
+severity: error
+message: "rebuilding an object from its sorted keys reads every value back by key"
+note: "sort its entries: `Object.fromEntries(Object.entries(record).toSorted(([left], [right]) => left.localeCompare(right)))`"
+constraints:
+  SORT: { regex: "^(sort|toSorted)$" }
+rule:
+  any:
+    - pattern: "Object.fromEntries(Object.keys($D).$SORT($$$ORDER).map(($K) => [$K, $D[$K]]))"
+    - pattern: "Object.fromEntries(Object.keys($D).$SORT($$$ORDER).map(($K) => [$K, $F($D[$K])]))"
+    - pattern: "Object.fromEntries(Object.keys($D).$SORT($$$ORDER).map($K => [$K, $D[$K]]))"
+    - pattern: "Object.fromEntries(Object.keys($D).$SORT($$$ORDER).map($K => [$K, $F($D[$K])]))"
