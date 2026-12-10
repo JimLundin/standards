@@ -41,7 +41,12 @@ def blobs(project: str) -> FrozenOrderedDict[str, str]:
 
 def fixed(host: Host, *, context: Context, unit: Unit) -> Fixed:
     before = blobs(context.project)
-    ran = executed(host, context, replace(unit, run=unit.fix), FrozenList())
+    ran = executed(
+        host,
+        context=context,
+        unit=replace(unit, run=unit.fix),
+        selected=FrozenList(),
+    )
     after = blobs(context.project)
     changed = FrozenList(
         path for path, blob in after.items() if before.get(path) != blob

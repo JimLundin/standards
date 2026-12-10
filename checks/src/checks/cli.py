@@ -292,7 +292,7 @@ def every(shell: Shell, *, mode: Mode, given: Sequence[str]) -> int:
 
 
 def part_checked(
-    mode: Mode, stage: Stage, pins: Pins, part: Part, shell: Shell
+    shell: Shell, *, mode: Mode, stage: Stage, pins: Pins, part: Part
 ) -> int:
     selection = Selection(mode=mode, checks=part.checks or None, stage=stage)
     return checked(part, selection=selection, shell=shell, pins=pins)
@@ -302,7 +302,10 @@ def tasks_of(
     mode: Mode, *, stage: Stage, pins: Pins, parts: Sequence[Part]
 ) -> FrozenList[tuple[str, Task]]:
     return FrozenList(
-        (part.path, partial(part_checked, mode, stage, pins, part))
+        (
+            part.path,
+            partial(part_checked, mode=mode, stage=stage, pins=pins, part=part),
+        )
         for part in parts
     )
 
@@ -356,6 +359,7 @@ def stages_checked(
 
 def concluded(
     mode: Mode,
+    *,
     parts: Sequence[Part],
     shell: Shell,
     pins: Pins,
@@ -381,7 +385,10 @@ def all_checked(shell: Shell, *, mode: Mode, parts: Sequence[Part]) -> int:
         tools=shell.tools,
         tell=shell.tell,
     )
-    return synced(remote, launch=partial(concluded, mode, parts, placed, pins))
+    return synced(
+        remote,
+        launch=partial(concluded, mode, parts=parts, shell=placed, pins=pins),
+    )
 
 
 def parser() -> ArgumentParser:

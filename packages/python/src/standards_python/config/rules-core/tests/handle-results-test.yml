@@ -27,3 +27,6 @@ invalid:
   - |
     def compute():
         _ = parser.close()
+  - |
+    async def compute():
+        _ = await fetched()

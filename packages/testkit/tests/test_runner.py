@@ -208,7 +208,7 @@ def test_a_host_tells_on_a_ticking_clock(work: Path) -> None:
 
 def test_appending_keeps_what_the_file_held(tmp_path: Path) -> None:
     write(tmp_path / "a/b.txt", text="one\n")
-    appended(tmp_path / "a/b.txt", "two\n")
+    appended("two\n", path=tmp_path / "a/b.txt")
     assert read(tmp_path / "a/b.txt") == "one\ntwo\n"
     assert read(str(tmp_path / "a/b.txt")) == "one\ntwo\n"
 

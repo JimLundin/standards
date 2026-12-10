@@ -38,7 +38,7 @@ from ast import (
 )
 from ast import alias as import_alias
 from functools import reduce
-from itertools import chain, islice
+from itertools import chain
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -95,11 +95,6 @@ REGEX_RESULTS: Final = FrozenOrderedDict[str, str]((
 ))
 MATCH_TYPES: Final = FrozenOrderedSet(("re.Match", "typing.Match"))
 PATTERN_TYPES: Final = FrozenOrderedSet(("re.Pattern", "typing.Pattern"))
-TYPE_ALIASES: Final = FrozenOrderedSet((
-    "typing.TypeAlias",
-    "typing_extensions.TypeAlias",
-))
-CASTS: Final = FrozenOrderedSet(("typing.cast", "typing_extensions.cast"))
 COMPREHENSIONS: Final = (ListComp, SetComp, DictComp, GeneratorExp)
 FUNCTIONS: Final = (FunctionDef, AsyncFunctionDef, Lambda)
 LEXICAL_SCOPES: Final = (ClassDef, *FUNCTIONS, *COMPREHENSIONS)
@@ -308,36 +303,16 @@ def imported_type_application(node: Subscript, *, bindings: Bindings) -> bool:
     )
 
 
-def type_contexts(node: AST, *, bindings: Bindings) -> Iterator[expr]:
+def type_contexts(node: AST) -> Iterator[expr]:
     match node:
         case ClassDef():
             yield from node.bases
-        case Assign(value=Subscript() as value):
+        case TypeAlias(value=value):
             yield value
-        case AnnAssign():
-            yield from alias_values(node, bindings=bindings)
-        case Call():
-            yield from call_type_contexts(node, bindings=bindings)
+        case Call(func=Subscript() as applied):
+            yield applied
         case _:
             pass
-
-
-def alias_values(node: AnnAssign, *, bindings: Bindings) -> Iterator[expr]:
-    if (
-        node.value is not None
-        and reference(node.annotation, bindings=bindings) in TYPE_ALIASES
-    ):
-        yield node.value
-
-
-def call_type_contexts(node: Call, *, bindings: Bindings) -> Iterator[expr]:
-    if reference(node.func, bindings=bindings) in CASTS:
-        yield from islice(node.args, 1)
-        yield from (
-            keyword.value for keyword in node.keywords if keyword.arg == "typ"
-        )
-    if isinstance(node.func, Subscript):
-        yield node.func
 
 
 def candidate(node: Subscript, *, bindings: Bindings) -> bool:
@@ -360,7 +335,7 @@ def runtime_nodes(
     )
     annotated = annotations | FrozenOrderedSet(
         part
-        for context in type_contexts(node, bindings=scoped)
+        for context in type_contexts(node)
         for part in walk(context)
         if isinstance(part, Subscript)
         and imported_type_application(part, bindings=scoped)

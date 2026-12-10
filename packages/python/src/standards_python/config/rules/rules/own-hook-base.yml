@@ -1,0 +1,15 @@
+id: own-hook-base
+language: python
+severity: error
+message: a hook class fills the hooks of a class from the project's own package, so it inherits the project's own behaviour
+note: "hold the other object in a field and call it, or name the shared shape as a `Protocol` the class satisfies; the gate reports this only when the base comes from the file's own package"
+metadata:
+  category: banned
+rule:
+  matches: framework-base
+  nthChild: 1
+  not: { matches: structural-base }
+  inside:
+    kind: argument_list
+    not: { has: { nthChild: 2 } }
+    inside: { field: superclasses, matches: hook-class }

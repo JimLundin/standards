@@ -1,0 +1,53 @@
+id: own-hook-base
+valid:
+  - |
+    from typing import final, override
+
+    from app.shapes import Renderer
+
+    class CsvRenderer(Renderer):
+        def render(self) -> bytes: ...
+  - |
+    from typing import Protocol, final, override
+
+    @final
+    class CsvRenderer(Protocol):
+        @override
+        def render(self) -> bytes: ...
+  - |
+    from typing import final, override
+
+    @final
+    class Counts(dict):
+        @override
+        def __missing__(self, key):
+            return 0
+  - |
+    from typing import final, override
+
+    from app.errors import AppError
+
+    @final
+    class ReadError(AppError):
+        @override
+        def __str__(self) -> str:
+            return "read"
+invalid:
+  - |
+    from typing import final, override
+
+    from app.exporters import Exporter
+
+    @final
+    class CsvExporter(Exporter):
+        @override
+        def render(self) -> bytes: ...
+  - |
+    from typing import final, override
+
+    from . import exporters
+
+    @final
+    class CsvExporter(exporters.Exporter):
+        @override
+        def render(self) -> bytes: ...

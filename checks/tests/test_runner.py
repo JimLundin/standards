@@ -184,8 +184,8 @@ def test_a_file_changed_during_a_unit_leaves_its_scope_unrecorded(
 
 def editing(context: Context, *, selected: Sequence[str]) -> Verdict:
     assert selected == ("a", "b")
-    appended(Path(context.project, "a/lib.py"), "# edited\n")
-    appended(Path(context.logs, "lint.log"), "wrote the log\n")
+    appended("# edited\n", path=Path(context.project, "a/lib.py"))
+    appended("wrote the log\n", path=Path(context.logs, "lint.log"))
     return Verdict(status="passed")
 
 

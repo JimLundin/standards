@@ -78,24 +78,24 @@ def read(path: Path | str | None) -> str:
     return Path(path_of(path)).read_text(encoding="utf-8")
 
 
-def appended(path: Path, text: str) -> None:
+def appended(text: str, *, path: Path) -> None:
     with path.open("a", encoding="utf-8") as output:
         _ = output.write(text)
 
 
-def fake_run(logs: Path, invocation: Invocation) -> Finished:
+def fake_run(invocation: Invocation, *, logs: Path) -> Finished:
     program, *_ = invocation.argv
     first, *_ = invocation.env.get("PATH", "").split(pathsep)
     extra = invocation.env.get("EXTRA", "")
-    appended(logs / "calls", f"{program}\n")
+    appended(f"{program}\n", path=logs / "calls")
     for path in edited(invocation.argv):
-        appended(Path(invocation.cwd, path), "# edited\n")
+        appended("# edited\n", path=Path(invocation.cwd, path))
     printed = f"{' '.join(invocation.argv)}\n{first}\n{extra}\n"
     return Finished(status=int(program == "fail"), stdout=printed.encode())
 
 
 def fake_tools(logs: Path) -> Tools:
-    return Tools(run=partial(fake_run, logs), locate=installed)
+    return Tools(run=partial(fake_run, logs=logs), locate=installed)
 
 
 def host(tmp_path: Path, *, ceiling: int = 3600) -> Host:
@@ -103,8 +103,8 @@ def host(tmp_path: Path, *, ceiling: int = 3600) -> Host:
     return Host(
         interpreter="/pinned/bin",
         clock=lambda: float(next(ticks)),
-        write=partial(appended, tmp_path / "stdout"),
-        tell=partial(appended, tmp_path / "stderr"),
+        write=partial(appended, path=tmp_path / "stdout"),
+        tell=partial(appended, path=tmp_path / "stderr"),
         ceiling=ceiling,
     )
 

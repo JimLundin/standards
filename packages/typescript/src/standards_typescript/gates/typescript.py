@@ -327,7 +327,7 @@ def project_tools(project: str) -> FrozenList[Tool]:
     )
 
 
-def tools(_standards: str, project: str) -> FrozenList[Tool]:
+def tools(_standards: str, *, project: str) -> FrozenList[Tool]:
     return FrozenList((
         Tool(
             pin="NODE",
@@ -686,7 +686,7 @@ class Oxlint:
     run: Path
     check: str
 
-    def argv(self, virtual: str, source: str, *flags: str) -> FrozenList[str]:
+    def argv(self, *flags: str, virtual: str, source: str) -> FrozenList[str]:
         return FrozenList((
             "node",
             (
@@ -702,7 +702,9 @@ class Oxlint:
     def prepared(self, generated: str, *flags: str) -> FrozenList[str]:
         root = Path(self.context.project).resolve()
         virtual = (root / f".standards-{self.run.name}.config.mjs").as_posix()
-        return self.argv(virtual, generated, f"--config={virtual}", *flags)
+        return self.argv(
+            f"--config={virtual}", *flags, virtual=virtual, source=generated
+        )
 
     def reported(
         self,
@@ -750,7 +752,7 @@ def rejected(context: Context, *, inspection: Path) -> Verdict:
     return Verdict(status="failed", findings=validated.findings)
 
 
-def resolved(oxlint: Oxlint, paths: Sequence[str]) -> Verdict:
+def resolved(oxlint: Oxlint, *, paths: Sequence[str]) -> Verdict:
     context = oxlint.context
     logs = Path(context.logs)
     inspection = logs / "oxlint.inspection.json"
@@ -769,7 +771,9 @@ def resolved(oxlint: Oxlint, paths: Sequence[str]) -> Verdict:
         project_config, argv=oxlint.prepared(generated, "--print-config")
     ) or oxlint.printed(
         standard_config,
-        argv=oxlint.argv("", "", "--print-config", "-c", standard),
+        argv=oxlint.argv(
+            "--print-config", "-c", standard, virtual="", source=""
+        ),
     )
     if status == NOT_STARTED:
         return NO_NODE
@@ -857,7 +861,7 @@ def rule_scans(context: Context) -> FrozenList[Scan]:
 
 
 def layered(
-    context: Context, scripts: Sequence[str], *, ui: bool = False
+    context: Context, *, scripts: Sequence[str], ui: bool = False
 ) -> Result[Outcome, Malformed]:
     code = typescript_layers.code(scripts)
     found = manifests_at(
@@ -873,7 +877,7 @@ def layer_map(
     if layers.is_file():
         return layers
     found = accepted(
-        context, check=check, judge=partial(layered, context, scripts)
+        context, check=check, judge=partial(layered, context, scripts=scripts)
     )
     if isinstance(found, Verdict):
         return found
@@ -959,7 +963,7 @@ def tsgolint_binary(oxlint: Oxlint) -> str | Verdict:
 
 
 def configured_oxlint(
-    context: Context, setup: OxlintSetup, *, audit: bool
+    context: Context, *, setup: OxlintSetup, audit: bool
 ) -> Result[Outcome, Malformed]:
     found = texts(context.project, paths=oxlint_paths(setup))
     read = OxlintRead(
@@ -979,7 +983,7 @@ def lint_configs(
     found = accepted(
         context,
         check="lint",
-        judge=partial(configured_oxlint, context, setup, audit=audit),
+        judge=partial(configured_oxlint, context, setup=setup, audit=audit),
     )
     return found if isinstance(found, Verdict) else found.lines
 
@@ -1064,7 +1068,7 @@ def audit_of(root: str, *, paths: tuple[str, str]) -> Audit:
 
 
 def stale_lint(
-    context: Context, paths: AuditPaths, scripts: Sequence[str]
+    context: Context, *, paths: AuditPaths, scripts: Sequence[str]
 ) -> Result[Outcome, Malformed]:
     root = context.project
     audit = LintAudit(
@@ -1163,11 +1167,11 @@ def audited(
     return applied(
         context,
         check="lint",
-        judge=partial(stale_lint, context, paths, scripts),
+        judge=partial(stale_lint, context, paths=paths, scripts=scripts),
     )
 
 
-def lint_run(oxlint: Oxlint, scripts: Sequence[str]) -> Verdict:
+def lint_run(oxlint: Oxlint, *, scripts: Sequence[str]) -> Verdict:
     context = oxlint.context
     tsgolint = tsgolint_binary(oxlint)
     if isinstance(tsgolint, Verdict):
@@ -1264,7 +1268,7 @@ def stryker_fallback(context: Context) -> FrozenList[str]:
 
 
 def knip_written(
-    setup: knip.KnipSetup, root: str
+    setup: knip.KnipSetup, *, root: str
 ) -> Result[Outcome, Malformed]:
     found = texts(root, paths=knip.FILES)
     return knip.run(
@@ -1301,7 +1305,7 @@ class Knip:
         found = applied(
             self.context,
             check=self.check,
-            judge=partial(knip_written, setup, root),
+            judge=partial(knip_written, setup, root=root),
         )
         if isinstance(found, Verdict):
             return found
@@ -1765,7 +1769,7 @@ def mutable(context: Context) -> Result[FrozenList[str], Malformed]:
 
 
 def mutation_reach(
-    sources: Sequence[str], context: Context
+    context: Context, *, sources: Sequence[str]
 ) -> FrozenOrderedDict[str, FrozenList[str]] | None:
     taken = context.snapshot
     if taken is None:
@@ -1803,7 +1807,7 @@ def mutation_units(context: Context) -> FrozenList[Unit]:
             else NO_MANIFEST,
             tools=STRYKER_TOOLS,
             packages=sources,
-            reached=partial(mutation_reach, sources),
+            reached=partial(mutation_reach, sources=sources),
             parallel=True,
         ),
     ))

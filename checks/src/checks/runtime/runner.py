@@ -168,7 +168,9 @@ def missing_of(context: Context, *, command: Command) -> str | None:
     return None if found else program
 
 
-def commanded(host: Host, context: Context, name: str, command: Command) -> Ran:
+def commanded(
+    host: Host, *, context: Context, name: str, command: Command
+) -> Ran:
     missing = missing_of(context, command=command)
     if missing is not None:
         return Ran(
@@ -210,7 +212,7 @@ def stepped(
 
 
 def executed(
-    host: Host, context: Context, unit: Unit, selected: Sequence[str]
+    host: Host, *, context: Context, unit: Unit, selected: Sequence[str]
 ) -> Ran:
     match unit.run:
         case Command() as command:
@@ -219,7 +221,9 @@ def executed(
                 env=context.environment | command.env,
                 cwd=str(Path(context.project, command.cwd)),
             )
-            return commanded(host, context, unit.check, placed)
+            return commanded(
+                host, context=context, name=unit.check, command=placed
+            )
         case Verdict() as verdict:
             return Ran(verdict=verdict)
         case step:
@@ -386,7 +390,7 @@ def passes(session: Session, *, state: State) -> Passes:
     return Passes(keys=state.keyed.keys, recorded=session.recorded)
 
 
-def checked(session: Session, state: State, unit: Unit) -> State:
+def checked(state: State, unit: Unit, *, session: Session) -> State:
     project = state.keyed.project
     planned = planned_check(
         session.run.selection,
@@ -408,9 +412,9 @@ def checked(session: Session, state: State, unit: Unit) -> State:
             attempt=partial(
                 executed,
                 session.host,
-                replace(project.context, jobs=jobs),
-                unit,
-                selected,
+                context=replace(project.context, jobs=jobs),
+                unit=unit,
+                selected=selected,
             ),
         )
     reached = Reached(
@@ -423,7 +427,7 @@ def checked(session: Session, state: State, unit: Unit) -> State:
     return concluded(session, state=told, reached=reached, ran=ran)
 
 
-def suited(session: Session, state: State, suite: Suite) -> State:
+def suited(state: State, suite: Suite, *, session: Session) -> State:
     project = state.keyed.project
     planned = planned_suite(
         session.run.selection,
@@ -441,7 +445,11 @@ def suited(session: Session, state: State, suite: Suite) -> State:
         name=suite.name,
         log=log_of(project.context, name=suite.name),
         attempt=partial(
-            commanded, session.host, project.context, suite.name, command
+            commanded,
+            session.host,
+            context=project.context,
+            name=suite.name,
+            command=command,
         ),
     )
     reached = Reached(
@@ -452,10 +460,10 @@ def suited(session: Session, state: State, suite: Suite) -> State:
 
 def through(session: Session, *, state: State) -> State:
     units = chosen_units(session.run.selection, units=session.declared.units)
-    unit_checked = reduce(partial(checked, session), units, state)
+    unit_checked = reduce(partial(checked, session=session), units, state)
     suites = unit_checked.keyed.project.suites.entries
     return reduce(
-        partial(suited, session),
+        partial(suited, session=session),
         chosen_suites(session.run.selection, suites=suites),
         unit_checked,
     )

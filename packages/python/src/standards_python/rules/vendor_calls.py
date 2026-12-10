@@ -5,7 +5,6 @@ from ast import (
     Compare,
     Constant,
     Eq,
-    ExceptHandler,
     FunctionDef,
     If,
     Import,
@@ -13,8 +12,6 @@ from ast import (
     Lambda,
     Module,
     Name,
-    Raise,
-    Return,
     Try,
     TryStar,
     iter_child_nodes,
@@ -91,11 +88,6 @@ def vendor_names(
     )
 
 
-def concludes(handler: ExceptHandler) -> bool:
-    *_, last = handler.body
-    return isinstance(last, Return | Raise)
-
-
 def entry_point(node: If) -> bool:
     match node.test:
         case Compare(
@@ -114,8 +106,7 @@ def calls_within(nodes: Sequence[AST], *, guarded: bool) -> Iterator[Call]:
 
 
 def tried_calls(node: Try | TryStar, *, guarded: bool) -> Iterator[Call]:
-    caught = any(concludes(handler) for handler in node.handlers)
-    yield from calls_within(node.body, guarded=guarded or caught)
+    yield from calls_within(node.body, guarded=guarded or bool(node.handlers))
     yield from calls_within(
         (*node.handlers, *node.orelse, *node.finalbody), guarded=guarded
     )
