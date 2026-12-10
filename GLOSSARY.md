@@ -34,4 +34,6 @@ _Avoid_: unit, suite
 **Run**: `checks run [PART...]` runs each check of the parts that has no pass at its key, and records a pass for each that passes.
 _Avoid_: gate, tier
 
+**Fix**: `checks fix [PART...]` runs the fix of each check of the parts that declares one, such as `format`, with the tools and config the check runs, and records nothing.
+
 **Verify**: `checks verify` runs nothing and fails, naming each check that has no pass at its key.

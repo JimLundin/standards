@@ -342,7 +342,7 @@ def suite_scoped_inputs(context: Context) -> str | None:
     )
 
 
-def formatting(context: Context) -> Command:
+def rustfmt(context: Context, *flags: str) -> Command:
     options = (
         ()
         if existing(context, RUSTFMT_CONFIGS)
@@ -352,7 +352,7 @@ def formatting(context: Context) -> Command:
             Path(context.standards, CONFIG, "rustfmt.toml").as_posix(),
         )
     )
-    return Command(FrozenList((*cargo_of(context), "fmt", "--check", *options)))
+    return Command(FrozenList((*cargo_of(context), "fmt", *flags, *options)))
 
 
 def declares_lints(context: Context) -> bool:
@@ -1164,7 +1164,11 @@ def units(context: Context) -> FrozenList[Unit]:
             READS,
         ),
         Unit(
-            "format", "project", formatting(context), inputs=suite_scoped_inputs
+            "format",
+            "project",
+            rustfmt(context, "--check"),
+            inputs=suite_scoped_inputs,
+            fix=rustfmt(context),
         ),
         Unit("lint", "packages", linted),
         *libraries_units(layers(context)),
