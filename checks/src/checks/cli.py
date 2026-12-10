@@ -8,7 +8,7 @@ from json import dumps
 from pathlib import Path
 from tempfile import mkdtemp
 from time import monotonic
-from typing import Final, Protocol, final
+from typing import Final, Literal, Protocol, final
 lazy from collections.abc import Callable, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
@@ -20,6 +20,7 @@ from checks.plan.parts import load as load_parts
 from checks.plan.selection import STAGES, Selection
 from checks.plan.suites import SUITES
 from checks.runtime.decoder import decode_json, decode_toml, optional
+from checks.runtime.fixing import fixes
 from checks.runtime.forks import concurrently
 from checks.runtime.keying import warmed
 from checks.runtime.package import Package, Run
@@ -37,9 +38,12 @@ from checks.runtime.runner import run as run_part
 from checks.runtime.shell import Shell
 lazy from checks.plan.parts import Part, Parts
 lazy from checks.plan.selection import Mode, Stage
+lazy from checks.runtime.fixing import Fixed
 lazy from checks.runtime.forks import Task
 lazy from checks.runtime.notes import Failure
 lazy from checks.runtime.pins import Pins
+
+type Verb = Literal["run", "verify", "fix"]
 
 LANGUAGES: Final = "standards.languages"
 ROOT: Final = "."
@@ -112,12 +116,10 @@ def blocked(
     return message is not None
 
 
-def launched(
+def started_run(
     found: Package, part: Part, selection: Selection, shell: Shell, pins: Pins
-) -> int:
-    if blocked(found, part, selection.mode, shell, pins):
-        return 2
-    started = Run(
+) -> Run:
+    return Run(
         package=found,
         selection=selection,
         project=str(Path(shell.folder, part.path).resolve()),
@@ -127,16 +129,75 @@ def launched(
         tools=shell.tools,
         environment=shell.environment,
     )
+
+
+def launched(
+    found: Package, part: Part, selection: Selection, shell: Shell, pins: Pins
+) -> int:
+    if blocked(found, part, selection.mode, shell, pins):
+        return 2
+    started = started_run(found, part, selection, shell, pins)
     return run_part(started, host(shell, pins), shell.unfetched)
 
 
-def checked(part: Part, selection: Selection, shell: Shell, pins: Pins) -> int:
+def package_at(part: Part, shell: Shell) -> Package | None:
     try:
-        found = required(shell.languages, part.language)()
+        return required(shell.languages, part.language)()
     except InvalidInputError as error:
         _ = shell.tell(f"{part.path}: {error}\n")
+        return None
+
+
+def checked(part: Part, selection: Selection, shell: Shell, pins: Pins) -> int:
+    found = package_at(part, shell)
+    if found is None:
         return 2
     return launched(found, part, selection, shell, pins)
+
+
+def fix_lines(part: Part, done: Fixed) -> FrozenList[str]:
+    verdict = done.verdict
+    told = "; ".join(
+        text for text in (verdict.reason, verdict.fix, done.log) if text
+    )
+    return FrozenList((
+        *(f"{part.path}: {done.check} changed {path}" for path in done.changed),
+        *(
+            (f"{part.path}: {done.check} {verdict.status}: {told}",)
+            if verdict.status != "passed"
+            else ()
+        ),
+    ))
+
+
+def part_fixed(part: Part, shell: Shell, pins: Pins) -> int:
+    found = package_at(part, shell)
+    if found is None or blocked(found, part, "run", shell, pins):
+        return 2
+    selection = Selection("run", part.checks or None)
+    started = started_run(found, part, selection, shell, pins)
+    done = fixes(started, host(shell, pins))
+    for line in (line for each in done for line in fix_lines(part, each)):
+        _ = shell.write(f"{line}\n")
+    return max(
+        (int(each.verdict.status != "passed") for each in done), default=0
+    )
+
+
+def fixed(shell: Shell, given: Sequence[str]) -> int:
+    parts = declared_parts(shell, given)
+    if parts is None:
+        return 2
+    pins = pinned("fix", shell)
+    if pins is None:
+        return 2
+    placed = replace(shell, environment=shell.environment | selected(pins))
+    others = FrozenList(part for part in parts if part.path != ROOT)
+    roots = FrozenList(part for part in parts if part.path == ROOT)
+    return max(
+        (part_fixed(part, placed, pins) for part in (*others, *roots)),
+        default=0,
+    )
 
 
 def read_parts(shell: Shell) -> Parts | None:
@@ -176,11 +237,11 @@ def declared_parts(
     return chosen(found, given) if found is not None else None
 
 
-def pinned(mode: Mode, shell: Shell) -> Pins | None:
+def pinned(verb: Verb, shell: Shell) -> Pins | None:
     try:
         return read_pins(shell.home)
     except InvalidInputError as error:
-        complain((f"checks {mode}: {error}",))
+        complain((f"checks {verb}: {error}",))
         return None
 
 
@@ -272,7 +333,7 @@ def all_checked(shell: Shell, mode: Mode, parts: Sequence[Part]) -> int:
 def parser() -> ArgumentParser:
     found = ArgumentParser(
         prog="checks",
-        description=f"Run or verify the checks of the parts in {SUITES}.",
+        description=f"Run, verify or fix the checks of the parts in {SUITES}.",
         allow_abbrev=False,
     )
     commands = found.add_subparsers(dest="command", required=True)
@@ -286,20 +347,31 @@ def parser() -> ArgumentParser:
     _ = commands.add_parser(
         "verify", help="run nothing; fail naming each check without a pass"
     )
+    fixing = commands.add_parser(
+        "fix",
+        help="write the fixes the checks declare and name each file changed",
+    )
+    _ = fixing.add_argument(
+        "parts", nargs="*", metavar="PART", help="the parts to fix, all if none"
+    )
     return found
 
 
 @final
 @dataclass(frozen=True, slots=True)
 class Commanded:
-    command: Mode
+    command: Verb
     parts: Sequence[str] = ()
 
 
 def commanded(shell: Shell, given: Sequence[str]) -> int:
     parsed = vars(parser().parse_args(given))
     command = valid(decode_json(dumps(parsed), Commanded))
-    return every(shell, command.command, command.parts)
+    match command.command:
+        case "fix":
+            return fixed(shell, command.parts)
+        case mode:
+            return every(shell, mode, command.parts)
 
 
 def main() -> int:

@@ -496,6 +496,23 @@ def read_or_empty(root: str, path: str) -> str:
     return read(root, path) or ""
 
 
+def oxfmt(
+    context: Context, tools: Path, flag: str, paths: Sequence[str]
+) -> FrozenList[str]:
+    config = typescript_format.config_flags(
+        format_configs(context),
+        (standard_folder(context) / OXFMT_CONFIG).as_posix(),
+    )
+    return FrozenList((
+        "node",
+        (tools / "node_modules/oxfmt/bin/oxfmt").as_posix(),
+        flag,
+        "--no-error-on-unmatched-pattern",
+        *config,
+        *paths,
+    ))
+
+
 @stopping
 def formatted(
     owners: Mapping[str, str], context: Context, selected: Sequence[str]
@@ -506,22 +523,11 @@ def formatted(
     if not paths:
         return Verdict("passed")
     tools = settled(prepared_tools(context, "format"))
-    config = typescript_format.config_flags(
-        format_configs(context),
-        (standard_folder(context) / OXFMT_CONFIG).as_posix(),
-    )
     status = into(
         context,
         "format",
         "oxfmt.txt",
-        (
-            "node",
-            (tools / "node_modules/oxfmt/bin/oxfmt").as_posix(),
-            "--list-different",
-            "--no-error-on-unmatched-pattern",
-            *config,
-            *paths,
-        ),
+        oxfmt(context, tools, "--list-different", paths),
     )
     shown(context, "format", Path(context.logs, "oxfmt.txt"))
     return exited(
@@ -529,6 +535,19 @@ def formatted(
         NO_NODE,
         tool_output.unformatted(logged_lines(context, "oxfmt.txt")),
     )
+
+
+@stopping
+def reformatted(context: Context, _: Sequence[str]) -> Verdict:
+    paths = format_paths(context)
+    if not paths:
+        return Verdict("passed")
+    tools = settled(prepared_tools(context, "format"))
+    status = into(
+        context, "format", "oxfmt.txt", oxfmt(context, tools, "--write", paths)
+    )
+    shown(context, "format", Path(context.logs, "oxfmt.txt"))
+    return exited(status, NO_NODE)
 
 
 def format_unit(context: Context) -> Unit:
@@ -539,6 +558,7 @@ def format_unit(context: Context) -> Unit:
         partial(formatted, scoped.owners),
         tools=FrozenList(("OXFMT",)),
         inputs=format_inputs,
+        fix=reformatted,
     )
 
 

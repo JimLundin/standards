@@ -7,9 +7,10 @@ Install [uv](https://docs.astral.sh/uv/), declare the project's parts in its `ch
 ```bash
 uv run --frozen -q --all-packages --project /path/to/standards/checks python -I -m checks run [PART...]
 uv run --frozen -q --all-packages --project /path/to/standards/checks python -I -m checks verify
+uv run --frozen -q --all-packages --project /path/to/standards/checks python -I -m checks fix [PART...]
 ```
 
-`checks run` runs each check that has no pass for its inputs and pushes the passes it records. `checks verify` runs nothing and fails naming each check without a pass. In this repository, run `checks run` on the branch before `gh pr merge <n>`; the merge queue runs `checks verify`. Record the tool outputs a package's tests replay with:
+`checks run` runs each check that has no pass for its inputs and pushes the passes it records. `checks verify` runs nothing and fails naming each check without a pass. `checks fix` writes the fixes of each part's formatters and safe lint fixes with the pinned tools and config the checks use, and names each file it changed. In this repository, run `checks run` on the branch before `gh pr merge <n>`; the merge queue runs `checks verify`. Record the tool outputs a package's tests replay with:
 
 ```bash
 cd packages/python && uv run --frozen -q python -m tests.record

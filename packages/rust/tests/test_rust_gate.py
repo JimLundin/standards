@@ -489,6 +489,17 @@ def test_format_runs_cargo_fmt_with_the_standard_config_unless_one_is_kept(
     )
 
 
+def test_the_format_fix_runs_cargo_fmt_as_the_check_without_check(
+    root: Path,
+) -> None:
+    found = unit(context(root), "format")
+    assert isinstance(found.run, Command)
+    checked = found.run.argv
+    assert found.fix == Command(
+        FrozenList(flag for flag in checked if flag != "--check")
+    )
+
+
 def test_lints_come_from_the_fragment_unless_the_manifest_declares_them(
     root: Path,
 ) -> None:
