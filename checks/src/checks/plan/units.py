@@ -1,8 +1,6 @@
 from dataclasses import field
 from hashlib import sha256
 from json import dumps
-from re import MULTILINE
-from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Container, Mapping, Sequence
 
@@ -25,7 +23,6 @@ VERSION: Final = "1"
 PROJECT: Final = "."
 SOURCE_CANDIDATE: Final = "@sources"
 SHA1_OBJECT_NAME_LENGTH: Final = 40
-PIN: Final = regex(r"^([A-Z_]+)=(.*)$", MULTILINE)
 READ_BY_NO_CHECK: Final = FrozenList((
     "**/*.md",
     "docs/**",
@@ -215,10 +212,6 @@ def package_inputs(
         )
         for name in edges
     )
-
-
-def pins_of(text: str) -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict(PIN.findall(text))
 
 
 def suite_inputs(

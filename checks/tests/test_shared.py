@@ -32,7 +32,13 @@ from checks.gates.shared import (
     volume,
     workflow,
 )
-from checks.plan.declaration import Command, Context, Finished, Invocation
+from checks.plan.declaration import (
+    Command,
+    Context,
+    Finished,
+    Invocation,
+    UnreadableError,
+)
 from checks.plan.keys import claimed, keys
 from checks.plan.selection import (
     Passes,
@@ -45,7 +51,6 @@ from checks.plan.selection import (
 from checks.plan.units import digest, read_by_globs
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
-from checks.runtime.runner import UnreadableError
 lazy from checks.plan.declaration import Unit
 lazy from checks.plan.suites import Suites
 

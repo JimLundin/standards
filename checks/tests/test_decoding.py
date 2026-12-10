@@ -8,6 +8,7 @@ from standards_testkit.helpers import ok
 from checks.base.schema import EMPTY_MAPPING, Malformed
 from checks.runtime.decoder import (
     decode_data,
+    decode_env,
     decode_json,
     decode_jsonc,
     decode_toml,
@@ -111,3 +112,16 @@ def test_data_validates_a_json_value_as_parsed_data() -> None:
         "Invalid data for dict (1 validation error)"
     )
     assert message(decode_data("{", schema=dict[str, int])) == "Invalid JSON"
+
+
+def test_an_env_file_decodes_its_name_and_value_lines() -> None:
+    text = "# NODE=1\nNODE=26.13.1\nlower=1\nUV=0.13.8\n"
+    assert decode_env(text, schema=dict[str, str]) == Ok(
+        value=FrozenOrderedDict({"NODE": "26.13.1", "UV": "0.13.8"})
+    )
+
+
+def test_an_env_file_refusal_names_the_env_file() -> None:
+    assert message(decode_env("UV=1\n", schema=dict[str, int])) == (
+        "Invalid env file for dict (1 validation error)"
+    )

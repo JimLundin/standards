@@ -1,10 +1,10 @@
 from dataclasses import field
 from pathlib import PurePosixPath
-from typing import Final, Literal, Protocol, TypedDict, Unpack, final
+from typing import Final, Literal, Protocol, TypedDict, Unpack, final, override
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
+from standards_runtime.records import error, record
 
 from checks.plan.verdicts import NOT_STARTED
 lazy from checks.base.git_index import Snapshot
@@ -17,6 +17,20 @@ type Fingerprint = Callable[[Context], str | None]
 type Reach = Callable[[Context], Mapping[str, FrozenList[str]] | None]
 type Probe = Callable[[Context], bool]
 type Launch = Callable[[Invocation], Finished]
+
+
+@final
+@error
+class UnreadableError(Exception):
+    path: str
+    cause: UnicodeDecodeError
+
+    @override
+    def __str__(self) -> str:
+        return (
+            f"{self.path} is not UTF-8: {self.cause.reason}"
+            f" at byte {self.cause.start}"
+        )
 
 
 class Selected(TypedDict, closed=True):

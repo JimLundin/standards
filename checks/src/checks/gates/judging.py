@@ -11,9 +11,10 @@ from standards_runtime.results import Err, Result
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument, load
 from checks.base.schema import Malformed
 from checks.base.values import Outcome, Verdict
+from checks.plan.declaration import UnreadableError
 from checks.plan.verdicts import verdict_of
 from checks.runtime.decoder import decode_toml, optional
-from checks.runtime.runner import UnreadableError, log_of
+from checks.runtime.runner import log_of
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.plan.declaration import Context
 

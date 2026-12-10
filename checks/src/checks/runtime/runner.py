@@ -3,7 +3,7 @@ from dataclasses import field, replace
 from functools import partial, reduce
 from os import pathsep
 from pathlib import Path
-from typing import Final, Protocol, final, override
+from typing import Final, Protocol, final
 lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 
 from standards_runtime.collections import (
@@ -11,12 +11,12 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
-from standards_runtime.records import error, record
+from standards_runtime.records import record
 from standards_runtime.results import Err, Ok
 
 from checks.base.values import Reason, Verdict
 from checks.plan.budget import CEILING, budget_of, lasted_after, over_budget
-from checks.plan.declaration import Command, program_path
+from checks.plan.declaration import Command, UnreadableError, program_path
 from checks.plan.results import (
     PASSING,
     Logged,
@@ -131,20 +131,6 @@ class Ran:
 
 
 @final
-@error
-class UnreadableError(Exception):
-    path: str
-    cause: UnicodeDecodeError
-
-    @override
-    def __str__(self) -> str:
-        return (
-            f"{self.path} is not UTF-8: {self.cause.reason}"
-            f" at byte {self.cause.start}"
-        )
-
-
-@final
 @record
 class Reached:
     kind: Kind
@@ -214,6 +200,24 @@ def stepped(
 def executed(
     host: Host, *, context: Context, unit: Unit, selected: Sequence[str]
 ) -> Ran:
+    started = host.clock()
+    try:
+        return attempted(host, context=context, unit=unit, selected=selected)
+    except UnreadableError as unreadable:
+        return Ran(
+            verdict=Verdict(
+                status="failed", reason=Reason(text=str(unreadable))
+            ),
+            logged=Logged(
+                log=log_of(context, name=unit.check),
+                seconds=host.clock() - started,
+            ),
+        )
+
+
+def attempted(
+    host: Host, *, context: Context, unit: Unit, selected: Sequence[str]
+) -> Ran:
     match unit.run:
         case Command() as command:
             placed = replace(
@@ -269,13 +273,6 @@ def budgeted(
         return Ran(
             verdict=Verdict(status="failed", reason=Reason(text=told)),
             logged=Logged(log=log, seconds=seconds),
-        )
-    except UnreadableError as unreadable:
-        return Ran(
-            verdict=Verdict(
-                status="failed", reason=Reason(text=str(unreadable))
-            ),
-            logged=Logged(log=log, seconds=session.host.clock() - started),
         )
 
 

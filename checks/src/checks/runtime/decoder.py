@@ -1,11 +1,13 @@
 from functools import cache
+from json import dumps
+from re import MULTILINE
 from re import compile as regex
 from tomllib import TOMLDecodeError, loads
 from typing import Final, Protocol, final, override
 lazy from collections.abc import Callable
 
 from pydantic import PydanticUserError, TypeAdapter, ValidationError
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok, Result
 lazy import yaml
 
@@ -21,6 +23,7 @@ from checks.base.schema import (
 NON_JSON_NUMBER: Final = regex(rf"{STRING}|(?P<number>NaN|-?Infinity)")
 BOOL: Final = "tag:yaml.org,2002:bool"
 CORE_BOOL: Final = regex(r"^(?:true|True|TRUE|false|False|FALSE)$")
+ENV_LINE: Final = regex(r"^([A-Z_]+)=(.*)$", MULTILINE)
 
 
 class Decode(Protocol):
@@ -62,11 +65,9 @@ def _validation_message[T](
     )
 
 
-def decode_json[T](text: str, *, schema: type[T]) -> Result[T, Malformed]:
-    if any(
-        match.lastgroup == "number" for match in NON_JSON_NUMBER.finditer(text)
-    ):
-        return Err(error=Malformed(message="Invalid JSON number literal"))
+def _validated_json[T](
+    text: str, *, schema: type[T], origin: str
+) -> Result[T, Malformed]:
     adapter: Result[TypeAdapter[T], Malformed] = _adapter(schema)
     if isinstance(adapter, Err):
         return adapter
@@ -75,9 +76,24 @@ def decode_json[T](text: str, *, schema: type[T]) -> Result[T, Malformed]:
     except ValidationError as error:
         return Err(
             error=Malformed(
-                message=_validation_message("JSON", schema=schema, error=error)
+                message=_validation_message(origin, schema=schema, error=error)
             )
         )
+
+
+def decode_json[T](text: str, *, schema: type[T]) -> Result[T, Malformed]:
+    if any(
+        match.lastgroup == "number" for match in NON_JSON_NUMBER.finditer(text)
+    ):
+        return Err(error=Malformed(message="Invalid JSON number literal"))
+    return _validated_json(text, schema=schema, origin="JSON")
+
+
+def decode_env[T](text: str, *, schema: type[T]) -> Result[T, Malformed]:
+    lines = FrozenOrderedDict(ENV_LINE.findall(text))
+    return _validated_json(
+        dumps(lines, default=dict), schema=schema, origin="env file"
+    )
 
 
 def validate[T](value: object, *, schema: type[T]) -> Result[T, Malformed]:

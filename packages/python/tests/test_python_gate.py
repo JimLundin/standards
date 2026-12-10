@@ -11,11 +11,16 @@ from checks.base.schema import EMPTY_MAPPING, JsonValue
 from checks.base.values import Finding, Verdict
 from checks.cli import languages
 from checks.gates.shared import NO_UVX
-from checks.plan.declaration import Command, Context, Finished, Invocation
+from checks.plan.declaration import (
+    Command,
+    Context,
+    Finished,
+    Invocation,
+    UnreadableError,
+)
 from checks.plan.selection import credited
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
-from checks.runtime.runner import UnreadableError
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_testkit import gates, verdicts
@@ -570,11 +575,8 @@ def test_an_adopter_cannot_declare_itself_the_companion(root: Path) -> None:
             "[tool.standards]\ncompanion = true\n",
         }),
     )
-    given = context(root)
-    assert ran(given, "immutability").status == "failed"
-    assert "pyproject.toml: Invalid data for Pyproject in tool" in log(
-        given, check="immutability"
-    )
+    (found,) = ran(context(root), "immutability").findings
+    assert (found.rule, found.path) == ("IMM004", "src/a.py")
 
 
 def test_purity_trusts_the_core_a_path_dependency_declares(root: Path) -> None:

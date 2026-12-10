@@ -31,7 +31,7 @@ from checks import cli
 from checks.base.imports import Module, Source, scanned, source
 from checks.base.values import Reason, Verdict
 from checks.plan import units
-from checks.plan.declaration import Context, Sources, Unit
+from checks.plan.declaration import Context, Sources, Unit, UnreadableError
 from checks.plan.keys import Keys, callables, keys, modules_of
 from checks.runtime import keying
 
@@ -247,6 +247,25 @@ def test_a_fingerprint_that_cannot_be_taken_is_an_error_with_no_keys() -> None:
             " its gate printed, and run the gate again"
         )
         assert_lines_name_the_fix(found.errors)
+
+
+def unreadable(_: Context) -> str | None:
+    cause = UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid start byte")
+    raise UnreadableError(path="app.py", cause=cause)
+
+
+def test_a_unit_that_meets_a_file_not_in_utf8_has_no_key() -> None:
+    found = keys(
+        facts(),
+        context=context(PYTHON_FILES),
+        declared=(
+            unit("lint"),
+            Unit(check="format", scope="project", run=TRUE, inputs=unreadable),
+        ),
+        suites=NO_SUITES,
+    )
+    assert not found.errors
+    assert FrozenList(labelled(found)) == ("lint .",)
 
 
 def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:

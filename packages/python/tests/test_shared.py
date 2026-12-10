@@ -5,7 +5,7 @@ lazy from pathlib import Path
 import pytest
 from checks.base.values import Verdict
 from checks.gates.shared import policed, repository_units
-from checks.runtime.runner import UnreadableError
+from checks.plan.declaration import UnreadableError
 from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.gates import context, log
 from standards_testkit.helpers import STANDARDS, entry

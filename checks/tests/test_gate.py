@@ -351,7 +351,7 @@ def test_tools_env_without_python_stops_the_gate(
     )
     told = capsys.readouterr().err
     assert told.startswith(
-        "checks run: tools.env: Invalid JSON for Pins in PYTHON"
+        "checks run: tools.env: Invalid env file for Pins in PYTHON"
     )
     assert_names_the_fix(told)
 

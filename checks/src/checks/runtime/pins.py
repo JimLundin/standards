@@ -1,4 +1,3 @@
-from json import dumps
 from pathlib import Path
 from typing import Final
 lazy from collections.abc import Sequence
@@ -10,8 +9,7 @@ from checks.base.pins import Pins
 from checks.base.schema import Malformed
 from checks.plan.declaration import Finished, Invocation
 from checks.plan.tools import Tool, mismatch, probe
-from checks.plan.units import pins_of
-from checks.runtime.decoder import decode_json
+from checks.runtime.decoder import decode_env
 lazy from checks.runtime.shell import Shell
 
 PINS: Final = "tools.env"
@@ -30,7 +28,7 @@ RUNTIME: Final = FrozenList((
 
 
 def decode_pins(text: str) -> Result[Pins, Malformed]:
-    match decode_json(dumps(pins_of(text), default=dict), schema=Pins):
+    match decode_env(text, schema=Pins):
         case Err(error=Malformed(message=message)):
             fix = "pin each tool of the standards on its own NAME=version line"
             return Err(

@@ -16,7 +16,7 @@ from checks.base.exceptions import UNUSED, load, mixed_unused, named
 from checks.base.git_index import File, project, project_entries
 from checks.base.values import Verdict
 from checks.plan import units
-from checks.plan.declaration import Command
+from checks.plan.declaration import Command, UnreadableError
 from checks.plan.selection import SUITE
 from checks.plan.suites import line
 lazy from checks.base.exceptions import ExceptionDocument
@@ -320,6 +320,15 @@ def keys_of(
             )
 
 
+def unit_keys(
+    facts: Facts, *, context: Context, unit: Unit, found: Listed
+) -> FrozenList[Keyed] | None:
+    try:
+        return keys_of(facts, context=context, unit=unit, found=found)
+    except UnreadableError:
+        return FrozenList()
+
+
 def suite_keys(
     facts: Facts, *, context: Context, suites: Suites, found: Listed
 ) -> FrozenList[Keyed]:
@@ -368,7 +377,7 @@ def keys(
         return Keys()
     found = listed(facts, snapshot=context.snapshot)
     taken = FrozenList(
-        (unit, keys_of(facts, context=context, unit=unit, found=found))
+        (unit, unit_keys(facts, context=context, unit=unit, found=found))
         for unit in declared
         if not isinstance(unit.run, Verdict)
     )

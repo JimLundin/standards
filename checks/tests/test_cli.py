@@ -11,8 +11,16 @@ from standards_testkit.gates import AT_PINS, faked, shell
 from standards_testkit.runner import FakeGate, loadable
 from standards_testkit.worktrees import write
 
+from checks.base.values import Verdict
 from checks.cli import commanded
-from checks.plan.declaration import Command, Finished, Invocation, Unit
+from checks.plan.declaration import (
+    Command,
+    Context,
+    Finished,
+    Invocation,
+    Unit,
+    UnreadableError,
+)
 from checks.runtime.git import git
 from checks.runtime.process import SUBPROCESSES, run
 
@@ -108,3 +116,27 @@ def test_fix_writes_what_a_failing_format_wants_and_records_nothing(
     assert not notes_of(tmp_path / "origin.git")
     assert commanded(given, given=("run",)) == 0
     assert notes_of(tmp_path / "origin.git")
+
+
+def unreadable(_: Context, **_options: Sequence[str]) -> Verdict:
+    cause = UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid start byte")
+    raise UnreadableError(path="app.py", cause=cause)
+
+
+def test_fix_reports_a_file_not_in_utf8_naming_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write(
+        tmp_path,
+        files=FrozenOrderedDict({
+            "checks.toml": '[[part]]\nlanguage = "python"\npath = "."\n'
+        }),
+    )
+    read = Unit(check="read", scope="project", run=unreadable, fix=unreadable)
+    known = FrozenOrderedDict({
+        "python": partial(loadable, FakeGate(declared=FrozenList((read,))))
+    })
+    assert commanded(shell(tmp_path, known=known), given=("fix",)) == 1
+    assert capsys.readouterr().out.startswith(
+        ".: read failed: app.py is not UTF-8: "
+    )

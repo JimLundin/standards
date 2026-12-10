@@ -76,10 +76,6 @@ class Uv(BaseModel, frozen=True):
     ]()
 
 
-class Standards(BaseModel, frozen=True, extra="forbid"):
-    pass
-
-
 class PythonTools(BaseModel, frozen=True):
     ruff: Ruff = Field(default_factory=Ruff)
     basedpyright: Basedpyright | None = None
@@ -88,7 +84,6 @@ class PythonTools(BaseModel, frozen=True):
     importlinter: ImportLinter = Field(default_factory=ImportLinter)
     vulture: Mapping[str, TomlValue] | None = None
     uv: Uv = Field(default_factory=Uv)
-    standards: Standards = Field(default_factory=Standards)
 
 
 class Project(BaseModel, frozen=True):

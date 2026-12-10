@@ -1,13 +1,14 @@
+from collections.abc import Mapping
 from typing import Final
 
 import pytest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok
 from standards_testkit.fixes import assert_names_the_fix
-from standards_testkit.helpers import PINS, STANDARDS
+from standards_testkit.helpers import PINS, STANDARDS, ok
 
 from checks.plan.tools import Tool, at_pin, cache_parts, mismatch
-from checks.plan.units import pins_of
+from checks.runtime.decoder import decode_env
 from checks.runtime.pins import decode_pins
 
 NODE: Final = Tool(
@@ -26,7 +27,7 @@ def test_tools_env_decodes_into_every_version_it_pins() -> None:
 
 def test_each_pin_reads_its_own_line_of_tools_env() -> None:
     text = (STANDARDS / "tools.env").read_text(encoding="utf-8")
-    assert PINS.versions() == pins_of(text)
+    assert ok(decode_env(text, schema=Mapping[str, str])) == PINS.versions()
 
 
 def test_tools_env_pinning_another_tool_is_invalid() -> None:

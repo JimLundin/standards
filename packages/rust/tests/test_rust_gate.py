@@ -11,10 +11,15 @@ import pytest
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Finding, Reason, Verdict
 from checks.cli import languages
-from checks.plan.declaration import Command, Context, Finished, Invocation
+from checks.plan.declaration import (
+    Command,
+    Context,
+    Finished,
+    Invocation,
+    UnreadableError,
+)
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.process import SUBPROCESSES, run
-from checks.runtime.runner import UnreadableError
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
