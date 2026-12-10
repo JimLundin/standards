@@ -16,7 +16,7 @@ from standards_typescript.rules.catalog import (
     TYPESCRIPT_RULES,
     oxlint_rule,
 )
-from standards_typescript.rules.typescript_layers import (
+from standards_typescript.rules.layering import (
     CORE,
     IMPORT_RULE,
     LAYER_LINT_RULES,

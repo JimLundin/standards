@@ -41,7 +41,7 @@ def exceptions(given: Context) -> Unit:
 def test_exceptions_passes_a_project_that_keeps_the_policy(
     tmp_path: Path,
 ) -> None:
-    given = context(STANDARDS / "python/runtime", logs=tmp_path)
+    given = context(STANDARDS / "packages/runtime", logs=tmp_path)
     unit = exceptions(given)
     assert (unit.check, unit.scope) == ("exceptions", "project")
     assert (unit.tools, unit.version, unit.paths) == ((), None, ())

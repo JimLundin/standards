@@ -13,16 +13,13 @@ from standards_testkit.helpers import entry, load, ok
 from standards_testkit.snapshots import Snapshots
 lazy from checks.base.exceptions import Exceptions, Issue
 
+from standards_typescript.rules.config import OxlintConfig, OxlintInspection
 from standards_typescript.rules.drift import (
     oxlint_validate,
     printed,
     typescript_drift,
     typescript_wanted,
     vitest_runs,
-)
-from standards_typescript.rules.typescript_config import (
-    OxlintConfig,
-    OxlintInspection,
 )
 from tests.texts import KINDS, refusal
 

@@ -18,8 +18,7 @@ lazy from checks.base.comments import Source
 
 from standards_rust.rules.catalog import RUST_RULES
 from standards_rust.rules.clippy import CLIPPY, ClippyPayload, clippy_config
-from standards_rust.rules.policy import source_issues, test_module_issues
-from standards_rust.rules.rust_config import (
+from standards_rust.rules.config import (
     CARGO_CONFIG,
     CARGO_MANIFEST,
     MUTANTS_CONFIG,
@@ -28,8 +27,9 @@ from standards_rust.rules.rust_config import (
     nextest_retries,
     proptest_cases,
 )
-from standards_rust.rules.rust_syntax import assertion_issues, type_issues
-lazy from standards_rust.rules.rust_config import CargoLints, Lint, LintLevel
+from standards_rust.rules.policy import source_issues, test_module_issues
+from standards_rust.rules.syntax import assertion_issues, type_issues
+lazy from standards_rust.rules.config import CargoLints, Lint, LintLevel
 
 ALLOW_RANK: Final = 0
 DENY_RANK: Final = 2

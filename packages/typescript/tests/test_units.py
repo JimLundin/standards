@@ -10,7 +10,7 @@ from standards_runtime.collections import (
 from standards_testkit.helpers import manifests
 from standards_testkit.unit_keys import files_of
 
-from standards_typescript.rules.typescript_format import workspace_format
+from standards_typescript.rules.format_scopes import workspace_format
 
 
 @pytest.mark.parametrize(

@@ -12,9 +12,9 @@ from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.package_json import Manifests
 
-from standards_typescript.rules import typescript_layers
+from standards_typescript.rules import layering
 from standards_typescript.rules.catalog import oxlint_rule
-from standards_typescript.rules.typescript_layers import Mapped
+from standards_typescript.rules.layering import Mapped
 
 OXLINT_CONFIG: Final = "node_modules/.cache/standards/oxlint.config.mjs"
 
@@ -64,7 +64,7 @@ def oxlint_layer_config(
     excepted = "".join(
         oxlint_override(entry)
         for entry in exceptions.entries
-        if oxlint_rule(entry.rule) in typescript_layers.LAYER_LINT_RULES
+        if oxlint_rule(entry.rule) in layering.LAYER_LINT_RULES
     )
     return (
         f"{imports}\n"
@@ -98,7 +98,7 @@ class OxlintSetup:
 
 
 def oxlint_paths(setup: OxlintSetup) -> FrozenList[str]:
-    return FrozenList((*typescript_layers.manifests(setup.files), *setup.files))
+    return FrozenList((*layering.manifests(setup.files), *setup.files))
 
 
 def oxlint_inspected(setup: OxlintSetup, *, inspection: str) -> Outcome:
@@ -129,13 +129,13 @@ def oxlint_config(
         + ' reportUnusedDisableDirectives: "error" },\n'
     )
     applied = replace(exceptions, entries=FrozenList()) if audit else exceptions
-    found = typescript_layers.placed(setup.files, manifests=read.manifests)
+    found = layering.placed(setup.files, manifests=read.manifests)
     if isinstance(found, Err):
         return found
     placed = found.value
-    if issues := typescript_layers.layer_issues(placed.unknown):
+    if issues := layering.layer_issues(placed.unknown):
         return Ok(value=Outcome(lines=issues, status=1))
-    overrides = typescript_layers.shell_overrides(placed.placements) + "".join(
+    overrides = layering.shell_overrides(placed.placements) + "".join(
         oxlint_override(entry) for entry in applied.entries
     )
     source = (
@@ -146,9 +146,9 @@ def oxlint_config(
         f"\toverrides: [\n\t\t...(config.overrides ?? []),\n{overrides}\t],\n"
         "};\n"
     )
-    layer = typescript_layers.import_overrides(
+    layer = layering.import_overrides(
         placed.placements, exceptions=applied, texts=texts
-    ) + typescript_layers.ui_overrides(placed.placements)
+    ) + layering.ui_overrides(placed.placements)
     layered = (
         FrozenOrderedDict({
             (OXLINT_AUDIT_IMPORTS if audit else OXLINT_IMPORTS): (
@@ -212,7 +212,7 @@ def mutation_exclusions(
 ) -> Result[FrozenList[str], Malformed]:
     outer = collected(
         FrozenList(
-            typescript_layers.outer_files(source, path=path)
+            layering.outer_files(source, path=path)
             for path, source in layer_maps.items()
         )
     )

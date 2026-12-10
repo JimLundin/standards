@@ -29,7 +29,7 @@ dev = [
 required-version = ">=0.13"
 
 [tool.uv.sources]
-standards-runtime = { path = "../python/runtime", editable = true }
+standards-runtime = { path = "../packages/runtime", editable = true }
 standards-testkit = { workspace = true }
 
 [tool.importlinter]

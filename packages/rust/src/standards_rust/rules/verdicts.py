@@ -6,7 +6,7 @@ from checks.base.values import Failed, Flaky, Passed, Reason, Skipped, Verdict
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.values import Finding
 
-from standards_rust.rules.rust_layers import Layers
+from standards_rust.rules.layering import Layers
 
 LIBRARY_CHECKS: Final = FrozenList(("core", "api"))
 NO_LIBRARIES: Final = Verdict(

@@ -8,7 +8,7 @@ from checks.base.values import Finding, Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, excepted, ok
 
-from standards_rust.rules.rust_test_evidence import NextestRun, mutation_run
+from standards_rust.rules.evidence import NextestRun, mutation_run
 from tests.texts import flaky_run, mutants_run, nextest_run
 
 

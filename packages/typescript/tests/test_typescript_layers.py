@@ -14,7 +14,7 @@ from standards_testkit.helpers import (
     ok,
 )
 
-from standards_typescript.rules import typescript_layers
+from standards_typescript.rules import layering
 from standards_typescript.rules.tool_config import (
     OXLINT_IMPORTS,
     OxlintSetup,
@@ -42,7 +42,7 @@ def manifest(layer: object = None) -> str:
 
 
 def test_layers_read_the_manifest_of_every_folder_above_a_file() -> None:
-    assert typescript_layers.manifests((
+    assert layering.manifests((
         "packages/a/src/x.ts",
         "packages/a/b.ts",
         "y.ts",
@@ -675,7 +675,7 @@ def test_the_map_of_code_leaves_tests_and_tool_configs_out() -> None:
         "vitest.setup.ts",
         "src/view.tsx",
     )
-    result = laid_out(typescript_layers.code(files), EMPTY_MAPPING)
+    result = laid_out(layering.code(files), EMPTY_MAPPING)
     (code,) = result.lines
     assert decode_json(code, schema=list[dict[str, str]]) == [
         FrozenOrderedDict({"layer": "core", "folder": ".", "path": "src/a.ts"}),
@@ -752,7 +752,7 @@ def test_a_relative_import_leaving_the_project_is_not_restricted() -> None:
 def test_an_unreadable_manifest_is_refused_naming_its_path() -> None:
     texts = FrozenOrderedDict({"packages/a/package.json": "["})
     assert refusal(
-        typescript_layers.package_at(manifests(texts), folder="packages/a")
+        layering.package_at(manifests(texts), folder="packages/a")
     ).startswith("packages/a/package.json: ")
 
 
@@ -784,9 +784,9 @@ def browser_bans(*names: str) -> Mapping[str, JsonValue]:
 def test_a_mount_may_reach_the_document_but_no_other_browser_global() -> None:
     files = ("packages/app/c.tsx", "packages/io/a.ts")
     placements = ok(
-        typescript_layers.placed(files, manifests=manifests(SPLIT))
+        layering.placed(files, manifests=manifests(SPLIT))
     ).placements
-    assert ui_bans(typescript_layers.ui_overrides(placements)) == (
+    assert ui_bans(layering.ui_overrides(placements)) == (
         FrozenOrderedDict({
             "files": ["packages/app/**"],
             "excludeFiles": [*TOOLING],
@@ -803,9 +803,9 @@ def test_a_mount_may_reach_the_document_but_no_other_browser_global() -> None:
 def test_only_a_shell_package_may_import_node_modules() -> None:
     files = ("packages/app/c.tsx", "packages/io/a.ts")
     placements = ok(
-        typescript_layers.placed(files, manifests=manifests(SPLIT))
+        layering.placed(files, manifests=manifests(SPLIT))
     ).placements
-    override = typescript_layers.shell_overrides(placements)
+    override = layering.shell_overrides(placements)
     assert decode_json(
         override.strip().removesuffix(","), schema=Mapping[str, JsonValue]
     ) == FrozenOrderedDict({

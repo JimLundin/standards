@@ -98,6 +98,11 @@ from standards_python.rules import (
     vendor_calls,
 )
 from standards_python.rules.catalog import GUARDED_VENDOR_CALLS
+from standards_python.rules.commands import (
+    conftests,
+    import_linter,
+    release_arguments,
+)
 from standards_python.rules.dependencies import (
     called_side,
     dependent_use,
@@ -131,11 +136,6 @@ from standards_python.rules.mutmut import (
     passing_modules,
 )
 from standards_python.rules.pyproject import Pyproject
-from standards_python.rules.python_commands import (
-    conftests,
-    import_linter,
-    release_arguments,
-)
 from standards_python.rules.reach import Located, located, reached
 from standards_python.rules.tool_config import (
     RuffRun,

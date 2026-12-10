@@ -72,17 +72,24 @@ lazy from checks.plan.declaration import Context, Selected
 lazy from checks.runtime.schemas import Kinds
 
 from standards_typescript.rules import (
+    format_scopes,
     generated,
     knip,
+    layering,
+    mutation,
     node_commands,
     policy,
+    reach,
     reports,
+    staleness,
     tool_output,
-    typescript_format,
-    typescript_layers,
-    typescript_mutation,
-    typescript_reach,
-    typescript_stale,
+)
+from standards_typescript.rules.config import (
+    OXLINT_INSPECTION,
+    OXLINT_SETTINGS,
+    OxlintConfig,
+    OxlintInspection,
+    TsConfig,
 )
 from standards_typescript.rules.drift import (
     CONFIG,
@@ -92,14 +99,26 @@ from standards_typescript.rules.drift import (
     typescript_drift,
     typescript_wanted,
 )
+from standards_typescript.rules.format_scopes import (
+    Formatting,
+    workspace_format,
+)
 from standards_typescript.rules.knip import (
     KNIP_FIELDS,
     KnipFields,
     KnipHint,
     KnipMode,
 )
+from standards_typescript.rules.layering import Mapped
 from standards_typescript.rules.policy import parse
 from standards_typescript.rules.reports import StrykerReport, VitestReport
+from standards_typescript.rules.staleness import (
+    Audit,
+    KnipReport,
+    LintAudit,
+    LintReport,
+    LintRule,
+)
 from standards_typescript.rules.tool_config import (
     STRYKER_FIELDS,
     OxlintRead,
@@ -116,25 +135,6 @@ from standards_typescript.rules.tool_lock import ToolsLock, lock_mismatch
 from standards_typescript.rules.tool_output import KnipJson, OxlintReport
 from standards_typescript.rules.tsgolint import Launch, merged
 from standards_typescript.rules.tsx import tsx_twin
-from standards_typescript.rules.typescript_config import (
-    OXLINT_INSPECTION,
-    OXLINT_SETTINGS,
-    OxlintConfig,
-    OxlintInspection,
-    TsConfig,
-)
-from standards_typescript.rules.typescript_format import (
-    Formatting,
-    workspace_format,
-)
-from standards_typescript.rules.typescript_layers import Mapped
-from standards_typescript.rules.typescript_stale import (
-    Audit,
-    KnipReport,
-    LintAudit,
-    LintReport,
-    LintRule,
-)
 
 KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(KNIP_FIELDS, kind=KnipFields),
@@ -462,7 +462,7 @@ def format_paths(context: Context) -> FrozenList[str]:
 def format_configs(context: Context) -> FrozenList[str]:
     return FrozenList(
         name
-        for name in typescript_format.CONFIGS
+        for name in format_scopes.CONFIGS
         if Path(context.project, name).exists()
     )
 
@@ -520,7 +520,7 @@ def manifests(
     if isinstance(text, Err):
         return text
     manifest = optional(decode_json, text=text.value, schema=PackageManifest)
-    members = typescript_format.member_manifests(listing, manifest=manifest)
+    members = format_scopes.member_manifests(listing, manifest=manifest)
     found = readable_texts(
         context.project, paths=(package_json.MANIFEST, *members)
     )
@@ -576,7 +576,7 @@ def read_or_empty(root: str, *, path: str) -> str:
 def oxfmt(
     context: Context, *, tools: Path, flag: str, paths: Sequence[str]
 ) -> FrozenList[str]:
-    config = typescript_format.config_flags(
+    config = format_scopes.config_flags(
         format_configs(context),
         standard=(standard_folder(context) / OXFMT_CONFIG).as_posix(),
     )
@@ -593,7 +593,7 @@ def oxfmt(
 def formatted(
     context: Context, *, owners: Mapping[str, str], selected: Sequence[str]
 ) -> Verdict:
-    paths = typescript_format.selected_paths(
+    paths = format_scopes.selected_paths(
         format_paths(context), owners=owners, selected=selected
     )
     if not paths:
@@ -906,11 +906,9 @@ def rule_scans(context: Context) -> FrozenList[Scan]:
 def layered(
     context: Context, *, scripts: Sequence[str], ui: bool = False
 ) -> Result[Outcome, Malformed]:
-    code = typescript_layers.code(scripts)
-    found = manifests_at(
-        context.project, paths=typescript_layers.manifests(code)
-    )
-    return typescript_layers.run(code, manifests=found, ui=ui)
+    code = layering.code(scripts)
+    found = manifests_at(context.project, paths=layering.manifests(code))
+    return layering.run(code, manifests=found, ui=ui)
 
 
 def layer_map(
@@ -1016,7 +1014,7 @@ def configured_oxlint(
     read = OxlintRead(
         texts=found,
         manifests=manifests_at(
-            context.project, paths=typescript_layers.manifests(setup.files)
+            context.project, paths=layering.manifests(setup.files)
         ),
     )
     return oxlint_config(
@@ -1127,9 +1125,7 @@ def stale_lint(
             schema=list[LintRule],
         ),
     )
-    return typescript_stale.lint(
-        audit, files=scripts, exceptions=exceptions_at(root)
-    )
+    return staleness.lint(audit, files=scripts, exceptions=exceptions_at(root))
 
 
 def audit_globs(
@@ -1140,7 +1136,7 @@ def audit_globs(
         check=check,
         judge=lambda: Ok(
             value=Outcome(
-                lines=typescript_stale.globs(
+                lines=staleness.globs(
                     family, exceptions=exceptions_at(context.project)
                 )
             )
@@ -1444,7 +1440,7 @@ class Knip:
         return applied(
             self.context,
             check=self.check,
-            judge=lambda: typescript_stale.knip(
+            judge=lambda: staleness.knip(
                 FrozenList(
                     decode_json(
                         read_or_empty(root, path=report.as_posix()),
@@ -1675,11 +1671,11 @@ class Stryker:
         return applied(
             context,
             check="mutation",
-            judge=lambda: typescript_mutation.mutation(
-                typescript_mutation.MutationRun(
+            judge=lambda: mutation.mutation(
+                mutation.MutationRun(
                     report=decode_json(
                         read_or_empty(root, path=report.as_posix()),
-                        schema=typescript_mutation.MutationReport,
+                        schema=mutation.MutationReport,
                     ),
                     scope=decode_json(
                         read_or_empty(root, path=scope.as_posix()),
@@ -1724,7 +1720,7 @@ def mutation_run(
             config=project_stryker(context),
             vitest=standard_vitest(context),
             layers=layers.as_posix(),
-            skipped=typescript_mutation.skipped(sources, selected=selected),
+            skipped=mutation.skipped(sources, selected=selected),
         )
     except OSError as error:
         return Verdict(status=Failed(reason=Reason(text=str(error))))
@@ -1748,14 +1744,11 @@ def mutation_run(
     verdict = combined(
         context,
         check="mutation",
-        parts=(
-            typescript_mutation.scored(scores, survivors=found, status=status),
-            audit,
-        ),
+        parts=(mutation.scored(scores, survivors=found, status=status), audit),
     )
     if isinstance(audit, Verdict):
         return verdict
-    return typescript_mutation.credit(
+    return mutation.credit(
         verdict,
         scores=scores,
         found=found,
@@ -1806,11 +1799,7 @@ def mutable(context: Context) -> Result[FrozenList[str], Malformed]:
     globs = own if own.value else mutate_globs(context, config=standard)
     if isinstance(globs, Err):
         return globs
-    return Ok(
-        value=typescript_mutation.mutable(
-            script_paths(context), globs=globs.value
-        )
-    )
+    return Ok(value=mutation.mutable(script_paths(context), globs=globs.value))
 
 
 def mutation_reach(
@@ -1823,7 +1812,7 @@ def mutation_reach(
     if isinstance(read_manifests, Err):
         return None
     scripts = script_paths(context)
-    found = typescript_reach.reached(
+    found = reach.reached(
         texts(context.project, paths=scripts),
         manifests=read_manifests.value,
         sources=sources,

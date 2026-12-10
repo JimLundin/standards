@@ -32,7 +32,7 @@ lazy from checks.base.values import Outcome
 from standards_python.rules.catalog import GUARDED_VENDOR_CALLS
 from standards_python.rules.dependencies import sourced
 from standards_python.rules.purity import shell_paths
-from standards_python.rules.python_source import Finding, completed, dotted
+from standards_python.rules.source import Finding, completed, dotted
 lazy from standards_python.rules.pyproject import Pyproject
 
 type Function = FunctionDef | AsyncFunctionDef | Lambda

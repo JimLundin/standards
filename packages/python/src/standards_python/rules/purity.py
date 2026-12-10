@@ -40,7 +40,7 @@ from standards_python.rules.pyproject import (
     ImportContract,
     Pyproject,
 )
-from standards_python.rules.python_source import (
+from standards_python.rules.source import (
     Finding,
     completed,
     name_of,

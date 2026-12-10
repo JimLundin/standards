@@ -7,7 +7,7 @@ lazy from checks.base.values import Outcome
 
 from standards_python.rules.hook_bases import from_own_package
 from standards_python.rules.module_reach import module_reaches
-from standards_python.rules.python_source import (
+from standards_python.rules.source import (
     Finding,
     concluded,
     excepted,

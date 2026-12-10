@@ -30,7 +30,7 @@ from standards_runtime.collections import (
 )
 
 from standards_python.rules.data_index import imported_module
-from standards_python.rules.python_source import Finding, dotted
+from standards_python.rules.source import Finding, dotted
 
 IMPORT_THE_NAME: Final = "import-the-name"
 BUILTIN_LOOKALIKES: Final = FrozenOrderedSet(("Set",))

@@ -18,10 +18,10 @@ from standards_testkit.helpers import STANDARDS, excepted, ok
 lazy from standards_testkit.catalogued import Case, Recorded
 
 from standards_typescript.gates import typescript
-from standards_typescript.rules import knip, tool_output, typescript_stale
+from standards_typescript.rules import knip, staleness, tool_output
+from standards_typescript.rules.config import OxlintInspection
 from standards_typescript.rules.drift import oxlint_validate
-from standards_typescript.rules.typescript_config import OxlintInspection
-from standards_typescript.rules.typescript_stale import (
+from standards_typescript.rules.staleness import (
     Audit,
     KnipReport,
     LintAudit,
@@ -65,7 +65,7 @@ def audit(case: Case, report: str, scope: str) -> Audit:
 
 def lint_audit(case: Case, project: Project) -> Result[Outcome, Malformed]:
     exceptions = excepted(project)
-    if not typescript_stale.globs("lint", exceptions=exceptions):
+    if not staleness.globs("lint", exceptions=exceptions):
         return Ok(value=Outcome())
     imported = "oxlint-audit-imports.json" in case.recorded
     rules = case.recorded.get("oxlint-rules.json")
@@ -80,9 +80,7 @@ def lint_audit(case: Case, project: Project) -> Result[Outcome, Malformed]:
         if rules
         else None,
     )
-    return typescript_stale.lint(
-        found, files=scripts(project), exceptions=exceptions
-    )
+    return staleness.lint(found, files=scripts(project), exceptions=exceptions)
 
 
 def joined(
@@ -110,9 +108,9 @@ def unused(case: Case, _: Project) -> Result[Outcome, Malformed]:
 
 def knip_audit(case: Case, project: Project) -> Result[Outcome, Malformed]:
     exceptions = excepted(project)
-    if not typescript_stale.globs(UNUSED, exceptions=exceptions):
+    if not staleness.globs(UNUSED, exceptions=exceptions):
         return Ok(value=Outcome())
-    return typescript_stale.knip(
+    return staleness.knip(
         FrozenList(
             decode_json(text(case, name), schema=KnipReport)
             for name in ("knip-audit.json", "knip-tests-audit.json")

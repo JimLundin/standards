@@ -6,8 +6,8 @@ from standards_testkit.helpers import entry
 
 from standards_rust.rules.catalog import RUST_RULES
 from standards_rust.rules.drift import RUST
-from standards_rust.rules.rust_syntax import assertion_issues, type_issues
 from standards_rust.rules.sources import rust_source
+from standards_rust.rules.syntax import assertion_issues, type_issues
 from tests.texts import clippy_config, policy_run
 
 BANS: Final = clippy_config(

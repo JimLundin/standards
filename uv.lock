@@ -102,7 +102,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.13" },
     { name = "pygit2", specifier = ">=1.21.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
-    { name = "standards-runtime", editable = "python/runtime" },
+    { name = "standards-runtime", editable = "packages/runtime" },
     { name = "tomli-w", specifier = ">=1.2" },
 ]
 
@@ -666,7 +666,7 @@ dev = [
 requires-dist = [
     { name = "checks", editable = "checks" },
     { name = "pydantic", specifier = ">=2.13" },
-    { name = "standards-runtime", editable = "python/runtime" },
+    { name = "standards-runtime", editable = "packages/runtime" },
     { name = "vulture" },
 ]
 
@@ -686,7 +686,7 @@ dev = [
 [[package]]
 name = "standards-runtime"
 version = "0.1.0"
-source = { editable = "python/runtime" }
+source = { editable = "packages/runtime" }
 
 [package.metadata]
 
@@ -730,7 +730,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "checks", editable = "checks" },
-    { name = "standards-runtime", editable = "python/runtime" },
+    { name = "standards-runtime", editable = "packages/runtime" },
     { name = "tomli-w", specifier = ">=1.2" },
     { name = "tree-sitter", specifier = ">=0.27.0" },
     { name = "tree-sitter-rust", specifier = ">=0.24.2" },
@@ -777,7 +777,7 @@ requires-dist = [
     { name = "checks", editable = "checks" },
     { name = "pygit2", specifier = ">=1.21.0" },
     { name = "pytest" },
-    { name = "standards-runtime", editable = "python/runtime" },
+    { name = "standards-runtime", editable = "packages/runtime" },
 ]
 
 [package.metadata.requires-dev]
@@ -821,7 +821,7 @@ dev = [
 requires-dist = [
     { name = "checks", editable = "checks" },
     { name = "pydantic", specifier = ">=2.13" },
-    { name = "standards-runtime", editable = "python/runtime" },
+    { name = "standards-runtime", editable = "packages/runtime" },
     { name = "tree-sitter", specifier = ">=0.27.0" },
     { name = "tree-sitter-typescript", specifier = ">=0.23.2" },
 ]

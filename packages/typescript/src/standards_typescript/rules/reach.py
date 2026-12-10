@@ -15,16 +15,16 @@ from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.package_json import Manifests
 lazy from checks.base.schema import JsonValue
 
-from standards_typescript.rules.policy import (
-    SyntaxNode,
-    named_children,
-    typescript_syntax,
-)
-from standards_typescript.rules.typescript_layers import (
+from standards_typescript.rules.layering import (
     folders,
     manifest,
     nearest,
     specifiers,
+)
+from standards_typescript.rules.policy import (
+    SyntaxNode,
+    named_children,
+    typescript_syntax,
 )
 
 TWINS: Final = FrozenOrderedDict({

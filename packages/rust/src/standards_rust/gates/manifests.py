@@ -6,6 +6,7 @@ from checks.runtime.decoder import decode_toml
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.results import Err, Ok, Result, collected
 
+from standards_rust.rules.config import CargoManifest
 from standards_rust.rules.manifests import (
     LAYOUT,
     MANIFEST,
@@ -13,7 +14,6 @@ from standards_rust.rules.manifests import (
     member_patterns,
     metadata,
 )
-from standards_rust.rules.rust_config import CargoManifest
 lazy from standards_rust.rules.cargo import MetadataPayload
 
 

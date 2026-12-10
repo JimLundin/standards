@@ -5,7 +5,7 @@ from checks.base.git_index import Entry
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import PINS, pinned
 
-from standards_python.rules.python_commands import (
+from standards_python.rules.commands import (
     IMPORTS,
     conftests,
     import_linter,
