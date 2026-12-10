@@ -1,12 +1,11 @@
 from functools import cache
-from re import Pattern
 from re import compile as regex
 from tomllib import TOMLDecodeError, loads
-from typing import Final, Protocol
-lazy from collections.abc import Callable, Mapping, Sequence
+from typing import Final, Protocol, final, override
+lazy from collections.abc import Callable
 
 from pydantic import TypeAdapter, ValidationError
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList
 lazy import yaml
 
 from checks.base.jsonc import STRING, json_source
@@ -89,33 +88,49 @@ def decode_toml[T](text: str, *, schema: type[T]) -> T | Malformed:
     return validate(contents, schema=schema)
 
 
-type Resolvers = Mapping[str, Sequence[tuple[str, Pattern[str]]]]
-
-
 type YamlLoad = Callable[[str, type[yaml.SafeLoader]], object]
 
 
-def _core_loader(implicit: Resolvers) -> type[yaml.SafeLoader]:
-    resolvers = FrozenOrderedDict(
-        (
-            first,
-            FrozenList(
-                (tag, CORE_BOOL if tag == BOOL else pattern)
-                for tag, pattern in found
-            ),
-        )
-        for first, found in implicit.items()
-    )
-    return type(
-        "CoreLoader",
-        (yaml.SafeLoader,),
-        dict.fromkeys(("yaml_implicit_resolvers",), resolvers),
+class Resolving(Protocol):
+    def resolve(
+        self,
+        kind: type[yaml.Node],
+        value: str | None,
+        implicit: tuple[bool, bool],
+        /,
+    ) -> str: ...
+
+
+def _core_tag(
+    base: Resolving,
+    *,
+    kind: type[yaml.Node],
+    value: str | None,
+    implicit: tuple[bool, bool],
+) -> str:
+    tag = base.resolve(kind, value, implicit)
+    loose = value is not None and CORE_BOOL.match(value) is None
+    return (
+        yaml.resolver.BaseResolver.DEFAULT_SCALAR_TAG
+        if tag == BOOL and loose
+        else tag
     )
 
 
 @cache
 def _yaml_loader() -> type[yaml.SafeLoader]:
-    return _core_loader(yaml.SafeLoader.yaml_implicit_resolvers)
+    @final
+    class CoreLoader(yaml.SafeLoader):
+        @override
+        def resolve(
+            self,
+            kind: type[yaml.Node],
+            value: str | None,
+            implicit: tuple[bool, bool],
+        ) -> str:
+            return _core_tag(super(), kind=kind, value=value, implicit=implicit)
+
+    return CoreLoader
 
 
 def _yaml_contents(load: YamlLoad, *, text: str) -> object:

@@ -87,6 +87,18 @@ def test_yaml_decodes_into_the_declared_type_or_reports_no_content() -> None:
     )
 
 
+def test_yaml_reads_only_core_schema_words_as_booleans() -> None:
+    assert decode_yaml(
+        "answer: yes\nswitch: on\nflag: true\nnone: False\n",
+        schema=dict[str, str | bool],
+    ) == FrozenOrderedDict({
+        "answer": "yes",
+        "switch": "on",
+        "flag": True,
+        "none": False,
+    })
+
+
 def test_data_validates_a_json_value_as_parsed_data() -> None:
     assert decode_data('{"a": 1}', schema=dict[str, int]) == FrozenOrderedDict({
         "a": 1

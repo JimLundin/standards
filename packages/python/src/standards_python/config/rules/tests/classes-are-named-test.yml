@@ -16,6 +16,11 @@ valid:
   - |
     def kind(value):
         return type(value)
+  - |
+    import types
+
+    def described(value):
+        return types.SimpleNamespace(kind=type(value))
 invalid:
   - |
     class Held:
@@ -32,3 +37,18 @@ invalid:
   - |
     def become(target, other):
         target.__class__ = other
+  - |
+    import yaml
+
+    def loader(resolvers):
+        return type("CoreLoader", (yaml.SafeLoader,), {"yaml_implicit_resolvers": resolvers})
+  - |
+    import types
+
+    def loader():
+        return types.new_class("CoreLoader", (Base,))
+  - |
+    from types import new_class
+
+    def loader():
+        return new_class("CoreLoader", (Base,))

@@ -1,13 +1,18 @@
 id: classes-are-named
 language: python
 severity: error
-message: "a class called through a lookup of a value's class, or swapped onto an object, is one the reader can't name"
-note: "call the class by its name, `Held(...)`"
+message: "a class called through a lookup of a value's class, swapped onto an object, or built at run time is one the reader can't name"
+note: "call the class by its name, `Held(...)`, and declare each class with a `class` statement"
 metadata:
   category: banned
 rule:
   any:
     - pattern: type($VALUE)($$$ARGUMENTS)
+    - pattern: type($NAME, $BASES, $NAMESPACE)
+    - kind: call
+      has:
+        field: function
+        regex: "^(types[.])?new_class$"
     - kind: call
       has:
         field: function

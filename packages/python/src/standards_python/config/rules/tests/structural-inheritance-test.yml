@@ -49,7 +49,113 @@ valid:
 
     class FrozenOrderedSet[T](OrderedSet[T]):
         pass
+  - |
+    import ast
+    from typing import final, override
+
+    @final
+    class CallCounter(ast.NodeVisitor):
+        @override
+        def visit_Call(self, node: ast.Call) -> None:
+            self.generic_visit(node)
+  - |
+    from typing import final, override
+    import yaml
+
+    @final
+    class CoreLoader(yaml.SafeLoader):
+        @override
+        def resolve(self, kind, value, implicit):
+            return super().resolve(kind, value, implicit)
+  - |
+    from typing import final, override
+    from yaml import SafeLoader
+
+    def loader():
+        @final
+        class CoreLoader(SafeLoader):
+            @override
+            def resolve(self, kind, value, implicit):
+                return super().resolve(kind, value, implicit)
+
+        return CoreLoader
 invalid:
+  - |
+    import ast
+    from typing import final, override
+
+    @final
+    class CallCounter(ast.NodeVisitor):
+        @override
+        def __init__(self) -> None:
+            super().__init__()
+
+        @override
+        def visit_Call(self, node: ast.Call) -> None:
+            self.generic_visit(node)
+  - |
+    import ast
+    from typing import final, override
+
+    @final
+    class CallCounter(ast.NodeVisitor):
+        calls: int
+
+        @override
+        def visit_Call(self, node: ast.Call) -> None:
+            self.generic_visit(node)
+  - |
+    import ast
+    from typing import final, override
+
+    @final
+    class CallCounter(ast.NodeVisitor):
+        @override
+        def visit_Call(self, node: ast.Call) -> None:
+            self.calls += 1
+  - |
+    import ast
+    from typing import final, override
+
+    @final
+    class CallCounter(ast.NodeVisitor):
+        @override
+        def visit_Call(self, node: ast.Call) -> None:
+            self.seen = node
+  - |
+    import ast
+    from typing import final
+
+    @final
+    class CallCounter(ast.NodeVisitor):
+        def visit_Call(self, node: ast.Call) -> None:
+            self.generic_visit(node)
+  - |
+    import ast
+    from typing import override
+
+    class CallCounter(ast.NodeVisitor):
+        @override
+        def visit_Call(self, node: ast.Call) -> None:
+            self.generic_visit(node)
+  - |
+    from typing import final, override
+
+    @final
+    class Counts(dict):
+        @override
+        def __missing__(self, key):
+            return 0
+  - |
+    from typing import final, override
+
+    class Exporter:
+        def render(self) -> bytes: ...
+
+    @final
+    class CsvExporter(Exporter):
+        @override
+        def render(self) -> bytes: ...
   - |
     class BaseExporter:
         def __init__(self, root: str) -> None:
