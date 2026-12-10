@@ -4,6 +4,7 @@ from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping
 
+from checks.base.exceptions import UNNAMED
 from checks.base.schema import (
     InvalidInputError,
     JsonValue,
@@ -436,6 +437,6 @@ def oxlint_validate(
     lines = FrozenList(
         f"{issue.path}: {issue.message}"
         for issue in issues
-        if not exceptions.covers(issue.rule, issue.path)
+        if not exceptions.covers(issue.rule, issue.path, UNNAMED)
     )
     return Outcome(lines, int(bool(lines)))

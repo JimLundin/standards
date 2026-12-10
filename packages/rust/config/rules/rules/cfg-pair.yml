@@ -10,24 +10,12 @@ utils:
       kind: attribute
       has: { nthChild: 1, regex: ^cfg$ }
       not: { has: { field: arguments, regex: ^\(\s*test\s*\)$ } }
-  type-name:
-    any:
-      - kind: type_identifier
-        pattern: $NAME
-      - kind: scoped_type_identifier
-        has: { field: name, pattern: $NAME }
-      - kind: generic_type
-        has:
-          field: type
-          any:
-            - { kind: type_identifier, pattern: $NAME }
-            - { kind: scoped_type_identifier, has: { field: name, pattern: $NAME } }
   named-fn:
     kind: function_item
     has: { field: name, pattern: $NAME }
   named-impl:
     kind: impl_item
-    has: { field: type, matches: type-name }
+    has: { stopBy: { kind: declaration_list }, matches: impl-type-name, pattern: $NAME }
   pairs-fn:
     matches: cfg-item
     not: { pattern: $CFG }

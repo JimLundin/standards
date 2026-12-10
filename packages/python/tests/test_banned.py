@@ -2,6 +2,7 @@ from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping
 
+from checks.base.ast_grep import ITEM
 from checks.base.exceptions import RULES
 from ordered.types import FrozenList
 from standards_testkit.helpers import entry, load
@@ -23,7 +24,10 @@ def fields(
 ) -> Mapping[str, object]:
     return {
         "file": path,
-        "range": {"start": {"line": line, "column": 4}},
+        "range": {
+            "start": {"line": line, "column": 4},
+            "end": {"line": line, "column": 9},
+        },
         "ruleId": rule,
         "severity": severity,
         "message": MESSAGE,
@@ -144,7 +148,7 @@ def test_a_rule_exception_needs_a_finding_at_the_file_threshold() -> None:
 
 def item(name: str, start: int, end: int) -> str:
     return dumps({
-        "file": "src/a.py",
+        **fields("src/a.py", start, ITEM),
         "range": {
             "start": {"line": start, "column": 0},
             "end": {"line": end, "column": 8},

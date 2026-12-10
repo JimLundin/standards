@@ -1380,7 +1380,10 @@ def test_unused_public_reports_the_planted_items_of_a_real_workspace(
 def test_rules_reports_each_match_with_its_rules_note(cargo: Cargo) -> None:
     match = {
         "file": "core/src/lib.rs",
-        "range": {"start": {"line": 0, "column": 0}},
+        "range": {
+            "start": {"line": 0, "column": 0},
+            "end": {"line": 0, "column": 5},
+        },
         "ruleId": "pub-field-private-struct",
         "message": "reaches no further",
         "note": "drop the `pub`",

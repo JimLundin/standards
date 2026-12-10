@@ -563,8 +563,10 @@ def ast_grep_cli(context: Context) -> FrozenList[str]:
     ))
 
 
-def scan_report(context: Context, number: int, scan: Scan) -> str:
-    output = Path(context.logs, f"ast-grep-{number}.jsonl")
+def scan_report(
+    context: Context, name: str, scan: Scan, selected: Sequence[str]
+) -> str:
+    output = Path(context.logs, f"ast-grep-{name}.jsonl")
     status = captured(
         context,
         (
@@ -572,6 +574,7 @@ def scan_report(context: Context, number: int, scan: Scan) -> str:
             "scan",
             "--config",
             scan.config,
+            *selected,
             "--json=stream",
             "--include-metadata",
             "--",
@@ -586,33 +589,32 @@ def scan_report(context: Context, number: int, scan: Scan) -> str:
 
 def ast_grep_report(context: Context, scans: Sequence[Scan]) -> str:
     return "".join(
-        scan_report(context, number, scan)
+        scan_report(context, str(number), scan, ast_grep.WITHOUT_ITEMS)
         for number, scan in enumerate(scans)
         if scan.files
     )
 
 
-def item_report(context: Context, files: Sequence[str]) -> str:
-    named = ast_grep.named_files(files, exceptions_at(context.project))
-    if not named:
-        return ""
-    output = Path(context.logs, "ast-grep-items.jsonl")
-    status = captured(
-        context,
-        (
-            *ast_grep_cli(context),
-            "scan",
-            "--inline-rules",
-            ast_grep.ITEM_RULES,
-            "--json=stream",
-            "--",
-            *named,
-        ),
-        str(output),
-        log_of(context, RULES),
+def names_items(scan: Scan) -> bool:
+    return (
+        Path(scan.config)
+        .parent.joinpath("rules", f"{ast_grep.ITEM}.yml")
+        .is_file()
     )
-    ensured(FAILED, condition=started(status, NO_UVX) <= 1)
-    return logged_text(output.as_posix())
+
+
+def item_report(context: Context, scans: Sequence[Scan]) -> str:
+    exceptions = exceptions_at(context.project)
+    named = FrozenList(
+        Scan(scan.config, ast_grep.named_files(scan.files, exceptions))
+        for scan in scans
+        if names_items(scan)
+    )
+    return "".join(
+        scan_report(context, f"items-{number}", scan, ast_grep.ONLY_ITEMS)
+        for number, scan in enumerate(named)
+        if scan.files
+    )
 
 
 @stopping
@@ -628,7 +630,7 @@ def scanned(scans: Scans, context: Context, _: Sequence[str]) -> Verdict:
             for scan in found
             for rule in Path(scan.config).parent.glob("rules/*.yml")
         ),
-        item_report(context, files),
+        item_report(context, found),
     )
     return ruled(
         context,

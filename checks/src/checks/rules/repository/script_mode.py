@@ -13,7 +13,7 @@ from ordered.types import (
 )
 
 from checks.base import ast_grep
-from checks.base.exceptions import MODE, SHELL_SCRIPT, YAML_CONFIG
+from checks.base.exceptions import MODE, SHELL_SCRIPT, UNNAMED, YAML_CONFIG
 from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Finding as Reported
 lazy from checks.base.exceptions import Exceptions, Issue
@@ -180,17 +180,17 @@ def checked(modes: Modes, exceptions: Exceptions) -> Outcome:
                     path,
                 )
                 for path in staged | unstaged
-                if not exceptions.covers(MODE, path)
+                if not exceptions.covers(MODE, path, UNNAMED)
             ),
             *(
                 Reported(SHELL_SCRIPT, SHELL_ADVICE, path)
                 for path in shells
-                if not exceptions.covers(SHELL_SCRIPT, path)
+                if not exceptions.covers(SHELL_SCRIPT, path, UNNAMED)
             ),
             *(
                 Reported(YAML_CONFIG, YAML_ADVICE, path)
                 for path in yamls
-                if not exceptions.covers(YAML_CONFIG, path)
+                if not exceptions.covers(YAML_CONFIG, path, UNNAMED)
             ),
         )),
         stale(exceptions, MODE, staged | unstaged)

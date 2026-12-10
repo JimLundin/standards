@@ -10,6 +10,7 @@ from standards_testkit.helpers import entry, load
 
 from checks.base.catalog import Rule, catalog, validate
 from checks.base.exceptions import (
+    UNNAMED,
     ExceptionDocument,
     ExceptionEntry,
     Exceptions,
@@ -56,7 +57,7 @@ def exceptions_for(excepted: str) -> Exceptions:
 def test_an_exception_covers_its_rule_in_matching_paths(
     excepted: str, rule: str, path: str
 ) -> None:
-    assert exceptions_for(excepted).covers(rule, path)
+    assert exceptions_for(excepted).covers(rule, path, UNNAMED)
 
 
 @pytest.mark.parametrize(
@@ -80,7 +81,7 @@ def test_an_exception_covers_its_rule_in_matching_paths(
 def test_an_exception_leaves_other_rules_and_paths(
     excepted: str, rule: str, path: str
 ) -> None:
-    assert not exceptions_for(excepted).covers(rule, path)
+    assert not exceptions_for(excepted).covers(rule, path, UNNAMED)
 
 
 def parse_entry(index: int, fields: TomlValue) -> ExceptionEntry | Issue:
@@ -260,22 +261,30 @@ def test_typed_findings_match_only_the_named_function_or_the_file() -> None:
         + entry("src/file_wide.py", "STR002")
         + entry("src/matcher.py", "for-range-len")
     )
-    assert loaded.covers(StructureKey("STR001", "C.method"), "src/qualified.py")
-    assert not loaded.covers(
-        StructureKey("STR001", "C.method.inner"), "src/qualified.py"
+    assert loaded.covers(
+        StructureKey("STR001", "C.method"), "src/qualified.py", UNNAMED
     )
     assert not loaded.covers(
-        StructureKey("STR002", "C.method"), "src/qualified.py"
+        StructureKey("STR001", "C.method.inner"), "src/qualified.py", UNNAMED
     )
-    assert loaded.covers(StructureKey("STR002", "f"), "src/file_wide.py")
-    assert loaded.covers(StructureKey("STR002", "f.inner"), "src/file_wide.py")
-    assert not loaded.covers(StructureKey("STR002", "f"), "src/other.py")
-    assert loaded.covers(RuleKey("for-range-len"), "src/matcher.py")
-    assert not loaded.covers(RuleKey("other-rule"), "src/matcher.py")
+    assert not loaded.covers(
+        StructureKey("STR002", "C.method"), "src/qualified.py", UNNAMED
+    )
+    assert loaded.covers(
+        StructureKey("STR002", "f"), "src/file_wide.py", UNNAMED
+    )
+    assert loaded.covers(
+        StructureKey("STR002", "f.inner"), "src/file_wide.py", UNNAMED
+    )
+    assert not loaded.covers(
+        StructureKey("STR002", "f"), "src/other.py", UNNAMED
+    )
+    assert loaded.covers(RuleKey("for-range-len"), "src/matcher.py", UNNAMED)
+    assert not loaded.covers(RuleKey("other-rule"), "src/matcher.py", UNNAMED)
 
 
 def test_unparseable_structure_finding_does_not_match_file_wide_rule() -> None:
-    assert not exceptions_for("STR001").covers("STR001:", "src/a.py")
+    assert not exceptions_for("STR001").covers("STR001:", "src/a.py", UNNAMED)
 
 
 def test_every_malformed_entry_is_a_problem() -> None:
@@ -319,9 +328,9 @@ def test_names_over_a_typescript_file_are_refused_with_the_fix() -> None:
         Issue(
             "exceptions.toml (src/*, unused)",
             (
-                "names items, which only Python's unused checks and knip's"
-                " package.json checks read, and its path covers `src/b.ts`;"
-                " fix: narrow the path to Python files or one package.json, or"
+                "names items, which `unused` reads only in Python files and"
+                " one package.json, and its path covers `src/b.ts`; fix:"
+                " narrow the path to Python files or one package.json, or"
                 " remove `names`"
             ),
         ),

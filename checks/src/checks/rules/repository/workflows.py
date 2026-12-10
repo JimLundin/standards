@@ -5,6 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict
 
+from checks.base.exceptions import UNNAMED
 from checks.base.schema import Records, Schema, Wanted, accepted, decoded
 from checks.base.stale import Finding, issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
@@ -112,10 +113,12 @@ def run(
     kept = FrozenList(
         error
         for error in parsed
-        if not exceptions.covers(rule_of(error), error.filepath)
+        if not exceptions.covers(rule_of(error), error.filepath, UNNAMED)
     )
     unexcepted = FrozenList(
-        step for step in steps if not exceptions.covers(step.rule, step.path)
+        step
+        for step in steps
+        if not exceptions.covers(step.rule, step.path, UNNAMED)
     )
     lines = FrozenList((
         *map(reported, kept),

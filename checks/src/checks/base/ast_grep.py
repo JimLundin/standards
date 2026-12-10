@@ -6,7 +6,14 @@ lazy from collections.abc import Container, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
-from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
+from checks.base.schema import (
+    InvalidInputError,
+    JsonValue,
+    Records,
+    Schema,
+    Wanted,
+    accepted,
+)
 from checks.base.stale import Finding as Evidence
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding, Outcome, matches, posix, required
@@ -14,7 +21,7 @@ lazy from checks.base.exceptions import Exceptions
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, order=True)
 class Position:
     line: int
     column: int
@@ -23,12 +30,6 @@ class Position:
 @final
 @dataclass(frozen=True, slots=True)
 class Span:
-    start: Position
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class Extent:
     start: Position
     end: Position
 
@@ -45,33 +46,26 @@ class Metadata:
     min_file_count: int = 0
 
 
+class Bound(TypedDict, extra_items=JsonValue):
+    NAME: NotRequired[Captured]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Captures:
+    single: Bound
+
+
 class AstGrepRecord(TypedDict, extra_items=JsonValue):
     file: str
     range: Span
     ruleId: str
     message: str
+    metaVariables: NotRequired[Captures]
     note: NotRequired[str | None]
     severity: NotRequired[str]
     replacement: NotRequired[str]
     metadata: NotRequired[Metadata]
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class ItemBound:
-    NAME: Captured
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class ItemCaptures:
-    single: ItemBound
-
-
-class ItemRecord(TypedDict, extra_items=JsonValue):
-    file: str
-    range: Extent
-    metaVariables: ItemCaptures
 
 
 @final
@@ -90,8 +84,7 @@ class Match:
 @dataclass(frozen=True, slots=True)
 class Item:
     path: str
-    start: tuple[int, int]
-    end: tuple[int, int]
+    span: Span
     name: str
 
 
@@ -105,82 +98,9 @@ class Scanned:
 
 
 AST_GREP_RECORD: Final[Schema[AstGrepRecord]] = Schema("AstGrepRecord")
-ITEM_RECORD: Final[Schema[ItemRecord]] = Schema("ItemRecord")
-SHARED_ITEMS: Final = """\
-id: standards-item
-language: rust
-severity: hint
-message: item
-rule:
-  any:
-    - kind: function_item
-    - kind: function_signature_item
-    - kind: struct_item
-    - kind: enum_item
-    - kind: union_item
-    - kind: trait_item
-    - kind: mod_item
-    - kind: const_item
-    - kind: static_item
-    - kind: type_item
-    - kind: macro_definition
-  has: { field: name, pattern: $NAME }
----
-id: standards-item
-language: rust
-severity: hint
-message: item
-utils:
-  path-name:
-    any:
-      - { kind: type_identifier, pattern: $NAME }
-      - kind: scoped_type_identifier
-        has: { field: name, pattern: $NAME }
-  type-name:
-    any:
-      - matches: path-name
-      - kind: generic_type
-        has: { field: type, matches: path-name }
-rule:
-  any:
-    - kind: impl_item
-      has: { field: type, matches: type-name }
-    - matches: type-name
-      inside: { kind: impl_item, field: trait }
----
-id: standards-item
-language: python
-severity: hint
-message: item
-rule:
-  any:
-    - kind: function_definition
-    - kind: class_definition
-  has: { field: name, pattern: $NAME }
-"""
-TYPESCRIPT_ITEMS: Final = """\
-severity: hint
-message: item
-rule:
-  any:
-    - kind: function_declaration
-    - kind: generator_function_declaration
-    - kind: class_declaration
-    - kind: abstract_class_declaration
-    - kind: method_definition
-    - kind: interface_declaration
-    - kind: type_alias_declaration
-    - kind: enum_declaration
-    - kind: variable_declarator
-      has:
-        field: value
-        any: [{ kind: arrow_function }, { kind: function_expression }]
-  has: { field: name, pattern: $NAME }
-"""
-ITEM_RULES: Final = SHARED_ITEMS + "".join(
-    f"---\nid: standards-item\nlanguage: {language}\n{TYPESCRIPT_ITEMS}"
-    for language in ("typescript", "tsx")
-)
+ITEM: Final = "item"
+WITHOUT_ITEMS: Final = FrozenList((f"--off={ITEM}",))
+ONLY_ITEMS: Final = FrozenList(("--filter", f"^{ITEM}$"))
 CONFIGS: Final = FrozenOrderedSet(("sgconfig.yml", "sgconfig.yaml"))
 
 
@@ -254,10 +174,10 @@ def fixed(message: str, note: str | None) -> str:
 
 
 def parse_match(record: AstGrepRecord) -> Match:
-    start = record.get("range").start
+    start = counted(record.get("range").start)
     return Match(
         posix(record.get("file")),
-        start.line + 1,
+        start.line,
         start.column,
         record.get("ruleId"),
         fixed(record.get("message"), record.get("note")),
@@ -278,36 +198,52 @@ def named_files(
     )
 
 
-def parse_item(record: ItemRecord) -> Item:
-    extent = record.get("range")
-    return Item(
-        posix(record.get("file")),
-        (extent.start.line, extent.start.column),
-        (extent.end.line, extent.end.column),
-        record.get("metaVariables").single.NAME.text,
-    )
+@final
+class UnnamedItemError(InvalidInputError):
+    def __init__(self, origin: str) -> None:
+        super().__init__("the item binds no $NAME", origin)
+
+
+def counted(position: Position) -> Position:
+    return Position(position.line + 1, position.column)
+
+
+def parse_item(record: AstGrepRecord, origin: str) -> Item:
+    span = record.get("range")
+    match record.get("metaVariables", Captures(Bound())).single:
+        case {"NAME": Captured(text=name)}:
+            return Item(
+                posix(record.get("file")),
+                Span(counted(span.start), counted(span.end)),
+                name,
+            )
+        case _:
+            raise UnnamedItemError(origin)
+
+
+def item_at(records: Records, number: int, line: str) -> Item:
+    origin = f"item line {number}"
+    return parse_item(accepted(records, AST_GREP_RECORD, line, origin), origin)
 
 
 def items_of(report: str, records: Records) -> FrozenList[Item]:
     return FrozenList(
         sorted(
             (
-                parse_item(
-                    accepted(records, ITEM_RECORD, line, f"item line {number}")
-                )
+                item_at(records, number, line)
                 for number, line in numbered(report)
             ),
-            key=lambda item: (item.path, item.start),
+            key=lambda item: (item.path, item.span.start),
         )
     )
 
 
 def item_name(match: Match, items: Sequence[Item]) -> str:
-    start = (match.line - 1, match.column)
+    start = Position(match.line, match.column)
     return ".".join(
         item.name
         for item in items
-        if item.path == match.path and item.start <= start <= item.end
+        if item.path == match.path and item.span.start <= start <= item.span.end
     )
 
 
@@ -320,10 +256,10 @@ def numbered(report: str) -> FrozenList[tuple[int, str]]:
 
 
 def wanted(report: str, items: str = "") -> FrozenList[Wanted]:
-    return FrozenList((
-        *(Wanted(AST_GREP_RECORD, line) for _, line in numbered(report)),
-        *(Wanted(ITEM_RECORD, line) for _, line in numbered(items)),
-    ))
+    return FrozenList(
+        Wanted(AST_GREP_RECORD, line)
+        for _, line in (*numbered(report), *numbered(items))
+    )
 
 
 def parsed(report: str, records: Records) -> FrozenList[Match]:

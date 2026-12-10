@@ -3,12 +3,7 @@ lazy from collections.abc import Callable, Sequence
 
 from ordered.types import FrozenOrderedDict
 
-from checks.base.ast_grep import (
-    AST_GREP_RECORD,
-    ITEM_RECORD,
-    AstGrepRecord,
-    ItemRecord,
-)
+from checks.base.ast_grep import AST_GREP_RECORD, AstGrepRecord
 from checks.base.exceptions import (
     EXCEPTION_DOCUMENT,
     RULE_DEFINITION,
@@ -40,7 +35,6 @@ KINDS: Final[Kinds] = FrozenOrderedDict((
     declared(ACTIONLINT_ERROR, ActionlintError),
     declared(AST_GREP_RECORD, AstGrepRecord),
     declared(EXCEPTION_DOCUMENT, ExceptionDocument),
-    declared(ITEM_RECORD, ItemRecord),
     declared(JSON_TABLE, dict[str, JsonValue]),
     declared(JSONC_TABLE, dict[str, JsonValue]),
     declared(RULE_DEFINITION, RuleDefinition),

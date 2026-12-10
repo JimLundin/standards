@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
+from checks.base.exceptions import UNNAMED
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding as Reported
@@ -156,7 +157,7 @@ def run(
             for finding in sorted(
                 findings, key=lambda f: (f.path, f.line, f.message)
             )
-            if not exceptions.covers(finding.rule, finding.path)
+            if not exceptions.covers(finding.rule, finding.path, UNNAMED)
         ),
         stale,
     )

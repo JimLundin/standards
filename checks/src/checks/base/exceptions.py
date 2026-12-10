@@ -22,6 +22,7 @@ from checks.base.values import matches, within
 EXCEPTIONS: Final = "exceptions.toml"
 FIELDS: Final = FrozenOrderedSet(("path", "rule", "reason"))
 NAMES: Final = "names"
+UNNAMED: Final = ""
 FLAKY: Final = "flaky"
 MUTATION: Final = "mutation"
 COMMENT: Final = "comment"
@@ -148,7 +149,7 @@ class ExceptionEntry:
     reason: str
     names: FrozenList[str] = field(default_factory=FrozenList)
 
-    def covers(self, rule: ExceptionKey, path: str, name: str = "") -> bool:
+    def covers(self, rule: ExceptionKey, path: str, name: str) -> bool:
         return (
             rule_covers(self.rule, rule)
             and matches(path, self.path)
@@ -171,7 +172,7 @@ class Exceptions:
     entries: FrozenList[ExceptionEntry]
     problems: FrozenList[Issue]
 
-    def covers(self, rule: ExceptionKey, path: str, name: str = "") -> bool:
+    def covers(self, rule: ExceptionKey, path: str, name: str) -> bool:
         return any(entry.covers(rule, path, name) for entry in self.entries)
 
     def paths(self, rule: str) -> FrozenList[str]:

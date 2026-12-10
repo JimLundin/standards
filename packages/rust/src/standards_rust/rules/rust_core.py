@@ -3,6 +3,7 @@ from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
+from checks.base.exceptions import UNNAMED
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Outcome, normalized, text
@@ -206,7 +207,7 @@ def run(
                 dict.fromkeys(findings),
                 key=lambda f: (f.path, f.line, f.message),
             )
-            if not exceptions.covers(finding.rule, finding.path)
+            if not exceptions.covers(finding.rule, finding.path, UNNAMED)
         ),
         stale,
         f"no_std: {names}" if names else "no libraries",

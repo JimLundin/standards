@@ -42,10 +42,32 @@ def test_names_over_a_typescript_file_are_refused_with_the_fix() -> None:
         Issue(
             "exceptions.toml (src/*, unused)",
             (
-                "names items, which only Python's unused checks and knip's"
-                " package.json checks read, and its path covers `src/b.ts`;"
-                " fix: narrow the path to Python files or one package.json, or"
+                "names items, which `unused` reads only in Python files and"
+                " one package.json, and its path covers `src/b.ts`; fix:"
+                " narrow the path to Python files or one package.json, or"
                 " remove `names`"
+            ),
+        ),
+    )
+
+
+def test_names_on_a_rule_whose_findings_carry_no_item_are_refused() -> None:
+    exceptions = load(
+        entry("src/a.py", "E501")
+        + 'names = ["f"]\n'
+        + entry("src/a.py", "for-range-len")
+        + 'names = ["f"]\n'
+        + entry("src/a.py", "unused")
+        + 'names = ["f"]\n'
+    )
+    defined = (RuleKey("for-range-len"),)
+    issues = validate(PYTHON_RULES, exceptions, ("src/a.py",), (), defined)
+    assert issues == (
+        Issue(
+            "exceptions.toml (src/a.py, E501)",
+            (
+                "names items, but only ast-grep rules and `unused` name the"
+                " item of a finding; fix: remove `names`"
             ),
         ),
     )

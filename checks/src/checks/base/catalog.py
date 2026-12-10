@@ -34,6 +34,7 @@ from checks.base.values import matches
 WORKFLOWS: Final = regex(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
 DRIFT: Final = regex(r"drift:.*", DOTALL)
 UNPATHED: Final = FrozenOrderedSet(("drift", FLAKY))
+NAMING: Final = FrozenOrderedSet((RULES, UNUSED))
 KNIP_PATTERN: Final = regex(r"[*+\\(|{^$]")
 
 
@@ -149,6 +150,31 @@ def rule_problem(
     return ""
 
 
+def names_problem(
+    entry: ExceptionEntry, rule_kind: str, matched: Sequence[str]
+) -> str:
+    if not entry.names:
+        return ""
+    if rule_kind not in NAMING:
+        return (
+            "names items, but only ast-grep rules and `unused` name the item"
+            " of a finding; fix: remove `names`"
+        )
+    typescript = next(
+        (file for file in matched if language_of(file) == "typescript"), None
+    )
+    if entry.rule == UNUSED and typescript is not None:
+        return (
+            "names items, which `unused` reads only in Python files and one"
+            f" package.json, and its path covers `{typescript}`; fix: narrow"
+            " the path to Python files or one package.json, or remove `names`"
+        )
+    manifests = FrozenList(
+        file for file in matched if PurePosixPath(file).name == MANIFEST
+    )
+    return manifest_names(entry, manifests) if manifests else ""
+
+
 def invalidity(
     catalog: Catalog,
     entry: ExceptionEntry,
@@ -165,21 +191,8 @@ def invalidity(
             "path matches no tracked file; fix: point the path at a tracked"
             " file, or remove the entry"
         )
-    typescript = next(
-        (file for file in matched if language_of(file) == "typescript"), None
-    )
-    if entry.names and entry.rule == UNUSED and typescript is not None:
-        return (
-            "names items, which only Python's unused checks and knip's"
-            f" package.json checks read, and its path covers `{typescript}`;"
-            " fix: narrow the path to Python files or one package.json, or"
-            " remove `names`"
-        )
-    manifests = FrozenList(
-        file for file in matched if PurePosixPath(file).name == MANIFEST
-    )
-    if entry.names and manifests:
-        return manifest_names(entry, manifests)
+    if problem := names_problem(entry, rule_kind, matched):
+        return problem
     if rule_kind == "attribute" and not any(
         (file, entry.rule) in attributes for file in matched
     ):
