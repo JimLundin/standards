@@ -24,7 +24,6 @@ from standards_testkit.recordings import (
 )
 from standards_testkit.worktrees import repository, write
 
-VERSIONS: Final = PINS
 CASE: Final = Case(
     rule="F401",
     unit="lint",
@@ -62,7 +61,7 @@ def test_a_recording_gives_each_output_with_its_status(tmp_path: Path) -> None:
 def test_only_a_recording_made_with_another_version_is_stale(
     tmp_path: Path,
 ) -> None:
-    pinned = VERSIONS.get("OXLINT", "")
+    pinned = PINS.OXLINT
     write(
         tmp_path,
         files=FrozenOrderedDict({
@@ -73,7 +72,7 @@ def test_only_a_recording_made_with_another_version_is_stale(
 
     message = f"tools.env pins OXLINT={pinned}; fix: run rec"
 
-    assert stale(tmp_path, versions=VERSIONS, command="rec") == (
+    assert stale(tmp_path, versions=PINS, command="rec") == (
         f"old.json: recorded with OXLINT=0.1, but {message}",
     )
 
@@ -160,7 +159,7 @@ def test_recording_a_case_keeps_its_outputs_with_the_pinned_versions(
     assert names == ("unused-import",)
     assert prepared.seen() == (tmp_path / "s/unused-import/project",)
     assert decoded((work / "unused-import.json").read_text()) == Recording(
-        tools=FrozenOrderedDict({"RUFF": VERSIONS.get("RUFF", "")}),
+        tools=FrozenOrderedDict({"RUFF": PINS.RUFF}),
         outputs=FrozenOrderedDict({
             "ruff.json": Output(status=1, text="/project/src/a.py lint")
         }),

@@ -402,7 +402,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
 def test_the_toolchain_is_the_node_pin_whatever_is_installed(
     tools: Path,
 ) -> None:
-    pinned = f"v{PINS.get('NODE')}"
+    pinned = f"v{PINS.NODE}"
     assert LANGUAGE.toolchain(given(tools)) == pinned
     generated = LANGUAGE.generated(given(tools))
     assert generated is not None
@@ -572,9 +572,7 @@ def test_types_reports_the_errors_effect_tsgo_found(tools: Path) -> None:
     )
     (call,) = calls(tools)
     config = tools.parent / "logs/tsconfig.json"
-    assert call.endswith(
-        f" tsc@{PINS.get('TYPESCRIPT')} -p {config.as_posix()}"
-    )
+    assert call.endswith(f" tsc@{PINS.TYPESCRIPT} -p {config.as_posix()}")
     real = tools.resolve().as_posix()
     merged = config.read_text(encoding="utf-8")
     assert decode_json(
@@ -609,8 +607,8 @@ def test_each_unit_that_needs_node_is_skipped_with_a_fix_without_it(
     for check in checks:
         verdict = ran(nowhere(tools), check, FrozenList())
         assert verdict == NO_NODE
-    assert NO_NODE.reason
-    assert_names_the_fix(f"{NO_NODE.reason}; fix: {NO_NODE.fix}")
+    assert NO_NODE.reason is not None
+    assert_names_the_fix(f"{NO_NODE.reason.text}; fix: {NO_NODE.reason.fix}")
 
 
 def test_exceptions_read_the_oxlint_configs_a_project_config_resolves_to(
@@ -1434,7 +1432,8 @@ def test_mutation_is_declared_skipped_without_a_package_manifest(
     node = Node()
     assert unit(given(npx, node), "mutation").run == NO_MANIFEST
     assert NO_MANIFEST.status == "skipped"
-    assert NO_MANIFEST.fix is None
+    assert NO_MANIFEST.reason is not None
+    assert NO_MANIFEST.reason.fix is None
     assert not npx_calls(npx)
 
 
@@ -1449,7 +1448,10 @@ def test_tests_and_mutation_skip_naming_the_fix_without_their_tools(
     for check, skipped in expected.items():
         assert ran(given(npx, node), check, FrozenList()) == skipped
         assert skipped.status == "skipped"
-        assert_names_the_fix(f"{skipped.reason}; fix: {skipped.fix}")
+        assert skipped.reason is not None
+        assert_names_the_fix(
+            f"{skipped.reason.text}; fix: {skipped.reason.fix}"
+        )
     assert not npx_calls(npx)
     write(
         npx,

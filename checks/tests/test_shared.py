@@ -24,7 +24,7 @@ from standards_testkit.worktrees import repository, tracked, write
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import File, listed, project_ignored
 from checks.base.schema import Malformed
-from checks.base.values import Outcome, Verdict
+from checks.base.values import Outcome, Reason, Verdict
 from checks.gates.shared import (
     accepted,
     duplication,
@@ -180,7 +180,8 @@ def test_a_project_without_workflows_skips_the_workflows_unit(
     write(root, files=FrozenOrderedDict({".github/dependabot.yml": ""}))
     unit = workflow(context(root))
     assert unit.run == Verdict(
-        status="skipped", reason="no workflows in .github/workflows"
+        status="skipped",
+        reason=Reason(text="no workflows in .github/workflows"),
     )
     assert (unit.check, unit.scope) == ("workflows", "project")
     assert unit.tools == ("ACTIONLINT", "SHELLCHECK")
@@ -220,8 +221,8 @@ def test_workflows_runs_the_pinned_actionlint_over_the_workflows(
 ) -> None:
     given = linting(uvx)
     assert ran(workflow(given), given=given) == Verdict(status="passed")
-    actionlint = PINS.get("ACTIONLINT")
-    shellcheck = PINS.get("SHELLCHECK")
+    actionlint = PINS.ACTIONLINT
+    shellcheck = PINS.SHELLCHECK
     config = Path(given.logs, "actionlint.yaml")
     assert not config.read_bytes()
     linted = (
@@ -282,10 +283,11 @@ def test_workflows_reports_invalid_actionlint_output(uvx: Path) -> None:
 
 def test_workflows_fails_naming_the_tool_it_could_not_fetch(uvx: Path) -> None:
     given = linting(uvx, fetch=1)
-    pin = PINS.get("ACTIONLINT")
+    pin = PINS.ACTIONLINT
     source = f"https://pypi.org/project/actionlint-py/{pin}/"
     assert ran(workflow(given), given=given) == Verdict(
-        status="failed", reason=f"actionlint {pin} not fetched from {source}"
+        status="failed",
+        reason=Reason(text=f"actionlint {pin} not fetched from {source}"),
     )
     assert len(log(given, check="workflows").splitlines()) == 1
 
@@ -293,7 +295,8 @@ def test_workflows_fails_naming_the_tool_it_could_not_fetch(uvx: Path) -> None:
 def test_workflows_is_skipped_on_a_machine_without_uvx(uvx: Path) -> None:
     given = linting(uvx, fetch=NOT_STARTED)
     assert ran(workflow(given), given=given) == Verdict(
-        status="skipped", reason="uvx not installed", fix="install uvx"
+        status="skipped",
+        reason=Reason(text="uvx not installed", fix="install uvx"),
     )
 
 
@@ -401,7 +404,7 @@ def test_the_document_and_mode_units_need_a_git_worktree(
         files=FrozenOrderedDict({"README.md": "[gone](gone.md)\n"}),
     )
     given = replace(context(tmp_path / "work"), snapshot=None)
-    skipped = Verdict(status="skipped", reason="no Git worktree")
+    skipped = Verdict(status="skipped", reason=Reason(text="no Git worktree"))
     for unit in (
         repository_unit("doc-links", given),
         repository_unit("glossary", given),
@@ -546,7 +549,7 @@ def test_mode_reports_exceptions_that_are_not_utf8(root: Path) -> None:
 
 def test_duplication_runs_over_the_whole_project(root: Path) -> None:
     given = context(root)
-    pin = PINS.get("JSCPD")
+    pin = PINS.JSCPD
     whole = duplication(given, formats="python")
     assert (whole.check, whole.scope) == ("duplication", "project")
     assert whole.run == Command(
@@ -883,11 +886,11 @@ def test_parts_keys_each_language_by_the_part_folder_that_holds_it(
     assert read(after, unit) != read(before, unit)
     bare = replace(after, snapshot=None)
     assert repository_unit("parts", bare).run == Verdict(
-        status="skipped", reason="no Git worktree"
+        status="skipped", reason=Reason(text="no Git worktree")
     )
     assert read(bare, unit) is None
     assert ran(unit, given=bare) == Verdict(
-        status="skipped", reason="no Git worktree"
+        status="skipped", reason=Reason(text="no Git worktree")
     )
 
 
@@ -1188,7 +1191,7 @@ def test_rule_cases_test_the_selected_rules_of_each_config(root: Path) -> None:
     assert ran(unit, given=given, selected=chosen) == Verdict(
         status="failed", passed=FrozenList(chosen[:2])
     )
-    pinned = f"-q --from ast-grep-cli=={PINS.get('AST_GREP')} ast-grep test"
+    pinned = f"-q --from ast-grep-cli=={PINS.AST_GREP} ast-grep test"
     tested = f"{pinned} --config {{}}/sgconfig.yml --skip-snapshot-tests"
     assert log(given, check="rule-cases").splitlines() == [
         f"{tested.format('a')} --filter ^(?:x\\.y|w)$",
@@ -1199,7 +1202,8 @@ def test_rule_cases_test_the_selected_rules_of_each_config(root: Path) -> None:
     )
     missing = context(root, tools=faked(printed(status=NOT_STARTED)))
     assert ran(unit, given=missing, selected=chosen) == Verdict(
-        status="skipped", reason="uvx not installed", fix="install uvx"
+        status="skipped",
+        reason=Reason(text="uvx not installed", fix="install uvx"),
     )
 
 

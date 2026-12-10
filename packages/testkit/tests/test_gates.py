@@ -3,7 +3,7 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import Verdict
+from checks.base.values import Reason, Verdict
 from checks.plan.declaration import Command, Context, Finished, Invocation, Unit
 from checks.plan.tools import Tool
 from checks.runtime.git import worktree
@@ -19,7 +19,7 @@ from standards_testkit.gates import (
     recorded,
     shell,
 )
-from standards_testkit.helpers import PINS, STANDARDS, ok
+from standards_testkit.helpers import NO_ENVIRONMENT, PINS, STANDARDS, ok
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, write
 
@@ -31,7 +31,8 @@ def work(tmp_path: Path) -> Path:
 
 def selected(given: Context, *, selected: Sequence[str]) -> Verdict:
     return Verdict(
-        status="passed", reason=f"{given.project} {','.join(selected)}"
+        status="passed",
+        reason=Reason(text=f"{given.project} {','.join(selected)}"),
     )
 
 
@@ -55,15 +56,17 @@ def test_running_a_unit_returns_its_verdict_or_runs_its_step(
     work: Path,
 ) -> None:
     given = context(work)
-    skipped = Verdict(status="skipped", reason="no tool")
+    skipped = Verdict(status="skipped", reason=Reason(text="no tool"))
     assert (
         ran(Unit(check="a", scope="project", run=skipped), given=given)
         == skipped
     )
     step = Unit(check="b", scope="packages", run=selected)
-    assert ran(step, given=given) == Verdict(status="passed", reason=f"{work} ")
+    assert ran(step, given=given) == Verdict(
+        status="passed", reason=Reason(text=f"{work} ")
+    )
     assert ran(step, given=given, selected=("x", "y")) == Verdict(
-        status="passed", reason=f"{work} x,y"
+        status="passed", reason=Reason(text=f"{work} x,y")
     )
 
 
@@ -94,9 +97,7 @@ def test_recorded_lines_are_read_beside_the_project(work: Path) -> None:
 
 def test_printed_answers_with_the_text_on_stderr_and_the_status() -> None:
     done = printed("it's", status=3)(
-        Invocation(
-            argv=FrozenList(("x",)), cwd="/", env=FrozenOrderedDict(PINS)
-        )
+        Invocation(argv=FrozenList(("x",)), cwd="/", env=NO_ENVIRONMENT)
     )
     assert done == Finished(status=3, stdout=b"", stderr=b"it's")
 
@@ -108,7 +109,7 @@ def test_faked_tools_locate_every_program_but_the_missing() -> None:
 
 
 def test_at_pins_every_tool_reports_the_pinned_versions(tmp_path: Path) -> None:
-    versions = PINS.values()
+    versions = PINS.versions().values()
     probed = Tool(
         pin="UV", version=FrozenList(("anything", "--version")), install=""
     )

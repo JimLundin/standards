@@ -38,7 +38,7 @@ def printed(text: str = "", *, status: int = 0) -> Faked:
     return lambda _: Finished(status=status, stderr=text.encode())
 
 
-AT_PINS: Final = faked(printed(" ".join(PINS.values())))
+AT_PINS: Final = faked(printed(" ".join(PINS.versions().values())))
 
 
 def context(

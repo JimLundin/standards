@@ -16,9 +16,8 @@ from standards_python.gates import python
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
-    versions = PINS
     declared = python.tools("home", project="home")
-    assert all(tool.pin in versions for tool in declared)
+    assert all(PINS.version(tool.pin) for tool in declared)
     assert all(tool.version and tool.install for tool in declared)
 
 

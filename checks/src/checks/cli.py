@@ -22,7 +22,7 @@ from checks.plan.selection import Selection, stages_of
 from checks.plan.suites import SUITES
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.fixing import fixes
-from checks.runtime.forks import concurrently
+from checks.runtime.forks import UNFINISHED, concurrently
 from checks.runtime.keying import warmed
 from checks.runtime.package import Package, Run
 from checks.runtime.pins import (
@@ -75,16 +75,6 @@ def languages() -> FrozenOrderedDict[
     return FrozenOrderedDict(
         (point.name, partial(loaded, point)) for point in points
     )
-
-
-def package_of(language: str) -> Result[Package, Malformed]:
-    match languages().get(language):
-        case None:
-            return Err(
-                error=Malformed(message=f"no language package {language}")
-            )
-        case load:
-            return load()
 
 
 def told(text: str) -> None:
@@ -198,9 +188,9 @@ def checked(
 
 def fix_lines(part: Part, *, done: Fixed) -> FrozenList[str]:
     verdict = done.verdict
-    told = "; ".join(
-        text for text in (verdict.reason, verdict.fix, done.log) if text
-    )
+    reason = verdict.reason
+    stated = (reason.text, reason.fix) if reason is not None else ()
+    told = "; ".join(text for text in (*stated, done.log) if text)
     return FrozenList((
         *(f"{part.path}: {done.check} changed {path}" for path in done.changed),
         *(
@@ -330,9 +320,7 @@ def stage_checked(
         ).items()
     )
     return FrozenOrderedDict(
-        (part.path, status)
-        for part in parts
-        if (status := statuses.get(part.path)) is not None
+        (part.path, statuses.get(part.path, UNFINISHED)) for part in parts
     )
 
 

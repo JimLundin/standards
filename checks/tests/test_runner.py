@@ -35,10 +35,10 @@ from standards_testkit.runner import (
 
 from checks.base.git_index import File, project
 from checks.base.sides import LANGUAGES
-from checks.base.values import Verdict
+from checks.base.values import Reason, Verdict
 from checks.gates.shared import repository_units
 from checks.plan.declaration import Command, Finished, Invocation, Tools, Unit
-from checks.plan.results import Logged, Reason, RunResult, UnitResult
+from checks.plan.results import Logged, RunResult, UnitResult
 from checks.plan.selection import Selection
 from checks.plan.units import package_inputs
 from checks.plan.verdicts import NOT_STARTED
@@ -244,12 +244,13 @@ def test_a_missing_tool_fails_the_check(work: Path) -> None:
 
 def unable(*_: object, **_options: object) -> Verdict:
     return Verdict(
-        status="skipped", reason="mutmut needs os.fork", fix="run it on Linux"
+        status="skipped",
+        reason=Reason(text="mutmut needs os.fork", fix="run it on Linux"),
     )
 
 
 def nothing(*_: object, **_options: object) -> Verdict:
-    return Verdict(status="skipped", reason="no sources")
+    return Verdict(status="skipped", reason=Reason(text="no sources"))
 
 
 def test_a_step_that_cannot_run_here_fails_when_it_names_a_fix(
@@ -334,7 +335,7 @@ def test_a_declared_verdict_is_reported_and_nothing_runs(work: Path) -> None:
     types = Unit(
         check="types",
         scope="project",
-        run=Verdict(status="skipped", reason="no uv.lock"),
+        run=Verdict(status="skipped", reason=Reason(text="no uv.lock")),
     )
     found = gated(work, gate=(types,))
     (result,) = found.units
@@ -551,7 +552,7 @@ def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
     _, suite = seen.seen()
     assert suite.cwd == str(work / "project")
     assert suite.env == FrozenOrderedDict({
-        **PINS,
+        **PINS.versions(),
         "PATH": f"/pinned/bin{pathsep}/usr/bin",
         "XDG_CACHE_HOME": str(work / "cache"),
         "LANG": "sv",
@@ -714,7 +715,7 @@ def workspace() -> FakeGate:
             Unit(
                 check="types",
                 scope="project",
-                run=Verdict(status="skipped", reason="no lock"),
+                run=Verdict(status="skipped", reason=Reason(text="no lock")),
             ),
             unit("test", command=FAIL),
         )),
@@ -768,7 +769,7 @@ def test_a_plan_that_cannot_be_made_is_an_error_told_on_stderr(
     failed = Unit(
         check="core",
         scope="project",
-        run=Verdict(status="failed", reason="no metadata"),
+        run=Verdict(status="failed", reason=Reason(text="no metadata")),
     )
     declared = gated(work, gate=(failed,), selection=PLAN)
     assert declared.status == 2

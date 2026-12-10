@@ -8,9 +8,8 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.pins import version_of
 from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import Finding, Verdict
+from checks.base.values import Finding, Reason, Verdict
 from checks.cli import languages
 from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.verdicts import NOT_STARTED
@@ -45,13 +44,12 @@ from standards_rust.rules.verdicts import NO_LIBRARIES, UNDESCRIBED
 def uninstalled(program: str, install: str) -> Verdict:
     return Verdict(
         status="skipped",
-        reason=f"{program} not installed",
-        fix=f"run {install}",
+        reason=Reason(text=f"{program} not installed", fix=f"run {install}"),
     )
 
 
 def cargo_installed(program: str, pin: PinName) -> Verdict:
-    install = f"cargo install --locked {program}@{version_of(PINS, pin=pin)}"
+    install = f"cargo install --locked {program}@{PINS.version(pin)}"
     return uninstalled(program, install)
 
 
@@ -99,7 +97,7 @@ ORDER: Final = (
 
 
 WATCHED: Final = ("RUSTC_WRAPPER", "CLIPPY_CONF_DIR", "PROPTEST_CASES")
-RUST: Final = PINS.get("RUST")
+RUST: Final = PINS.RUST
 TOOLCHAIN: Final = f"+{RUST}"
 SHELL: Final = '[package.metadata.standards]\nlayer = "shell"\n'
 
@@ -435,18 +433,22 @@ def test_core_and_api_report_the_libraries_they_cannot_check(
     assert cargo.ran("core") == NO_LIBRARIES
     assert cargo.ran("api") == NO_LIBRARIES
     (root / "Cargo.toml").unlink()
-    assert cargo.ran("core") == Verdict(status="failed", reason=UNLISTED)
+    assert cargo.ran("core") == Verdict(
+        status="failed", reason=Reason(text=UNLISTED)
+    )
     assert cargo.ran("api") == UNDESCRIBED
     manifests(root, layered="core")
     core = cargo.ran("core")
     assert core.status == "failed"
     assert core.reason is not None
-    assert "app/Cargo.toml: has binaries but no no_std library" in core.reason
+    assert (
+        "app/Cargo.toml: has binaries but no no_std library" in core.reason.text
+    )
     assert cargo.ran("api") == UNDESCRIBED
     write(root, files=FrozenOrderedDict({"Cargo.toml": "not toml ["}))
     unparsed = cargo.ran("core")
     assert unparsed.reason is not None
-    assert unparsed.reason.startswith("core-libraries: ")
+    assert unparsed.reason.text.startswith("core-libraries: ")
 
 
 def test_the_toolchain_is_the_rust_pin_unless_the_project_keeps_its_own(
@@ -781,8 +783,9 @@ def test_core_names_the_target_to_install(cargo: Cargo) -> None:
     fix = f"rustup target add {CORE_TARGET}"
     assert untargeted.ran("core", ("core",)) == Verdict(
         status="failed",
-        reason=f"the {CORE_TARGET} target may not be installed",
-        fix=fix,
+        reason=Reason(
+            text=f"the {CORE_TARGET} target may not be installed", fix=fix
+        ),
     )
     assert untargeted.log("core").endswith(f"{fix}\n")
     assert replace(untargeted, missing=("cargo",)).ran("core") == NO_CARGO
@@ -960,7 +963,7 @@ def test_the_test_units_run_nextest_and_skip_without_it(cargo: Cargo) -> None:
     given = cargo.context()
     version = unit(given, "test").version
     assert version is not None
-    assert version(given) == f"nextest {PINS.get('NEXTEST')}"
+    assert version(given) == f"nextest {PINS.NEXTEST}"
     assert "doctest" in checks_of(given)
     assert cargo.ran("test", ("core", "app")) == NO_NEXTEST
     assert not cargo.called()
@@ -974,7 +977,7 @@ def test_nextest_keys_its_version_and_doctest_needs_a_library(
     given = nextest.context()
     version = unit(given, "test").version
     assert version is not None
-    assert version(given) == f"nextest {PINS.get('NEXTEST')}"
+    assert version(given) == f"nextest {PINS.NEXTEST}"
     doctest = unit(given, "doctest")
     assert doctest.scope == "project"
     assert checks_of(given)[12:15] == ("test", "doctest", "mutation")
@@ -1261,7 +1264,7 @@ def test_mutation_skips_without_cargo_or_its_tool_and_fails_when_cargo_cannot_st
     failed = replace(release, broken=True).ran("mutation")
     assert failed.status == "failed"
     assert failed.reason is not None
-    assert "No such file or directory" in failed.reason
+    assert "No such file or directory" in failed.reason.text
     assert replace(release, missing=("cargo",)).ran("mutation") == NO_CARGO
     unfound = replace(release, missing=("cargo", "cargo-mutants"))
     assert unfound.ran("mutation") == NO_CARGO
@@ -1284,7 +1287,7 @@ def test_unused_dependencies_runs_cargo_machete_and_skips_without_it(
     failed = replace(release, broken=True).ran("unused-dependencies")
     assert failed.status == "failed"
     assert failed.reason is not None
-    assert "No such file or directory" in failed.reason
+    assert "No such file or directory" in failed.reason.text
     unfound = replace(release, missing=("cargo",))
     assert unfound.ran("unused-dependencies") == NO_CARGO
     untooled = replace(release, missing=("cargo", "cargo-machete"))

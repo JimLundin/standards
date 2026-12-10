@@ -1,4 +1,3 @@
-from dataclasses import field
 from typing import Final, final
 lazy from collections.abc import Mapping
 
@@ -8,7 +7,7 @@ from standards_runtime.records import record
 lazy from checks.base.pins import Pins
 lazy from checks.base.sides import Language
 
-from standards_testkit.keyed import VERSIONS
+from standards_testkit.helpers import PINS
 
 ROOT: Final = "/work"
 FILES: Final = FrozenOrderedDict({
@@ -95,7 +94,7 @@ class Given:
     generated: str = ""
     exceptions: str | None = None
     config: str = ""
-    pins: Pins = field(default_factory=VERSIONS.copy)
+    pins: Pins = PINS
     suites: str = SUITES
 
 

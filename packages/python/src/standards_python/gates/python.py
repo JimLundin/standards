@@ -14,7 +14,7 @@ from checks.base.git_index import project_entries
 from checks.base.imports import Module, source
 from checks.base.schema import JsonValue, Malformed
 from checks.base.sides import files_of, language_of, side_of
-from checks.base.values import Finding, Outcome, Verdict, posix
+from checks.base.values import Finding, Outcome, Reason, Verdict, posix
 from checks.gates.judging import (
     exceptions_at,
     read,
@@ -182,14 +182,15 @@ def staged(want: schemas.Want) -> Records:
 
 LOCK: Final = "uv.lock"
 CONTRACTS: Final = ".importlinter"
-NO_LOCK: Final = Verdict(status="skipped", reason="no uv.lock")
+NO_LOCK: Final = Verdict(status="skipped", reason=Reason(text="no uv.lock"))
 NO_UV: Final = Verdict(
-    status="skipped", reason="uv not installed", fix="install uv"
+    status="skipped", reason=Reason(text="uv not installed", fix="install uv")
 )
 NO_FORK: Final = Verdict(
     status="skipped",
-    reason="mutmut needs os.fork",
-    fix="run it on Linux, macOS or WSL",
+    reason=Reason(
+        text="mutmut needs os.fork", fix="run it on Linux, macOS or WSL"
+    ),
 )
 UV_RUN: Final = FrozenList(("uv", "run", "--frozen", "-q"))
 FORK: Final = "import os; os.fork"
@@ -272,7 +273,7 @@ STANDARD: Final = Path(HOME, PYTHON_STANDARD).as_posix()
 
 
 def ruff_of(context: Context) -> FrozenList[str]:
-    return FrozenList(("uvx", "-q", f"ruff@{context.pins.get('RUFF')}"))
+    return FrozenList(("uvx", "-q", f"ruff@{context.pins.RUFF}"))
 
 
 def config_line(
@@ -533,7 +534,7 @@ def typed(
         argv=(
             "uvx",
             "-q",
-            f"basedpyright@{context.pins.get('BASEDPYRIGHT')}",
+            f"basedpyright@{context.pins.BASEDPYRIGHT}",
             "--project",
             config,
             "--pythonpath",
@@ -1142,10 +1143,7 @@ def tools(_standards: str, **_: Unpack[Project]) -> FrozenList[Tool]:
 
 
 def toolchain(context: Context) -> str:
-    return " ".join((
-        f"UV={context.pins.get('UV')}",
-        f"PYTHON={context.pins.get('PYTHON')}",
-    ))
+    return " ".join((f"UV={context.pins.UV}", f"PYTHON={context.pins.PYTHON}"))
 
 
 def units(context: Context) -> FrozenList[Unit]:

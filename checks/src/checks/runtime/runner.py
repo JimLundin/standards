@@ -14,7 +14,7 @@ from standards_runtime.collections import (
 from standards_runtime.records import error, record
 from standards_runtime.results import Err, Ok
 
-from checks.base.values import Verdict
+from checks.base.values import Reason, Verdict
 from checks.plan.budget import CEILING, budget_of, lasted_after, over_budget
 from checks.plan.declaration import Command, program_path
 from checks.plan.results import (
@@ -23,7 +23,6 @@ from checks.plan.results import (
     RunResult,
     UnitResult,
     exit_code,
-    reason_of,
     run_status,
 )
 from checks.plan.selection import (
@@ -175,8 +174,9 @@ def commanded(host: Host, context: Context, name: str, command: Command) -> Ran:
         return Ran(
             verdict=Verdict(
                 status="skipped",
-                reason=f"{missing} not installed",
-                fix=f"install {missing}",
+                reason=Reason(
+                    text=f"{missing} not installed", fix=f"install {missing}"
+                ),
             )
         )
     log = log_of(context, name=name)
@@ -233,7 +233,7 @@ def executed(
 
 
 def suite_command(host: Host, *, context: Context, suite: Suite) -> Command:
-    pinned = context.environment | context.pins
+    pinned = context.environment | context.pins.versions()
     path = pinned.get("PATH", "")
     env = (
         pinned
@@ -263,12 +263,14 @@ def budgeted(
         seconds = session.host.clock() - started
         told = over_budget(round(seconds), budget=budget, log=log)
         return Ran(
-            verdict=Verdict(status="failed", reason=told),
+            verdict=Verdict(status="failed", reason=Reason(text=told)),
             logged=Logged(log=log, seconds=seconds),
         )
     except UnreadableError as unreadable:
         return Ran(
-            verdict=Verdict(status="failed", reason=str(unreadable)),
+            verdict=Verdict(
+                status="failed", reason=Reason(text=str(unreadable))
+            ),
             logged=Logged(log=log, seconds=session.host.clock() - started),
         )
 
@@ -298,7 +300,7 @@ def result(
         scope=scoped.scope,
         key=scoped.key,
         status=declared_status(verdict),
-        reason=reason_of(verdict.reason, fix=verdict.fix),
+        reason=verdict.reason,
         logged=ran.logged,
         findings=FrozenList(verdict.findings),
     )

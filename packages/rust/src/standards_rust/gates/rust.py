@@ -11,7 +11,7 @@ from checks.base.git_index import listed, project
 from checks.base.pins import PinName
 from checks.base.schema import EMPTY_MAPPING, Malformed, Records
 from checks.base.sides import files_of
-from checks.base.values import Outcome, Verdict
+from checks.base.values import Outcome, Reason, Verdict
 from checks.gates.judging import exceptions_at, read, ruled, texts, undecoded
 from checks.gates.shared import (
     SCC,
@@ -229,7 +229,8 @@ FLAGS: Final = FrozenOrderedDict({
     "forbid": "-F",
 })
 NO_CARGO: Final = Verdict(
-    status="skipped", reason="cargo not installed", fix="install cargo"
+    status="skipped",
+    reason=Reason(text="cargo not installed", fix="install cargo"),
 )
 INDEX: Final = "index.scip"
 INDEX_SETTINGS: Final = '{"cfg": {"setTest": false}}\n'
@@ -277,7 +278,10 @@ def uninstalled(context: Context, *, program: str) -> Verdict:
         tools=tools(context.standards, project=context.project),
         pins=context.pins,
     )
-    return Verdict(status="skipped", reason=f"{program} not installed", fix=fix)
+    return Verdict(
+        status="skipped",
+        reason=Reason(text=f"{program} not installed", fix=fix),
+    )
 
 
 def installed(context: Context, *programs: str) -> Verdict | None:
@@ -295,13 +299,13 @@ def installed(context: Context, *programs: str) -> Verdict | None:
 def cargo_of(context: Context) -> FrozenList[str]:
     if existing(context, names=TOOLCHAINS):
         return FrozenList(("cargo",))
-    return FrozenList(("cargo", f"+{context.pins.get('RUST')}"))
+    return FrozenList(("cargo", f"+{context.pins.RUST}"))
 
 
 def toolchain(context: Context) -> str:
     if existing(context, names=TOOLCHAINS):
         return ""
-    return f"{RUST_PIN}={context.pins.get('RUST')}"
+    return f"{RUST_PIN}={context.pins.RUST}"
 
 
 def environment(
@@ -593,7 +597,7 @@ def targeted(log: str, *, status: int) -> Verdict | None:
     with Path(log).open("ab") as written:
         _ = written.write(f"{fix}\n".encode())
     missing = f"the {CORE_TARGET} target {UNINSTALLED}"
-    return Verdict(status="failed", reason=missing, fix=fix)
+    return Verdict(status="failed", reason=Reason(text=missing, fix=fix))
 
 
 def cored(
@@ -954,7 +958,7 @@ def doctested(context: Context, **_: Unpack[Selected]) -> Verdict:
 
 
 def runner_version(context: Context) -> str:
-    return f"{NEXTEST} {context.pins.get('NEXTEST')}"
+    return f"{NEXTEST} {context.pins.NEXTEST}"
 
 
 def children_of(folder: Path) -> FrozenList[Path]:
@@ -1006,7 +1010,9 @@ def doctests(context: Context) -> FrozenList[Unit]:
 
 def unstarted(log: str) -> Verdict:
     *_, error = ("", *logged_text(log).splitlines())
-    return Verdict(status="failed", reason=error or None)
+    return Verdict(
+        status="failed", reason=Reason(text=error) if error else None
+    )
 
 
 def mutation_options(context: Context) -> FrozenList[str]:
@@ -1232,6 +1238,14 @@ def public_of(
     match rooted := package_roots(metadata):
         case Err(error=incomplete):
             return Err(error=Malformed(message=incomplete.message))
+        case Ok(value=roots) if unrooted := FrozenList(
+            name for name, _ in libraries.value if name not in roots
+        ):
+            return Err(
+                error=Malformed(
+                    message=f"cargo metadata gives no source root for {', '.join(unrooted)}"
+                )
+            )
         case Ok(value=roots):
             return Ok(
                 value=unused_public.run(
@@ -1245,7 +1259,7 @@ def public_of(
                     ),
                     libraries=FrozenList(
                         unused_public.Library(
-                            package=name, root=roots.get(name, ""), items=items
+                            package=name, root=roots[name], items=items
                         )
                         for name, items in libraries.value
                     ),

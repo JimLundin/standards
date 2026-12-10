@@ -1,4 +1,4 @@
-from dataclasses import field, replace
+from dataclasses import replace
 from functools import partial
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
@@ -64,7 +64,7 @@ class Given:
     generated: str = ""
     exceptions: str | None = None
     config: str = ""
-    pins: Pins = field(default_factory=PINS.copy)
+    pins: Pins = PINS
     suites: str = SUITES
     metadata: str = METADATA
 

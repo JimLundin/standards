@@ -2,18 +2,22 @@ from dataclasses import replace
 from typing import Final
 lazy from collections.abc import Sequence
 
-from checks.base.values import Verdict
+from checks.base.values import Reason, Verdict
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.values import Finding
 
 from standards_rust.rules.rust_layers import Layers
 
 LIBRARY_CHECKS: Final = FrozenList(("core", "api"))
-NO_LIBRARIES: Final = Verdict(status="passed", reason="no libraries")
+NO_LIBRARIES: Final = Verdict(
+    status="passed", reason=Reason(text="no libraries")
+)
 UNDESCRIBED: Final = Verdict(
     status="skipped",
-    reason="no libraries, as the Cargo manifests could not be read",
-    fix="make each Cargo.toml parse",
+    reason=Reason(
+        text="no libraries, as the Cargo manifests could not be read",
+        fix="make each Cargo.toml parse",
+    ),
 )
 
 
@@ -32,7 +36,9 @@ def library_verdicts(
         return every(layered)
     if layered.problem is not None:
         return FrozenOrderedDict({
-            "core": Verdict(status="failed", reason=layered.problem),
+            "core": Verdict(
+                status="failed", reason=Reason(text=layered.problem)
+            ),
             "api": UNDESCRIBED,
         })
     if not layered.libraries:

@@ -3,7 +3,7 @@ from re import search
 from typing import Final, final
 
 import pytest
-from checks.cli import package_of
+from checks.cli import languages
 from checks.plan.declaration import Finished, Invocation
 from checks.runtime.pins import RUNTIME, unpinned
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
@@ -21,16 +21,15 @@ FIXTURE: Final = (
 
 
 def pins_checked(language: Language) -> FrozenList[str]:
-    declared = ok(package_of(language)).tools(
-        STANDARDS.as_posix(), project=FIXTURE
-    )
+    loaded = languages().get(language)
+    assert loaded is not None
+    declared = ok(loaded()).tools(STANDARDS.as_posix(), project=FIXTURE)
     return FrozenList(tool.pin for tool in (*RUNTIME, *declared))
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
-    versions = PINS
     declared = typescript.tools("home", FIXTURE)
-    assert all(tool.pin in versions for tool in declared)
+    assert all(PINS.version(tool.pin) for tool in declared)
     assert all(tool.version and tool.install for tool in declared)
 
 
@@ -120,7 +119,7 @@ def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
 ) -> None:
     pins = PINS
     effect = '{"version": "4.0.0"}\n'
-    bridge = f'{{"version": "{pins.get("EFFECT", "")}"}}\n'
+    bridge = f'{{"version": "{pins.EFFECT}"}}\n'
     used = '{"@effect/vitest": "*"}' if declared else "{}"
     write(
         tmp_path,
@@ -143,7 +142,7 @@ def test_a_declared_tool_that_is_not_installed_fails_naming_its_install(
             "package.json": '{"devDependencies": {"vitest": "*"}}\n'
         }),
     )
-    vitest = PINS.get("VITEST")
+    vitest = PINS.VITEST
     message = probed(tmp_path, "VITEST")
     assert message.startswith(f"nothing is not VITEST={vitest} from ")
     install = f"npm install -D vitest@{vitest} @vitest/coverage-v8@{vitest}"

@@ -3,11 +3,7 @@ from re import compile as regex
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 
 from checks.base.exceptions import COMMENT, Issue
 lazy from checks.base.comments import Comment, Source
@@ -47,7 +43,6 @@ def is_whole_line(comment: Comment, *, line: str) -> bool:
 
 def licence(text: str, *, found: Sequence[Comment]) -> FrozenList[Comment]:
     lines = FrozenList(text.splitlines())
-    numbered = FrozenOrderedDict(enumerate(lines, 1))
     if not found:
         return FrozenList()
     first = next(blocks(found))
@@ -56,7 +51,7 @@ def licence(text: str, *, found: Sequence[Comment]) -> FrozenList[Comment]:
     header = FrozenList(
         takewhile(
             lambda comment: is_whole_line(
-                comment, line=numbered.get(comment.line, "")
+                comment, line=lines[comment.line - 1]
             ),
             first,
         )

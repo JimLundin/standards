@@ -20,7 +20,7 @@ from standards_testkit.helpers import PINS, STANDARDS, decode_json, pinned
 from standards_testkit.runner import FakeGate, loadable
 
 from checks.base.schema import Malformed
-from checks.base.values import Verdict
+from checks.base.values import Reason, Verdict
 from checks.cli import every, loaded
 from checks.plan.declaration import (
     NO_TOOLS,
@@ -124,7 +124,7 @@ def test_the_gate_runs_the_units_of_its_gate_in_the_part(
         Unit(
             check="format",
             scope="project",
-            run=Verdict(status="failed", reason="unasked"),
+            run=Verdict(status="failed", reason=Reason(text="unasked")),
         ),
         Unit(
             check="lint",
@@ -134,7 +134,7 @@ def test_the_gate_runs_the_units_of_its_gate_in_the_part(
         Unit(
             check="types",
             scope="project",
-            run=Verdict(status="skipped", reason="no uv.lock"),
+            run=Verdict(status="skipped", reason=Reason(text="no uv.lock")),
         ),
     )
     (tmp_path / "part").mkdir()
@@ -149,7 +149,7 @@ def test_the_gate_runs_the_units_of_its_gate_in_the_part(
     assert (lint.language, lint.unit, lint.status) == ("rust", "lint", "passed")
     assert lint.logged is not None
     assert Path(lint.logged.log).read_text(encoding="utf-8") == (
-        f"{(tmp_path / 'part').resolve()} {PINS.get('PYTHON')}\n"
+        f"{(tmp_path / 'part').resolve()} {PINS.PYTHON}\n"
     )
     assert decode_json(second, schema=UnitResult).status == "skipped"
     assert decode_json(closing, schema=RunResult) == RunResult(
@@ -166,7 +166,9 @@ def test_a_failed_fast_check_stops_the_run_before_any_test(
         Unit(
             check="rules",
             scope="project",
-            run=Verdict(status="failed", reason="a finding", fix="fix it"),
+            run=Verdict(
+                status="failed", reason=Reason(text="a finding", fix="fix it")
+            ),
         ),
     )
     assert ran(tmp_path, "run", 'path = "."', known=known) == 1
@@ -275,7 +277,7 @@ def test_the_pinned_python_is_found_through_uv(tmp_path: Path) -> None:
     found = interpreter(shell(tmp_path, tools=faked(finding)), pins=pins)
     assert found == str(Path(executable).resolve().parent)
     assert seen.seen() == (
-        ("uv", "python", "find", "--no-project", pins.get("PYTHON")),
+        ("uv", "python", "find", "--no-project", pins.PYTHON),
     )
 
 
@@ -299,7 +301,7 @@ OLD: Final = faked(printed("uv 0.0.1 (old)\nmore\n"))
 def test_a_version_mismatch_names_the_tool_the_pin_and_the_install_command(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    pin = PINS.get("UV")
+    pin = PINS.UV
     assert ran(tmp_path, "run", 'path = "."', tools=OLD) == 2
     told = (
         f".: uv 0.0.1 (old) is not UV={pin} from {STANDARDS / 'tools.env'};"
@@ -327,9 +329,7 @@ def test_the_probes_run_with_uv_python_at_the_pin(
     pins = PINS
     tools = faked(pinned_python)
     assert ran(tmp_path, "run", 'path = "."', tools=tools) == 2
-    assert capsys.readouterr().err.startswith(
-        f".: {pins.get('PYTHON')} is not UV="
-    )
+    assert capsys.readouterr().err.startswith(f".: {pins.PYTHON} is not UV=")
 
 
 def test_tools_env_without_python_stops_the_gate(
@@ -351,7 +351,7 @@ def test_tools_env_without_python_stops_the_gate(
     )
     told = capsys.readouterr().err
     assert told.startswith(
-        "checks run: tools.env: Invalid data for Pins in PYTHON"
+        "checks run: tools.env: Invalid JSON for Pins in PYTHON"
     )
     assert_names_the_fix(told)
 
@@ -451,8 +451,7 @@ def test_a_revision_resolves_to_its_commit(tmp_path: Path) -> None:
 
 
 def test_every_runtime_tool_names_a_pin_of_tools_env() -> None:
-    versions = PINS
-    assert all(tool.pin in versions for tool in RUNTIME)
+    assert all(PINS.version(tool.pin) for tool in RUNTIME)
     assert all(tool.version and tool.install for tool in RUNTIME)
 
 

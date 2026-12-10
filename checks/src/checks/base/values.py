@@ -29,11 +29,18 @@ class Finding:
 
 
 @final
+@closed_record
+@record
+class Reason:
+    text: str
+    fix: str | None = None
+
+
+@final
 @record
 class Verdict:
     status: Literal["passed", "failed", "flaky", "skipped"]
-    reason: str | None = None
-    fix: str | None = None
+    reason: Reason | None = None
     findings: FrozenList[Finding] = field(default_factory=FrozenList)
     passed: FrozenList[str] = field(default_factory=FrozenList)
     owned: FrozenOrderedDict[str, FrozenList[Finding]] = field(

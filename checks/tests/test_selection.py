@@ -13,11 +13,11 @@ from standards_testkit.helpers import load_suites as load
 from standards_testkit.keyed import NO_SUITES, TRUE
 
 from checks.base.git_index import Entry, Snapshot
-from checks.base.values import Finding, Verdict
+from checks.base.values import Finding, Reason, Verdict
 from checks.plan.declaration import Command, Context, Probe, Sources, Unit
 from checks.plan.keys import Facts
 from checks.plan.keys import keys as derive
-from checks.plan.results import Kind, Reason, Status, UnitResult
+from checks.plan.results import Kind, Status, UnitResult
 from checks.plan.selection import (
     Passes,
     Plan,
@@ -479,12 +479,14 @@ def test_a_unit_declared_failed_cannot_be_planned_from_recorded_passes() -> (
         Unit(
             check="core",
             scope="project",
-            run=Verdict(status="failed", reason="no metadata"),
+            run=Verdict(status="failed", reason=Reason(text="no metadata")),
         ),
         Unit(
             check="fork",
             scope="project",
-            run=Verdict(status="skipped", reason="none", fix="use it"),
+            run=Verdict(
+                status="skipped", reason=Reason(text="none", fix="use it")
+            ),
         ),
         Unit(check="bare", scope="project", run=Verdict(status="failed")),
     )
@@ -506,7 +508,7 @@ def test_a_unit_declared_failed_cannot_be_planned_from_recorded_passes() -> (
 
 
 def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:
-    verdict = Verdict(status="skipped", reason="no uv.lock")
+    verdict = Verdict(status="skipped", reason=Reason(text="no uv.lock"))
     units = (replace(sourced("types", unasked, verdict), scope="packages"),)
     proof = passes(
         FrozenOrderedDict[tuple[str, str], str]({
@@ -543,8 +545,7 @@ def test_a_declared_verdict_reports_its_status_reason_and_findings() -> None:
     )
     verdict = Verdict(
         status="failed",
-        reason="cargo metadata failed",
-        fix=None,
+        reason=Reason(text="cargo metadata failed", fix=None),
         findings=FrozenList((finding,)),
     )
     assert declared(verdict) == replace(
@@ -641,8 +642,7 @@ def test_the_fast_stage_runs_what_the_slow_stage_leaves() -> None:
 def test_a_failed_verdict_that_passed_the_scope_credits_it() -> None:
     failed = Verdict(
         status="failed",
-        reason="a is broken",
-        fix="fix a",
+        reason=Reason(text="a is broken", fix="fix a"),
         findings=FrozenList((
             Finding(rule="broken", message="a is broken", path="a.py", line=1),
         )),

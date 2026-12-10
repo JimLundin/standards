@@ -17,6 +17,7 @@ from checks.runtime.process import SUBPROCESSES
 from checks.runtime.shell import Shell
 from standards_runtime import records
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+lazy from checks.base.pins import PinName, Pins
 
 from standards_testkit.catalogued import NO_RECORDS, Recorded
 from standards_testkit.helpers import PINS, STANDARDS, ok
@@ -60,7 +61,7 @@ def unprepared(_: Path) -> None:
 class Recorder:
     laid: Callable[[Case], Mapping[str, str]]
     folder: Path
-    outputs: Mapping[str, Sequence[str]]
+    outputs: Mapping[str, Sequence[PinName]]
     prepare: Callable[[Path], None] = unprepared
     tools: Tools = SUBPROCESSES
 
@@ -96,9 +97,7 @@ def recorded(folder: Path, *, name: str) -> FrozenOrderedDict[str, Recorded]:
     return next(found, NO_RECORDS)
 
 
-def stale(
-    folder: Path, *, versions: Mapping[str, str], command: str
-) -> FrozenList[str]:
+def stale(folder: Path, *, versions: Pins, command: str) -> FrozenList[str]:
     return FrozenList(
         message
         for path in sorted(folder.glob(f"*{SUFFIX}"))
@@ -202,11 +201,13 @@ def made(recorder: Recorder, *, case: Case, project: Path, gate: Gate) -> str:
     versions = PINS
     statuses = statuses_of(watch.seen, texts=written(recorder, logs=logs))
     return encoded(
-        recording_of(
-            texts,
-            statuses=statuses,
-            outputs=recorder.outputs,
-            versions=versions,
+        ok(
+            recording_of(
+                texts,
+                statuses=statuses,
+                outputs=recorder.outputs,
+                versions=versions,
+            )
         )
     )
 
