@@ -278,28 +278,34 @@ def ruff_base(context: Context) -> FrozenList[str]:
     return FrozenList(("--config", STANDARD))
 
 
+def ruff(
+    context: Context, command: str, config: str, *flags: str
+) -> FrozenList[str]:
+    return FrozenList((
+        *ruff_of(context),
+        command,
+        *ruff_base(context),
+        "--config",
+        config,
+        *flags,
+        ".",
+    ))
+
+
 def executed(context: Context, check: str, argv: Sequence[str]) -> int:
     return appended(context, argv, log_of(context, check))
 
 
 @stopping
-def formatted(context: Context, _: Sequence[str]) -> Verdict:
+def formatted(
+    flags: Sequence[str], context: Context, _: Sequence[str]
+) -> Verdict:
     try:
         excepted = config_line(context)
     except InvalidInputError as error:
         return undecoded(context, "format", error)
     status = executed(
-        context,
-        "format",
-        (
-            *ruff_of(context),
-            "format",
-            *ruff_base(context),
-            "--config",
-            excepted,
-            "--check",
-            ".",
-        ),
+        context, "format", ruff(context, "format", excepted, *flags)
     )
     return exited(status, NO_UVX)
 
@@ -311,20 +317,18 @@ def logged_text(context: Context, name: str) -> str:
 def stale_ruff(
     context: Context, defaults: str, sources: Sequence[str]
 ) -> Outcome:
-    probe = FrozenList((
-        *ruff_of(context),
-        "check",
-        *ruff_base(context),
-        "--config",
-        defaults,
-    ))
-    files = into(context, "lint", "ruff-files", (*probe, "--show-files", "."))
+    files = into(
+        context,
+        "lint",
+        "ruff-files",
+        ruff(context, "check", defaults, "--show-files"),
+    )
     succeeded(files, FAILED)
     status = into(
         context,
         "lint",
         "ruff-findings.json",
-        (*probe, "--output-format=json", "."),
+        ruff(context, "check", defaults, "--output-format=json"),
     )
     ensured(FAILED, condition=status <= 1)
     ran = RuffRun(
@@ -337,29 +341,41 @@ def stale_ruff(
     return ruff_stale(ran, sources, exceptions_at(context.project))
 
 
+def lint_config(
+    sources: Sequence[str], context: Context, *, excepted: bool = True
+) -> str:
+    shell = purity.shell_paths(pyproject_at(context.project), sources)
+    return config_line(context, shell, excepted=excepted)
+
+
+@stopping
+def relinted(
+    sources: Sequence[str], context: Context, _: Sequence[str]
+) -> Verdict:
+    try:
+        excepted = lint_config(sources, context)
+    except InvalidInputError as error:
+        return undecoded(context, "lint", error)
+    status = executed(
+        context, "lint", ruff(context, "check", excepted, "--fix")
+    )
+    return exited(status, NO_UVX)
+
+
 @stopping
 def linted(
     sources: Sequence[str], context: Context, _: Sequence[str]
 ) -> Verdict:
     try:
-        shell = purity.shell_paths(pyproject_at(context.project), sources)
-        excepted = config_line(context, shell)
-        defaults = config_line(context, shell, excepted=False)
+        excepted = lint_config(sources, context)
+        defaults = lint_config(sources, context, excepted=False)
     except InvalidInputError as error:
         return undecoded(context, "lint", error)
     status = into(
         context,
         "lint",
         "ruff.json",
-        (
-            *ruff_of(context),
-            "check",
-            *ruff_base(context),
-            "--config",
-            excepted,
-            "--output-format=json",
-            ".",
-        ),
+        ruff(context, "check", excepted, "--output-format=json"),
     )
     ensured(FAILED, condition=started(status, NO_UVX) <= 1)
     try:
@@ -880,9 +896,10 @@ def units(context: Context) -> FrozenList[Unit]:
         Unit(
             "format",
             "project",
-            formatted,
+            partial(formatted, ("--check",)),
             tools=FrozenList(("RUFF",)),
             config=PROFILE,
+            fix=partial(formatted, ()),
         ),
         Unit(
             "lint",
@@ -890,6 +907,7 @@ def units(context: Context) -> FrozenList[Unit]:
             partial(linted, found.files),
             tools=FrozenList(("RUFF",)),
             config=PROFILE,
+            fix=partial(relinted, found.files),
         ),
         types(context, found.files),
         *tests(context),

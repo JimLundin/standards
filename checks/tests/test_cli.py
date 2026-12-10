@@ -1,12 +1,32 @@
+from functools import partial
+from os import defpath, devnull
 from sys import executable
+from typing import Final
 lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
-from standards_testkit.gates import shell
+from ordered.types import FrozenList, FrozenOrderedDict
+from standards_testkit.gates import AT_PINS, faked, shell
+from standards_testkit.runner import FakeGate, packaged
+from standards_testkit.worktrees import write
 
 from checks.cli import commanded
-from checks.runtime.process import run
+from checks.plan.declaration import Command, Finished, Invocation, Unit
+from checks.runtime.git import git
+from checks.runtime.process import SUBPROCESSES, run
+
+TIDY: Final = "tidy\n"
+GIT: Final = FrozenOrderedDict({"PATH": defpath, "GIT_CONFIG_GLOBAL": devnull})
+FORMAT: Final = Unit(
+    "format",
+    "project",
+    Command(FrozenList(("fmt", "--check"))),
+    fix=Command(FrozenList(("fmt",))),
+)
+KNOWN: Final = FrozenOrderedDict({
+    "python": partial(packaged, FakeGate(FrozenList((FORMAT,))))
+})
 
 
 @pytest.mark.parametrize(
@@ -29,3 +49,57 @@ def test_module_exits_with_the_status(tmp_path: Path) -> None:
     done = run(executable, "-m", "checks", "verify", cwd=str(tmp_path))
     assert done.returncode == 2
     assert done.stderr.startswith("checks.toml: part 1")
+
+
+def untidy(folder: Path) -> FrozenList[Path]:
+    return FrozenList(
+        path
+        for path in sorted(folder.glob("*.txt"))
+        if path.read_text(encoding="utf-8") != TIDY
+    )
+
+
+def formatter(invocation: Invocation) -> Finished:
+    match invocation.argv:
+        case ("git", *_):
+            return SUBPROCESSES.run(invocation)
+        case ("fmt", "--check"):
+            return Finished(1 if untidy(Path(invocation.cwd)) else 0)
+        case ("fmt",):
+            for path in untidy(Path(invocation.cwd)):
+                _ = path.write_text(TIDY, encoding="utf-8")
+            return Finished(0)
+        case _:
+            return AT_PINS.run(invocation)
+
+
+def notes_of(folder: Path) -> str:
+    return git(GIT, str(folder), "for-each-ref", "refs/notes").stdout
+
+
+def test_fix_writes_what_a_failing_format_wants_and_records_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    origin = str(tmp_path / "origin.git")
+    project = tmp_path / "project"
+    _ = git(GIT, str(tmp_path), "init", "-q", "--bare", origin)
+    _ = git(GIT, str(tmp_path), "init", "-q", str(project))
+    _ = git(GIT, str(project), "remote", "add", "origin", origin)
+    write(
+        project,
+        {
+            "checks.toml": '[[part]]\nlanguage = "python"\npath = "."\n',
+            "a.txt": "messy\n",
+            "b.txt": TIDY,
+        },
+    )
+    given = shell(project, faked(formatter), KNOWN, environment=GIT)
+    assert commanded(given, ("run",)) == 1
+    _ = capsys.readouterr()
+    assert commanded(given, ("fix",)) == 0
+    assert capsys.readouterr().out == ".: format changed a.txt\n"
+    assert not untidy(project)
+    assert not notes_of(project)
+    assert not notes_of(tmp_path / "origin.git")
+    assert commanded(given, ("run",)) == 0
+    assert notes_of(tmp_path / "origin.git")

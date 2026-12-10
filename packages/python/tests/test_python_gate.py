@@ -313,6 +313,30 @@ def test_format_checks_with_the_standard_config_and_the_exceptions(
     assert ran(faked(root, Fake(missing=MISSING)), "format") == NO_UVX
 
 
+def fixed(given: Context, check: str) -> Verdict:
+    found = unit(given, check)
+    return verdicts.ran(replace(found, run=found.fix), given)
+
+
+@pytest.mark.parametrize(
+    ("check", "checking", "fixing"),
+    [("format", " --check", ""), ("lint", " --output-format=json", " --fix")],
+)
+def test_a_fix_runs_ruff_as_its_check_does_with_the_fix_flag(
+    root: Path, check: str, checking: str, fixing: str
+) -> None:
+    write(root, {"a.py": "", "exceptions.toml": entry("a.py", "E501")})
+    given = faked(root, Fake(found="[]", shown=str(root / "a.py")))
+    _ = ran(given, check)
+    checked, *_ = calls(root)
+    assert fixed(given, check) == Verdict("passed")
+    *_, written = calls(root)
+    assert written == checked.replace(f"{checking} .", f"{fixing} .")
+    assert "lint.extend-per-file-ignores" in written
+    assert fixed(faked(root, Fake(status=2)), check) == Verdict("failed")
+    assert fixed(faked(root, Fake(missing=MISSING)), check) == NO_UVX
+
+
 def ruff(path: Path, code: str | None, row: int) -> str:
     return dumps([
         {
