@@ -1,0 +1,6 @@
+id: repeated-validation-calls
+valid:
+  - "const run = Effect.fn(function* (input: Input) {\n\tyield* validateName(input);\n\tyield* checkSize(input);\n});"
+invalid:
+  - "const run = (input: Input): void => {\n\tvalidateName(input);\n\tvalidateSize(input);\n};"
+  - "const run = Effect.fn(function* (input: Input) {\n\tyield* validateName(input);\n\tyield* validateSize(input);\n});"

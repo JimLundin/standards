@@ -1,0 +1,6 @@
+id: return-none-guard-ladder
+valid:
+  - "export const pick = (a: boolean, b: boolean): number | undefined => {\n\tif (a) {\n\t\treturn undefined;\n\t}\n\tif (b) {\n\t\treturn 0;\n\t}\n\treturn 1;\n};"
+invalid:
+  - "export const pick = (a: boolean, b: boolean): number | undefined => {\n\tif (a) {\n\t\treturn undefined;\n\t}\n\tif (b) {\n\t\treturn undefined;\n\t}\n\treturn 1;\n};"
+  - "export const pick = (a: boolean, b: boolean): void => {\n\tif (a) {\n\t\treturn;\n\t}\n\tif (b) {\n\t\treturn;\n\t}\n\trun();\n};"

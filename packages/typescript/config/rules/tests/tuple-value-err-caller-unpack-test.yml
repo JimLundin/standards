@@ -1,0 +1,6 @@
+id: tuple-value-err-caller-unpack
+valid:
+  - "export const total = (text: string): number => {\n\tconst [value, rest] = split(text);\n\treturn value + rest;\n};"
+invalid:
+  - "export const total = (text: string): number | Error => {\n\tconst [value, error] = parse(text);\n\tif (error) {\n\t\treturn error;\n\t}\n\treturn value;\n};"
+  - "export const total = (text: string): number | Error => {\n\tconst [value, error] = parse(text);\n\tif (error !== undefined) return error;\n\treturn value;\n};"

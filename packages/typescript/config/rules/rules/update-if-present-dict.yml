@@ -1,0 +1,47 @@
+id: update-if-present-dict
+language: typescript
+severity: error
+message: "an `if (x !== undefined) target[k] = x` per field copies optional fields one at a time"
+note: "build the object in one literal with conditional spreads, `{ ...(a === undefined ? {} : { a }) }`, or pass the optional fields through"
+utils:
+  present:
+    any:
+      - pattern: $A !== undefined
+      - pattern: $A != undefined
+      - pattern: $A !== null
+      - pattern: $A != null
+  copy:
+    any:
+      - pattern: $U[$K] = $A
+      - pattern: $U.$P = $A
+  copy-if:
+    kind: if_statement
+    all:
+      - has: { field: condition, has: { matches: present } }
+      - has:
+          field: consequence
+          any:
+            - kind: expression_statement
+              has: { matches: copy }
+            - kind: statement_block
+              has: { kind: expression_statement, has: { matches: copy } }
+rule:
+  matches: copy-if
+  precedes:
+    kind: if_statement
+    all:
+      - has:
+          field: condition
+          has:
+            any:
+              - pattern: $B !== undefined
+              - pattern: $B != undefined
+              - pattern: $B !== null
+              - pattern: $B != null
+      - has:
+          field: consequence
+          has:
+            stopBy: end
+            any:
+              - pattern: $U[$K2] = $B
+              - pattern: $U.$P2 = $B

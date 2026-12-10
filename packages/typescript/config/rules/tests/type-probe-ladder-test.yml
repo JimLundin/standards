@@ -1,0 +1,6 @@
+id: type-probe-ladder
+valid:
+  - "export const run = (x: unknown, y: unknown): void => {\n\tif (typeof x === \"number\") {\n\t\tcount(x);\n\t}\n\tif (typeof y === \"string\") {\n\t\tprint(y);\n\t}\n};"
+invalid:
+  - "export const run = (x: unknown): void => {\n\tif (typeof x === \"number\") {\n\t\tcount(x);\n\t}\n\tif (typeof x === \"string\") {\n\t\tprint(x);\n\t}\n};"
+  - "export const run = (x: unknown): void => {\n\tif (x instanceof Date) {\n\t\tstamp(x);\n\t} else if (x instanceof RegExp) {\n\t\tmatch(x);\n\t}\n};"

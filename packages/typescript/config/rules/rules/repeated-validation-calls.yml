@@ -1,0 +1,21 @@
+id: repeated-validation-calls
+language: typescript
+severity: error
+message: "consecutive `validate*()` calls run each validator by hand"
+note: "run them as one, such as `Effect.forEach([validateName, validateSize], (validate) => validate(input))`, or fold them into one Schema"
+utils:
+  validate-call:
+    kind: call_expression
+    has: { field: function, regex: "^validate[A-Z_]" }
+  validate-statement:
+    kind: expression_statement
+    has:
+      any:
+        - matches: validate-call
+        - kind: yield_expression
+          has: { matches: validate-call }
+        - kind: await_expression
+          has: { matches: validate-call }
+rule:
+  matches: validate-statement
+  follows: { matches: validate-statement }

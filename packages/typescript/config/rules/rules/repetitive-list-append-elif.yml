@@ -1,0 +1,25 @@
+id: repetitive-list-append-elif
+language: typescript
+severity: error
+message: "`.push()` in each `else if` branch maps items to values one branch at a time"
+note: "look each item up in a `ReadonlyMap` and keep the hits, such as `codes.flatMap((code) => labels.get(code) ?? [])`"
+utils:
+  push-branch:
+    any:
+      - kind: expression_statement
+        has: { pattern: $L.push($$$) }
+      - kind: statement_block
+        has: { kind: expression_statement, has: { pattern: $L.push($$$) } }
+  push-if:
+    kind: if_statement
+    has: { field: consequence, matches: push-branch }
+rule:
+  matches: push-if
+  not: { inside: { kind: else_clause } }
+  has:
+    kind: else_clause
+    has:
+      matches: push-if
+      has:
+        kind: else_clause
+        has: { matches: push-if }

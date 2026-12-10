@@ -1,0 +1,20 @@
+id: stdout-or-if-stdout
+language: typescript
+severity: error
+message: "`x ? (x || fallback) : fallback` tests `x` twice; the inner fallback already covers it"
+note: "keep only the fallback: `x ?? fallback`, or `x || fallback` when an empty value also falls back"
+rule:
+  kind: ternary_expression
+  any:
+    - pattern: '$X ? $X || $E : $E'
+    - pattern: '$X ? ($X || $E) : $E'
+    - pattern: '$X ? $X ?? $E : $E'
+    - pattern: '$X ? ($X ?? $E) : $E'
+    - pattern: '$X !== undefined ? $X || $E : $E'
+    - pattern: '$X !== undefined ? ($X || $E) : $E'
+    - pattern: '$X !== undefined ? $X ?? $E : $E'
+    - pattern: '$X !== undefined ? ($X ?? $E) : $E'
+    - pattern: '$X != null ? $X || $E : $E'
+    - pattern: '$X != null ? ($X || $E) : $E'
+    - pattern: '$X != null ? $X ?? $E : $E'
+    - pattern: '$X != null ? ($X ?? $E) : $E'

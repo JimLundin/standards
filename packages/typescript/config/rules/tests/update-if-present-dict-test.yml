@@ -1,0 +1,7 @@
+id: update-if-present-dict
+valid:
+  - "export const fields = (a: string | undefined, b: string | undefined): Fields => ({\n\t...(a === undefined ? {} : { a }),\n\t...(b === undefined ? {} : { b }),\n});"
+  - "const copy = (updates: Updates, a: string | undefined): void => {\n\tif (a !== undefined) {\n\t\tupdates[\"a\"] = a;\n\t}\n};"
+invalid:
+  - "const copy = (updates: Updates, a: string | undefined, b: string | undefined): void => {\n\tif (a !== undefined) {\n\t\tupdates[\"a\"] = a;\n\t}\n\tif (b !== undefined) {\n\t\tupdates[\"b\"] = b;\n\t}\n};"
+  - "const copy = (updates: Updates, a: string | undefined, b: string | undefined): void => {\n\tif (a !== undefined) {\n\t\tupdates.a = a;\n\t}\n\tif (b !== undefined) {\n\t\tupdates.b = b;\n\t}\n};"

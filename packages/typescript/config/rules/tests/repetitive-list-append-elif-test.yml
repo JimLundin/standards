@@ -1,0 +1,6 @@
+id: repetitive-list-append-elif
+valid:
+  - "const labels: ReadonlyMap<number, string> = new Map([[1, \"one\"], [2, \"two\"], [3, \"three\"]]);\nexport const label = (codes: ReadonlyArray<number>): ReadonlyArray<string> =>\n\tcodes.flatMap((code) => labels.get(code) ?? []);"
+  - "const sort = (code: number): void => {\n\tif (code === 1) {\n\t\tones.push(code);\n\t} else if (code === 2) {\n\t\ttwos.push(code);\n\t}\n};"
+invalid:
+  - "const label = (codes: ReadonlyArray<number>): Array<string> => {\n\tconst labels = [];\n\tfor (const code of codes) {\n\t\tif (code === 1) {\n\t\t\tlabels.push(\"one\");\n\t\t} else if (code === 2) {\n\t\t\tlabels.push(\"two\");\n\t\t} else if (code === 3) {\n\t\t\tlabels.push(\"three\");\n\t\t}\n\t}\n\treturn labels;\n};"

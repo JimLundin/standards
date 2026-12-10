@@ -1,0 +1,6 @@
+id: repeated-function-or-chain
+valid:
+  - "export const any = (a: number, b: number, c: number, d: number): boolean => [a, b, c, d].some(isOdd);"
+  - "export const any = (a: number, b: number, c: number, d: number): boolean => isOdd(a) || isEven(b) || isOdd(c) || isOdd(d);"
+invalid:
+  - "export const any = (a: number, b: number, c: number, d: number): boolean => isOdd(a) || isOdd(b) || isOdd(c) || isOdd(d);"

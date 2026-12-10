@@ -1,0 +1,34 @@
+id: verbose-dict-update
+language: typescript
+severity: error
+message: "a loop whose only statement sets one key builds an object entry by entry"
+note: "build it in one expression: `Object.fromEntries(rows.map((row) => [row.key, row.value]))` or `new Map(rows.map(…))`"
+utils:
+  set-entry:
+    kind: expression_statement
+    has:
+      any:
+        - kind: assignment_expression
+          has: { field: left, kind: subscript_expression }
+        - kind: call_expression
+          has: { field: function, kind: member_expression, has: { field: property, regex: "^set$" } }
+  only-set:
+    any:
+      - matches: set-entry
+      - kind: statement_block
+        has: { matches: set-entry }
+        not: { has: { nthChild: 2 } }
+  guarded-set:
+    kind: if_statement
+    has: { field: consequence, matches: only-set }
+    not: { has: { kind: else_clause } }
+rule:
+  kind: for_in_statement
+  has:
+    field: body
+    any:
+      - matches: only-set
+      - matches: guarded-set
+      - kind: statement_block
+        has: { matches: guarded-set }
+        not: { has: { nthChild: 2 } }

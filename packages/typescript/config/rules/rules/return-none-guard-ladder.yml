@@ -1,0 +1,20 @@
+id: return-none-guard-ladder
+language: typescript
+severity: error
+message: "consecutive `if (…) return undefined` guards spread absence through the code"
+note: "decode optional input once at the boundary into a type without `undefined`, or return an `Option`"
+utils:
+  returns-nothing:
+    any:
+      - kind: return_statement
+        regex: '^return(\s+(undefined|null))?\s*;?$'
+      - kind: statement_block
+        has: { kind: return_statement, regex: '^return(\s+(undefined|null))?\s*;?$' }
+        not: { has: { nthChild: 2 } }
+  nothing-guard:
+    kind: if_statement
+    has: { field: consequence, matches: returns-nothing }
+    not: { has: { kind: else_clause } }
+rule:
+  matches: nothing-guard
+  precedes: { matches: nothing-guard }
