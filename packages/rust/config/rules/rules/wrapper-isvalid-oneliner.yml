@@ -1,0 +1,21 @@
+id: wrapper-isvalid-oneliner
+language: rust
+severity: error
+message: "this `is_valid` fn only wraps one regex `is_match` call"
+note: "call `is_match` where the check is made, or give the type a constructor that parses the text once into a checked value"
+rule:
+  kind: function_item
+  all:
+    - has: { field: name, regex: ^is_valid }
+    - has:
+        field: body
+        kind: block
+        all:
+          - has:
+              nthChild: 1
+              kind: call_expression
+              has:
+                field: function
+                kind: field_expression
+                has: { field: field, regex: ^(is_match|is_match_at)$ }
+          - not: { has: { nthChild: 2 } }

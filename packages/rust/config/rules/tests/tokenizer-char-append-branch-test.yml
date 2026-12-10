@@ -1,0 +1,7 @@
+id: tokenizer-char-append-branch
+valid:
+  - "fn lex(source: &str) -> Vec<Token> { source.chars().map(Token::of).collect() }"
+  - "impl Log { fn note(&mut self, line: Line) { self.lines.push(line); self.total += line.width; } }"
+invalid:
+  - "impl Lexer { fn shift(&mut self, token: Token) { self.tokens.push(token); self.pos += 1; } }"
+  - "impl Lexer { fn shift(&mut self, token: Token) { self.pos += 1; self.tokens.push(token); } }"

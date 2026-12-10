@@ -1,0 +1,11 @@
+id: unnecessary-list-call
+language: rust
+severity: error
+message: "this `for` loop walks a collection that `collect` builds for it alone"
+note: "iterate the iterator itself, `for entry in entries.iter().filter(..)`; when the loop changes the collection it reads, write the change as one call such as `retain`"
+rule:
+  kind: for_expression
+  has:
+    field: value
+    kind: call_expression
+    regex: \.collect(::<.*>)?\(\s*\)$

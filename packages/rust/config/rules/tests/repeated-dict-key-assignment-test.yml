@@ -1,0 +1,8 @@
+id: repeated-dict-key-assignment
+valid:
+  - "fn index(rows: &[Row]) -> BTreeMap<Key, Value> { rows.iter().map(|row| (row.key, row.value)).collect() }"
+  - "impl Store { fn note(&mut self, row: Row) { let _ = self.rows.insert(row.key, row.value); let _ = self.seen.insert(row.key); } }"
+  - "impl Store { fn note(&mut self, row: Row) { let _ = self.rows.insert(row.key, row.value); log(row.key); let _ = self.rows.insert(row.next, row.value); } }"
+invalid:
+  - "impl Store { fn record(&mut self, first: Row, second: Row) { let _ = self.rows.insert(first.key, first.value); let _ = self.rows.insert(second.key, second.value); } }"
+  - "fn mark(seen: &mut BTreeSet<Key>, row: Row) { seen.insert(row.key); seen.insert(row.next); }"

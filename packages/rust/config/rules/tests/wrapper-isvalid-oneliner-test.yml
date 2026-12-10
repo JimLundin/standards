@@ -1,0 +1,6 @@
+id: wrapper-isvalid-oneliner
+valid:
+  - "fn is_valid_name(text: &str) -> bool { !text.is_empty() && text.len() < LIMIT }"
+  - "fn is_label(text: &str) -> bool { LABEL.is_match(text) }"
+invalid:
+  - "fn is_valid_name(text: &str) -> bool { NAME.is_match(text) }"
