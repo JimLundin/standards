@@ -8,6 +8,7 @@ from urllib.parse import unquote, urlsplit
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from markdown_it import MarkdownIt, rules_inline
+from markdown_it.token import Token
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -17,7 +18,6 @@ from standards_runtime.collections import (
 from standards_runtime.records import record
 lazy from markdown_it.parser_inline import RuleFuncInlineType
 lazy from markdown_it.rules_inline import StateInline
-lazy from markdown_it.token import Token
 
 from checks.base.git_index import listing
 from checks.base.values import normalized, summarized, text
@@ -92,8 +92,12 @@ def source_breaks(rule: RuleFuncInlineType) -> RuleFuncInlineType:
         if matched and silent is not True:
             represented = sum(map(line_breaks, state.tokens[previous:]))
             skipped = state.src.count("\n", start, state.pos) - represented
-            for _ in range(skipped):
-                _ = state.push(SOURCE_BREAK, "", 0)
+            breaks = FrozenList(
+                Token(SOURCE_BREAK, "", 0, level=state.level)
+                for _ in range(skipped)
+            )
+            state.tokens.extend(breaks)
+            state.tokens_meta.extend(None for _ in breaks)
         return matched
 
     return lambda state, silent: apply(state, silent=silent)

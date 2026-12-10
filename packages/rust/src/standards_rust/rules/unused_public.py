@@ -99,11 +99,12 @@ def package_of(roots: Mapping[str, str], *, path: str) -> tuple[str, str]:
 
 
 def grouped[K](pairs: Sequence[tuple[K, str]]) -> Grouped[K]:
-    found: dict[K, dict[str, None]] = {}
+    found: dict[K, list[str]] = {}
     for key, value in pairs:
-        _ = found.setdefault(key, {}).setdefault(value)
+        found.setdefault(key, []).append(value)
     return FrozenOrderedDict(
-        (key, FrozenList(values)) for key, values in found.items()
+        (key, FrozenList(dict.fromkeys(values)))
+        for key, values in found.items()
     )
 
 

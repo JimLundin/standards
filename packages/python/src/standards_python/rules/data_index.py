@@ -351,7 +351,7 @@ def candidate(node: Subscript, *, bindings: Bindings) -> bool:
 
 
 def runtime_nodes(
-    node: AST, *, bindings: Bindings, annotations: OrderedSet[int]
+    node: AST, *, bindings: Bindings, annotations: OrderedSet[AST]
 ) -> Iterator[Subscript]:
     scoped = (
         scoped_bindings(node, outer=bindings)
@@ -359,7 +359,7 @@ def runtime_nodes(
         else bindings
     )
     annotated = annotations | FrozenOrderedSet(
-        id(part)
+        part
         for context in type_contexts(node, bindings=scoped)
         for part in walk(context)
         if isinstance(part, Subscript)
@@ -367,7 +367,7 @@ def runtime_nodes(
     )
     if (
         isinstance(node, Subscript)
-        and id(node) not in annotated
+        and node not in annotated
         and candidate(node, bindings=scoped)
     ):
         yield node
@@ -382,6 +382,6 @@ def subscriptions(
         tree,
         bindings={},
         annotations=FrozenOrderedSet(
-            id(node) for annotation in annotations for node in walk(annotation)
+            node for annotation in annotations for node in walk(annotation)
         ),
     )

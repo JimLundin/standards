@@ -1,0 +1,12 @@
+id: handle-results
+language: python
+severity: error
+message: the core binds a call's result to `_`, so a failure it returns goes unread
+note: match the `Result` the call returns and handle its `Err`, or return the result to the caller
+metadata:
+  category: banned
+rule:
+  kind: assignment
+  all:
+    - has: { field: left, kind: identifier, regex: "^_$" }
+    - has: { field: right, kind: call }

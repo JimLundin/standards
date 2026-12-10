@@ -1,3 +1,4 @@
+from contextlib import closing
 from itertools import accumulate, islice, pairwise, takewhile
 from operator import attrgetter
 from pathlib import PurePosixPath
@@ -238,12 +239,11 @@ class SvgTarget:
 
 def svg_labels(source: str) -> FrozenList[Label]:
     target = SvgTarget()
-    parser = DefusedXMLParser(target=target)
-    for number, chunk in enumerate(source.splitlines(keepends=True), 1):
-        target.at_line(number)
-        parser.feed(chunk)
-        parser.flush()
-    _ = parser.close()
+    with closing(DefusedXMLParser(target=target)) as parser:
+        for number, chunk in enumerate(source.splitlines(keepends=True), 1):
+            target.at_line(number)
+            parser.feed(chunk)
+            parser.flush()
     return FrozenList(target.labels)
 
 
