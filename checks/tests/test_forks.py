@@ -6,7 +6,7 @@ lazy from pathlib import Path
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fakes import Spy
-from standards_testkit.shells import shell
+from standards_testkit.shells import cache_at, shell
 
 from checks.runtime.forks import UNFINISHED, concurrently
 from checks.runtime.pool import PAUSE, cores
@@ -25,12 +25,8 @@ def broken(given: Shell) -> int:
     raise ValueError(message)
 
 
-def cached(folder: Path) -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict({"XDG_CACHE_HOME": str(folder)})
-
-
 def pooled(folder: Path) -> Shell:
-    return shell(folder, environment=cached(folder))
+    return shell(folder, environment=cache_at(folder))
 
 
 def collected(tmp_path: Path) -> tuple[Shell, Spy[str]]:
@@ -85,7 +81,7 @@ def parts_run(pool: Path, given: Shell, *, run: str, spans: Path) -> int:
         (str(index), partial(spanned, spans / f"{run}{index}"))
         for index in range(cores())
     )
-    placed = replace(given, environment=cached(pool))
+    placed = replace(given, environment=cache_at(pool))
     return max(concurrently(tasks, shell=placed).values())
 
 

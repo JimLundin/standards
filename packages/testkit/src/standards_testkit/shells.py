@@ -34,6 +34,10 @@ def located(*missing: str) -> Locate:
     return locate
 
 
+def cache_at(folder: Path) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict({"XDG_CACHE_HOME": str(folder)})
+
+
 def faked(run: Faked, *missing: str) -> Tools:
     return Tools(run=run, locate=located(*missing))
 
