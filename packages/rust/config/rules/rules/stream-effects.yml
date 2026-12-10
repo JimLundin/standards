@@ -2,7 +2,7 @@ id: stream-effects
 language: rust
 severity: error
 message: "this `try_collect` gathers a stream into `()` only to run its awaited effects"
-note: "run the effects in order with `for item in list { f(item).await?; }`"
+note: "run the effects in order with `for item in list { f(item).await?; }`. A loop whose body only runs effects is a `for`, which keeps each step's state change and its effect together; every other loop stays an adapter chain."
 utils:
   stream:
     kind: call_expression

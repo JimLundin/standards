@@ -2,7 +2,7 @@ id: guard-bound
 language: rust
 severity: error
 message: "this guard reads no name its arm's pattern binds"
-note: "test the condition in an `if` around the `match` or inside the arm, or bind the value it tests in the pattern, `Some(seq) if seq > last`"
+note: "test the condition in an `if` around the `match` or inside the arm, or bind the value it tests in the pattern, `Some(seq) if seq > last`. The guard then sits on the arm it selects and reads the value that arm matched."
 utils:
   bound-name:
     all:

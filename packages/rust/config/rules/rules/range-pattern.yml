@@ -2,7 +2,7 @@ id: range-pattern
 language: rust
 severity: error
 message: "a range pattern has a bound that isn't an integer or char literal or a constant"
-note: "bound the range with integer or char literals, `1..=3` or `'a'..='z'`, or with constants, `bounds::LOW..=bounds::HIGH`; compare a float or a string with a comparison in the arm's body"
+note: "bound the range with integer or char literals, `1..=3` or `'a'..='z'`, or with constants, `bounds::LOW..=bounds::HIGH`; compare a float or a string with a comparison in the arm's body. Integer and char intervals let Rust check the arms for exhaustiveness, which it can't do for a float range."
 utils:
   bound:
     any:

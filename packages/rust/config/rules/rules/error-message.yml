@@ -2,7 +2,7 @@ id: error-message
 language: rust
 severity: error
 message: "this error variant has no single `#[error(\"...\")]` message, or forwards one with `#[error(transparent)]`"
-note: "give each variant, or an error struct, one `#[error(\"...\")]` that says what failed, as in `#[error(\"reading {0}\")]`"
+note: "give each variant, or an error struct, one `#[error(\"...\")]` that says what failed, as in `#[error(\"reading {0}\")]`. The message sits on the variant it describes, so each failure is a named variant that a binary or a UI can show."
 utils:
   attrs-end: { not: { kind: attribute_item } }
   error-attr: { kind: attribute_item, regex: "^#\\[error\\b" }

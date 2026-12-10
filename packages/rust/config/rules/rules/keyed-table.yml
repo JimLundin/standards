@@ -2,7 +2,7 @@ id: keyed-table
 language: rust
 severity: error
 message: "this scan of a `const` table compares a row's field for equality, which is a keyed lookup"
-note: "write a `match` on the value, `match os { \"macos\" => .., _ => .. }`; a scan of a table stays for a predicate that tests the input against a row, such as `user_agent.contains(row.marker)`"
+note: "write a `match` on the value, `match os { \"macos\" => .., _ => .. }`; a scan of a table stays for a predicate that tests the input against a row, such as `user_agent.contains(row.marker)`. A keyed lookup and an ordered scan look alike, so a lookup stays a `match` and a table is only ever scanned in order."
 utils:
   screaming:
     kind: identifier

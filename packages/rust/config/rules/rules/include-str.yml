@@ -2,7 +2,7 @@ id: include-str
 language: rust
 severity: error
 message: "this `include_str!` is not the whole initializer of a `const`, or its path is not one string literal"
-note: "embed the file once as `const NAME: &str = include_str!(\"file\");` and read it through `NAME`"
+note: "embed the file once as `const NAME: &str = include_str!(\"file\");` and read it through `NAME`. One constant then names the embedded input, with no file read at run time, and Cargo rebuilds the crate when the file changes."
 rule:
   kind: macro_invocation
   has: { field: macro, regex: '^((::)?(std|core)::)?include_str$' }

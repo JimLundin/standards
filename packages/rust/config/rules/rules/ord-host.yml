@@ -2,7 +2,7 @@ id: ord-host
 language: rust
 severity: error
 message: "`PartialOrd` or `Ord` is derived here on a type that is neither a newtype nor a `BTreeMap` or `BTreeSet` key"
-note: "derive the order only on a newtype, `struct Seq(u64)`, or on a struct with named fields in priority order that this file uses as a `BTreeMap` or `BTreeSet` key; compare anything else with a fn that matches its cases"
+note: "derive the order only on a newtype, `struct Seq(u64)`, or on a struct with named fields in priority order that this file uses as a `BTreeMap` or `BTreeSet` key; compare anything else with a fn that matches its cases. An order belongs where it means something in the domain, such as a sequence number or a cursor; an id whose order means nothing derives none."
 utils:
   newtype:
     kind: struct_item

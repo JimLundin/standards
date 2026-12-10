@@ -2,7 +2,7 @@ id: cfg-host
 language: rust
 severity: error
 message: "this `cfg` sits on something other than a `mod`, `use`, `fn` or `impl`, or is a `#![cfg]` below the top of a file"
-note: "put the platform code in a `fn`, `impl`, `use` or `mod` of its own under the `cfg`, with its counterpart under the other predicate; a whole file takes `#![cfg]` as its first line"
+note: "put the platform code in a `fn`, `impl`, `use` or `mod` of its own under the `cfg`, with its counterpart under the other predicate; a whole file takes `#![cfg]` as its first line. `cfg` is a compile-time branch; at item level each platform's code reads as a whole item, next to its counterpart."
 rule:
   any:
     - kind: attribute_item

@@ -2,7 +2,7 @@ id: receiver-value
 language: rust
 severity: error
 message: "this `std::iter::from_fn` is kept or passed as a value, not called"
-note: "call it in place as the receiver drain `std::iter::from_fn(|| receiver.try_recv().ok()).find_map(..)`"
+note: "call it in place as the receiver drain `std::iter::from_fn(|| receiver.try_recv().ok()).find_map(..)`. Called in place, its source, end and consumer stand in one expression the iterator can't escape."
 rule:
   kind: scoped_identifier
   regex: ^(::)?((r#)?std::)?(r#)?iter::(r#)?from_fn$
