@@ -5,9 +5,10 @@ from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Ok, Result
+from standards_runtime.results import Err, Ok, Result
 from standards_testkit.helpers import entry, lines, load, ok
 
+from checks.base import git_index
 from checks.base.catalog import Family, catalog
 from checks.base.comments import Attribute, Comment, Source
 from checks.base.exceptions import (
@@ -16,7 +17,6 @@ from checks.base.exceptions import (
     RuleKey,
     read_python_key,
 )
-from checks.base.git_index import Snapshot as Taken
 from checks.base.schema import Malformed, Wanted
 from checks.base.values import Finding, Outcome
 from checks.gates.shared import Standard, standard_run, standard_wanted
@@ -367,10 +367,16 @@ def test_an_attribute_exception_needs_an_expect_of_its_lint() -> None:
 def test_asked_holds_the_files_resolved_outputs_and_ignored_paths() -> None:
     files = ("a.src",)
     assert asked(
-        FAKE, standards=STD, files=files, resolved=None, taken=None
+        FAKE,
+        standards=STD,
+        files=files,
+        resolved=None,
+        taken=Err(
+            error=git_index.GitFailure(message="no Git repository at /work")
+        ),
     ) == Policy(configuration=FAKE, standards=STD, files=FrozenList(files))
     resolved = FrozenOrderedDict({"lint": "/logs/lint.json"})
-    taken = Taken(
+    taken = git_index.Snapshot(
         root="/work",
         prefix="part/",
         tree="tree",
@@ -379,7 +385,11 @@ def test_asked_holds_the_files_resolved_outputs_and_ignored_paths() -> None:
         ignored=FrozenList(("part/a.log", "other/b.log")),
     )
     assert asked(
-        FAKE, standards=STD, files=files, resolved=resolved, taken=taken
+        FAKE,
+        standards=STD,
+        files=files,
+        resolved=resolved,
+        taken=Ok(value=taken),
     ) == Policy(
         configuration=FAKE,
         standards=STD,

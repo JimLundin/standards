@@ -16,13 +16,13 @@ from standards_python.gates import python
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
-    declared = python.tools("home", project="home")
+    declared = ok(python.tools("home", project="home"))
     assert all(PINS.version(tool.pin) for tool in declared)
     assert all(tool.version and tool.install for tool in declared)
 
 
 def test_the_gate_names_the_command_that_installs_each_tool() -> None:
-    assert python.tools("/s", project="/p") == FrozenList((SCC,))
+    assert ok(python.tools("/s", project="/p")) == FrozenList((SCC,))
 
 
 def test_the_python_gate_reads_no_typescript_lock_pin(

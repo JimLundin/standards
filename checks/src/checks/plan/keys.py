@@ -9,7 +9,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Result
+from standards_runtime.results import Err, Result
 
 from checks.base import ast_grep
 from checks.base.exceptions import UNUSED, load, mixed_unused, named
@@ -373,9 +373,10 @@ def unkeyed(unit: Unit) -> str:
 def keys(
     facts: Facts, *, context: Context, declared: Sequence[Unit], suites: Suites
 ) -> Keys:
-    if context.snapshot is None:
-        return Keys()
-    found = listed(facts, snapshot=context.snapshot)
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
+        return Keys(errors=FrozenList((snapshot.error.message,)))
+    found = listed(facts, snapshot=snapshot.value)
     taken = FrozenList(
         (unit, unit_keys(facts, context=context, unit=unit, found=found))
         for unit in declared

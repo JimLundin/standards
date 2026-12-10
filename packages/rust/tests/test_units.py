@@ -15,6 +15,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Ok
 from standards_testkit.helpers import (
     PINS,
     entry,
@@ -98,7 +99,7 @@ def labelled(
         project=ROOT,
         standards="/standards",
         pins=given.pins,
-        snapshot=snapshot(files),
+        snapshot=Ok(value=snapshot(files)),
         logs="/logs",
     )
     taken = keys(facts, context=context, declared=declared, suites=loaded)

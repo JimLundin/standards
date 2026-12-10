@@ -5,6 +5,7 @@ lazy from collections.abc import Sequence
 
 from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
+from standards_runtime.results import Ok, Result
 
 
 @final
@@ -39,6 +40,15 @@ class Snapshot:
     ignored: FrozenList[str]
 
 
+@final
+@record
+class GitFailure:
+    message: str
+
+
+type Taken = Result[Snapshot, GitFailure]
+
+
 def path_bytes(path: str) -> bytes:
     return path.encode(errors="surrogateescape")
 
@@ -59,8 +69,8 @@ def project(taken: Snapshot) -> FrozenList[Entry]:
     )
 
 
-def project_entries(taken: Snapshot | None) -> FrozenList[Entry]:
-    return project(taken) if taken else FrozenList()
+def project_entries(taken: Taken) -> FrozenList[Entry]:
+    return project(taken.value) if isinstance(taken, Ok) else FrozenList()
 
 
 def matching(paths: Sequence[str], *, globs: Sequence[str]) -> FrozenList[str]:
@@ -69,9 +79,7 @@ def matching(paths: Sequence[str], *, globs: Sequence[str]) -> FrozenList[str]:
     )
 
 
-def listed(taken: Snapshot | None, *, globs: Sequence[str]) -> FrozenList[str]:
-    if taken is None:
-        return FrozenList()
+def listed(taken: Taken, *, globs: Sequence[str]) -> FrozenList[str]:
     return matching(
-        FrozenList(entry.path for entry in project(taken)), globs=globs
+        FrozenList(entry.path for entry in project_entries(taken)), globs=globs
     )

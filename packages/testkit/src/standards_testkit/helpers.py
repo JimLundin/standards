@@ -8,6 +8,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
 from checks.base.exceptions import load as load_exceptions
+from checks.base.git_index import GitFailure
 from checks.base.package_json import PackageManifest
 from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed
 from checks.plan import suites
@@ -119,6 +120,9 @@ def ok[T, E](result: Result[T, E]) -> T:
 
 
 PINS: Final = ok(read_pins(STANDARDS))
+NO_REPOSITORY: Final = Err(
+    error=GitFailure(message="no Git repository at /outside")
+)
 
 
 def pinned(changed: Mapping[PinName, str], *, base: Pins = PINS) -> Pins:

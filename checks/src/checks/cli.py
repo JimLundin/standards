@@ -100,10 +100,10 @@ def unready(
     found: Package, *, shell: Shell, pins: Pins, project: str
 ) -> str | None:
     home = shell.home
-    tools = FrozenList((
-        *RUNTIME,
-        *found.tools(home.as_posix(), project=project),
-    ))
+    declared = found.tools(home.as_posix(), project=project)
+    if isinstance(declared, Err):
+        return declared.error.message
+    tools = FrozenList((*RUNTIME, *declared.value))
     return unpinned(
         replace(shell, folder=project), tools=tools, pins=pins, home=home
     ) or found.unready(home.as_posix(), pins=pins)

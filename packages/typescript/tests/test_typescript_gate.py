@@ -26,7 +26,14 @@ from standards_runtime.records import record
 from standards_testkit import gates, verdicts
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.gates import CALLS, calls, context
-from standards_testkit.helpers import PINS, STANDARDS, decode_json, entry, ok
+from standards_testkit.helpers import (
+    NO_REPOSITORY,
+    PINS,
+    STANDARDS,
+    decode_json,
+    entry,
+    ok,
+)
 from standards_testkit.runner import appended
 from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Unit
@@ -449,7 +456,9 @@ def test_mutation_is_a_unit_for_each_script_the_stryker_config_mutates(
         "packages/a/src/x.ts": ("packages/a/src/x.ts",),
         "src/y.ts": ("src/y.ts",),
     })
-    assert declared.reached(replace(context(root), snapshot=None)) is None
+    assert (
+        declared.reached(replace(context(root), snapshot=NO_REPOSITORY)) is None
+    )
     write(
         root,
         files=FrozenOrderedDict({"stryker.config.mjs": "export default {};\n"}),

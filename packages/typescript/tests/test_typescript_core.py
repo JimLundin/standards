@@ -4,7 +4,8 @@ from typing import Final
 from checks.base.git_index import Entry, Snapshot, project_entries
 from checks.base.values import Finding
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import ok
+from standards_runtime.results import Ok
+from standards_testkit.helpers import NO_REPOSITORY, ok
 
 from standards_typescript.rules.generated import inside, listing_key
 from standards_typescript.rules.node_commands import (
@@ -169,7 +170,7 @@ def test_project_entries_are_empty_without_a_snapshot() -> None:
         worktree=FrozenList((inner, outer)),
         ignored=FrozenList(),
     )
-    assert project_entries(None) == ()
-    assert project_entries(taken) == (
+    assert project_entries(NO_REPOSITORY) == ()
+    assert project_entries(Ok(value=taken)) == (
         Entry(path="a.ts", mode="100644", blob="a" * 40),
     )

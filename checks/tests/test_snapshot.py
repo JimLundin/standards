@@ -10,18 +10,19 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err
-from standards_testkit.helpers import ok
+from standards_runtime.results import Err, Ok
+from standards_testkit.helpers import NO_REPOSITORY, ok
 
 from checks.base.git_index import (
     Entry,
+    GitFailure,
     Snapshot,
     path_bytes,
     project,
     project_entries,
 )
 from checks.plan.declaration import Invocation
-from checks.runtime.git import GitFailure, scripts, snapshot, tracks_modes
+from checks.runtime.git import scripts, snapshot, tracks_modes
 from checks.runtime.process import run, started
 lazy from checks.runtime.process import ProcessResult
 
@@ -492,7 +493,7 @@ def test_project_entries_are_the_project_s_worktree_entries_or_none() -> None:
         worktree=worktree,
         ignored=FrozenList(),
     )
-    assert project_entries(taken) == (
+    assert project_entries(Ok(value=taken)) == (
         Entry(path="a.py", mode="100644", blob="blob"),
     )
-    assert project_entries(None) == ()
+    assert project_entries(NO_REPOSITORY) == ()

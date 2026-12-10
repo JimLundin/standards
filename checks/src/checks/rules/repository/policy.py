@@ -10,6 +10,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Ok
 
 from checks.base.catalog import validate
 from checks.base.exceptions import (
@@ -35,7 +36,7 @@ from checks.base.values import Outcome, matches, summarized
 from checks.rules.repository.drift import Configuration, Snapshot
 from checks.rules.repository.suppressions import used_attributes
 lazy from checks.base.comments import Source
-lazy from checks.base.git_index import Snapshot as Taken
+lazy from checks.base.git_index import Taken
 
 DEBUG_TAG: Final = regex(r"\[DEBUG-[^\s\[\]]{4}\]")
 
@@ -74,14 +75,16 @@ def asked(
     standards: str,
     files: Sequence[str],
     resolved: Mapping[str, str] | None,
-    taken: Taken | None,
+    taken: Taken,
 ) -> Policy:
     return Policy(
         configuration=configuration,
         standards=standards,
         files=FrozenList(files),
         resolved=FrozenOrderedDict(resolved or ()),
-        ignored=project_ignored(taken) if taken else FrozenList(),
+        ignored=project_ignored(taken.value)
+        if isinstance(taken, Ok)
+        else FrozenList(),
     )
 
 

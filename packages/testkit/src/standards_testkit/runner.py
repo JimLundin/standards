@@ -49,8 +49,10 @@ class FakeGate:
     )
 
     @staticmethod
-    def tools(_standards: str, /, **_: Unpack[Project]) -> FrozenList[Tool]:
-        return FrozenList()
+    def tools(
+        _standards: str, /, **_: Unpack[Project]
+    ) -> Result[FrozenList[Tool], Malformed]:
+        return Ok(value=FrozenList())
 
     @staticmethod
     def unready(_standards: str, /, **_: Unpack[Pinned]) -> None:
