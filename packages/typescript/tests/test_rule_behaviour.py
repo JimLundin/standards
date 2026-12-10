@@ -132,7 +132,7 @@ def test_a_name_on_package_json_that_matches_no_knip_finding_fails_as_stale() ->
     assert not passes(found)
     assert (
         f"exceptions.toml ({CORE_MANIFEST}): unused name `cargo` matches no"
-        " finding; fix: remove it from `names`"
+        " finding; fix: remove it from `binaries`"
     ) in text
     assert "`wasm-pack`" not in text
     assert "Unlisted binaries" not in text
