@@ -1,7 +1,7 @@
 id: impl-trait-arg
 language: rust
 severity: error
-message: "`impl Trait` stands as an argument's type"
+message: "`impl Trait` as an argument's type makes the function generic, so the caller's type decides which code runs"
 note: "take a concrete type, or an enum of ours whose variants name the cases, and match on it"
 rule:
   kind: abstract_type

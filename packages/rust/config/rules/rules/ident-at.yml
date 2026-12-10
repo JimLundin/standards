@@ -1,8 +1,8 @@
 id: ident-at
 language: rust
 severity: error
-message: "a `name @ pattern` binding carries `mut` or `ref`"
-note: "bind the whole value by name, `number @ 3`; borrow it with a reference pattern, `&Some(n)`, or match on a reference, and pass it on instead of changing it"
+message: "this `name @ pattern` binding is `mut`, so the arm can change the value its pattern has just checked"
+note: "bind the whole value by name, `number @ 3`, and pass it on instead of changing it"
 rule:
   kind: mut_pattern
   has: { kind: captured_pattern }

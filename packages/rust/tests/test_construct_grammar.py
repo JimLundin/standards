@@ -118,6 +118,7 @@ PARTS: Final = FrozenOrderedSet((
     "function_modifiers",
     "function_signature_item",
     "label",
+    "let_chain",
     "let_condition",
     "macro_rule",
     "match_arm",

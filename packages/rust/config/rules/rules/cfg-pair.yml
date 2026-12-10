@@ -4,12 +4,15 @@ severity: error
 message: "this `cfg` item has no counterpart of the same kind and name under another predicate in this file"
 note: "pair each `cfg` `fn`, `impl` and `use` with one under the other predicate in the same file, `#[cfg(unix)] fn socket` with `#[cfg(not(unix))] fn socket`, so every target builds the same names"
 utils:
-  named-fn:
-    kind: function_item
-    has: { field: name, pattern: $NAME }
-  named-impl:
-    kind: impl_item
-    has: { stopBy: { kind: declaration_list }, matches: impl-type-name, pattern: $NAME }
+  paired-item:
+    all:
+      - has: { regex: ^(fn|impl|use)$, pattern: $$KIND }
+      - any:
+          - kind: function_item
+            has: { field: name, pattern: $NAME }
+          - kind: impl_item
+            has: { stopBy: { kind: declaration_list }, matches: impl-type-name, pattern: $NAME }
+          - kind: use_declaration
   counterpart:
     follows:
       stopBy: { not: { kind: attribute_item } }
@@ -23,13 +26,6 @@ rule:
     - pattern: $CFG
     - precedes:
         stopBy: { not: { kind: attribute_item } }
-        any:
-          - all:
-              - matches: named-fn
-              - not: { inside: { kind: source_file, stopBy: end, has: { stopBy: end, matches: counterpart, all: [{ matches: named-fn }] } } }
-          - all:
-              - matches: named-impl
-              - not: { inside: { kind: source_file, stopBy: end, has: { stopBy: end, matches: counterpart, all: [{ matches: named-impl }] } } }
-          - all:
-              - kind: use_declaration
-              - not: { inside: { kind: source_file, stopBy: end, has: { stopBy: end, matches: counterpart, kind: use_declaration } } }
+        all:
+          - matches: paired-item
+          - not: { inside: { kind: source_file, stopBy: end, has: { stopBy: end, matches: counterpart, all: [{ matches: paired-item }] } } }

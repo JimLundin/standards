@@ -1,7 +1,7 @@
 id: serde-default
 language: rust
 severity: error
-message: "this `#[serde(default)]` sits on a container or names a function"
+message: "this `#[serde(default)]` sits on a container or names a function, so a missing field's value comes from code away from the field's type"
 note: "write a plain `#[serde(default)]` on each field that may be missing, and give the field a type whose `Default` is the missing value, such as `Option<T>` or `bool`"
 rule:
   kind: attribute_item

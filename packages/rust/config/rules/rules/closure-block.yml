@@ -6,13 +6,4 @@ note: "make the closure one expression, or move the block into a named function 
 rule:
   kind: closure_expression
   has: { field: body, kind: block }
-  inside:
-    kind: arguments
-    inside:
-      kind: call_expression
-      has:
-        field: function
-        any:
-          - kind: field_expression
-          - kind: generic_function
-            has: { field: function, kind: field_expression }
+  inside: { kind: arguments, inside: { matches: method-call } }

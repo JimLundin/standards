@@ -11,6 +11,9 @@ valid:
   - '#[derive(Debug, Error)] enum LoadError { #[error("reading {path}")] Read { #[source] cause: io::Error, path: String }, #[error("parsing")] Parse(#[from] toml::de::Error) }'
   - "#[instrument] async fn load(path: &Path) -> Result<Config, LoadError> { read(path).await }"
   - "#[tracing::instrument] async fn load(path: &Path) -> Result<Config, LoadError> { read(path).await }"
+  - "#![no_std]"
+  - "#![cfg_attr(not(test), no_std)]"
+  - '#[expect(clippy::cast_possible_truncation, reason = "the count fits in a byte")] fn short(count: u64) -> u8 { count as u8 }'
 invalid:
   - "#![allow(clippy::useless_format)]"
   - "#![allow(dead_code)]"
@@ -19,3 +22,6 @@ invalid:
   - "#[component] fn View() -> Element { rsx! { div {} } }"
   - "#[command(version)] struct Args { port: u16 }"
   - "#[tokio::select] async fn race() {}"
+  - "#![cfg_attr(not(feature = \"std\"), no_std)]"
+  - "#![cfg_attr(test, no_std)]"
+  - "#![no_std_extra]"
