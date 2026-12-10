@@ -62,7 +62,6 @@ from checks.plan.selection import (
 from checks.plan.verdicts import explained, verdict_of
 from checks.runtime import durations, notes, pool, process
 from checks.runtime.budget import OverBudgetError, bounded
-from checks.runtime.cache import cache_root
 from checks.runtime.git import repository
 from checks.runtime.keying import context_of, declared, keyed
 from checks.runtime.stream import emit
@@ -467,8 +466,9 @@ def checked(state: State, check: Check, *, session: Session) -> State:
     if planned.selected is None:
         return told
     selected = handed(check, selected=planned.selected)
-    slots = cache_root(session.run.environment) / pool.FOLDER
-    with pool.granted(slots) if check.parallel else nullcontext(1) as jobs:
+    slots = pool.slots(session.run.environment)
+    claim = pool.granted(slots, owned=1) if check.parallel else nullcontext(1)
+    with claim as jobs:
         ran = budgeted(
             session,
             state=told,
