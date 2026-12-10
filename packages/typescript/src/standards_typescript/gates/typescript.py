@@ -339,8 +339,7 @@ def project_tools(project: str) -> Result[FrozenList[Tool], UnreadableError]:
 def tools(
     _standards: str, *, project: str
 ) -> Result[FrozenList[Tool], Malformed]:
-    found = project_tools(project)
-    match found:
+    match found := project_tools(project):
         case Ok(value=declared):
             return Ok(
                 value=FrozenList((
