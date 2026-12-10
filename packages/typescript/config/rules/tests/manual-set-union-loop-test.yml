@@ -1,0 +1,20 @@
+id: manual-set-union-loop
+valid:
+  - |
+    const tags = new Set(rows.flatMap((row) => row.tags));
+  - |
+    const tags = new Set<string>();
+    for (const row of rows) {
+      use(row, tags);
+    }
+invalid:
+  - |
+    const tags = new Set<string>();
+    for (const row of rows) {
+      for (const tag of row.tags) {
+        tags.add(tag);
+      }
+    }
+  - |
+    const tags = new Set();
+    rows.forEach((row) => tags.add(row.tag));

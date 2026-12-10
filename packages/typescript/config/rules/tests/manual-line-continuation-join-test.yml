@@ -1,0 +1,19 @@
+id: manual-line-continuation-join
+valid:
+  - |
+    const line = (parts: ReadonlyArray<string>): string => parts.join(" ");
+  - |
+    for (const row of rows) {
+      total += row.size;
+    }
+invalid:
+  - |
+    let line = "";
+    for (const part of parts) {
+      line += " " + part;
+    }
+  - |
+    let line = "";
+    for (const part of parts) {
+      line += ` ${part}`;
+    }

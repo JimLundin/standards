@@ -1,0 +1,36 @@
+id: isinstance-return-ladder
+valid:
+  - |
+    const kind = (value: number | string): string => {
+      if (typeof value === "number") {
+        return "number";
+      }
+      return "text";
+    };
+  - |
+    const kind = (value: number | string): string =>
+      Match.type<number | string>().pipe(
+        Match.when(Match.number, () => "number"),
+        Match.when(Match.string, () => "text"),
+        Match.exhaustive,
+      )(value);
+invalid:
+  - |
+    const kind = (value: unknown): string => {
+      if (typeof value === "number") {
+        return "number";
+      }
+      if (typeof value === "string") {
+        return "text";
+      }
+      return "other";
+    };
+  - |
+    const area = (shape: Shape): number => {
+      if (shape._tag === "Circle") {
+        return shape.radius;
+      } else if (shape._tag === "Square") {
+        return shape.side;
+      }
+      return 0;
+    };

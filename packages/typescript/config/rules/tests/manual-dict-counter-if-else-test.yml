@@ -1,0 +1,27 @@
+id: manual-dict-counter-if-else
+valid:
+  - |
+    const counts = (words: ReadonlyArray<string>) =>
+      Record.map(
+        Array.groupBy(words, (word) => word),
+        (group) => group.length,
+      );
+  - |
+    totals.set(key, (totals.get(key) ?? 0) + amount);
+invalid:
+  - |
+    for (const word of words) {
+      counts.set(word, (counts.get(word) ?? 0) + 1);
+    }
+  - |
+    for (const word of words) {
+      counts[word] = (counts[word] ?? 0) + 1;
+    }
+  - |
+    for (const word of words) {
+      if (word in counts) {
+        counts[word] += 1;
+      } else {
+        counts[word] = 1;
+      }
+    }

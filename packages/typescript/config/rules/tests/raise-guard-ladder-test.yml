@@ -1,0 +1,24 @@
+id: raise-guard-ladder
+valid:
+  - |
+    const check = (input: Input) =>
+      Effect.gen(function* () {
+        if (input.empty) {
+          return yield* Effect.fail(new Empty());
+        }
+        return input;
+      });
+  - |
+    const Port = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }));
+invalid:
+  - |
+    const check = (input: Input) =>
+      Effect.gen(function* () {
+        if (input.empty) {
+          return yield* Effect.fail(new Empty());
+        }
+        if (input.size > limit) {
+          return yield* Effect.fail(new TooLarge());
+        }
+        return input;
+      });

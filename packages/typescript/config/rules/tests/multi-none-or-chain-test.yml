@@ -1,0 +1,27 @@
+id: multi-none-or-chain
+valid:
+  - |
+    const sum = (left: Option.Option<number>, right: Option.Option<number>) =>
+      Option.all([left, right]).pipe(Option.map(([first, second]) => first + second));
+  - |
+    const size = (left: number | undefined): number => {
+      if (left === undefined) {
+        return 0;
+      }
+      return left;
+    };
+invalid:
+  - |
+    const sum = (left: number | undefined, right: number | undefined): number => {
+      if (left === undefined || right === undefined) {
+        return 0;
+      }
+      return left + right;
+    };
+  - |
+    const sum = (left: number | null, right: number | null, extra: number | null): number => {
+      if (left === null || right === null || extra === null) {
+        return 0;
+      }
+      return left + right + extra;
+    };

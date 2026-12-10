@@ -1,0 +1,22 @@
+id: materialize-then-sort-return
+valid:
+  - |
+    const names = (items: ReadonlyArray<Item>): ReadonlyArray<string> =>
+      items.map((item) => item.name).toSorted(Order.String);
+  - |
+    const names = (items: ReadonlyArray<Item>): ReadonlyArray<string> => {
+      const names = items.map((item) => item.name);
+      record(names);
+      return names.toSorted(Order.String);
+    };
+invalid:
+  - |
+    const names = (items: ReadonlyArray<Item>): ReadonlyArray<string> => {
+      const names = items.map((item) => item.name);
+      return names.toSorted(Order.String);
+    };
+  - |
+    const names = (items: ReadonlyArray<Item>): ReadonlyArray<string> => {
+      const names = [...left, ...right];
+      return Array.sort(names, Order.String);
+    };

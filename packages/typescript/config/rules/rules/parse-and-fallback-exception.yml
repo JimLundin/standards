@@ -1,0 +1,40 @@
+id: parse-and-fallback-exception
+language: typescript
+severity: error
+message: a parse that falls back to a default when it fails hides malformed input
+note: "decode with a Schema and let its failure reach the caller in the error channel, or return an `Option` the caller handles"
+utils:
+  number-parse:
+    kind: call_expression
+    has: { field: function, regex: '^(Number|Number\.parseInt|Number\.parseFloat|parseInt|parseFloat)$' }
+  decode:
+    kind: call_expression
+    has:
+      field: function
+      any:
+        - regex: '^Schema\.decode'
+        - kind: call_expression
+          has: { field: function, regex: '^Schema\.decode' }
+  fallback:
+    kind: call_expression
+    has:
+      field: function
+      regex: '^(Effect\.(orElseSucceed|orElse|catch|catchCause|catchDefect|option)|Option\.(getOrElse|getOrNull|getOrUndefined|orElse)|Result\.(getOrElse|getOrNull|getOrUndefined|orElse))$'
+rule:
+  any:
+    - kind: binary_expression
+      pattern: $P || $D
+      has: { field: left, matches: number-parse }
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: member_expression
+            all:
+              - has: { field: property, regex: "^pipe$" }
+              - has: { field: object, matches: decode }
+        - has: { field: arguments, has: { matches: fallback } }
+    - kind: call_expression
+      all:
+        - matches: fallback
+        - has: { field: arguments, has: { nthChild: 1, matches: decode } }

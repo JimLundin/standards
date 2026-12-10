@@ -1,0 +1,31 @@
+id: raise-guard-ladder
+language: typescript
+severity: error
+message: back-to-back guards that each fail police the input by hand
+note: decode the input at the boundary with a Schema whose checks carry each failure, then trust the decoded type
+utils:
+  failure:
+    kind: call_expression
+    has: { field: function, regex: '^(Effect\.(fail|failSync|die|dieMessage)|Result\.fail|Exit\.fail)$' }
+  fails:
+    any:
+      - kind: throw_statement
+      - kind: return_statement
+        has: { stopBy: end, matches: failure }
+      - kind: expression_statement
+        has: { stopBy: end, matches: failure }
+  guard:
+    kind: if_statement
+    all:
+      - not: { has: { field: alternative, kind: else_clause } }
+      - has:
+          field: consequence
+          any:
+            - matches: fails
+            - kind: statement_block
+              all:
+                - has: { matches: fails }
+                - not: { has: { nthChild: 2 } }
+rule:
+  matches: guard
+  precedes: { stopBy: neighbor, matches: guard }

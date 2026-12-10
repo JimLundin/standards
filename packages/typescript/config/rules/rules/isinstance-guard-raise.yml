@@ -1,0 +1,38 @@
+id: isinstance-guard-raise
+language: typescript
+severity: error
+message: a runtime type guard that fails polices a type the signature already states
+note: decode `unknown` input with a Schema at the boundary, then trust the declared type
+utils:
+  failure:
+    kind: call_expression
+    has: { field: function, regex: '^(Effect\.(fail|failSync|die|dieMessage)|Result\.fail|Exit\.fail)$' }
+  fails:
+    any:
+      - kind: throw_statement
+      - kind: return_statement
+        has: { stopBy: end, matches: failure }
+      - kind: expression_statement
+        has: { stopBy: end, matches: failure }
+  type-test:
+    any:
+      - kind: binary_expression
+        any:
+          - pattern: typeof $X !== $T
+          - pattern: typeof $X != $T
+      - kind: unary_expression
+        pattern: "!$CALL($X)"
+        has:
+          stopBy: end
+          kind: member_expression
+          regex: '^(Array\.isArray|Number\.is(Integer|SafeInteger|Finite))$'
+rule:
+  kind: if_statement
+  all:
+    - has: { field: condition, has: { stopBy: end, matches: type-test } }
+    - has:
+        field: consequence
+        any:
+          - matches: fails
+          - kind: statement_block
+            has: { matches: fails }

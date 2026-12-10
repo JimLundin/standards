@@ -1,0 +1,23 @@
+id: redundant-coerce-to-str
+language: typescript
+severity: error
+message: turning a possibly absent value into a string with an empty fallback hides the absence the type states
+note: "make the value required in its type, or render its absence on purpose with `Option.match`"
+rule:
+  any:
+    - kind: ternary_expression
+      any:
+        - pattern: '$X !== undefined ? String($X) : ""'
+        - pattern: '$X === undefined ? "" : String($X)'
+        - pattern: '$X !== null ? String($X) : ""'
+        - pattern: '$X === null ? "" : String($X)'
+        - pattern: '$X != null ? String($X) : ""'
+        - pattern: '$X == null ? "" : String($X)'
+        - pattern: '$X !== undefined ? $X.toString() : ""'
+        - pattern: '$X === undefined ? "" : $X.toString()'
+        - pattern: 'typeof $X === "string" ? $X : ""'
+        - pattern: 'typeof $X === "string" ? String($X) : ""'
+    - kind: binary_expression
+      pattern: '$X?.toString() ?? ""'
+    - kind: call_expression
+      pattern: 'String($X ?? "")'

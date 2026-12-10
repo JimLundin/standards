@@ -1,0 +1,11 @@
+id: long-tuple-unpacking
+valid:
+  - |
+    const [first, second, third, fourth] = row;
+  - |
+    const { first, second, third, fourth, fifth } = row;
+invalid:
+  - |
+    const [first, second, third, fourth, fifth] = row;
+  - |
+    const total = ([first, second, third, fourth, fifth]: Row): number => first + second + third + fourth + fifth;
