@@ -18,6 +18,7 @@ from checks.base.values import Outcome, matches, summarized
 from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
 lazy from checks.base.exceptions import ExceptionKey
+lazy from checks.base.items import FindingItem
 
 from standards_python.rules.catalog import PYTHON_RULES
 
@@ -37,7 +38,7 @@ class Finding:
     code: str
     message: str
     scope: str = ""
-    item: str = ""
+    item: FindingItem
 
     def key(self) -> ExceptionKey:
         return python_finding_key(self.code, scope=self.scope)
@@ -59,7 +60,7 @@ def describe(path: str, *, finding: Finding) -> str:
 
 
 def excepted(path: str, *, finding: Finding, exceptions: Exceptions) -> bool:
-    return exceptions.covers(finding.key(), path=path, name=finding.item)
+    return exceptions.covers(finding.key(), path=path, item=finding.item)
 
 
 def kept(
@@ -132,7 +133,7 @@ def completed(
     exceptions: Exceptions,
 ) -> Outcome:
     evidence = FrozenList(
-        ExceptionFinding(path=path, rule=finding.key())
+        ExceptionFinding(path=path, rule=finding.key(), item=finding.item)
         for path, findings in found.items()
         for finding in findings
     )

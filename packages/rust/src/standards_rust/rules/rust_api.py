@@ -1,7 +1,7 @@
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
-from checks.base.exceptions import UNNAMED
+from checks.base.items import UNNAMED
 from checks.base.schema import Malformed
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
@@ -154,7 +154,9 @@ def run(
         stale_exceptions(
             exceptions.entries,
             found=FrozenList(
-                ExceptionFinding(path=finding.path, rule=finding.rule)
+                ExceptionFinding(
+                    path=finding.path, rule=finding.rule, item=UNNAMED
+                )
                 for finding in findings
             ),
             rule=API,
@@ -172,7 +174,7 @@ def run(
                     findings, key=lambda f: (f.path, f.line, f.message)
                 )
                 if not exceptions.covers(
-                    finding.rule, path=finding.path, name=UNNAMED
+                    finding.rule, path=finding.path, item=UNNAMED
                 )
             ),
             stale=stale,

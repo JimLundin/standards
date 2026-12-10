@@ -18,7 +18,6 @@ from checks.base.exceptions import (
     EXCEPTIONS,
     RECORD_FORMAT,
     RULES,
-    UNNAMED,
     Exceptions,
     Issue,
     RuleKey,
@@ -28,6 +27,7 @@ from checks.base.exceptions import (
     rule_wanted,
 )
 from checks.base.git_index import project_ignored
+from checks.base.items import UNNAMED
 from checks.base.schema import Records, Wanted, recorded, sought
 from checks.base.stale import Finding, issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
@@ -170,7 +170,7 @@ def stale_drift(
         for entry in exceptions.entries
         if entry.rule.startswith("drift:")
         and not any(
-            entry.covers(issue.rule, path=issue.path, name=UNNAMED)
+            entry.covers(issue.rule, path=issue.path, item=UNNAMED)
             for issue in found
         )
     )
@@ -260,7 +260,7 @@ def run(
     drifted = FrozenList(
         issue
         for issue in found
-        if not exceptions.covers(issue.rule, path=issue.path, name=UNNAMED)
+        if not exceptions.covers(issue.rule, path=issue.path, item=UNNAMED)
     )
     defined = rule_definitions(
         definition_files(policy, exceptions=exceptions),
@@ -275,7 +275,7 @@ def run(
         and not parsed_whole(sources.get(path))
     )
     raw = FrozenList(
-        Finding(path=source_path(issue), rule=issue.rule)
+        Finding(path=source_path(issue), rule=issue.rule, item=UNNAMED)
         for issue in source_issues
         if issue.rule
     )
@@ -294,7 +294,7 @@ def run(
             for issue in source_issues
             if not issue.rule
             or not exceptions.covers(
-                issue.rule, path=source_path(issue), name=UNNAMED
+                issue.rule, path=source_path(issue), item=UNNAMED
             )
         ),
         *stale_exceptions(

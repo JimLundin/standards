@@ -1,9 +1,16 @@
 from typing import Final
 lazy from pathlib import Path
 
-from standards_runtime.collections import FrozenOrderedDict
-from standards_testkit.gates import unnamed
-from standards_testkit.helpers import entry
+import pytest
+from checks.base.ast_grep import Match, item_name
+from checks.base.items import UNNAMED
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_testkit.gates import reported_findings
+from standards_testkit.helpers import dotted, entry
+lazy from checks.base.items import FindingItem
+
+from standards_python.rules.items import python_items
+from standards_python.rules.vulture import finding_of
 
 TESTS: Final = """\
 import pytest
@@ -29,6 +36,59 @@ def test_a_decorator_s_finding_is_named_by_the_function_it_decorates(
     })
     rules = ("list-map-filter",)
     assert (
-        unnamed("python", root=tmp_path / "project", files=files, rules=rules)
+        reported_findings(
+            "python", root=tmp_path / "project", files=files, rules=rules
+        )
         == ()
     )
+
+
+SIZES_PATH: Final = "src/sizes.py"
+SIZES: Final = """\
+size = 2
+
+
+class Sizes:
+    @staticmethod
+    @cache
+    def size() -> int:
+        return 2
+
+    async def pause(self) -> None:
+        pass
+"""
+
+
+def matched_at(line: int) -> FindingItem:
+    match = Match(
+        path=SIZES_PATH,
+        line=line,
+        column=4,
+        rule="list-map-filter",
+        message="",
+        item=UNNAMED,
+    )
+    return item_name(match, items=python_items(SIZES_PATH, text=SIZES))
+
+
+@pytest.mark.parametrize(
+    ("line", "item"),
+    FrozenList((
+        (1, UNNAMED),
+        (5, dotted("Sizes.size")),
+        (8, dotted("Sizes.size")),
+        (10, dotted("Sizes.pause")),
+    )),
+)
+def test_a_match_is_named_by_the_python_items_around_it(
+    line: int, item: FindingItem
+) -> None:
+    assert matched_at(line) == item
+
+
+def test_vulture_and_ast_grep_name_a_decorated_method_alike() -> None:
+    vultured = finding_of(
+        f"{SIZES_PATH}:5: unused method 'size' (60% confidence)",
+        texts=FrozenOrderedDict({SIZES_PATH: SIZES}),
+    )
+    assert vultured.item == matched_at(5) == dotted("Sizes.size")

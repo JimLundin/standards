@@ -5,7 +5,8 @@ lazy from collections.abc import Sequence
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
 
-from checks.base.exceptions import PARTS, UNNAMED
+from checks.base.exceptions import PARTS
+from checks.base.items import UNNAMED
 from checks.base.sides import language_of
 from checks.base.stale import reported
 from checks.base.values import Finding
@@ -54,7 +55,7 @@ def checked(
         FrozenList(
             Finding(rule=PARTS, message=advice(path), path=path)
             for path in found
-            if not exceptions.covers(PARTS, path=path, name=UNNAMED)
+            if not exceptions.covers(PARTS, path=path, item=UNNAMED)
         ),
         stale=stale(exceptions, rule=PARTS, paths=found),
     )

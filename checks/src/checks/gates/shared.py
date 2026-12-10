@@ -15,8 +15,9 @@ from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
 
 from checks.base import ast_grep
-from checks.base.exceptions import EXCEPTIONS, RULES, UNNAMED
+from checks.base.exceptions import EXCEPTIONS, RULES
 from checks.base.git_index import File, listed, project
+from checks.base.items import UNNAMED
 from checks.base.pins import PinName
 from checks.base.schema import Malformed
 from checks.base.sides import LANGUAGES, language_of
@@ -731,7 +732,7 @@ def unexcepted(
     return FrozenList(
         path
         for path in files
-        if not exceptions.covers(rule, path=path, name=UNNAMED)
+        if not exceptions.covers(rule, path=path, item=UNNAMED)
         and not any(matches(path, glob=glob) for glob in globs)
     )
 

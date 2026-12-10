@@ -12,6 +12,7 @@ from standards_runtime.results import Err, Result
 from standards_testkit.helpers import entry, load, ok
 
 from checks.base import ast_grep
+from checks.base.items import UNNAMED
 from checks.base.schema import EMPTY_MAPPING, Malformed
 from checks.base.values import Finding, Outcome
 from checks.runtime.schemas import KINDS, known
@@ -159,6 +160,7 @@ def test_a_match_reads_its_place_rule_and_file_count() -> None:
             column=4,
             rule=RULE,
             message=MESSAGE,
+            item=UNNAMED,
             min_file_count=2,
         ),
         ast_grep.Match(
@@ -167,6 +169,7 @@ def test_a_match_reads_its_place_rule_and_file_count() -> None:
             column=4,
             rule=RULE,
             message=MESSAGE,
+            item=UNNAMED,
             min_file_count=0,
         ),
     )
@@ -179,6 +182,7 @@ def at(path: str, line: int, column: int, rule: str = RULE) -> ast_grep.Match:
         column=column,
         rule=rule,
         message=MESSAGE,
+        item=UNNAMED,
         min_file_count=2,
     )
 

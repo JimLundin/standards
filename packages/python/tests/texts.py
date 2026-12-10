@@ -18,6 +18,7 @@ from standards_python.gates import python as python_gate
 from standards_python.rules import banned, dependencies, purity
 from standards_python.rules import tool_config as python_tool_config
 from standards_python.rules import tool_output as python_output
+from standards_python.rules.items import sources_items
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 
 KINDS: Final = python_gate.KINDS
@@ -54,14 +55,17 @@ def type_findings(
 
 
 def banned_run(
-    report: str, files: Sequence[str], exceptions: Exceptions, items: str = ""
+    report: str, files: Sequence[str], exceptions: Exceptions, source: str = ""
 ) -> Outcome:
-    named = ast_grep.named(
-        report, items=items, records=known(ast_grep.wanted(report, items=items))
+    sources = FrozenOrderedDict((path, source) for path in files)
+    named = ast_grep.located(
+        report,
+        items=sources_items(sources),
+        records=known(ast_grep.wanted(report)),
     )
     return banned.run(
         ok(named),
-        sources=FrozenOrderedDict((path, "") for path in files),
+        sources=sources,
         exceptions=exceptions,
         standard=python_gate.STANDARD_MODULES,
     )

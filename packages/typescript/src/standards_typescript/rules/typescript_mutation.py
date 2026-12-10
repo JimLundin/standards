@@ -3,6 +3,7 @@ from typing import Literal, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, Exceptions
+from checks.base.items import UNNAMED
 from checks.base.schema import Malformed
 from checks.base.sides import side_of
 from checks.base.stale import Finding, stale_exceptions
@@ -99,7 +100,7 @@ def mutation(
         if any(mutant.status == "Pending" for mutant in info.mutants)
     )
     found = FrozenList(
-        Finding(path=normalized(path), rule=MUTATION)
+        Finding(path=normalized(path), rule=MUTATION, item=UNNAMED)
         for path, info in files.items()
         if not stryker_tally(
             FrozenList(mutant.status for mutant in info.mutants)

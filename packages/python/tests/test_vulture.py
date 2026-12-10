@@ -9,7 +9,7 @@ from checks.base.values import Finding as Reported
 from checks.base.values import Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import entry, excepted, lines, load
+from standards_testkit.helpers import dotted, entry, excepted, lines, load
 lazy from checks.base.sides import Side
 
 from standards_python.rules.vulture import (
@@ -397,7 +397,7 @@ def test_items_name_every_binding_by_its_enclosing_scopes() -> None:
         "        self.y = z\n"
         "        print(z)\n"
     )
-    assert items(source) == (
+    assert FrozenList(item.dotted() for item in items("a.py", text=source)) == (
         "A",
         "a",
         "e",
@@ -407,7 +407,9 @@ def test_items_name_every_binding_by_its_enclosing_scopes() -> None:
         "A.m.z",
         "A.m.y",
     )
-    assert items("class A: x = 1\n") == ("A", "A.x")
+    assert FrozenList(
+        item.dotted() for item in items("a.py", text="class A: x = 1\n")
+    ) == ("A", "A.x")
 
 
 SOURCE: Final = "class A:\n    def f(self):\n        pass\n"
@@ -424,7 +426,7 @@ UNUSED_METHOD: Final = "unused method 'f' (60% confidence)"
                 line="",
                 file="a/b.py",
                 kind="method",
-                item="A.f",
+                item=dotted("A.f"),
                 number=2,
                 message=UNUSED_METHOD,
             ),
@@ -436,7 +438,7 @@ UNUSED_METHOD: Final = "unused method 'f' (60% confidence)"
                 line="",
                 file="a.py",
                 kind="method",
-                item="f",
+                item=dotted("f"),
                 number=2,
                 message=UNUSED_METHOD,
             ),
@@ -448,7 +450,7 @@ UNUSED_METHOD: Final = "unused method 'f' (60% confidence)"
                 line="",
                 file="a.py",
                 kind="method",
-                item="f",
+                item=dotted("f"),
                 number=None,
                 message=UNUSED_METHOD,
             ),
@@ -457,7 +459,12 @@ UNUSED_METHOD: Final = "unused method 'f' (60% confidence)"
             "a.py:2:'f'",
             EMPTY_MAPPING,
             Finding(
-                line="", file="a.py", kind="", item="f", number=2, message="'f'"
+                line="",
+                file="a.py",
+                kind="",
+                item=dotted("f"),
+                number=2,
+                message="'f'",
             ),
         ),
         (
@@ -467,7 +474,7 @@ UNUSED_METHOD: Final = "unused method 'f' (60% confidence)"
                 line="",
                 file="a.py",
                 kind="function",
-                item="f",
+                item=dotted("f"),
                 number=2,
                 message="unused function 'f' (see 'g': 1)",
             ),
@@ -482,7 +489,7 @@ def test_a_vulture_line_parses_into_a_finding(
 
 def test_pytest_runs_no_variable() -> None:
     finding = Finding(
-        line="", file="tests/test_a.py", kind="variable", item="test_x"
+        line="", file="tests/test_a.py", kind="variable", item=dotted("test_x")
     )
     assert run_by_pytest(finding) is False
 

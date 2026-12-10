@@ -4,7 +4,7 @@ from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from checks.base.exceptions import UNNAMED
+from checks.base.items import UNNAMED
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import (
@@ -475,7 +475,9 @@ def run(
                 if entry.rule.startswith(f"{UNUSED_PUBLIC}:")
             ),
             found=FrozenList(
-                ExceptionFinding(path=finding.path, rule=finding.rule)
+                ExceptionFinding(
+                    path=finding.path, rule=finding.rule, item=UNNAMED
+                )
                 for finding in found
             ),
         )
@@ -487,7 +489,7 @@ def run(
             finding.reported()
             for finding in found
             if not exceptions.covers(
-                finding.rule, path=finding.path, name=UNNAMED
+                finding.rule, path=finding.path, item=UNNAMED
             )
         ),
         stale=stale,

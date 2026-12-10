@@ -11,6 +11,7 @@ from standards_runtime.collections import (
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result
 
+from checks.base.items import listed
 from checks.base.schema import (
     JsonValue,
     Malformed,
@@ -23,6 +24,7 @@ from checks.base.schema import (
 )
 from checks.base.sides import SIDES, language_of, side_of
 from checks.base.values import matches, within
+lazy from checks.base.items import FindingItem
 
 EXCEPTIONS: Final = "exceptions.toml"
 FIELDS: Final = FrozenOrderedSet(("path", "rule", "reason"))
@@ -30,7 +32,6 @@ NAMES: Final = "names"
 BINARIES: Final = "binaries"
 DEPENDENCIES: Final = "dependencies"
 LISTS: Final = FrozenOrderedSet((NAMES, BINARIES, DEPENDENCIES))
-UNNAMED: Final = ""
 FLAKY: Final = "flaky"
 MUTATION: Final = "mutation"
 COMMENT: Final = "comment"
@@ -162,11 +163,13 @@ class ExceptionEntry:
     def whole_path(self) -> bool:
         return not (self.names or self.binaries or self.dependencies)
 
-    def covers(self, rule: ExceptionKey, *, path: str, name: str) -> bool:
+    def covers(
+        self, rule: ExceptionKey, *, path: str, item: FindingItem
+    ) -> bool:
         return (
             rule_covers(self.rule, found=rule)
             and matches(path, glob=self.path)
-            and (self.whole_path() or name in self.names)
+            and (self.whole_path() or listed(item, names=self.names))
         )
 
 
@@ -186,11 +189,13 @@ class Exceptions:
     problems: FrozenList[Issue]
     skipped: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet)
 
-    def covers(self, rule: ExceptionKey, *, path: str, name: str) -> bool:
+    def covers(
+        self, rule: ExceptionKey, *, path: str, item: FindingItem
+    ) -> bool:
         return any(
             rule_covers(skipped, found=rule) for skipped in self.skipped
         ) or any(
-            entry.covers(rule, path=path, name=name) for entry in self.entries
+            entry.covers(rule, path=path, item=item) for entry in self.entries
         )
 
     def paths(self, rule: str) -> FrozenList[str]:

@@ -23,6 +23,7 @@ from checks.base.exceptions import (
     mixed_unused,
     unused_by_name,
 )
+from checks.base.items import FindingItem, ItemName, item_at, listed
 from checks.base.sides import pytest_collects, side_of
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import issue_line, stale_exceptions
@@ -30,7 +31,10 @@ from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, listing, matches, posix, text
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
+lazy from checks.base.ast_grep import Item
 lazy from checks.base.sides import Side
+
+from standards_python.rules.items import first_line, python_items
 
 FUNCTION_HOOKS: Final = FrozenOrderedSet((
     "setup_module",
@@ -46,46 +50,19 @@ METHOD_HOOKS: Final = FrozenOrderedSet((
 ))
 
 
-@final
-@record
-class Scope:
-    name: str
-    start: int
-    header: int
-    end: int
-
-
-def scopes(text: str) -> FrozenList[Scope]:
-    try:
-        tree = parse(text)
-    except SyntaxError:
-        return FrozenList()
-    return FrozenList(
-        Scope(
-            name=node.name,
-            start=min(
-                (decorator.lineno for decorator in node.decorator_list),
-                default=node.lineno,
-            ),
-            header=node.lineno,
-            end=node.end_lineno or node.lineno,
-        )
-        for node in walk(tree)
-        if isinstance(node, ClassDef | FunctionDef | AsyncFunctionDef)
-    )
-
-
-def qualified(found: Sequence[Scope], *, line: int, name: str) -> str:
+def qualified(found: Sequence[Item], *, line: int, name: str) -> ItemName:
     enclosing = sorted(
         (
-            scope
-            for scope in found
-            if scope.start <= line <= scope.end
-            and not (scope.name == name and line <= scope.header)
+            item
+            for item in found
+            if item.span.start.line <= line <= item.span.end.line
+            and not (item.name == name and line == item.span.start.line)
         ),
-        key=lambda scope: scope.start,
+        key=lambda item: item.span.start.line,
     )
-    return ".".join((*(scope.name for scope in enclosing), name))
+    return ItemName(
+        segments=FrozenList((*(item.name for item in enclosing), name))
+    )
 
 
 @final
@@ -94,7 +71,7 @@ class Finding:
     line: str
     file: str
     kind: str
-    item: str
+    item: FindingItem
     number: int | None = None
     message: str = ""
 
@@ -109,14 +86,18 @@ def finding_of(line: str, *, texts: Mapping[str, str]) -> Finding:
     text = texts.get(path)
     if not number.isdigit():
         return Finding(
-            line=line, file=path, kind=kind, item=name, message=message.strip()
+            line=line,
+            file=path,
+            kind=kind,
+            item=item_at((name,) if name else ()),
+            message=message.strip(),
         )
     if text is None:
         return Finding(
             line=line,
             file=path,
             kind=kind,
-            item=name,
+            item=item_at((name,) if name else ()),
             number=int(number),
             message=message.strip(),
         )
@@ -124,14 +105,18 @@ def finding_of(line: str, *, texts: Mapping[str, str]) -> Finding:
         line=line,
         file=path,
         kind=kind,
-        item=qualified(scopes(text), line=int(number), name=name),
+        item=qualified(
+            python_items(path, text=text), line=int(number), name=name
+        ),
         number=int(number),
         message=message.strip(),
     )
 
 
 def run_by_pytest(finding: Finding) -> bool:
-    *owners, name = finding.item.split(".")
+    if not isinstance(finding.item, ItemName):
+        return False
+    *owners, name = finding.item.segments
     in_classes = all(owner.startswith("Test") for owner in owners)
     match finding.kind:
         case "class":
@@ -152,13 +137,13 @@ def run_by_pytest(finding: Finding) -> bool:
 
 
 def drops(entry: ExceptionEntry, *, finding: Finding) -> bool:
-    return entry.covers(UNUSED, path=finding.file, name=finding.item)
+    return entry.covers(UNUSED, path=finding.file, item=finding.item)
 
 
 def bound(node: AST) -> FrozenList[tuple[int, str]]:
     match node:
         case ClassDef() | FunctionDef() | AsyncFunctionDef():
-            return FrozenList(((node.lineno, node.name),))
+            return FrozenList(((first_line(node), node.name),))
         case Name(ctx=Store()):
             return FrozenList(((node.lineno, node.id),))
         case Attribute(ctx=Store()):
@@ -172,12 +157,12 @@ def bound(node: AST) -> FrozenList[tuple[int, str]]:
             return FrozenList()
 
 
-def items(text: str) -> FrozenList[str]:
+def items(path: str, *, text: str) -> FrozenList[ItemName]:
     try:
         tree = parse(text)
     except SyntaxError:
         return FrozenList()
-    found = scopes(text)
+    found = python_items(path, text=text)
     return FrozenList(
         qualified(found, line=line, name=name)
         for node in walk(tree)
@@ -209,11 +194,15 @@ def stale(
     here = FrozenList(path for path in covered if side_of(path) == swept.side)
     if not here:
         return FrozenList()
-    defined_here = FrozenList(
-        item for path in here for item in items(text(texts, path=path))
+    defined_here = FrozenOrderedSet(
+        item.dotted()
+        for path in here
+        for item in items(path, text=text(texts, path=path))
     )
-    defined = FrozenList(
-        item for path in covered for item in items(text(texts, path=path))
+    defined = FrozenOrderedSet(
+        item.dotted()
+        for path in covered
+        for item in items(path, text=text(texts, path=path))
     )
     return FrozenList(
         (
@@ -223,7 +212,8 @@ def stale(
         for name in entry.names
         if (name in defined_here or name not in defined)
         and not any(
-            finding.item == name and matches(finding.file, glob=entry.path)
+            listed(finding.item, names=(name,))
+            and matches(finding.file, glob=entry.path)
             for finding in findings
         )
     )
@@ -271,7 +261,7 @@ def filter_vulture(
     stale_broad = stale_exceptions(
         broad,
         found=FrozenList(
-            ExceptionFinding(path=finding.file, rule=UNUSED)
+            ExceptionFinding(path=finding.file, rule=UNUSED, item=finding.item)
             for finding in complete
         ),
         unchecked=unchecked,

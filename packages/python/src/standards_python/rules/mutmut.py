@@ -3,8 +3,9 @@ from difflib import SequenceMatcher
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.exceptions import MUTATION, UNNAMED, ExceptionEntry, Exceptions
+from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
 from checks.base.imports import source
+from checks.base.items import UNNAMED
 from checks.base.mutation import Fate, Tally, tallied
 from checks.base.schema import Malformed
 from checks.base.stale import Finding as ExceptionFinding
@@ -235,7 +236,7 @@ def judge_mutmut(
         module_score(
             module_results(path, codes=codes, reworded=ran.reworded),
             path=path,
-            excepted=exceptions.covers(MUTATION, path=path, name=UNNAMED),
+            excepted=exceptions.covers(MUTATION, path=path, item=UNNAMED),
         )
         for path, codes in metadata.items()
     )
@@ -253,7 +254,7 @@ def judge_mutmut(
         ),
     ))
     evidence = FrozenList(
-        ExceptionFinding(path=score.path, rule=MUTATION)
+        ExceptionFinding(path=score.path, rule=MUTATION, item=UNNAMED)
         for score in scores
         if not score.tally.passes()
     )

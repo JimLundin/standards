@@ -3,6 +3,7 @@ from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.exceptions import UNUSED, ExceptionEntry, Exceptions, Issue
+from checks.base.items import UNNAMED
 from checks.base.schema import JsonValue, Malformed
 from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Outcome, normalized
@@ -58,7 +59,7 @@ def lint_findings(
             continue
         plugin, name = code.groups()
         rule = f"lint/{plugin}/{name}"
-        yield Finding(path=path, rule=rule)
+        yield Finding(path=path, rule=rule, item=UNNAMED)
         if rule == RESTRICTED and item.help == CORE:
             yield from purity_findings(item.message, path=path, entries=entries)
 
@@ -70,7 +71,7 @@ def purity_findings(
     if module is None or module.group(1).startswith("."):
         return
     yield from (
-        Finding(path=path, rule=entry.rule)
+        Finding(path=path, rule=entry.rule, item=UNNAMED)
         for entry in entries
         if (purity := TYPESCRIPT_PURITY.fullmatch(entry.rule))
         and within(module.group(1), root=purity.group(1))
@@ -224,7 +225,7 @@ def knip(
     if isinstance(checked, Err):
         return checked
     found = FrozenList(
-        Finding(path=normalized(item.get("file")), rule=UNUSED)
+        Finding(path=normalized(item.get("file")), rule=UNUSED, item=UNNAMED)
         for report in checked.value
         for item in report.issues
         if any(

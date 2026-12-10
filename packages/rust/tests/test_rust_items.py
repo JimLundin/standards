@@ -2,7 +2,7 @@ from typing import Final
 lazy from pathlib import Path
 
 from standards_runtime.collections import FrozenOrderedDict
-from standards_testkit.gates import unnamed
+from standards_testkit.gates import reported_findings
 from standards_testkit.helpers import entry
 
 LIBRARY: Final = """\
@@ -30,6 +30,8 @@ def test_an_attribute_s_finding_is_named_by_the_item_it_precedes(
     files = FrozenOrderedDict({"src/lib.rs": LIBRARY, "exceptions.toml": NAMED})
     rules = ("construct-derive", "cfg-predicate")
     assert (
-        unnamed("rust", root=tmp_path / "project", files=files, rules=rules)
+        reported_findings(
+            "rust", root=tmp_path / "project", files=files, rules=rules
+        )
         == ()
     )
