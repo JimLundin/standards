@@ -14,6 +14,7 @@ from standards_runtime.collections import (
     OrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import ExceptionEntry, Exceptions
 
 from standards_python.rules.catalog import PYTHON_RULES
@@ -122,12 +123,21 @@ def ruff_stale(
     return concluded("ruff", found=(), stale=stale) if stale else Outcome()
 
 
+@final
+@record
+class UnconfiguredTypes:
+    path: str
+
+    @property
+    def message(self) -> str:
+        return f"{self.path}: missing tool.basedpyright"
+
+
 def basedpyright_config(
     path: str, *, pyproject: Pyproject | Malformed, extra_paths: Sequence[str]
-) -> str:
+) -> Result[str, UnconfiguredTypes]:
     project = load_pyproject(pyproject, path=path)
     config = project.tool.basedpyright
     if config is None:
-        message = f"{path}: missing tool.basedpyright"
-        raise KeyError(message)
-    return dumps({**config, "extraPaths": FrozenList(extra_paths)})
+        return Err(error=UnconfiguredTypes(path=path))
+    return Ok(value=dumps({**config, "extraPaths": FrozenList(extra_paths)}))

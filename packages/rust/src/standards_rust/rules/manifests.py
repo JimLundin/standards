@@ -2,7 +2,6 @@ from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
-from checks.base.schema import InvalidInputError
 from checks.base.values import absolute, normalized, required
 from standards_runtime.collections import (
     FrozenList,
@@ -11,6 +10,7 @@ from standards_runtime.collections import (
     OrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result, collected, mapped
 
 from standards_rust.rules.cargo import (
     CargoDependency,
@@ -277,25 +277,40 @@ def standards_of(package: CargoPackageTable) -> PackageMetadata | None:
     )
 
 
+@final
+@record
+class NamelessPackage:
+    folder: str
+
+    @property
+    def message(self) -> str:
+        return (
+            f"{self.folder}/{MANIFEST} names no package; fix: set package.name"
+        )
+
+
 def package_payload(
     root: str, *, member: Member, workspace: CargoWorkspace
-) -> PackagePayload:
+) -> Result[PackagePayload, NamelessPackage]:
     package = package_of(member.manifest)
     if "name" not in package:
-        message = f"{member.folder}/{MANIFEST} names no package; fix: set package.name"
-        raise InvalidInputError(message)
+        return Err(error=NamelessPackage(folder=member.folder))
     name = package.get("name", "")
-    return PackagePayload(
-        name=name,
-        manifest_path=f"{member.folder}/{MANIFEST}",
-        targets=FrozenList(targets(name, member=member)),
-        dependencies=FrozenList(
-            dependencies(
-                root, member=member, shared=workspace.get("dependencies", {})
-            )
-        ),
-        metadata=standards_of(package),
-        publish=published(package, workspace=workspace),
+    return Ok(
+        value=PackagePayload(
+            name=name,
+            manifest_path=f"{member.folder}/{MANIFEST}",
+            targets=FrozenList(targets(name, member=member)),
+            dependencies=FrozenList(
+                dependencies(
+                    root,
+                    member=member,
+                    shared=workspace.get("dependencies", {}),
+                )
+            ),
+            metadata=standards_of(package),
+            publish=published(package, workspace=workspace),
+        )
     )
 
 
@@ -305,14 +320,17 @@ def metadata(
     manifest: CargoManifest,
     members: Sequence[Member],
     target: str | None,
-) -> MetadataPayload:
+) -> Result[MetadataPayload, NamelessPackage]:
     workspace = workspace_of(manifest)
     unique = FrozenOrderedDict((member.folder, member) for member in members)
-    return MetadataPayload(
-        workspace_root=root,
-        target_directory=normalized(absolute(target or "target", cwd=root)),
-        packages=FrozenList(
+    return mapped(
+        collected(
             package_payload(root, member=member, workspace=workspace)
             for member in unique.values()
+        ),
+        change=lambda packages: MetadataPayload(
+            workspace_root=root,
+            target_directory=normalized(absolute(target or "target", cwd=root)),
+            packages=FrozenList(packages),
         ),
     )

@@ -6,6 +6,7 @@ from checks.gates.shared import standard_run, standard_wanted
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.markup import decode_xml
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Ok, Result
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed, Records
 lazy from checks.base.values import Outcome
@@ -17,6 +18,7 @@ from standards_rust.rules import (
     clippy,
     rust_api,
     rust_config,
+    rust_core,
     rust_layers,
     rust_test_evidence,
 )
@@ -24,11 +26,13 @@ from standards_rust.rules import tool_output as rust_output
 from standards_rust.rules.cargo import (
     Artifact,
     CargoMetadata,
+    Library,
     MetadataPayload,
+    Package,
     cargo_wanted,
 )
 from standards_rust.rules.clippy import ClippyPayload
-from standards_rust.rules.rust_config import CargoConfig
+from standards_rust.rules.rust_config import CargoConfig, UncountedCases
 from standards_rust.rules.rust_core import CoreRun
 from standards_rust.rules.rust_test_evidence import (
     Mutant,
@@ -53,6 +57,18 @@ def read_metadata(text: str | None) -> CargoMetadata:
     return cargo.metadata_of(metadata(text))
 
 
+def workspace(metadata: CargoMetadata) -> FrozenList[Package]:
+    found = cargo.workspace(metadata)
+    assert isinstance(found, Ok)
+    return found.value
+
+
+def core_libraries(metadata: CargoMetadata) -> FrozenList[Library]:
+    found = rust_core.libraries(metadata)
+    assert isinstance(found, Ok)
+    return found.value
+
+
 def cargo_known(text: str) -> Records:
     return staged(partial(cargo_wanted, text))
 
@@ -67,14 +83,16 @@ def clippy_config(text: str) -> ClippyConfig:
     return clippy.clippy_config(decode_toml(text, schema=ClippyPayload))
 
 
-def proptest_cases(text: str | None) -> int | None:
+def proptest_cases(text: str | None) -> Result[int | None, UncountedCases]:
     return rust_config.proptest_cases(
         decode_toml(text or "", schema=CargoConfig)
     )
 
 
 def layers_run(text: str | None) -> Outcome:
-    return rust_layers.run(metadata(text))
+    found = rust_layers.run(metadata(text))
+    assert isinstance(found, Ok)
+    return found.value
 
 
 def layered(text: str | None) -> Layers:

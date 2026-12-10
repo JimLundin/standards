@@ -1,10 +1,12 @@
 from collections.abc import Mapping, Sequence
 from json import dumps
-from typing import Final, Literal, NotRequired, TypedDict
+from typing import Final, Literal, NotRequired, TypedDict, final
 
 from checks.base.exceptions import FLAKY
 from checks.base.schema import JsonValue, Malformed, Schema, TomlValue, valid
 from standards_runtime.collections import FrozenList
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Exceptions
 
 type LintLevel = Literal["allow", "warn", "expect", "deny", "forbid"]
@@ -164,20 +166,29 @@ def cargo_lints(document: CargoManifest | Malformed) -> CargoLints:
     return workspace.get("lints", CargoLints())
 
 
-def proptest_cases(document: CargoConfig | Malformed) -> int | None:
+@final
+@record
+class UncountedCases:
+    @property
+    def message(self) -> str:
+        return "env.PROPTEST_CASES must be a non-negative integer"
+
+
+def proptest_cases(
+    document: CargoConfig | Malformed,
+) -> Result[int | None, UncountedCases]:
     config = valid(document)
     env = config.get("env", CargoEnv())
     setting = env.get("PROPTEST_CASES")
-    value = setting.get("value") if isinstance(setting, dict) else setting
-    if value is None:
-        return None
-    if isinstance(value, int):
-        if value >= 0:
-            return value
-    elif value.isdecimal():
-        return int(value)
-    msg = "env.PROPTEST_CASES must be a non-negative integer"
-    raise ValueError(msg)
+    match setting.get("value") if isinstance(setting, dict) else setting:
+        case None:
+            return Ok(value=None)
+        case int() as cases if cases >= 0:
+            return Ok(value=cases)
+        case str() as cases if cases.isdecimal():
+            return Ok(value=int(cases))
+        case _:
+            return Err(error=UncountedCases())
 
 
 def nextest_retries(document: NextestConfig | Malformed) -> bool:

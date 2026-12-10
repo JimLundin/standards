@@ -1,13 +1,14 @@
 from typing import Final
 
 import pytest
-from checks.base.schema import InvalidInputError
 from standards_runtime.collections import FrozenList
+from standards_runtime.results import Err, Ok
 
 from standards_rust.rules.scip import (
     Descriptor,
     Document,
     Implementation,
+    MalformedIndex,
     Occurrence,
     base,
     index,
@@ -44,13 +45,19 @@ def document(path: str, *occurrences: bytes) -> bytes:
     )
 
 
+def documents(data: bytes) -> FrozenList[Document]:
+    found = index(data)
+    assert isinstance(found, Ok)
+    return found.value
+
+
 def test_index_reads_each_document_and_its_occurrences() -> None:
     data = (
         sized(1, b"metadata")
         + sized(2, document("a/src/lib.rs", occurrence(3, 7, "s", 1)))
         + sized(2, document("b/src/lib.rs", occurrence(30, 2, "t", 2)))
     )
-    assert index(data) == (
+    assert documents(data) == (
         Document(
             path="a/src/lib.rs",
             occurrences=FrozenList((
@@ -64,7 +71,7 @@ def test_index_reads_each_document_and_its_occurrences() -> None:
             )),
         ),
     )
-    first, second = (found.occurrences for found in index(data))
+    first, second = (found.occurrences for found in documents(data))
     assert [(found.defines, found.imports) for found in (*first, *second)] == [
         (True, False),
         (False, True),
@@ -107,7 +114,7 @@ FIXED: Final = tagged(9, 1) + b"\xff" * 8 + tagged(9, 5) + b"\xff" * 4
 def test_index_reads_unpacked_ranges_skips_fixed_fields_and_fills_gaps(
     data: bytes, expected: Document
 ) -> None:
-    assert index(data) == (expected,)
+    assert documents(data) == (expected,)
 
 
 @pytest.mark.parametrize(
@@ -119,8 +126,14 @@ def test_index_reads_unpacked_ranges_skips_fixed_fields_and_fills_gaps(
     ],
 )
 def test_index_refuses_a_malformed_file(data: bytes, problem: str) -> None:
-    with pytest.raises(InvalidInputError, match=problem):
-        _ = index(data)
+    assert index(data) == Err(error=MalformedIndex(problem=problem))
+
+
+def test_a_malformed_index_says_what_is_wrong() -> None:
+    assert (
+        MalformedIndex(problem="ends inside a field").message
+        == "the SCIP index ends inside a field"
+    )
 
 
 def test_symbol_reads_the_package_and_descriptors() -> None:

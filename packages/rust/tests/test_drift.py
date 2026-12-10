@@ -3,7 +3,9 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.exceptions import Issue
+from checks.base.schema import InvalidInputError
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Ok
 from standards_testkit.drift import Drift, issues
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.snapshots import Snapshots
@@ -174,13 +176,26 @@ def test_rust_prefers_package_lints_and_clippy_toml() -> None:
     ],
 )
 def test_proptest_cases(config: str, expected: int | None) -> None:
-    assert proptest_cases(config) == expected
+    assert proptest_cases(config) == Ok(value=expected)
 
 
-@pytest.mark.parametrize("value", ['"many"', "-1", "true"])
-def test_invalid_proptest_cases(value: str) -> None:
-    with pytest.raises(ValueError, match=r"PROPTEST_CASES|CargoConfig"):
-        _ = proptest_cases(f"[env]\nPROPTEST_CASES = {value}\n")
+def test_a_proptest_setting_of_the_wrong_type_is_refused() -> None:
+    with pytest.raises(InvalidInputError, match="CargoConfig"):
+        _ = proptest_cases("[env]\nPROPTEST_CASES = true\n")
+
+
+@pytest.mark.parametrize("value", ['"many"', "-1"])
+def test_an_uncounted_proptest_setting_is_refused_as_drift(value: str) -> None:
+    project = {".cargo/config.toml": f"[env]\nPROPTEST_CASES = {value}\n"}
+    assert FrozenList(rust_drift(snapshot(project, RUST_STANDARDS))) == (
+        Issue(
+            path=".cargo/config.toml",
+            message=(
+                "env.PROPTEST_CASES must be a non-negative integer; fix: set"
+                " it to a whole number of at least 16"
+            ),
+        ),
+    )
 
 
 def test_rust_lint_missing_from_the_project() -> None:

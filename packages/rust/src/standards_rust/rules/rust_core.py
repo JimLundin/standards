@@ -8,12 +8,14 @@ from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Outcome, normalized, text
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
+from standards_runtime.results import collected, mapped
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records
 
 from standards_rust.rules.cargo import (
     CargoMetadata,
     CompilerMessage,
+    Complete,
     Diagnostic,
     Library,
     cargo_records,
@@ -44,12 +46,16 @@ TESTS_ONLY: Final = (
 )
 
 
-def libraries(metadata: CargoMetadata) -> FrozenList[Library]:
+def libraries(metadata: CargoMetadata) -> Complete[FrozenList[Library]]:
     root = metadata.root
-    return FrozenList(
-        library
-        for package in core_packages(metadata.packages)
-        for library in library_of(package, root=root)
+    return mapped(
+        collected(
+            library_of(package, root=root)
+            for package in core_packages(metadata.packages)
+        ),
+        change=lambda groups: FrozenList(
+            library for group in groups for library in group
+        ),
     )
 
 
@@ -168,9 +174,8 @@ def diagnostic_findings(
 
 
 def sources_of(
-    metadata: CargoMetadata, *, files: Sequence[str]
+    found: Sequence[Library], *, files: Sequence[str]
 ) -> FrozenList[str]:
-    found = libraries(metadata)
     roots = FrozenList(library.root for library in found)
     return FrozenList(dict.fromkeys((*roots, *core_files(found, files=files))))
 
@@ -187,13 +192,12 @@ class CoreRun:
 def run(
     ran: CoreRun,
     *,
+    found: Sequence[Library],
     files: Sequence[str],
     sources: Mapping[str, str],
     exceptions: Exceptions,
 ) -> Outcome:
-    metadata = ran.metadata
-    found = libraries(metadata)
-    root = metadata.root
+    root = ran.metadata.root
     findings = FrozenList((
         *source_findings(found, files=files, texts=sources),
         *diagnostic_findings(ran, found=found, root=root),

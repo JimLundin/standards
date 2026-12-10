@@ -3,7 +3,7 @@ from json import dumps
 from os import fdopen
 from pathlib import Path
 from tempfile import mkdtemp, mkstemp
-from typing import Final, Unpack
+from typing import Final, Unpack, assert_never
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import FLAKY
@@ -40,6 +40,9 @@ from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, captured, invoked
 from checks.runtime.runner import log_of
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err, Ok
+lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.git_index import Snapshot
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Wanted
 lazy from checks.plan.declaration import Context, Selected, Step
@@ -104,6 +107,8 @@ from standards_rust.rules.policy import suppressions
 from standards_rust.rules.public_items import (
     PUBLIC_DOCUMENT,
     PublicDocument,
+    PublicItem,
+    UnreadDocument,
     public_wanted,
     read_public,
 )
@@ -151,6 +156,7 @@ from standards_rust.rules.verdicts import (
     nextest_verdict,
 )
 lazy from standards_rust.rules.cargo import CargoMetadata
+lazy from standards_rust.rules.cargo import Package as Member
 lazy from standards_rust.rules.rust_layers import Layers
 
 KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
@@ -309,6 +315,10 @@ def environment(
     return FrozenOrderedDict({"RUSTC_WRAPPER": "sccache", **extra})
 
 
+def refused(check: str, *, message: str) -> Outcome:
+    return Outcome(lines=FrozenList((f"{check}: {message}",)), status=1)
+
+
 def metadata_of(context: Context) -> CargoMetadata:
     return cargo_metadata(
         described(context.project, environment=context.environment)
@@ -328,7 +338,32 @@ def project_files(context: Context) -> ProjectFiles | None:
     try:
         metadata = metadata_of(context)
         excepted = exceptions_at(context.project)
-        packages = workspace(metadata)
+    except InvalidInputError:
+        return None
+    match found := workspace(metadata):
+        case Ok(value=packages):
+            return files_in(
+                context,
+                taken=taken,
+                metadata=metadata,
+                packages=packages,
+                excepted=excepted,
+            )
+        case Err():
+            return None
+        case _:
+            assert_never(found)
+
+
+def files_in(
+    context: Context,
+    *,
+    taken: Snapshot,
+    metadata: CargoMetadata,
+    packages: Sequence[Member],
+    excepted: Exceptions,
+) -> ProjectFiles | None:
+    try:
         loaded = load(
             optional(
                 decode_toml,
@@ -644,10 +679,22 @@ def core_outcome(
         completed=completed,
         records=cargo_known(diagnostics),
     )
-    sources = texts(root, paths=rust_core.sources_of(metadata, files=tracked))
-    return rust_core.run(
-        ran, files=tracked, sources=sources, exceptions=exceptions_at(root)
-    )
+    match found := rust_core.libraries(metadata):
+        case Ok(value=libraries):
+            sources = texts(
+                root, paths=rust_core.sources_of(libraries, files=tracked)
+            )
+            return rust_core.run(
+                ran,
+                found=libraries,
+                files=tracked,
+                sources=sources,
+                exceptions=exceptions_at(root),
+            )
+        case Err(error=incomplete):
+            return refused("core", message=incomplete.message)
+        case _:
+            assert_never(found)
 
 
 def api_of(
@@ -1174,25 +1221,57 @@ def public_of(
         for name, document in documents.items()
     )
     records = staged(partial(public_wanted, FrozenList(sources.values())))
-    index = scip.index(Path(context.logs, INDEX).read_bytes())
-    roots = package_roots(metadata)
-    return unused_public.run(
-        unused_public.workspace(
-            index,
-            roots=roots,
-            texts=texts(root, paths=(document.path for document in index)),
-        ),
-        libraries=FrozenList(
-            unused_public.Library(
-                package=name,
-                root=roots.get(name, ""),
-                items=read_public(source, records=records),
-            )
-            for name, source in sources.items()
-        ),
-        exceptions=exceptions_at(root),
-        completed=completed,
+    public = FrozenOrderedDict(
+        (name, read_public(source, records=records))
+        for name, source in sources.items()
     )
+    match parsed := scip.index(Path(context.logs, INDEX).read_bytes()):
+        case Ok(value=index):
+            return public_in(
+                context,
+                metadata=metadata,
+                public=public,
+                index=index,
+                completed=completed,
+            )
+        case Err(error=malformed):
+            return refused(UNUSED_PUBLIC, message=malformed.message)
+        case _:
+            assert_never(parsed)
+
+
+def public_in(
+    context: Context,
+    *,
+    metadata: CargoMetadata,
+    public: Mapping[str, FrozenList[PublicItem] | UnreadDocument],
+    index: Sequence[scip.Document],
+    completed: bool,
+) -> Outcome:
+    match found := package_roots(metadata):
+        case Ok(value=roots):
+            return unused_public.run(
+                unused_public.workspace(
+                    index,
+                    roots=roots,
+                    texts=texts(
+                        context.project,
+                        paths=(document.path for document in index),
+                    ),
+                ),
+                libraries=FrozenList(
+                    unused_public.Library(
+                        package=name, root=roots.get(name, ""), items=items
+                    )
+                    for name, items in public.items()
+                ),
+                exceptions=exceptions_at(context.project),
+                completed=completed,
+            )
+        case Err(error=incomplete):
+            return refused(UNUSED_PUBLIC, message=incomplete.message)
+        case _:
+            assert_never(found)
 
 
 def unused_public_items(context: Context, **_: Unpack[Selected]) -> Verdict:

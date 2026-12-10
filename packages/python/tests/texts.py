@@ -7,6 +7,7 @@ from checks.base.schema import JsonValue
 from checks.gates.shared import standard_run, standard_wanted
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Result
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Finding, Outcome
@@ -102,7 +103,7 @@ def shell_paths(text: str | None, paths: Sequence[str]) -> FrozenList[str]:
 
 def basedpyright_config(
     path: str, text: str, extra_paths: Sequence[str]
-) -> str:
+) -> Result[str, python_tool_config.UnconfiguredTypes]:
     return python_tool_config.basedpyright_config(
         path,
         pyproject=decode_toml(text, schema=Pyproject),

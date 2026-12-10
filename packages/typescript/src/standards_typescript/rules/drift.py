@@ -1,10 +1,9 @@
 from json import dumps
 from re import compile as regex
-from typing import Final, final
+from typing import Final, assert_never, final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.schema import (
-    InvalidInputError,
     JsonValue,
     Malformed,
     Records,
@@ -29,6 +28,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result, bound, mapped
 lazy from checks.base.exceptions import Exceptions, Issue
 
 from standards_typescript.rules.catalog import TYPESCRIPT_RULES
@@ -47,6 +47,7 @@ from standards_typescript.rules.typescript_config import (
     RuleSetting,
     Severity,
     TsConfig,
+    UnknownSeverity,
     oxlint_config_of,
     oxlint_inspection_of,
     rule_severity,
@@ -218,8 +219,7 @@ def oxlint_drift(
             path,
             key=f"options.{name}",
             problem=(
-                f"options.{name} is `{dumps(options.get(name))}`,"
-                f" not `{dumps(value)}`"
+                f"options.{name} is `{dumps(options.get(name))}`, not `{dumps(value)}`"
             ),
             fix=f"set it to `{dumps(value)}`",
         )
@@ -237,16 +237,30 @@ def oxlint_drift(
 def oxlint_inspection_drift(
     path: str, *, standard_path: str, inspection: OxlintInspection | Malformed
 ) -> Iterator[Issue]:
-    inspected = oxlint_inspection_of(
+    match oxlint_inspection_of(
         inspection, path=path, standard_path=standard_path
+    ):
+        case Ok(value=inspected) if not inspected.extends_standard:
+            yield drift(
+                path,
+                key="extends",
+                problem=f"{path} doesn't extend the standard's",
+                fix=(
+                    f"import it from `{STANDARD_OXLINT}` and list it in `extends`"
+                ),
+            )
+        case Err(error=unknown):
+            yield severity_refusal(unknown)
+        case _:
+            return
+
+
+def severity_refusal(unknown: UnknownSeverity) -> Issue:
+    return refusal(
+        unknown.path,
+        problem=unknown.problem,
+        fix=f"set it to one of {', '.join(OXLINT_RANKS)}",
     )
-    if not inspected.extends_standard:
-        yield drift(
-            path,
-            key="extends",
-            problem=f"{path} doesn't extend the standard's",
-            fix=f"import it from `{STANDARD_OXLINT}` and list it in `extends`",
-        )
 
 
 def typescript_oxlint_drift(snapshot: Snapshot) -> Iterator[Issue]:
@@ -267,7 +281,7 @@ def typescript_oxlint_drift(snapshot: Snapshot) -> Iterator[Issue]:
             return
         case resolved:
             standard = snapshot.resolved.get(standard_path)
-            yield from oxlint_drift(
+            yield from held_oxlint_drift(
                 oxlint_config_of(
                     accepted(
                         snapshot.records,
@@ -277,7 +291,7 @@ def typescript_oxlint_drift(snapshot: Snapshot) -> Iterator[Issue]:
                     path=standard_path,
                 )
                 if standard is not None
-                else OxlintConfig(),
+                else Ok(value=OxlintConfig()),
                 project=oxlint_config_of(
                     accepted(
                         snapshot.records,
@@ -287,6 +301,23 @@ def typescript_oxlint_drift(snapshot: Snapshot) -> Iterator[Issue]:
                     path=path,
                 ),
             )
+
+
+def held_oxlint_drift(
+    standard: Result[OxlintConfig, UnknownSeverity],
+    *,
+    project: Result[OxlintConfig, UnknownSeverity],
+) -> Iterator[Issue]:
+    match found := bound(
+        standard,
+        then=lambda held: mapped(project, change=lambda own: (held, own)),
+    ):
+        case Ok(value=(held, own)):
+            yield from oxlint_drift(held, project=own)
+        case Err(error=unknown):
+            yield severity_refusal(unknown)
+        case _:
+            assert_never(found)
 
 
 def vitest_runs(source: str) -> FrozenOrderedDict[str, int]:
@@ -355,14 +386,49 @@ def tsconfig_drift(snapshot: Snapshot) -> Iterator[Issue]:
     base = compiler_options(
         snapshot.standards.get(TSCONFIG_BASE), records=snapshot.records
     )
+    match checked := switched(options, base=base):
+        case Ok(value=held):
+            yield from switched_off_drift(held, base=base)
+        case Err(error=unswitched):
+            yield refusal(
+                "tsconfig.json",
+                problem=f"{compiler}.{unswitched.switch} must be a boolean",
+                fix="set it to true or false",
+            )
+        case _:
+            assert_never(checked)
+
+
+@final
+@record
+class NonBooleanSwitch:
+    switch: str
+
+
+def switched(
+    options: Mapping[str, JsonValue], *, base: Mapping[str, JsonValue]
+) -> Result[Mapping[str, JsonValue], NonBooleanSwitch]:
     switches = FrozenOrderedSet((
         "strict",
         *(key for key, value in base.items() if isinstance(value, bool)),
     ))
-    for switch in switches:
-        if switch in options and not isinstance(options.get(switch), bool):
-            message = f"tsconfig.json: {compiler}.{switch} must be a boolean"
-            raise InvalidInputError(message)
+    wrong = next(
+        (
+            switch
+            for switch in switches
+            if switch in options and not isinstance(options.get(switch), bool)
+        ),
+        None,
+    )
+    if wrong is None:
+        return Ok(value=options)
+    return Err(error=NonBooleanSwitch(switch=wrong))
+
+
+def switched_off_drift(
+    options: Mapping[str, JsonValue], *, base: Mapping[str, JsonValue]
+) -> Iterator[Issue]:
+    compiler = "compilerOptions"
     turned_off = FrozenList(
         name
         for name, value in base.items()

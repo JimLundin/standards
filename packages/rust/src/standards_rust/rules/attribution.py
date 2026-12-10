@@ -1,6 +1,6 @@
 from dataclasses import field
 from pathlib import PurePosixPath
-from typing import Final, final
+from typing import Final, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.stale import STALE
@@ -11,6 +11,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Records
 
@@ -199,22 +200,32 @@ def found_in(
 def failed_or_unreached(
     check: str, *, evidence: Evidence, metadata: CargoMetadata
 ) -> FrozenOrderedSet[str] | None:
-    packages = workspace(metadata)
+    match found := workspace(metadata):
+        case Ok(value=packages):
+            return failed_among(
+                check, evidence=evidence, packages=packages, root=metadata.root
+            )
+        case Err():
+            return None
+        case _:
+            assert_never(found)
+
+
+def failed_among(
+    check: str, *, evidence: Evidence, packages: Sequence[Package], root: str
+) -> FrozenOrderedSet[str] | None:
     if check in TESTS:
         return tests_failed(evidence.tests, packages=packages)
     found = evidence.findings
     if check in FOUND_WHERE_OWNED:
         return (
-            found_in(found, packages=packages, root=normalized(metadata.root))
+            found_in(found, packages=packages, root=normalized(root))
             if found is not None
             else None
         )
     return (
         analysed(
-            check,
-            evidence=evidence,
-            packages=packages,
-            root=normalized(metadata.root),
+            check, evidence=evidence, packages=packages, root=normalized(root)
         )
         if check in ANALYSES | REACHED_ONLY_WHERE_BUILT
         else None

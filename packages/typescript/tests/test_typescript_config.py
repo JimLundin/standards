@@ -3,12 +3,14 @@ from typing import Final
 import pytest
 from checks.base.schema import InvalidInputError, JsonValue, Malformed
 from standards_runtime.collections import FrozenOrderedDict
+from standards_runtime.results import Err, Ok
 
 from standards_typescript.rules.typescript_config import (
     OxlintConfig,
     OxlintInspection,
     OxlintOverride,
     Severity,
+    UnknownSeverity,
     oxlint_config_of,
     oxlint_inspection_of,
     rule_severity,
@@ -67,7 +69,7 @@ CONFIG: Final = OxlintConfig(
 
 
 def test_a_config_with_known_severities_is_accepted() -> None:
-    assert oxlint_config_of(CONFIG, path=".oxlintrc.json") == CONFIG
+    assert oxlint_config_of(CONFIG, path=".oxlintrc.json") == Ok(value=CONFIG)
 
 
 @pytest.mark.parametrize(
@@ -95,9 +97,9 @@ def test_a_config_with_known_severities_is_accepted() -> None:
 def test_an_unknown_severity_is_refused_naming_where_it_is_set(
     config: OxlintConfig, message: str
 ) -> None:
-    with pytest.raises(InvalidInputError) as refused:
-        _ = oxlint_config_of(config, path=".oxlintrc.json")
-    assert str(refused.value) == f".oxlintrc.json: {message}"
+    found = oxlint_config_of(config, path=".oxlintrc.json")
+    assert isinstance(found, Err)
+    assert found.error.message == f".oxlintrc.json: {message}"
 
 
 def test_an_unreadable_config_is_refused() -> None:
@@ -128,12 +130,12 @@ LOUD: Final = OxlintConfig(categories=rules(style="loud"))
 def test_an_inspection_names_the_config_with_the_unknown_severity(
     inspection: OxlintInspection, path: str
 ) -> None:
-    with pytest.raises(InvalidInputError) as refused:
-        _ = oxlint_inspection_of(
-            inspection, path="p.json", standard_path="s.json"
+    assert oxlint_inspection_of(
+        inspection, path="p.json", standard_path="s.json"
+    ) == Err(
+        error=UnknownSeverity(
+            path=path, setting="categories.style", shown="'loud'"
         )
-    assert str(refused.value) == (
-        f"{path}: categories.style has unknown Oxlint severity in 'loud'"
     )
 
 
@@ -141,7 +143,6 @@ def test_an_inspection_with_known_severities_is_accepted() -> None:
     inspection = OxlintInspection(
         extends_standard=True, project=(CONFIG,), standard=(CONFIG,)
     )
-    assert (
-        oxlint_inspection_of(inspection, path="p.json", standard_path="s.json")
-        == inspection
-    )
+    assert oxlint_inspection_of(
+        inspection, path="p.json", standard_path="s.json"
+    ) == Ok(value=inspection)

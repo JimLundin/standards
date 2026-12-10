@@ -10,10 +10,9 @@ from standards_testkit.helpers import load_suites as load
 from standards_testkit.keyed import TRUE, context, files, labelled
 from standards_testkit.unit_keys import FILES, PINS, SUITES, files_of
 
-from standards_rust.rules.cargo import workspace
 from standards_rust.rules.inputs import workspace_files
 from tests.test_attribution import METADATA
-from tests.texts import read_metadata
+from tests.texts import read_metadata, workspace
 
 PINS_OF: Final = units.pins_of(PINS)
 

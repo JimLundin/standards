@@ -1,11 +1,13 @@
 import pytest
 from checks.runtime.decoder import decode_toml
+from standards_runtime.results import Err, Ok
 from standards_testkit.helpers import entry, excepted, load
 
 from standards_rust.rules.rust_config import (
     CargoLints,
     CargoManifest,
     NextestConfig,
+    UncountedCases,
     cargo_lints,
     nextest_config,
     nextest_retries,
@@ -63,16 +65,17 @@ def test_nextest_retries_anywhere_in_the_config(
 def test_proptest_cases_accept_any_non_negative_count(
     text: str | None, expected: int | None
 ) -> None:
-    assert proptest_cases(text) == expected
+    assert proptest_cases(text) == Ok(value=expected)
 
 
 @pytest.mark.parametrize("value", ["-1", '"-1"', '"many"'])
 def test_proptest_cases_reject_anything_else(value: str) -> None:
-    with pytest.raises(
-        ValueError,
-        match=r"^env\.PROPTEST_CASES must be a non-negative integer$",
-    ):
-        _ = proptest_cases(f"[env]\nPROPTEST_CASES = {value}\n")
+    found = proptest_cases(f"[env]\nPROPTEST_CASES = {value}\n")
+    assert found == Err(error=UncountedCases())
+    assert (
+        UncountedCases().message
+        == "env.PROPTEST_CASES must be a non-negative integer"
+    )
 
 
 def test_nextest_config_retries_each_flaky_test_once() -> None:

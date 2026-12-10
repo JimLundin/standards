@@ -7,7 +7,7 @@ from importlib.resources import files
 from pathlib import Path
 from posixpath import basename, relpath
 from sys import stdlib_module_names
-from typing import Final, Unpack, final
+from typing import Final, Unpack, assert_never, final
 
 from checks.base import ast_grep
 from checks.base.git_index import project_entries
@@ -52,6 +52,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Side
@@ -412,22 +413,31 @@ def types_config(context: Context) -> str | None:
     root = Path(context.project).as_posix()
     path = STANDARD
     try:
-        config = basedpyright_config(
+        found = basedpyright_config(
             path,
             pyproject=decode_toml(
                 Path(path).read_text("utf-8"), schema=Pyproject
             ),
             extra_paths=(f"{root}/src", root),
         )
-    except (InvalidInputError, KeyError) as error:
-        _ = Path(log_of(context, name="types")).write_text(
-            f"types: {error}\n", encoding="utf-8"
-        )
-        return None
-    _ = Path(context.logs, "pyrightconfig.json").write_text(
-        f"{config}\n", encoding="utf-8"
+    except InvalidInputError as error:
+        return types_unread(context, problem=str(error))
+    match found:
+        case Ok(value=config):
+            _ = Path(context.logs, "pyrightconfig.json").write_text(
+                f"{config}\n", encoding="utf-8"
+            )
+            return Path(context.logs).as_posix()
+        case Err(error=unconfigured):
+            return types_unread(context, problem=unconfigured.message)
+        case _:
+            assert_never(found)
+
+
+def types_unread(context: Context, *, problem: str) -> None:
+    _ = Path(log_of(context, name="types")).write_text(
+        f"types: {problem}\n", encoding="utf-8"
     )
-    return Path(context.logs).as_posix()
 
 
 def typed(

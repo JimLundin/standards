@@ -1,9 +1,11 @@
 from pathlib import Path
+from typing import assert_never
 lazy from collections.abc import Mapping
 
 from checks.base.schema import InvalidInputError, Malformed, valid
 from checks.runtime.decoder import decode_toml
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.results import Err, Ok
 
 from standards_rust.rules.manifests import (
     LAYOUT,
@@ -52,7 +54,7 @@ def described(
     target = environment.get("CARGO_TARGET_DIR")
     try:
         manifest = manifest_at(root)
-        return metadata(
+        found = metadata(
             root.as_posix(),
             manifest=manifest,
             members=members(root, manifest=manifest),
@@ -62,3 +64,10 @@ def described(
         return None
     except (InvalidInputError, OSError) as error:
         return Malformed(message=str(error))
+    match found:
+        case Ok(value=payload):
+            return payload
+        case Err(error=nameless):
+            return Malformed(message=nameless.message)
+        case _:
+            assert_never(found)

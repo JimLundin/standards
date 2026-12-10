@@ -5,7 +5,6 @@ from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.schema import (
-    InvalidInputError,
     JsonValue,
     Malformed,
     Records,
@@ -23,6 +22,7 @@ from standards_runtime.collections import (
     OrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result, collected, mapped
 
 LAYERS: Final = FrozenOrderedSet(("core", "shell"))
 LIBRARY_KINDS: Final = FrozenOrderedSet(("lib", "rlib"))
@@ -179,25 +179,50 @@ def is_library(target: Target) -> bool:
     return any(kind in LIBRARY_KINDS for kind in target.kinds)
 
 
-class IncompleteMetadataError(InvalidInputError):
-    def __init__(self, package: str, field: str) -> None:
-        super().__init__(f"Cargo metadata for {package} needs {field}")
+@final
+@record
+class IncompleteMetadata:
+    package: str
+    needs: str
+
+    @property
+    def message(self) -> str:
+        return f"Cargo metadata for {self.package} needs {self.needs}"
 
 
-def source_of(package: CargoPackage, *, target: Target) -> str:
+type Complete[T] = Result[T, IncompleteMetadata]
+
+
+def source_of(package: CargoPackage, *, target: Target) -> Complete[str]:
     if target.source is None:
-        raise IncompleteMetadataError(package.name, "a target source path")
-    return target.source
-
-
-def library_of(package: CargoPackage, *, root: str) -> Iterator[Library]:
-    for target in filter(is_library, package.targets):
-        source = source_of(package, target=target)
-        yield Library(
-            name=package.name,
-            root=relative(source, root=root),
-            source=normalized(source),
+        return Err(
+            error=IncompleteMetadata(
+                package=package.name, needs="a target source path"
+            )
         )
+    return Ok(value=target.source)
+
+
+def library_at(package: CargoPackage, *, root: str, source: str) -> Library:
+    return Library(
+        name=package.name,
+        root=relative(source, root=root),
+        source=normalized(source),
+    )
+
+
+def library_of(
+    package: CargoPackage, *, root: str
+) -> Complete[FrozenList[Library]]:
+    return mapped(
+        collected(
+            source_of(package, target=target)
+            for target in filter(is_library, package.targets)
+        ),
+        change=lambda sources: FrozenList(
+            library_at(package, root=root, source=source) for source in sources
+        ),
+    )
 
 
 def target_kinds(package: CargoPackage) -> FrozenOrderedSet[str]:
@@ -214,13 +239,15 @@ def unpublished_libraries(metadata: CargoMetadata) -> FrozenList[str]:
     )
 
 
-def package_roots(metadata: CargoMetadata) -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict(
-        (
-            package.name,
-            relative(folder(manifest_of(package)), root=metadata.root),
-        )
-        for package in metadata.packages
+def package_roots(
+    metadata: CargoMetadata,
+) -> Complete[FrozenOrderedDict[str, str]]:
+    return mapped(
+        folders_of(metadata.packages),
+        change=lambda folders: FrozenOrderedDict(
+            (package.name, relative(found, root=metadata.root))
+            for package, found in folders
+        ),
     )
 
 
@@ -232,28 +259,50 @@ def core_packages(packages: Sequence[CargoPackage]) -> FrozenList[CargoPackage]:
     )
 
 
-def manifest_of(package: CargoPackage) -> str:
+def manifest_of(package: CargoPackage) -> Complete[str]:
     if package.manifest is None:
-        raise IncompleteMetadataError(package.name, "a manifest path")
-    return package.manifest
+        return Err(
+            error=IncompleteMetadata(
+                package=package.name, needs="a manifest path"
+            )
+        )
+    return Ok(value=package.manifest)
 
 
-def workspace(metadata: CargoMetadata) -> FrozenList[Package]:
-    folders = FrozenOrderedDict(
-        (folder(manifest_of(member)), member.name)
-        for member in metadata.packages
+def folders_of(
+    packages: Sequence[CargoPackage],
+) -> Complete[FrozenList[tuple[CargoPackage, str]]]:
+    return mapped(collected(map(folder_of, packages)), change=FrozenList)
+
+
+def folder_of(package: CargoPackage) -> Complete[tuple[CargoPackage, str]]:
+    return mapped(
+        manifest_of(package), change=lambda path: (package, folder(path))
     )
+
+
+def members_of(
+    folders: Sequence[tuple[CargoPackage, str]], *, root: str
+) -> FrozenList[Package]:
+    names = FrozenOrderedDict((found, member.name) for member, found in folders)
     return FrozenList(
         Package(
             name=member.name,
-            path=relative(folder(manifest_of(member)), root=metadata.root),
+            path=relative(found, root=root),
             dependencies=FrozenList(
                 name
                 for source in member.dependency_paths
-                if (name := folders.get(normalized(source))) is not None
+                if (name := names.get(normalized(source))) is not None
             ),
         )
-        for member in metadata.packages
+        for member, found in folders
+    )
+
+
+def workspace(metadata: CargoMetadata) -> Complete[FrozenList[Package]]:
+    return mapped(
+        folders_of(metadata.packages),
+        change=lambda folders: members_of(folders, root=metadata.root),
     )
 
 

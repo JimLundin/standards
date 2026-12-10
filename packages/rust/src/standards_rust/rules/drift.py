@@ -10,8 +10,10 @@ from checks.rules.repository.drift import (
     drift,
     missing,
     present,
+    refusal,
 )
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err, Ok
 lazy from checks.base.comments import Source
 
 from standards_rust.rules.catalog import RUST_RULES
@@ -245,20 +247,28 @@ def rust_drift(snapshot: Snapshot) -> Iterator[Issue]:
             ),
             rule="drift:nextest.retries",
         )
-    cases = proptest_cases(
+    match proptest_cases(
         accepted(
             snapshot.records,
             schema=CARGO_CONFIG,
             source=snapshot.project.get(CARGO_SETTINGS) or "",
         )
-    )
-    if cases is not None and cases < PROPTEST_CASES:
-        yield drift(
-            CARGO_SETTINGS,
-            key="env.PROPTEST_CASES",
-            problem=f"PROPTEST_CASES is below {PROPTEST_CASES}",
-            fix=f"set it to at least {PROPTEST_CASES}",
-        )
+    ):
+        case Ok(value=int() as cases) if cases < PROPTEST_CASES:
+            yield drift(
+                CARGO_SETTINGS,
+                key="env.PROPTEST_CASES",
+                problem=f"PROPTEST_CASES is below {PROPTEST_CASES}",
+                fix=f"set it to at least {PROPTEST_CASES}",
+            )
+        case Err(error=uncounted):
+            yield refusal(
+                CARGO_SETTINGS,
+                problem=uncounted.message,
+                fix=f"set it to a whole number of at least {PROPTEST_CASES}",
+            )
+        case _:
+            return
 
 
 def rust_sources(
