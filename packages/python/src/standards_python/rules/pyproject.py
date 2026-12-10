@@ -76,9 +76,8 @@ class Uv(BaseModel, frozen=True):
     ]()
 
 
-class Standards(BaseModel, frozen=True):
-    companion: bool = False
-    test_support: bool = Field(default=False, alias="test-support")
+class Standards(BaseModel, frozen=True, extra="forbid"):
+    pass
 
 
 class PythonTools(BaseModel, frozen=True):
@@ -110,6 +109,8 @@ class Pyproject(BaseModel, frozen=True):
     tool: PythonTools = Field(default_factory=PythonTools)
 
 
+COMPANION: Final = "standards-runtime"
+TEST_SUPPORT: Final = "standards-testkit"
 COMPANION_RULES: Final = FrozenOrderedSet((
     "IMM004",
     "IMM005",
@@ -133,6 +134,6 @@ def load_pyproject(
 
 
 def skipped_rules(document: Pyproject) -> FrozenOrderedSet[str]:
-    if document.tool.standards.companion:
+    if document.project.name == COMPANION:
         return COMPANION_RULES
     return FrozenOrderedSet()

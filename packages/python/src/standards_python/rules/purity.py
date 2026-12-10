@@ -34,7 +34,11 @@ from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 
-from standards_python.rules.pyproject import ImportContract, Pyproject
+from standards_python.rules.pyproject import (
+    TEST_SUPPORT,
+    ImportContract,
+    Pyproject,
+)
 from standards_python.rules.python_source import (
     Finding,
     completed,
@@ -162,7 +166,7 @@ def core_modules(pyproject: Pyproject) -> FrozenList[str]:
 def product_paths(
     pyproject: Pyproject, *, paths: Sequence[str]
 ) -> FrozenList[str]:
-    if pyproject.tool.standards.test_support:
+    if pyproject.project.name == TEST_SUPPORT:
         return FrozenList()
     return FrozenList(path for path in paths if side_of(path) == "sources")
 

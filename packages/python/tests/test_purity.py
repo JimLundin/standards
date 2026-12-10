@@ -102,7 +102,7 @@ def test_conftest_files_are_neither_core_nor_shell() -> None:
 
 
 def test_a_test_support_part_is_neither_core_nor_shell() -> None:
-    support = f"{PYPROJECT}\n[tool.standards]\ntest-support = true\n"
+    support = f'[project]\nname = "standards-testkit"\n{PYPROJECT}'
     paths = ("src/app/shell.py", "src/app/core/m.py")
     assert shell_paths(support, paths) == ()
     assert core_paths(support, paths) == ()
