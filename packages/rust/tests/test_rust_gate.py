@@ -398,13 +398,13 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
     assert FrozenList(found.check for found in declared) == ORDER
     scopes = FrozenOrderedDict({found.check: found.scope for found in declared})
     assert scopes == FrozenOrderedDict({
-        **dict.fromkeys(ORDER[:9], "project"),
-        **dict.fromkeys(ORDER[9:12], "packages"),
+        **FrozenOrderedDict((check, "project") for check in ORDER[:9]),
+        **FrozenOrderedDict((check, "packages") for check in ORDER[9:12]),
         "rules": "project",
         "test": "packages",
         "doctest": "project",
         "mutation": "packages",
-        **dict.fromkeys(ORDER[15:], "project"),
+        **FrozenOrderedDict((check, "project") for check in ORDER[15:]),
     })
     assert unit(given, "lint").packages == ()
     assert unit(given, "core").packages == ("core",)

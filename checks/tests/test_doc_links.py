@@ -4,7 +4,11 @@ lazy from collections.abc import Mapping
 
 import pytest
 from markdown_it import MarkdownIt
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 
 from checks.base.values import required
 from checks.rules.docs.doc_links import (
@@ -35,7 +39,7 @@ def checked(texts: Mapping[str, str], prefix: str = "") -> Outcome:
 def read(texts: Mapping[str, str], prefix: str = "") -> FrozenList[str]:
     scope = scope_of(required(texts, key="index"), prefix=prefix)
     return FrozenList(
-        dict.fromkeys((*scope.sources, *targets(scope, sources=texts)))
+        FrozenOrderedSet((*scope.sources, *targets(scope, sources=texts)))
     )
 
 

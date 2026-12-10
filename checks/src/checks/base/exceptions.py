@@ -325,7 +325,7 @@ def repeated(entries: Sequence[ExceptionEntry]) -> FrozenList[Issue]:
                 " needs at most one"
             ),
         )
-        for rule in dict.fromkeys(rules)
+        for rule in FrozenOrderedSet(rules)
         if rules.count(rule) > 1
     )
 

@@ -19,8 +19,9 @@ COMMAND: Final = (
 )
 KNIP: Final = FrozenList(("KNIP",))
 OUTPUTS: Final = FrozenOrderedDict({
-    **dict.fromkeys(
-        (
+    **FrozenOrderedDict(
+        (name, gate.LINT_TOOLS)
+        for name in (
             "oxlint.json",
             "oxlint-imports.json",
             "oxlint-audit.json",
@@ -31,22 +32,21 @@ OUTPUTS: Final = FrozenOrderedDict({
             "oxlint.project.json",
             "oxlint.standard.json",
             "oxlint.inspection.json",
-        ),
-        gate.LINT_TOOLS,
+        )
     ),
-    **dict.fromkeys(
-        (
+    **FrozenOrderedDict(
+        (name, KNIP)
+        for name in (
             "knip.json",
             "knip-tests.json",
             "knip-tests.hints.json",
             "knip-audit.json",
             "knip-tests-audit.json",
-        ),
-        KNIP,
+        )
     ),
     "oxfmt.txt": FrozenList(("OXFMT",)),
     "effect-tsgo.txt": FrozenList(("TYPESCRIPT", "EFFECT_TSGO")),
-    **dict.fromkeys(SCANS, FrozenList(("AST_GREP",))),
+    **FrozenOrderedDict((scan, FrozenList(("AST_GREP",))) for scan in SCANS),
 })
 
 

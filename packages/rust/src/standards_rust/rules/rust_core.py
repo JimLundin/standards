@@ -6,7 +6,11 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Outcome, normalized, text
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records
@@ -172,7 +176,9 @@ def sources_of(
 ) -> FrozenList[str]:
     found = libraries(metadata)
     roots = FrozenList(library.root for library in found)
-    return FrozenList(dict.fromkeys((*roots, *core_files(found, files=files))))
+    return FrozenList(
+        FrozenOrderedSet((*roots, *core_files(found, files=files)))
+    )
 
 
 @final
@@ -208,12 +214,12 @@ def run(
         if ran.completed and ran.diagnostics is not None
         else FrozenList()
     )
-    names = " ".join(dict.fromkeys(library.name for library in found))
+    names = " ".join(FrozenOrderedSet(library.name for library in found))
     return reported(
         FrozenList(
             finding.reported("core")
             for finding in sorted(
-                dict.fromkeys(findings),
+                FrozenOrderedSet(findings),
                 key=lambda f: (f.path, f.line, f.message),
             )
             if not exceptions.covers(finding.rule, path=finding.path)

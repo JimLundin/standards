@@ -17,7 +17,7 @@ COMMAND: Final = (
 )
 OUTPUTS: Final = FrozenOrderedDict({
     "ruff.json": FrozenList(("RUFF",)),
-    **dict.fromkeys(SCANS, FrozenList(("AST_GREP",))),
+    **FrozenOrderedDict((scan, FrozenList(("AST_GREP",))) for scan in SCANS),
     "actionlint.jsonl": FrozenList(("ACTIONLINT", "SHELLCHECK")),
 })
 

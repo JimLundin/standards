@@ -37,7 +37,11 @@ from checks.base.schema import (
 from checks.base.sides import tests_of
 from checks.base.stale import reported
 from checks.base.values import Outcome, matches, required
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_runtime.records import record
 
 from standards_typescript.rules.config_data import json_table
@@ -266,7 +270,7 @@ def named_items(
         (
             workspace,
             FrozenList(
-                dict.fromkeys(
+                FrozenOrderedSet(
                     name
                     for entry in named(exceptions.entries)
                     if workspace_of(entry.path) == workspace
@@ -517,7 +521,7 @@ def stale(
             message=f"unused name `{name}` matches no finding; fix: remove it from `names`",
             entry=paths.get(workspace, workspace),
         )
-        for name, workspace in dict.fromkeys(
+        for name, workspace in FrozenOrderedSet(
             (hint.name, hint.workspace) for hint in found
         )
         if all(

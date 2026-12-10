@@ -391,7 +391,7 @@ def api_findings(
 ) -> Iterator[Finding]:
     forbidden = EFFECT_TYPES | local_ports
     for given in api_inputs(tree.body):
-        taken = dict.fromkeys(
+        taken = FrozenOrderedSet(
             found
             for annotation in given.annotations
             for found in names(annotation)

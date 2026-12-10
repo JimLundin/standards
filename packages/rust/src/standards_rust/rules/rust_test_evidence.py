@@ -29,7 +29,7 @@ FLAKY_RUNS: Final = FrozenOrderedSet(("flakyFailure", "flakyError"))
 TEST_OUTCOMES: Final = FrozenOrderedDict({
     "failure": "nextest:failure",
     "error": "nextest:error",
-    **dict.fromkeys(FLAKY_RUNS, "nextest:flaky"),
+    **FrozenOrderedDict((run, "nextest:flaky") for run in FLAKY_RUNS),
 })
 UNFINISHED: Final = FrozenOrderedSet(("failure", "error", "skipped"))
 RETRIES: Final = FrozenOrderedSet((

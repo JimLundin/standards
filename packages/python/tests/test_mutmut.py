@@ -282,9 +282,7 @@ def test_a_reworded_mutant_is_left_out_of_the_score() -> None:
     *killed, reworded = (
         f"app.core.x_f__mutmut_{number}" for number in range(1, 6)
     )
-    codes = FrozenOrderedDict(dict.fromkeys(killed, 1)) | FrozenOrderedDict({
-        reworded: 0
-    })
+    codes = FrozenOrderedDict((*((name, 1) for name in killed), (reworded, 0)))
     text = recorded_diff(
         "recorded", "standards_testkit.recorded.x_untouched__mutmut_3"
     )

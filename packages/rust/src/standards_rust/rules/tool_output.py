@@ -3,7 +3,7 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 from checks.base.values import Finding
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 lazy from checks.base.schema import Records
 
 from standards_rust.rules.cargo import (
@@ -41,7 +41,7 @@ def tally(message: Diagnostic) -> bool:
 
 def rendered_messages(messages: Sequence[CompilerMessage]) -> str:
     return "".join(
-        dict.fromkeys(
+        FrozenOrderedSet(
             found.message.rendered or ""
             for found in messages
             if not tally(found.message)
@@ -65,7 +65,7 @@ def clippy_findings(
     root: str, *, messages: Sequence[CompilerMessage]
 ) -> FrozenList[Finding]:
     return FrozenList(
-        dict.fromkeys(
+        FrozenOrderedSet(
             clippy_finding(message, span=span, root=root)
             for record in messages
             if (message := record.message).level in REPORTED

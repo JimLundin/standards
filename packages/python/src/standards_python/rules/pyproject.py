@@ -115,6 +115,7 @@ COMPANION_RULES: Final = FrozenOrderedSet((
     "immutable-constructors",
     "immutable-literals",
     "no-dataclass",
+    "no-fromkeys",
     "variadic-tuple",
 ))
 PYPROJECT: Final[Schema[Pyproject]] = Schema(name="Pyproject", form="toml")

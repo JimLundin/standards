@@ -275,7 +275,7 @@ def test_a_missed_mutant_without_an_exception_is_a_finding() -> None:
 def test_a_package_at_the_score_passes_and_lists_its_survivors() -> None:
     summaries = FrozenOrderedDict({
         "missed": "MissedMutant",
-        **dict.fromkeys(("a", "b", "c", "d"), "CaughtMutant"),
+        **FrozenOrderedDict((name, "CaughtMutant") for name in "abcd"),
         "unviable": "Unviable",
     })
     texts = FrozenOrderedDict({
@@ -313,7 +313,7 @@ def test_a_package_at_the_score_passes_and_lists_its_survivors() -> None:
 def test_an_exception_is_stale_once_its_package_reaches_the_score() -> None:
     summaries = FrozenOrderedDict({
         "missed": "MissedMutant",
-        **dict.fromkeys(("a", "b", "c", "d"), "CaughtMutant"),
+        **FrozenOrderedDict((name, "CaughtMutant") for name in "abcd"),
     })
     texts = FrozenOrderedDict({
         "exceptions.toml": entry("src/core.rs", rule="mutation"),
