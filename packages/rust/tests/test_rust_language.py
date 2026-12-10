@@ -41,16 +41,11 @@ from standards_testkit.worktrees import repository, write
 lazy from checks.base.pins import PinName
 lazy from checks.plan.declaration import Check
 
-from standards_rust.languages.rust import (
-    BANS,
-    CORE_TARGET,
-    LANGUAGE,
-    NO_CARGO,
-    checks,
-    lints,
-)
+from standards_rust.languages.rust import CORE_TARGET, LANGUAGE, checks, lints
+from standards_rust.rules.config import BANS
 from standards_rust.rules.layering import UNLISTED
 from standards_rust.rules.rustdoc import FORMATS
+from standards_rust.rules.unused_public import NO_CARGO
 from standards_rust.rules.verdicts import NO_LIBRARIES, UNDESCRIBED
 
 

@@ -1,15 +1,14 @@
 from functools import partial
-from json import dumps
 from os import fdopen
 from pathlib import Path
 from tempfile import mkdtemp, mkstemp
-from typing import Final, Unpack
+from typing import Final, Protocol, Unpack
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import FLAKY
 from checks.base.git_index import listed, project
 from checks.base.pins import PinName
-from checks.base.schema import EMPTY_MAPPING, Malformed, Records
+from checks.base.schema import Malformed, Records
 from checks.base.values import Failed, Outcome, Passed, Reason, Skipped, Verdict
 from checks.languages.judging import (
     exceptions_at,
@@ -34,7 +33,7 @@ from checks.languages.shared import (
     written_in,
 )
 from checks.plan.command_checks import CHECKS_TOML, ChecksDocument, load
-from checks.plan.declaration import Check, Command
+from checks.plan.declaration import Check, Command, Rule
 from checks.plan.digests import fingerprint
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
@@ -54,7 +53,7 @@ from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Wanted
-lazy from checks.plan.declaration import Context, Selected, Step
+lazy from checks.plan.declaration import Context, Selected
 lazy from checks.runtime.schemas import Kinds
 
 import standards_rust.rules.cargo
@@ -104,15 +103,17 @@ from standards_rust.rules.clippy import (
     rendered,
 )
 from standards_rust.rules.config import (
+    BANS,
     CARGO_CONFIG,
     CARGO_MANIFEST,
     MUTANTS_CONFIG,
     NEXTEST_CONFIG,
     CargoConfig,
-    CargoLints,
     CargoManifest,
     MutantsConfig,
     NextestConfig,
+    declares_lints,
+    fragment_lints,
     nextest_config,
 )
 from standards_rust.rules.drift import (
@@ -138,8 +139,6 @@ from standards_rust.rules.policy import suppressions
 from standards_rust.rules.public_items import (
     PUBLIC_DOCUMENT,
     PublicDocument,
-    PublicItem,
-    UnreadDocument,
     public_wanted,
     read_public,
 )
@@ -159,10 +158,12 @@ from standards_rust.rules.tool_output import (
     compiler_messages,
     rendered_messages,
 )
+from standards_rust.rules.unused_public import NO_CARGO, rooted_libraries
 from standards_rust.rules.verdicts import (
     libraries_of,
     library_verdicts,
     nextest_verdict,
+    unstarted,
 )
 lazy from standards_rust.rules.cargo import CargoMetadata
 lazy from standards_rust.rules.layering import Layers
@@ -221,25 +222,6 @@ RUST_TOOLCHAIN: Final = Tool(
 )
 CLIPPY_CONFIGS: Final = FrozenList(("clippy.toml", ".clippy.toml"))
 RUSTFMT_CONFIGS: Final = FrozenList(("rustfmt.toml", ".rustfmt.toml"))
-BANS: Final = FrozenList((
-    "-D",
-    "clippy::disallowed_types",
-    "-D",
-    "clippy::disallowed_methods",
-    "-D",
-    "clippy::disallowed_macros",
-))
-FLAGS: Final = FrozenOrderedDict({
-    "allow": "-A",
-    "warn": "-W",
-    "deny": "-D",
-    "forbid": "-F",
-})
-NO_CARGO: Final = Verdict(
-    status=Skipped(
-        reason=Reason(text="cargo not installed", fix="install cargo")
-    )
-)
 INDEX: Final = "index.scip"
 INDEX_SETTINGS: Final = '{"cfg": {"setTest": false}}\n'
 MUTANTS: Final = "cargo-mutants"
@@ -391,50 +373,19 @@ def rustfmt(context: Context, *, flags: Sequence[str] = ()) -> Command:
     )
 
 
-def declares_lints(context: Context) -> bool:
+def lints(context: Context) -> Result[FrozenList[str], Malformed]:
     manifest = decode_toml(
         read(context.project, path=MANIFEST) or "", schema=CargoManifest
     )
-    if isinstance(manifest, Err):
-        return False
-    return "lints" in manifest.value or "lints" in manifest.value.get(
-        "workspace", EMPTY_MAPPING
-    )
-
-
-def fragment_lints(lints: CargoLints) -> FrozenList[str]:
-    sections = (
-        ("", lints.get("rust", EMPTY_MAPPING)),
-        ("clippy::", lints.get("clippy", EMPTY_MAPPING)),
-    )
-    settings = (
-        (prefix, name, setting)
-        for prefix, section in sections
-        for name, setting in section.items()
-    )
-    return FrozenList(
-        word
-        for prefix, name, setting in settings
-        if (
-            flag := FLAGS.get(
-                setting if isinstance(setting, str) else setting.get("level")
-            )
-        )
-        is not None
-        for word in (flag, f"{prefix}{name}")
-    )
-
-
-def lints(context: Context) -> Result[FrozenList[str], Malformed]:
-    if declares_lints(context):
+    if isinstance(manifest, Ok) and declares_lints(manifest.value):
         return Ok(value=BANS)
     fragment = read(
         Path(context.standards, CONFIG).as_posix(), path="Cargo.fragment.toml"
     )
-    manifest = decode_toml(fragment or "", schema=CargoManifest)
-    if isinstance(manifest, Err):
-        return manifest
-    return Ok(value=fragment_lints(manifest.value.get("lints", CargoLints())))
+    decoded = decode_toml(fragment or "", schema=CargoManifest)
+    if isinstance(decoded, Err):
+        return decoded
+    return Ok(value=fragment_lints(decoded.value))
 
 
 def text_at(path: Path) -> str:
@@ -560,6 +511,21 @@ def linted(context: Context, *, selected: Sequence[str]) -> Verdict:
     )
 
 
+def outcome_of(
+    context: Context,
+    *,
+    check: str,
+    checked: Verdict,
+    selected: Sequence[str],
+    completed: bool,
+) -> Verdict:
+    if completed and isinstance(checked.status, Passed):
+        return checked
+    return batch_failed(
+        context, check=check, checked=checked, selected=selected
+    )
+
+
 def batch_failed(
     context: Context,
     *,
@@ -578,21 +544,6 @@ def batch_failed(
             checked=checked,
             undocumented=undocumented,
         ),
-    )
-
-
-def outcome_of(
-    context: Context,
-    *,
-    check: str,
-    checked: Verdict,
-    selected: Sequence[str],
-    completed: bool,
-) -> Verdict:
-    if completed and isinstance(checked.status, Passed):
-        return checked
-    return batch_failed(
-        context, check=check, checked=checked, selected=selected
     )
 
 
@@ -769,21 +720,7 @@ def apis(
         check="api",
         judge=partial(api_of, context, built=built, completed=completed),
     )
-    return api_outcome(
-        context,
-        checked=checked,
-        selected=selected,
-        undocumented=unfinished(statuses),
-    )
-
-
-def api_outcome(
-    context: Context,
-    *,
-    checked: Verdict,
-    selected: Sequence[str],
-    undocumented: Sequence[str],
-) -> Verdict:
+    undocumented = unfinished(statuses)
     if not undocumented and isinstance(checked.status, Passed):
         return checked
     return batch_failed(
@@ -798,17 +735,9 @@ def api_outcome(
 def nextest_settings(
     context: Context, *, junit: Path, exceptions: Exceptions
 ) -> Path:
-    overrides = nextest_config(exceptions)
     config = Path(context.logs, "nextest.toml")
     _ = config.write_bytes(
-        "".join(
-            f"{line}\n"
-            for line in (
-                *overrides,
-                "[profile.default.junit]",
-                f"path = {dumps(junit.as_posix())}",
-            )
-        ).encode()
+        nextest_config(exceptions, junit=junit.as_posix()).encode()
     )
     return config
 
@@ -851,16 +780,6 @@ def listed_flaky(
     )
 
 
-def flaky_checked(
-    context: Context, *, check: str, config: Path, globs: Sequence[str]
-) -> Verdict:
-    return (
-        listed_flaky(context, check=check, config=config, globs=globs)
-        if globs
-        else PASSED
-    )
-
-
 def flaked(
     context: Context, *, junit: Path, reports: Sequence[tuple[str, Path]]
 ) -> Result[Outcome, Malformed]:
@@ -893,23 +812,6 @@ def junit_run(
     return nextest_run(report.value)
 
 
-def unpassed(
-    context: Context,
-    *,
-    check: str,
-    selected: Sequence[str],
-    run: NextestRun,
-    status: int,
-) -> Verdict | None:
-    if not status:
-        return None
-    return Verdict(
-        status=Failed(),
-        findings=run.findings,
-        passed=credited(context, check=check, selected=selected),
-    )
-
-
 def nextested(
     context: Context, *, check: str, selected: Sequence[str]
 ) -> Verdict:
@@ -938,12 +840,17 @@ def nextested(
     run = junit_run(context, check=check, junit=junit)
     if isinstance(run, Verdict):
         return run
-    failed = unpassed(
-        context, check=check, selected=selected, run=run, status=status
+    if status:
+        return Verdict(
+            status=Failed(),
+            findings=run.findings,
+            passed=credited(context, check=check, selected=selected),
+        )
+    stale = (
+        listed_flaky(context, check=check, config=config, globs=globs)
+        if globs
+        else PASSED
     )
-    if failed is not None:
-        return failed
-    stale = flaky_checked(context, check=check, config=config, globs=globs)
     return nextest_verdict(run.findings, stale=stale, retried=run.flaky)
 
 
@@ -992,32 +899,6 @@ def has_library(context: Context) -> bool:
         for child in children_of(Path(context.project))
         if child.name != "target"
     )
-
-
-def tests(context: Context) -> FrozenList[Check]:
-    return FrozenList((
-        Check(
-            name="test",
-            scope="packages",
-            run=partial(nextested, check="test"),
-            version=runner_version,
-            parallel=True,
-        ),
-        *doctests(context),
-    ))
-
-
-def doctests(context: Context) -> FrozenList[Check]:
-    return FrozenList(
-        (Check(name="doctest", scope="project", run=doctested, parallel=True),)
-        if has_library(context)
-        else ()
-    )
-
-
-def unstarted(log: str) -> Verdict:
-    *_, error = ("", *logged_text(log).splitlines())
-    return Verdict(status=Failed(reason=Reason(text=error) if error else None))
 
 
 def mutation_options(context: Context) -> FrozenList[str]:
@@ -1075,7 +956,7 @@ def mutants_run(
         env=environ,
     )
     if status == NOT_STARTED:
-        return unstarted(log)
+        return unstarted(logged_text(log))
     eligible = output / "eligible.json"
     report = output / "mutants.out"
     if status not in MUTATED:
@@ -1130,29 +1011,8 @@ def unused_dependencies(context: Context, **_: Unpack[Selected]) -> Verdict:
     log = log_of(context, name="unused-dependencies")
     status = appended(context, argv=(*cargo_of(context), "machete"), log=log)
     if status == NOT_STARTED:
-        return unstarted(log)
+        return unstarted(logged_text(log))
     return Verdict(status=Passed() if status == 0 else Failed())
-
-
-def releases(context: Context) -> FrozenList[Check]:
-    return FrozenList((
-        Check(
-            name="mutation",
-            scope="packages",
-            run=mutated,
-            tools=FrozenList(("CARGO_MUTANTS",)),
-            parallel=True,
-        ),
-        Check(
-            name="unused-dependencies",
-            scope="project",
-            run=unused_dependencies,
-            tools=FrozenList(("CARGO_MACHETE",)),
-        ),
-        Check(name=UNUSED_PUBLIC, scope="project", run=unused_public_items),
-        duplication(context, formats="rust"),
-        volume("rs"),
-    ))
 
 
 def analyzer_of(context: Context) -> FrozenList[str]:
@@ -1201,26 +1061,6 @@ def scip_index(
     context: Context,
 ) -> Result[FrozenList[scip.Document], Malformed]:
     return scip.index(Path(context.logs, INDEX).read_bytes())
-
-
-def rooted_libraries(
-    found: Sequence[tuple[str, FrozenList[PublicItem] | UnreadDocument]],
-    *,
-    roots: Mapping[str, str],
-) -> Result[FrozenList[unused_public.Library], Malformed]:
-    if unrooted := FrozenList(name for name, _ in found if name not in roots):
-        return Err(
-            error=Malformed(
-                message=f"cargo metadata gives no source root for {', '.join(unrooted)}"
-            )
-        )
-    return Ok(
-        value=FrozenList(
-            unused_public.Library(package=name, root=root, items=items)
-            for name, items in found
-            if (root := roots.get(name)) is not None
-        )
-    )
 
 
 def public_of(
@@ -1308,15 +1148,35 @@ def unused_public_items(context: Context, **_: Unpack[Selected]) -> Verdict:
     return unused_public.settled(checked, statuses=statuses)
 
 
-def libraries_checks(layered: Layers | Verdict) -> FrozenList[Check]:
+class LibraryStep(Protocol):
+    @staticmethod
+    def __call__(
+        context: Context,
+        /,
+        *,
+        libraries: Sequence[str],
+        selected: Sequence[str],
+    ) -> Verdict: ...
+
+
+RULES: Final[FrozenOrderedDict[str, Rule[LibraryStep]]] = FrozenOrderedDict({
+    "core": Rule(judge=cored, scope="packages"),
+    "api": Rule(judge=apis, scope="packages"),
+})
+
+
+def rule_check(
+    check: str, *, row: Rule[LibraryStep], layered: Layers | Verdict
+) -> Check:
     libraries = libraries_of(layered)
-    steps: FrozenOrderedDict[str, Step | Verdict] = FrozenOrderedDict({
-        "core": partial(cored, libraries=libraries),
-        "api": partial(apis, libraries=libraries),
-    })
-    return FrozenList(
-        Check(name=check, scope="packages", run=run, packages=libraries)
-        for check, run in (steps | library_verdicts(layered)).items()
+    return Check(
+        name=check,
+        scope=row.scope,
+        run=library_verdicts(layered).get(
+            check, partial(row.judge, libraries=libraries)
+        ),
+        inputs=row.inputs,
+        packages=libraries,
     )
 
 
@@ -1349,6 +1209,7 @@ def rule_scans(context: Context) -> FrozenList[Scan] | Verdict:
 
 
 def checks(context: Context) -> FrozenList[Check]:
+    layered = layers(context)
     return FrozenList((
         *repository_checks(
             context,
@@ -1365,9 +1226,45 @@ def checks(context: Context) -> FrozenList[Check]:
             fix=rustfmt(context),
         ),
         Check(name="lint", scope="packages", run=linted),
-        *libraries_checks(layers(context)),
-        *tests(context),
-        *releases(context),
+        *(
+            rule_check(check, row=row, layered=layered)
+            for check, row in RULES.items()
+        ),
+        Check(
+            name="test",
+            scope="packages",
+            run=partial(nextested, check="test"),
+            version=runner_version,
+            parallel=True,
+        ),
+        *(
+            (
+                Check(
+                    name="doctest",
+                    scope="project",
+                    run=doctested,
+                    parallel=True,
+                ),
+            )
+            if has_library(context)
+            else ()
+        ),
+        Check(
+            name="mutation",
+            scope="packages",
+            run=mutated,
+            tools=FrozenList(("CARGO_MUTANTS",)),
+            parallel=True,
+        ),
+        Check(
+            name="unused-dependencies",
+            scope="project",
+            run=unused_dependencies,
+            tools=FrozenList(("CARGO_MACHETE",)),
+        ),
+        Check(name=UNUSED_PUBLIC, scope="project", run=unused_public_items),
+        duplication(context, formats="rust"),
+        volume("rs"),
     ))
 
 

@@ -7,6 +7,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 import checks.base.stale
 from checks.base import values
 from checks.base.items import UNNAMED
+from checks.base.schema import Malformed
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import (
     Failed,
@@ -23,6 +24,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Exceptions
 
 from standards_rust.rules import scip
@@ -493,6 +495,26 @@ def run(
             )
         ),
         stale=stale,
+    )
+
+
+def rooted_libraries(
+    found: Sequence[tuple[str, FrozenList[PublicItem] | UnreadDocument]],
+    *,
+    roots: Mapping[str, str],
+) -> Result[FrozenList[Library], Malformed]:
+    if unrooted := FrozenList(name for name, _ in found if name not in roots):
+        return Err(
+            error=Malformed(
+                message=f"cargo metadata gives no source root for {', '.join(unrooted)}"
+            )
+        )
+    return Ok(
+        value=FrozenList(
+            Library(package=name, root=root, items=items)
+            for name, items in found
+            if (root := roots.get(name)) is not None
+        )
     )
 
 

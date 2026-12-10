@@ -156,7 +156,7 @@ def test_a_knip_report_gives_the_findings_of_every_row() -> None:
         {"file": "a.ts", "files": [{"name": "a.ts"}]},
         {"file": "b.ts", "types": [{"name": "T", "line": 1}]}
     ]}"""
-    assert ok(knip(text)) == (
+    assert ok(knip(text)).findings == (
         Finding(
             rule="knip/files",
             message="unused file `a.ts`",

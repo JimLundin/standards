@@ -180,13 +180,26 @@ def knip_findings(row: KnipRow) -> FrozenList[Finding]:
 
 
 def knip(
-    report: Result[KnipJson, Malformed],
-) -> Result[FrozenList[Finding], Malformed]:
+    report: Result[KnipJson, Malformed], *, status: int
+) -> Result[Outcome, Malformed]:
     if isinstance(report, Err):
         return report
     rows = report.value.get("issues")
     return Ok(
-        value=FrozenList(
-            finding for row in rows for finding in knip_findings(row)
+        value=Outcome(
+            status=status,
+            findings=FrozenList(
+                finding for row in rows for finding in knip_findings(row)
+            ),
         )
+    )
+
+
+def joined(outcomes: Sequence[Outcome]) -> Outcome:
+    return Outcome(
+        lines=FrozenList(line for part in outcomes for line in part.lines),
+        status=max((0, *(part.status for part in outcomes))),
+        findings=FrozenList(
+            finding for part in outcomes for finding in part.findings
+        ),
     )

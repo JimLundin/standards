@@ -28,6 +28,7 @@ from standards_typescript.rules.staleness import (
     LintReport,
     LintRule,
 )
+from tests import texts
 from tests.cases import SCANS
 
 type Project = Mapping[str, str]
@@ -89,12 +90,12 @@ def joined(
     found = collected(FrozenList(outcomes))
     if isinstance(found, Err):
         return found
-    return Ok(value=typescript.joined_outcomes(found.value))
+    return Ok(value=tool_output.joined(found.value))
 
 
 def linted(case: Case, project: Project) -> Result[Outcome, Malformed]:
     reports = FrozenList(
-        typescript.oxlint_outcome(found.output, status=found.status)
+        texts.oxlint(found.output, found.status)
         for name in ("oxlint.json", "oxlint-imports.json")
         if (found := case.recorded.get(name)) is not None
     )
@@ -103,7 +104,7 @@ def linted(case: Case, project: Project) -> Result[Outcome, Malformed]:
 
 def unused(case: Case, _: Project) -> Result[Outcome, Malformed]:
     found = output(case, "knip.json")
-    return typescript.knip_outcome(found.output, status=found.status)
+    return texts.knip(found.output, found.status)
 
 
 def knip_audit(case: Case, project: Project) -> Result[Outcome, Malformed]:
@@ -125,7 +126,7 @@ def unused_tests(case: Case, project: Project) -> Result[Outcome, Malformed]:
         text(case, "knip-tests.hints.json"), schema=Sequence[knip.KnipHint]
     )
     return joined((
-        typescript.knip_outcome(found.output, status=found.status),
+        texts.knip(found.output, found.status),
         knip.stale(hints, exceptions=excepted(project)),
         knip_audit(case, project),
     ))
