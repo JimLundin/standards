@@ -1387,18 +1387,55 @@ def test_rules_reports_each_match_with_its_rules_note(cargo: Cargo) -> None:
     }
     probed = replace(cargo, probe=1, probed=f"{dumps(match)}\n")
     verdict = probed.ran("rules")
-    assert verdict.findings == (
-        Finding(
-            "pub-field-private-struct",
-            "reaches no further; fix: drop the `pub`",
-            "core/src/lib.rs",
-            1,
-        ),
+    reported = Finding(
+        "pub-field-private-struct",
+        "reaches no further; fix: drop the `pub`",
+        "core/src/lib.rs",
+        1,
     )
-    (call,) = probed.called("uvx")
+    assert verdict.findings == (reported, reported)
+    every, core = probed.called("uvx")
     config = STANDARDS / "packages/rust/config/rules/sgconfig.yml"
-    assert f"--config {config.as_posix()} " in call
-    assert call.endswith("-- app/src/main.rs core/src/lib.rs")
+    assert f"--config {config.as_posix()} " in every
+    assert every.endswith("-- app/src/main.rs core/src/lib.rs")
+    core_config = STANDARDS / "packages/rust/config/rules-core/sgconfig.yml"
+    assert f"--config {core_config.as_posix()} " in core
+    assert core.endswith("-- core/src/lib.rs")
+
+
+ASYNC_FORMS: Final = (
+    "pub async fn load(key: u8) -> u8 {\n"
+    "    let pending = async move { key };\n"
+    "    let task = async |seed: u8| seed;\n"
+    "    pending.await + task(key).await\n"
+    "}\n"
+)
+
+
+def test_the_core_rules_report_async_in_a_core_file_only(root: Path) -> None:
+    write(
+        root, {"core/src/lib.rs": ASYNC_FORMS, "app/src/main.rs": ASYNC_FORMS}
+    )
+    verdict = ran(real(root), "rules")
+    assert [
+        (found.path, found.line)
+        for found in verdict.findings
+        if found.rule == "core-no-async"
+    ] == [
+        ("core/src/lib.rs", 1),
+        ("core/src/lib.rs", 2),
+        ("core/src/lib.rs", 3),
+        ("core/src/lib.rs", 4),
+        ("core/src/lib.rs", 4),
+    ]
+
+
+def test_rules_fails_naming_a_manifest_it_cannot_read(cargo: Cargo) -> None:
+    write(cargo.root, {"Cargo.toml": "[workspace\n"})
+    verdict = cargo.ran("rules")
+    assert verdict.status == "failed"
+    assert cargo.log("rules").startswith("rules: ")
+    assert cargo.called("uvx") == ()
 
 
 def test_rules_fails_when_ast_grep_errs(cargo: Cargo) -> None:

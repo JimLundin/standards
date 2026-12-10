@@ -1,0 +1,13 @@
+id: core-no-async
+language: rust
+severity: error
+message: "the core is `async`, which colours every function on its path"
+note: "take and return data in the core, and await in the shell"
+rule:
+  any:
+    - kind: function_modifiers
+      regex: '\basync\b'
+    - kind: async_block
+    - kind: closure_expression
+      regex: '^(static\s+)?async\b'
+    - kind: await_expression
