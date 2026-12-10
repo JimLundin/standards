@@ -17,7 +17,7 @@ from ast import keyword as keyword_argument
 from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
-from checks.base.schema import Wanted
+from checks.base.schema import Malformed, Wanted
 from checks.rules.repository.drift import (
     Configuration,
     Snapshot,
@@ -35,6 +35,7 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.results import Err
 lazy from checks.base.exceptions import Issue
 lazy from checks.base.schema import TomlValue
 
@@ -46,7 +47,7 @@ from standards_python.rules.pyproject import (
     TidyImports,
     load_pyproject,
 )
-lazy from standards_python.rules.pyproject import ImportLinter, Ruff
+lazy from standards_python.rules.pyproject import ImportLinter, PythonTools, Ruff
 
 WEAK: Final = FrozenOrderedSet((
     "off",
@@ -263,7 +264,7 @@ def unused_drift(
     )
 
 
-def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
+def python_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
     path = "pyproject.toml"
     standard_path = PYTHON_STANDARD
     standard = load_pyproject(
@@ -273,10 +274,25 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
             source=snapshot.standards.get(standard_path),
         ),
         path=standard_path,
-    ).tool
+    )
+    if isinstance(standard, Err):
+        yield standard.error
+        return
     project = load_pyproject(
         recorded(snapshot, schema=PYPROJECT, source=snapshot.project.get(path))
-    ).tool
+    )
+    if isinstance(project, Err):
+        yield project.error
+        return
+    yield from pyproject_drift(
+        snapshot, standard=standard.value.tool, project=project.value.tool
+    )
+
+
+def pyproject_drift(
+    snapshot: Snapshot, *, standard: PythonTools, project: PythonTools
+) -> Iterator[Issue]:
+    path = "pyproject.toml"
     if project.ruff:
         yield from ruff_drift(standard.ruff, project=project.ruff)
     if project.basedpyright:

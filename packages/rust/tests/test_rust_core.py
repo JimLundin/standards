@@ -6,7 +6,7 @@ from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Outcome, required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_findings_name_the_fix
-from standards_testkit.helpers import entry, excepted
+from standards_testkit.helpers import entry, excepted, ok
 
 from standards_rust.rules.rust_core import (
     BUILDS_NO_STD,
@@ -110,12 +110,14 @@ def core(
         if path in texts
     })
     ran = core_run(metadata, texts.get("d.jsonl"), completed=completed)
-    return run(
-        ran,
-        found=found,
-        files=files,
-        sources=sources,
-        exceptions=excepted(texts),
+    return ok(
+        run(
+            ran,
+            found=found,
+            files=files,
+            sources=sources,
+            exceptions=excepted(texts),
+        )
     )
 
 

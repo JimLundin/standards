@@ -8,7 +8,7 @@ from standards_testkit.fixes import (
     assert_each_names_the_fix,
     assert_names_the_fix,
 )
-from standards_testkit.helpers import entry, load
+from standards_testkit.helpers import entry, load, present
 
 from checks.base.catalog import Rule, catalog, validate
 from checks.base.exceptions import (
@@ -25,7 +25,7 @@ from checks.base.exceptions import (
     read_python_key,
 )
 from checks.base.exceptions import parse_entry as parse_fields
-from checks.base.schema import TomlValue, valid
+from checks.base.schema import TomlValue
 from checks.base.values import required
 from checks.runtime.decoder import decode_json
 
@@ -87,7 +87,7 @@ def test_an_exception_leaves_other_rules_and_paths(
 
 
 def parse_entry(index: int, fields: TomlValue) -> Result[ExceptionEntry, Issue]:
-    document = valid(
+    document = present(
         decode_json(
             dumps(FrozenOrderedDict({"exception": (fields,)}), default=dict),
             schema=ExceptionDocument,

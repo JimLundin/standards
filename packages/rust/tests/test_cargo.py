@@ -3,7 +3,7 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.schema import InvalidInputError
+from checks.base.schema import Malformed
 from checks.base.values import reach
 from standards_runtime.collections import (
     FrozenList,
@@ -12,6 +12,7 @@ from standards_runtime.collections import (
 )
 from standards_runtime.results import Err
 
+from standards_rust.rules import cargo
 from standards_rust.rules.cargo import (
     Artifact,
     CargoPackage,
@@ -22,13 +23,20 @@ from standards_rust.rules.cargo import (
     dependencies,
     dependents,
     library_of,
+    metadata_of,
     owned,
     owner,
     package_of,
     relative,
 )
 from standards_rust.rules.cargo import workspace as checked_workspace
-from tests.texts import cargo_records, read_metadata, workspace
+from tests.texts import (
+    cargo_known,
+    cargo_records,
+    metadata,
+    read_metadata,
+    workspace,
+)
 
 ROOT: Final = "C:\\work"
 
@@ -174,14 +182,16 @@ def test_cargo_records_accept_artifacts_amid_mixed_output() -> None:
 
 
 def test_cargo_metadata_rejects_a_package_with_a_non_string_name() -> None:
-    with pytest.raises(InvalidInputError, match="packages"):
-        _ = read_metadata('{"packages":[{"name":42}]}')
+    found = metadata_of(metadata('{"packages":[{"name":42}]}'))
+    assert isinstance(found, Malformed)
+    assert "packages" in found.message
 
 
 def test_recognized_cargo_record_rejects_wrong_field_type() -> None:
     line = '{"reason":"compiler-artifact","manifest_path":42}'
-    with pytest.raises(InvalidInputError, match="manifest_path"):
-        _ = FrozenList(cargo_records((line,)))
+    (found,) = cargo.cargo_records(line, records=cargo_known(line))
+    assert isinstance(found, Malformed)
+    assert "manifest_path" in found.message
 
 
 def test_a_member_without_a_manifest_path_is_refused() -> None:

@@ -1,11 +1,10 @@
 from pathlib import Path
-from typing import assert_never
 lazy from collections.abc import Mapping
 
-from checks.base.schema import InvalidInputError, Malformed, valid
+from checks.base.schema import Malformed, all_valid, valid
 from checks.runtime.decoder import decode_toml
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
-from standards_runtime.results import Err, Ok
+from standards_runtime.results import Err, Ok, Result
 
 from standards_rust.rules.manifests import (
     LAYOUT,
@@ -18,7 +17,7 @@ from standards_rust.rules.rust_config import CargoManifest
 lazy from standards_rust.rules.cargo import MetadataPayload
 
 
-def manifest_at(folder: Path) -> CargoManifest:
+def manifest_at(folder: Path) -> Result[CargoManifest, Malformed]:
     path = folder / MANIFEST
     return valid(
         decode_toml(path.read_text(encoding="utf-8"), schema=CargoManifest),
@@ -26,25 +25,52 @@ def manifest_at(folder: Path) -> CargoManifest:
     )
 
 
-def member_at(folder: Path) -> Member:
+def member_at(folder: Path) -> Result[Member, Malformed]:
+    manifest = manifest_at(folder)
+    if isinstance(manifest, Err):
+        return manifest
     files = (
         found.relative_to(folder).as_posix()
         for glob in LAYOUT
         for found in folder.glob(glob)
     )
-    return Member(
-        folder=folder.as_posix(),
-        manifest=manifest_at(folder),
-        files=FrozenOrderedSet(sorted(files)),
+    return Ok(
+        value=Member(
+            folder=folder.as_posix(),
+            manifest=manifest.value,
+            files=FrozenOrderedSet(sorted(files)),
+        )
     )
 
 
-def members(root: Path, *, manifest: CargoManifest) -> FrozenList[Member]:
-    return FrozenList(
-        member_at(found.parent)
-        for pattern in member_patterns(manifest)
-        for found in sorted(root.glob(f"{pattern}/{MANIFEST}"))
+def members(
+    root: Path, *, manifest: CargoManifest
+) -> Result[FrozenList[Member], Malformed]:
+    return all_valid(
+        FrozenList(
+            member_at(found.parent)
+            for pattern in member_patterns(manifest)
+            for found in sorted(root.glob(f"{pattern}/{MANIFEST}"))
+        )
     )
+
+
+def payload(root: Path, *, target: str | None) -> MetadataPayload | Malformed:
+    manifest = manifest_at(root)
+    if isinstance(manifest, Err):
+        return manifest.error
+    found = members(root, manifest=manifest.value)
+    if isinstance(found, Err):
+        return found.error
+    assembled = metadata(
+        root.as_posix(),
+        manifest=manifest.value,
+        members=found.value,
+        target=target,
+    )
+    if isinstance(assembled, Err):
+        return Malformed(message=assembled.error.message)
+    return assembled.value
 
 
 def described(
@@ -53,21 +79,8 @@ def described(
     root = Path(project).absolute()
     target = environment.get("CARGO_TARGET_DIR")
     try:
-        manifest = manifest_at(root)
-        found = metadata(
-            root.as_posix(),
-            manifest=manifest,
-            members=members(root, manifest=manifest),
-            target=target,
-        )
+        return payload(root, target=target)
     except FileNotFoundError:
         return None
-    except (InvalidInputError, OSError) as error:
+    except OSError as error:
         return Malformed(message=str(error))
-    match found:
-        case Ok(value=payload):
-            return payload
-        case Err(error=nameless):
-            return Malformed(message=nameless.message)
-        case _:
-            assert_never(found)

@@ -17,7 +17,7 @@ from checks.runtime.process import SUBPROCESSES, run
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_testkit.gates import CALLS, PINS, calls, context, faked, log
-from standards_testkit.helpers import STANDARDS, entry
+from standards_testkit.helpers import STANDARDS, entry, present
 from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Unit
 
@@ -537,7 +537,7 @@ def test_lints_come_from_the_fragment_unless_the_manifest_declares_them(
     root: Path,
 ) -> None:
     given = context(root)
-    found = lints(given)
+    found = present(lints(given))
     assert found[:8] == (
         "-D",
         "warnings",

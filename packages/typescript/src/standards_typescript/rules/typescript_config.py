@@ -5,7 +5,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from checks.base.schema import JsonValue, Malformed, Schema, valid
 from standards_runtime.collections import FrozenOrderedDict
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected, mapped
+from standards_runtime.results import Err, Ok, Result
 
 type RuleSetting = JsonValue
 type Severity = Literal["off", "allow", "warn", "error", "deny"]
@@ -74,25 +74,11 @@ def rule_severity(value: RuleSetting) -> Severity | None:
     return severity(setting)
 
 
-@final
-@record
-class UnknownSeverity:
-    path: str
-    setting: str
-    shown: str
-
-    @property
-    def problem(self) -> str:
-        return f"{self.setting} has unknown Oxlint severity in {self.shown}"
-
-    @property
-    def message(self) -> str:
-        return f"{self.path}: {self.problem}"
-
-
-def unknown_severities(config: OxlintConfig) -> Iterator[tuple[str, JsonValue]]:
+def unknown_severities(
+    config: OxlintConfig, *, path: str
+) -> Iterator[Malformed]:
     yield from (
-        (f"categories.{name}", value)
+        unknown_severity(path, setting=f"categories.{name}", value=value)
         for name, value in config.categories.items()
         if severity(value) is None
     )
@@ -104,25 +90,31 @@ def unknown_severities(config: OxlintConfig) -> Iterator[tuple[str, JsonValue]]:
         ),
     )
     yield from (
-        (f"{group}.{rule}", setting)
+        unknown_severity(path, setting=f"{group}.{rule}", value=setting)
         for group, rules in rule_groups
         for rule, setting in rules.items()
         if rule_severity(setting) is None
     )
 
 
-def checked_severities(
-    config: OxlintConfig, *, path: str
-) -> Result[OxlintConfig, UnknownSeverity]:
-    match next(unknown_severities(config), None):
-        case (setting, value):
-            return Err(
-                error=UnknownSeverity(
-                    path=path, setting=setting, shown=repr(value)
-                )
-            )
-        case _:
-            return Ok(value=config)
+def unknown_severity(path: str, *, setting: str, value: JsonValue) -> Malformed:
+    return Malformed(
+        message=f"{path}: {setting} has unknown Oxlint severity in {value!r}"
+    )
+
+
+def checked_severities[T](
+    config: T, *, checked: Sequence[tuple[OxlintConfig, str]]
+) -> Result[T, Malformed]:
+    unknown = next(
+        (
+            found
+            for each, path in checked
+            for found in unknown_severities(each, path=path)
+        ),
+        None,
+    )
+    return Err(error=unknown) if unknown is not None else Ok(value=config)
 
 
 OXLINT_INSPECTION: Final[Schema[OxlintInspection]] = Schema(
@@ -133,27 +125,26 @@ OXLINT_SETTINGS: Final[Schema[OxlintConfig]] = Schema(name="OxlintConfig")
 
 def oxlint_inspection_of(
     document: OxlintInspection | Malformed, *, path: str, standard_path: str
-) -> Result[OxlintInspection, UnknownSeverity]:
+) -> Result[OxlintInspection, Malformed]:
     inspected = valid(document)
-    return mapped(
-        collected((
-            *(
-                checked_severities(config, path=standard_path)
-                for config in inspected.standard
-            ),
-            *(
-                checked_severities(project, path=path)
-                for project in inspected.project
-            ),
-        )),
-        change=lambda _: inspected,
+    if isinstance(inspected, Err):
+        return inspected
+    return checked_severities(
+        inspected.value,
+        checked=(
+            *((config, standard_path) for config in inspected.value.standard),
+            *((config, path) for config in inspected.value.project),
+        ),
     )
 
 
 def oxlint_config_of(
     document: OxlintConfig | Malformed, *, path: str
-) -> Result[OxlintConfig, UnknownSeverity]:
-    return checked_severities(valid(document), path=path)
+) -> Result[OxlintConfig, Malformed]:
+    config = valid(document)
+    if isinstance(config, Err):
+        return config
+    return checked_severities(config.value, checked=((config.value, path),))
 
 
 @final

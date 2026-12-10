@@ -1,13 +1,12 @@
 from json import dumps
+from re import search
 from typing import Final
 lazy from collections.abc import Mapping
 
-import pytest
 from checks.base.schema import (
     EMPTY_MAPPING,
     JSON_TABLE,
     JSONC_TABLE,
-    InvalidInputError,
     JsonValue,
     Malformed,
     Records,
@@ -15,12 +14,18 @@ from checks.base.schema import (
 )
 from checks.base.values import Finding, Outcome, required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import as_json, decode_json, entry, excepted
+from standards_testkit.helpers import (
+    as_json,
+    decode_json,
+    entry,
+    excepted,
+    ok,
+)
 
 from standards_typescript.rules import knip
 from standards_typescript.rules.config_data import json_table
 from standards_typescript.rules.knip import KnipFields, KnipHint
-from tests.texts import knip_run
+from tests.texts import knip_run, refusal
 
 WRITTEN: Final = "node_modules/.cache/standards/knip.json"
 WRITTEN_TESTS: Final = "node_modules/.cache/standards/knip-tests.json"
@@ -36,7 +41,9 @@ TESTS: Final = (
 def written(
     run_name: str, path: str, texts: Mapping[str, str]
 ) -> Mapping[str, object]:
-    outcome = knip_run(knip.KnipSetup(mode=run_name), texts, excepted(texts))
+    outcome = ok(
+        knip_run(knip.KnipSetup(mode=run_name), texts, excepted(texts))
+    )
     assert outcome.lines == (path,)
     return decode_json(
         required(outcome.writes, key=path), schema=dict[str, JsonValue]
@@ -45,6 +52,12 @@ def written(
 
 def production(texts: Mapping[str, str]) -> Mapping[str, object]:
     return written("production", WRITTEN, texts)
+
+
+def production_refusal(texts: Mapping[str, str]) -> str:
+    return refusal(
+        knip_run(knip.KnipSetup(mode="production"), texts, excepted(texts))
+    )
 
 
 def test_knip_config_reads_the_knip_config_and_the_manifest() -> None:
@@ -262,7 +275,7 @@ def test_a_name_knip_ignores_as_neither_finding_is_stale() -> None:
         )
         + named("package.json", '["pnpm"]')
     })
-    outcome = knip.stale(HINTS, exceptions=excepted(texts))
+    outcome = ok(knip.stale(HINTS, exceptions=excepted(texts)))
     assert outcome.lines == (
         (
             "exceptions.toml (packages/web/package.json): unused name `cargo`"
@@ -293,14 +306,14 @@ def test_a_name_knip_ignores_as_neither_finding_is_stale() -> None:
             path="exceptions.toml",
         ),
     )
-    assert knip.stale(HINTS[:2], exceptions=excepted(texts)) == Outcome()
+    assert ok(knip.stale(HINTS[:2], exceptions=excepted(texts))) == Outcome()
 
 
 def test_knip_reports_the_invalid_field_from_its_config() -> None:
-    with pytest.raises(
-        InvalidInputError, match=r"knip.json: Invalid data.*entry"
-    ):
-        _ = production(FrozenOrderedDict({"knip.json": '{"entry":false}'}))
+    assert search(
+        r"knip.json: Invalid data.*entry",
+        production_refusal(FrozenOrderedDict({"knip.json": '{"entry":false}'})),
+    )
 
 
 def test_a_commented_knip_jsonc_is_read_and_a_commented_knip_json_refused() -> (
@@ -310,8 +323,9 @@ def test_a_commented_knip_jsonc_is_read_and_a_commented_knip_json_refused() -> (
     assert required(
         production(FrozenOrderedDict({"knip.jsonc": commented})), key="ignore"
     ) == ["gen/**"]
-    with pytest.raises(InvalidInputError, match=r"^knip\.json: "):
-        _ = production(FrozenOrderedDict({"knip.json": commented}))
+    assert production_refusal(
+        FrozenOrderedDict({"knip.json": commented})
+    ).startswith("knip.json: ")
 
 
 def test_the_config_s_fields_are_wanted_only_once_its_table_is_read() -> None:
@@ -335,7 +349,7 @@ def test_the_config_s_fields_are_wanted_only_once_its_table_is_read() -> None:
 
 
 def test_a_project_without_a_knip_config_has_an_empty_knip_json() -> None:
-    config = knip.config_of(EMPTY_MAPPING, records=FrozenOrderedDict())
+    config = ok(knip.config_of(EMPTY_MAPPING, records=FrozenOrderedDict()))
     assert config == knip.Config(
         path="knip.json", table=EMPTY_MAPPING, fields=KnipFields()
     )
@@ -432,7 +446,7 @@ def test_the_fallback_stryker_config_is_set_where_knip_reads_it() -> None:
             FrozenOrderedDict({"entry": FrozenList(("a.ts!",))}), default=dict
         )
     })
-    outcome = knip_run(setup, texts, excepted(texts))
+    outcome = ok(knip_run(setup, texts, excepted(texts)))
     assert decode_json(
         required(outcome.writes, key=WRITTEN_TESTS), schema=dict[str, JsonValue]
     ) == FrozenOrderedDict({
@@ -452,8 +466,10 @@ def test_an_audit_writes_the_config_without_the_exceptions() -> None:
         + named("package.json", '["pnpm"]'),
     })
     path = "node_modules/.cache/standards/knip-tests-audit.json"
-    outcome = knip_run(
-        knip.KnipSetup(mode="tests", audit=True), texts, excepted(texts)
+    outcome = ok(
+        knip_run(
+            knip.KnipSetup(mode="tests", audit=True), texts, excepted(texts)
+        )
     )
     assert outcome.lines == (path,)
     assert decode_json(
@@ -465,7 +481,7 @@ def test_a_name_knip_ignores_outside_the_exceptions_names_its_workspace() -> (
     None
 ):
     hints = FrozenList(hint("pnpm", "apps/site", key) for key in knip.IGNORED)
-    outcome = knip.stale(hints, exceptions=excepted(EMPTY_MAPPING))
+    outcome = ok(knip.stale(hints, exceptions=excepted(EMPTY_MAPPING)))
     (finding,) = outcome.findings
     assert finding.message.startswith("(apps/site) unused name `pnpm`")
     assert outcome.lines == (

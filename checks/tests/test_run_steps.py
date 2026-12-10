@@ -3,9 +3,9 @@ from typing import Final
 import pytest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import entry, load
+from standards_testkit.helpers import entry, load, present
 
-from checks.base.schema import Malformed, valid
+from checks.base.schema import Malformed
 from checks.rules.repository.run_steps import (
     Defaults,
     Job,
@@ -114,8 +114,8 @@ def test_a_step_runs_under_bash_alone(shell: str) -> None:
 
 
 def test_every_place_a_shell_is_set_is_checked() -> None:
-    python = valid(decode_yaml("run:\n  shell: python\n", schema=Defaults))
-    scripted = valid(decode_yaml("run: a | b\nshell: bash\n", schema=Step))
+    python = present(decode_yaml("run:\n  shell: python\n", schema=Defaults))
+    scripted = present(decode_yaml("run: a | b\nshell: bash\n", schema=Step))
     file = StepFile(
         defaults=python,
         jobs=FrozenOrderedDict({
@@ -133,7 +133,7 @@ def test_every_place_a_shell_is_set_is_checked() -> None:
 
 
 def test_a_job_or_action_without_steps_checks_only_its_defaults() -> None:
-    python = valid(decode_yaml("run:\n  shell: python\n", schema=Defaults))
+    python = present(decode_yaml("run:\n  shell: python\n", schema=Defaults))
     file = StepFile(jobs=FrozenOrderedDict({"build": Job(defaults=python)}))
     assert FrozenList(
         named(line, " [") for line in findings("a.yml", file=file)

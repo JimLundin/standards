@@ -1,9 +1,8 @@
 import pytest
 from checks.base.schema import EMPTY_MAPPING
-from checks.runtime.decoder import decode_toml
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok
-from standards_testkit.helpers import entry, excepted, load
+from standards_testkit.helpers import decode_toml, entry, excepted, load
 
 from standards_rust.rules.rust_config import (
     CargoLints,

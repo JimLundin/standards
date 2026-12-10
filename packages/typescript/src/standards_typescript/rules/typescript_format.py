@@ -10,7 +10,7 @@ from checks.base.package_json import (
     PackageManifest,
     load_package_json,
 )
-from checks.base.schema import InvalidInputError, Malformed
+from checks.base.schema import Malformed, all_valid
 from checks.base.values import matches, required
 from checks.plan import units
 from standards_runtime.collections import (
@@ -19,6 +19,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err
 lazy from checks.base.git_index import File
 
 LITERAL_OR_SINGLE_WILDCARD: Final = regex(r"(?:[A-Za-z0-9_.@-]+|\*)$")
@@ -50,12 +51,15 @@ def member_manifests(
         return FrozenList()
     if not any(file.path == MANIFEST for file in files):
         return FrozenList()
-    try:
-        declared = load_package_json(manifest).get("workspaces", ())
-    except InvalidInputError:
+    loaded = load_package_json(manifest)
+    if isinstance(loaded, Err):
         return FrozenList()
-    if isinstance(declared, Mapping):
-        declared = declared.get("packages", ())
+    workspaces = loaded.value.get("workspaces", ())
+    declared = (
+        workspaces.get("packages", ())
+        if isinstance(workspaces, Mapping)
+        else workspaces
+    )
     patterns = FrozenList(
         pattern.removeprefix("./").removesuffix("/") for pattern in declared
     )
@@ -81,13 +85,14 @@ def scopes(files: Sequence[File], *, manifests: Manifests) -> FrozenList[str]:
         for part in directory.parts
     ):
         return FrozenList()
-    try:
-        names = FrozenList(
-            load_package_json(manifests.get(path)).get("name")
-            for path in candidates
+    loaded = all_valid(
+        FrozenList(
+            load_package_json(manifests.get(path)) for path in candidates
         )
-    except InvalidInputError:
+    )
+    if isinstance(loaded, Err):
         return FrozenList()
+    names = FrozenList(found.get("name") for found in loaded.value)
     if not all(names) or len(FrozenOrderedSet(names)) != len(names):
         return FrozenList()
     return FrozenList(map(str, directories))

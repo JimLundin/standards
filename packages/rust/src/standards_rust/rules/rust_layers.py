@@ -2,15 +2,16 @@ from dataclasses import field
 from typing import Final, assert_never, final
 lazy from collections.abc import Iterator, Sequence
 
-from checks.base.schema import InvalidInputError, Malformed
+from checks.base.schema import Malformed
 from checks.base.values import Outcome, listing
 from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, bound, collected, mapped
+from standards_runtime.results import Err, Ok, Result, bound, collected, mapped
 
 from standards_rust.rules.cargo import (
     CargoPackage,
     Complete,
+    IncompleteMetadata,
     MetadataPayload,
     core_packages,
     manifest_of,
@@ -62,8 +63,12 @@ def judged(libraries: Sequence[str], *, issues: Sequence[str]) -> Outcome:
     return listing(libraries)
 
 
-def run(document: MetadataPayload | Malformed | None) -> Complete[Outcome]:
+def run(
+    document: MetadataPayload | Malformed | None,
+) -> Result[Outcome, Malformed | IncompleteMetadata]:
     metadata = metadata_of(document)
+    if isinstance(metadata, Malformed):
+        return Err(error=metadata)
     root = metadata.root
     packages = metadata.packages
     libraries = FrozenList(package.name for package in core_packages(packages))
@@ -89,16 +94,12 @@ class Layers:
 def layered(document: MetadataPayload | Malformed | None) -> Layers:
     if document is None:
         return Layers(problem=UNLISTED)
-    try:
-        checked = run(document)
-    except InvalidInputError as error:
-        return Layers(problem=f"core-libraries: {error}")
-    match checked:
+    match checked := run(document):
         case Ok(value=outcome) if outcome.status:
             return Layers(problem="\n".join(outcome.lines) or UNLISTED)
         case Ok(value=outcome):
             return Layers(libraries=FrozenList(outcome.lines))
-        case Err(error=incomplete):
-            return Layers(problem=f"core-libraries: {incomplete.message}")
+        case Err(error=refused):
+            return Layers(problem=f"core-libraries: {refused.message}")
         case _:
             assert_never(checked)

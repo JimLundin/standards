@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.mutation import Tally
-from checks.base.schema import EMPTY_MAPPING, valid
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, required
 from checks.runtime.decoder import decode_json
@@ -14,11 +14,13 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
-from standards_testkit.helpers import entry, excepted, lines, load
+from standards_runtime.results import Err
+from standards_testkit.helpers import entry, excepted, lines, load, ok, present
 lazy from checks.base.exceptions import Exceptions
 
 from standards_python.gates.lexing import reworded, reworded_keys
 from standards_python.rules.mutmut import (
+    MutmutJudgement,
     MutmutMetadata,
     MutmutResult,
     MutmutRun,
@@ -37,6 +39,12 @@ TESTKIT: Final = "src/standards_testkit/recorded.py"
 GATE_ONCE: Final = "src/checks/rules/repository/gate_once.py"
 
 
+def judged_mutmut(
+    ran: MutmutRun, *, paths: Sequence[str], exceptions: Exceptions
+) -> MutmutJudgement:
+    return ok(judge_mutmut(ran, paths=paths, exceptions=exceptions))
+
+
 def recorded_run(name: str, path: str) -> MutmutRun:
     return MutmutRun(
         log="",
@@ -47,7 +55,7 @@ def recorded_run(name: str, path: str) -> MutmutRun:
             )
         }),
         reworded=reworded_keys(
-            valid(
+            present(
                 decode_json(
                     (RECORDED / f"{name}.diffs.json").read_text(),
                     schema=Mapping[str, str],
@@ -59,7 +67,9 @@ def recorded_run(name: str, path: str) -> MutmutRun:
 
 def recorded_diff(name: str, key: str) -> str:
     text = (RECORDED / f"{name}.diffs.json").read_text()
-    return required(valid(decode_json(text, schema=Mapping[str, str])), key=key)
+    return required(
+        present(decode_json(text, schema=Mapping[str, str])), key=key
+    )
 
 
 def mutmut_run(
@@ -75,7 +85,7 @@ def mutmut_run(
             key
             for text in (diffs or EMPTY_MAPPING).values()
             for key in reworded_keys(
-                valid(decode_json(text, schema=Mapping[str, str]))
+                present(decode_json(text, schema=Mapping[str, str]))
             )
         ),
     )
@@ -84,11 +94,21 @@ def mutmut_run(
 def filter_mutmut(
     ran: MutmutRun, paths: Sequence[str], exceptions: Exceptions
 ) -> Outcome:
-    return mutmut_outcome(judge_mutmut(ran, paths=paths, exceptions=exceptions))
+    return mutmut_outcome(
+        judged_mutmut(ran, paths=paths, exceptions=exceptions)
+    )
 
 
 def meta(codes: Mapping[str, int | None]) -> str:
     return dumps(FrozenOrderedDict({"exit_code_by_key": codes}), default=dict)
+
+
+def test_malformed_mutant_metadata_is_refused() -> None:
+    path = "app/core.py"
+    ran = mutmut_run("", {f"mutants/{path}.meta": "[]"})
+    found = judge_mutmut(ran, paths=(path,), exceptions=load(None))
+    assert isinstance(found, Err)
+    assert found.error.message.startswith("Invalid JSON for MutmutMetadata")
 
 
 @pytest.mark.parametrize(
@@ -127,7 +147,7 @@ def test_a_diff_cut_inside_a_string_is_read_up_to_the_cut() -> None:
 
 
 def test_the_testkit_recording_module_scores_below_the_threshold() -> None:
-    judged = judge_mutmut(
+    judged = judged_mutmut(
         recorded_run("recorded", TESTKIT),
         paths=(TESTKIT,),
         exceptions=load(None),
@@ -146,7 +166,7 @@ def test_the_testkit_recording_module_scores_below_the_threshold() -> None:
 
 def test_the_gate_once_rule_scores_above_the_threshold() -> None:
     ran = recorded_run("gate_once", GATE_ONCE)
-    judged = judge_mutmut(ran, paths=(GATE_ONCE,), exceptions=load(None))
+    judged = judged_mutmut(ran, paths=(GATE_ONCE,), exceptions=load(None))
     (score,) = judged.scores
     assert score.tally == Tally(killed=176, survived=7)
     outcome = mutmut_outcome(judged)
@@ -253,7 +273,7 @@ def test_an_excepted_module_passes_and_still_lists_its_survivors() -> None:
         f"mutants/{path}.meta": meta(FrozenOrderedDict({key: 0}))
         for path, key in keys.items()
     })
-    judged = judge_mutmut(
+    judged = judged_mutmut(
         mutmut_run("", metadata), paths=paths, exceptions=excepted(texts)
     )
     assert passing_modules(judged, modules=paths) == ("src/app/shell.py",)
@@ -294,7 +314,7 @@ def test_a_reworded_mutant_is_left_out_of_the_score() -> None:
     ran = mutmut_run(
         "", FrozenOrderedDict({f"mutants/{path}.meta": meta(codes)}), diffs
     )
-    judged = judge_mutmut(ran, paths=(path,), exceptions=load(None))
+    judged = judged_mutmut(ran, paths=(path,), exceptions=load(None))
     (score,) = judged.scores
     assert score.tally == Tally(killed=4)
     assert mutmut_outcome(judged).status == 0
@@ -306,7 +326,7 @@ def test_an_unchecked_mutant_fails_its_module() -> None:
         f"app.core.x_f__mutmut_{n}": 1 for n in range(1, 10)
     }) | FrozenOrderedDict({KEY: None})
     metadata = FrozenOrderedDict({f"mutants/{path}.meta": meta(codes)})
-    judged = judge_mutmut(
+    judged = judged_mutmut(
         mutmut_run("", metadata), paths=(path,), exceptions=load(None)
     )
     outcome = mutmut_outcome(judged)

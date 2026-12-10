@@ -29,14 +29,13 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Outcome
 
 from standards_python.rules.catalog import GUARDED_VENDOR_CALLS
 from standards_python.rules.dependencies import sourced
 from standards_python.rules.purity import shell_paths
-from standards_python.rules.pyproject import Pyproject, load_pyproject
 from standards_python.rules.python_source import Finding, completed, dotted
+lazy from standards_python.rules.pyproject import Pyproject
 
 type Function = FunctionDef | AsyncFunctionDef | Lambda
 
@@ -47,9 +46,9 @@ def top_of(module: str) -> str:
 
 
 def own_packages(
-    pyproject: Pyproject | Malformed | None,
+    pyproject: Pyproject,
 ) -> FrozenOrderedSet[str]:
-    linter = load_pyproject(pyproject).tool.importlinter
+    linter = pyproject.tool.importlinter
     return FrozenOrderedSet(
         top_of(module)
         for module in (
@@ -183,7 +182,7 @@ def check(
 
 
 def run(
-    pyproject: Pyproject | Malformed | None,
+    pyproject: Pyproject,
     *,
     sources: Mapping[str, str],
     exceptions: Exceptions,

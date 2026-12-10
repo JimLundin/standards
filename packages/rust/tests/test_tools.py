@@ -5,7 +5,7 @@ from checks.cli import package_of
 from checks.plan.tools import Tool
 from checks.runtime.pins import RUNTIME, Pins, read_pins
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import STANDARDS
+from standards_testkit.helpers import STANDARDS, present
 from standards_testkit.worktrees import write
 lazy from checks.base.sides import Language
 
@@ -68,12 +68,14 @@ PROJECT: Final = STANDARDS.as_posix()
 
 
 def pins_checked(language: Language, project: str = PROJECT) -> FrozenList[str]:
-    declared = package_of(language).tools(STANDARDS.as_posix(), project=project)
+    declared = present(package_of(language)).tools(
+        STANDARDS.as_posix(), project=project
+    )
     return FrozenList(tool.pin for tool in (*RUNTIME, *declared))
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
-    versions = read_pins(STANDARDS).versions
+    versions = present(read_pins(STANDARDS)).versions
     declared = rust.tools("home", project="home")
     assert all(tool.pin in versions for tool in declared)
     assert all(tool.version and tool.install for tool in declared)

@@ -2,9 +2,10 @@ from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-import pytest
-from checks.base.schema import InvalidInputError, Malformed
+from checks.base.schema import Malformed
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err
+from standards_testkit.helpers import ok
 
 from standards_typescript.rules.tsgolint import (
     CompilerOptions,
@@ -144,7 +145,7 @@ def test_the_overlay_scopes_the_root_program_apart_from_the_rest() -> None:
     resolved: ResolvedConfig = ResolvedConfig(
         files=FrozenList(("../p/src/a.ts", "../p/env.d.ts"))
     )
-    assert overlay(given(resolved), headless=PAYLOAD).lines == (root, other)
+    assert ok(overlay(given(resolved), headless=PAYLOAD)).lines == (root, other)
 
 
 def test_a_root_program_without_declared_files_lists_only_the_linted() -> None:
@@ -155,7 +156,7 @@ def test_a_root_program_without_declared_files_lists_only_the_linted() -> None:
         **MERGED,
         "extends": FrozenList((ORIGINAL, "/s/base.json")),
     })
-    assert overlay(given(ResolvedConfig()), headless=payload).lines == (
+    assert ok(overlay(given(ResolvedConfig()), headless=payload)).lines == (
         dumps(
             FrozenOrderedDict({
                 **payload,
@@ -177,8 +178,8 @@ def test_a_root_program_without_declared_files_lists_only_the_linted() -> None:
 
 
 def test_an_overlay_without_a_resolved_root_config_is_refused() -> None:
-    with pytest.raises(InvalidInputError, match="bad"):
-        _ = overlay(given(Malformed(message="bad")), headless=PAYLOAD)
+    found = overlay(given(Malformed(message="bad")), headless=PAYLOAD)
+    assert found == Err(error=Malformed(message="bad"))
 
 
 def test_an_overlay_without_root_files_leaves_the_resolved_config_unread() -> (
@@ -187,7 +188,9 @@ def test_an_overlay_without_root_files_leaves_the_resolved_config_unread() -> (
     payload = headless(
         (FileRules(file_paths=("other/d.ts",), rules=()),), overrides=None
     )
-    assert overlay(given(Malformed(message="bad")), headless=payload).lines == (
+    assert ok(
+        overlay(given(Malformed(message="bad")), headless=payload)
+    ).lines == (
         dumps(
             FrozenOrderedDict({
                 **payload,

@@ -20,7 +20,7 @@ from standards_testkit.gates import (
     recorded,
     shell,
 )
-from standards_testkit.helpers import STANDARDS
+from standards_testkit.helpers import STANDARDS, present
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, write
 
@@ -107,7 +107,7 @@ def test_faked_tools_locate_every_program_but_the_missing() -> None:
 
 
 def test_at_pins_every_tool_reports_the_pinned_versions(tmp_path: Path) -> None:
-    versions = read_pins(STANDARDS).versions.values()
+    versions = present(read_pins(STANDARDS)).versions.values()
     probed = Tool(
         pin="ANY", version=FrozenList(("anything", "--version")), install=""
     )

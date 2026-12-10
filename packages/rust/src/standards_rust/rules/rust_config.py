@@ -3,14 +3,7 @@ from json import dumps
 from typing import Final, Literal, NotRequired, TypedDict, final
 
 from checks.base.exceptions import FLAKY
-from checks.base.schema import (
-    EMPTY_MAPPING,
-    JsonValue,
-    Malformed,
-    Schema,
-    TomlValue,
-    valid,
-)
+from checks.base.schema import EMPTY_MAPPING, JsonValue, Schema, TomlValue
 from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result
@@ -164,8 +157,7 @@ MUTANTS_CONFIG: Final[Schema[MutantsConfig]] = Schema(
 )
 
 
-def cargo_lints(document: CargoManifest | Malformed) -> CargoLints:
-    manifest = valid(document)
+def cargo_lints(manifest: CargoManifest) -> CargoLints:
     package = manifest.get("lints")
     workspace = manifest.get("workspace", CargoWorkspace())
     if package and not package.get("workspace"):
@@ -181,10 +173,7 @@ class UncountedCases:
         return "env.PROPTEST_CASES must be a non-negative integer"
 
 
-def proptest_cases(
-    document: CargoConfig | Malformed,
-) -> Result[int | None, UncountedCases]:
-    config = valid(document)
+def proptest_cases(config: CargoConfig) -> Result[int | None, UncountedCases]:
     env = config.get("env", CargoEnv())
     setting = env.get("PROPTEST_CASES")
     match setting.get("value") if isinstance(setting, Mapping) else setting:
@@ -198,8 +187,7 @@ def proptest_cases(
             return Err(error=UncountedCases())
 
 
-def nextest_retries(document: NextestConfig | Malformed) -> bool:
-    config = valid(document)
+def nextest_retries(config: NextestConfig) -> bool:
     return "retries" in config or any(
         "retries" in profile
         or any("retries" in entry for entry in profile.get("overrides", ()))

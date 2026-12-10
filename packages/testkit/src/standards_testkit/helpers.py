@@ -2,7 +2,7 @@ import os
 from json import dumps
 from pathlib import Path
 from sys import executable
-from typing import Final, final
+from typing import Final, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
@@ -18,6 +18,7 @@ from checks.runtime.decoder import optional
 from checks.runtime.process import SUBPROCESSES, logged
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 
@@ -109,8 +110,22 @@ def load_suites(
     )
 
 
+def ok[T](result: Result[T, Malformed]) -> T:
+    match result:
+        case Ok(value=value):
+            return value
+        case Err(error=error):
+            raise AssertionError(error.message)
+        case _:
+            assert_never(result)
+
+
+def present[T](found: T | Malformed) -> T:
+    return ok(valid(found))
+
+
 def decode_json[T](text: str, *, schema: type[T]) -> T:
-    return valid(decoder.decode_json(text, schema=schema))
+    return present(decoder.decode_json(text, schema=schema))
 
 
 def as_json(value: Mapping[str, object]) -> Mapping[str, JsonValue]:
@@ -118,11 +133,11 @@ def as_json(value: Mapping[str, object]) -> Mapping[str, JsonValue]:
 
 
 def decode_jsonc[T](text: str, *, schema: type[T]) -> T:
-    return valid(decoder.decode_jsonc(text, schema=schema))
+    return present(decoder.decode_jsonc(text, schema=schema))
 
 
 def decode_toml[T](text: str, *, schema: type[T]) -> T:
-    return valid(decoder.decode_toml(text, schema=schema))
+    return present(decoder.decode_toml(text, schema=schema))
 
 
 def manifests(

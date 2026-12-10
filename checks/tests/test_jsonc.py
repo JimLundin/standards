@@ -2,6 +2,9 @@ import pytest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import decode_jsonc
 
+from checks.base.schema import Malformed
+from checks.runtime import decoder
+
 
 def test_jsonc_preserves_comment_markers_and_commas_in_strings() -> None:
     source = r"""{
@@ -20,5 +23,6 @@ def test_jsonc_preserves_comment_markers_and_commas_in_strings() -> None:
     FrozenList(("[,]", "[1,,]", "[1/* unfinished]", "[1/**/2]", "[false,]")),
 )
 def test_invalid_jsonc_or_wrong_value_type_fails(source: str) -> None:
-    with pytest.raises(ValueError, match=r".+"):
-        _ = decode_jsonc(source, schema=list[int])
+    found = decoder.decode_jsonc(source, schema=list[int])
+    assert isinstance(found, Malformed)
+    assert found.message

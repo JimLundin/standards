@@ -3,6 +3,7 @@ from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
+from checks.base.schema import Malformed, all_decoded
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Outcome, normalized, text
@@ -12,7 +13,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import collected, mapped
+from standards_runtime.results import Err, Ok, Result, collected, mapped
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records
 
@@ -166,11 +167,14 @@ def diagnostic_finding(
 
 def diagnostic_findings(
     ran: CoreRun, *, found: Sequence[Library], root: str
-) -> Iterator[Finding]:
+) -> Iterator[Finding | Malformed]:
     if ran.diagnostics is None:
         return
     sources = FrozenList(library.source for library in found)
     for message in cargo_records(ran.diagnostics, records=ran.records):
+        if isinstance(message, Malformed):
+            yield message
+            return
         if isinstance(message, CompilerMessage) and (
             finding := diagnostic_finding(message, sources=sources, root=root)
         ):
@@ -202,11 +206,16 @@ def run(
     files: Sequence[str],
     sources: Mapping[str, str],
     exceptions: Exceptions,
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
     root = ran.metadata.root
+    diagnosed = all_decoded(
+        FrozenList(diagnostic_findings(ran, found=found, root=root))
+    )
+    if isinstance(diagnosed, Err):
+        return diagnosed
     findings = FrozenList((
         *source_findings(found, files=files, texts=sources),
-        *diagnostic_findings(ran, found=found, root=root),
+        *diagnosed.value,
     ))
     pointers = FrozenList(
         ExceptionFinding(path=finding.path, rule=BOX)
@@ -219,15 +228,17 @@ def run(
         else FrozenList()
     )
     names = " ".join(FrozenOrderedSet(library.name for library in found))
-    return reported(
-        FrozenList(
-            finding.reported("core")
-            for finding in sorted(
-                FrozenOrderedSet(findings),
-                key=lambda f: (f.path, f.line, f.message),
-            )
-            if not exceptions.covers(finding.rule, path=finding.path)
-        ),
-        stale=stale,
-        passing=f"no_std: {names}" if names else "no libraries",
+    return Ok(
+        value=reported(
+            FrozenList(
+                finding.reported("core")
+                for finding in sorted(
+                    FrozenOrderedSet(findings),
+                    key=lambda f: (f.path, f.line, f.message),
+                )
+                if not exceptions.covers(finding.rule, path=finding.path)
+            ),
+            stale=stale,
+            passing=f"no_std: {names}" if names else "no libraries",
+        )
     )

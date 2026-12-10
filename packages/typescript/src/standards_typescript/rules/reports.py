@@ -6,6 +6,7 @@ from checks.base.schema import Malformed, camel_record, valid
 from checks.base.values import Finding, normalized, required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 
 UNSCORED: Final = FrozenOrderedDict({
     "Survived": "survived",
@@ -120,13 +121,10 @@ def test_file(root: str, *, file: VitestFile) -> FrozenList[Finding]:
     return FrozenList((Finding(rule="vitest", message=message, path=path),))
 
 
-def vitest(
-    report: VitestReport | Malformed, *, root: str
-) -> FrozenList[Finding]:
-    checked = valid(report)
+def vitest(report: VitestReport, *, root: str) -> FrozenList[Finding]:
     return FrozenList(
         finding
-        for file in checked.test_results
+        for file in report.test_results
         for finding in test_file(root, file=file)
     )
 
@@ -142,31 +140,33 @@ def survivor(path: str, *, mutant: StrykerMutant) -> Finding:
     )
 
 
-def stryker(
-    report: StrykerReport | Malformed, *, root: str
-) -> FrozenList[Finding]:
-    checked = valid(report)
+def stryker(report: StrykerReport, *, root: str) -> FrozenList[Finding]:
     return FrozenList(
         survivor(relative(root, path=path), mutant=mutant)
-        for path, file in checked.files.items()
+        for path, file in report.files.items()
         for mutant in file.mutants
         if mutant.status in UNSCORED
     )
 
 
 def stryker_scores(
-    report: StrykerReport | Malformed, *, root: str
+    report: StrykerReport, *, root: str
 ) -> FrozenOrderedDict[str, Tally]:
     return FrozenOrderedDict(
         (
             relative(root, path=path),
             stryker_tally(FrozenList(mutant.status for mutant in file.mutants)),
         )
-        for path, file in valid(report).files.items()
+        for path, file in report.files.items()
     )
 
 
 def vitest_report(
     report: VitestReport | Malformed | None, *, root: str
-) -> FrozenList[Finding]:
-    return vitest(report, root=root) if report is not None else FrozenList()
+) -> Result[FrozenList[Finding], Malformed]:
+    if report is None:
+        return Ok(value=FrozenList())
+    checked = valid(report)
+    if isinstance(checked, Err):
+        return checked
+    return Ok(value=vitest(checked.value, root=root))

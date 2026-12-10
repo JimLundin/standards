@@ -5,7 +5,7 @@ from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import entry, lines, load
+from standards_testkit.helpers import entry, lines, load, ok
 
 from checks.base.catalog import Family, catalog
 from checks.base.comments import Attribute, Comment, Source
@@ -163,7 +163,7 @@ def run(policy: Policy, texts: Mapping[str, str]) -> Outcome:
     held = schemas.staged(
         schemas.KINDS, want=partial(standard_wanted, policy, STANDARD, shared)
     )
-    return standard_run(policy, standard=STANDARD, found=shared, held=held)
+    return ok(standard_run(policy, standard=STANDARD, found=shared, held=held))
 
 
 def checked(

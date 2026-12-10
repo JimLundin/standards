@@ -1,7 +1,7 @@
 from typing import Final
 
 import pytest
-from checks.base.schema import InvalidInputError, JsonValue, Malformed
+from checks.base.schema import JsonValue, Malformed
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok
 
@@ -10,7 +10,6 @@ from standards_typescript.rules.typescript_config import (
     OxlintInspection,
     OxlintOverride,
     Severity,
-    UnknownSeverity,
     oxlint_config_of,
     oxlint_inspection_of,
     rule_severity,
@@ -97,18 +96,22 @@ def test_a_config_with_known_severities_is_accepted() -> None:
 def test_an_unknown_severity_is_refused_naming_where_it_is_set(
     config: OxlintConfig, message: str
 ) -> None:
-    found = oxlint_config_of(config, path=".oxlintrc.json")
-    assert isinstance(found, Err)
-    assert found.error.message == f".oxlintrc.json: {message}"
+    assert oxlint_config_of(config, path=".oxlintrc.json") == Err(
+        error=Malformed(message=f".oxlintrc.json: {message}")
+    )
 
 
 def test_an_unreadable_config_is_refused() -> None:
-    with pytest.raises(InvalidInputError, match=r"^bad$"):
-        _ = oxlint_config_of(Malformed(message="bad"), path=".oxlintrc.json")
-    with pytest.raises(InvalidInputError, match=r"^bad$"):
-        _ = oxlint_inspection_of(
+    bad = Err(error=Malformed(message="bad"))
+    assert (
+        oxlint_config_of(Malformed(message="bad"), path=".oxlintrc.json") == bad
+    )
+    assert (
+        oxlint_inspection_of(
             Malformed(message="bad"), path="p.json", standard_path="s.json"
         )
+        == bad
+    )
 
 
 LOUD: Final = OxlintConfig(categories=rules(style="loud"))
@@ -133,8 +136,8 @@ def test_an_inspection_names_the_config_with_the_unknown_severity(
     assert oxlint_inspection_of(
         inspection, path="p.json", standard_path="s.json"
     ) == Err(
-        error=UnknownSeverity(
-            path=path, setting="categories.style", shown="'loud'"
+        error=Malformed(
+            message=f"{path}: categories.style has unknown Oxlint severity in 'loud'"
         )
     )
 

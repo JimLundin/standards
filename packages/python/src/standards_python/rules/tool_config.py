@@ -87,11 +87,14 @@ def selects(rule: str, *, name: str | None, code: str) -> bool:
 
 def ruff_stale(
     ran: RuffRun, *, tracked: Sequence[str], exceptions: Exceptions
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
+    report = valid(ran.report)
+    if isinstance(report, Err):
+        return report
+    found = report.value
     scanned = FrozenOrderedSet(
         relative(path, cwd=ran.cwd) for path in ran.files.splitlines()
     )
-    found = valid(ran.report)
     invalid = FrozenOrderedSet(
         relative(item.get("filename"), cwd=ran.cwd)
         for item in found
@@ -122,26 +125,22 @@ def ruff_stale(
         found=evidence,
         unchecked=unchecked,
     )
-    return concluded("ruff", found=(), stale=stale) if stale else Outcome()
-
-
-@final
-@record
-class UnconfiguredTypes:
-    path: str
-
-    @property
-    def message(self) -> str:
-        return f"{self.path}: missing tool.basedpyright"
+    return Ok(
+        value=concluded("ruff", found=(), stale=stale) if stale else Outcome()
+    )
 
 
 def basedpyright_config(
     path: str, *, pyproject: Pyproject | Malformed, extra_paths: Sequence[str]
-) -> Result[str, UnconfiguredTypes]:
-    project = load_pyproject(pyproject, path=path)
-    config = project.tool.basedpyright
+) -> Result[str, Malformed]:
+    loaded = load_pyproject(pyproject, path=path)
+    if isinstance(loaded, Err):
+        return loaded
+    config = loaded.value.tool.basedpyright
     if config is None:
-        return Err(error=UnconfiguredTypes(path=path))
+        return Err(
+            error=Malformed(message=f"{path}: missing tool.basedpyright")
+        )
     settings = FrozenOrderedDict({
         **config,
         "extraPaths": FrozenList(extra_paths),

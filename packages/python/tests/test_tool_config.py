@@ -1,13 +1,7 @@
 from json import dumps
 lazy from collections.abc import Mapping, Sequence
 
-import pytest
-from checks.base.schema import (
-    EMPTY_MAPPING,
-    InvalidInputError,
-    JsonValue,
-    Malformed,
-)
+from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed
 from checks.base.values import Outcome, matches, required
 from standards_runtime.collections import (
     FrozenList,
@@ -21,6 +15,7 @@ from standards_testkit.helpers import (
     entry,
     excepted,
     load,
+    ok,
 )
 
 from standards_python.rules import tool_config as python_tool_config
@@ -126,27 +121,28 @@ def test_ruff_live_selectors_and_stale_entries_follow_checked_paths() -> None:
     found = '[{"code": "F401", "name": "unused-import", "filename": "/work/src/a.py"}]'
     tracked = ("src/a.py", "src/skipped.py")
     ran = ruff_run("/work/src/a.py\n", found, "/work")
-    outcome = ruff_stale(ran, tracked=tracked, exceptions=excepted(texts))
+    outcome = ok(ruff_stale(ran, tracked=tracked, exceptions=excepted(texts)))
     assert outcome.status == 1
     (stale, summary) = outcome.lines
     assert "exceptions.toml (src/a.py, E501)" in stale
     assert summary == "Found 1 issues"
-    clean = ruff_stale(
-        ruff_run("/work/src/a.py\n", "[]", ""),
-        tracked=tracked,
-        exceptions=load(None),
+    clean = ok(
+        ruff_stale(
+            ruff_run("/work/src/a.py\n", "[]", ""),
+            tracked=tracked,
+            exceptions=load(None),
+        )
     )
     assert clean == Outcome()
 
 
 def test_basedpyright_names_the_standard_it_cannot_read() -> None:
-    with pytest.raises(InvalidInputError, match=r"^std\.toml: "):
-        _ = python_tool_config.basedpyright_config(
-            "std.toml", pyproject=Malformed(message="bad"), extra_paths=()
-        )
-    unconfigured = python_tool_config.UnconfiguredTypes(path="std.toml")
-    assert basedpyright_config("std.toml", "", ()) == Err(error=unconfigured)
-    assert unconfigured.message == "std.toml: missing tool.basedpyright"
+    assert python_tool_config.basedpyright_config(
+        "std.toml", pyproject=Malformed(message="bad"), extra_paths=()
+    ) == Err(error=Malformed(message="std.toml: bad"))
+    assert basedpyright_config("std.toml", "", ()) == Err(
+        error=Malformed(message="std.toml: missing tool.basedpyright")
+    )
 
 
 def test_ruff_skips_entries_over_a_file_it_could_not_parse() -> None:
@@ -173,4 +169,4 @@ def test_ruff_skips_entries_over_a_file_it_could_not_parse() -> None:
     outcome = ruff_stale(
         ran, tracked=("src/a.py", "src/b.py"), exceptions=excepted(texts)
     )
-    assert outcome == Outcome()
+    assert outcome == Ok(value=Outcome())

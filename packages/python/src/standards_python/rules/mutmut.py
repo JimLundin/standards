@@ -6,7 +6,7 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
 from checks.base.imports import source
 from checks.base.mutation import Fate, Tally, tallied
-from checks.base.schema import Malformed, valid
+from checks.base.schema import Malformed, valid_entries
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import stale_exceptions
 from checks.base.values import Finding as Reported
@@ -18,6 +18,7 @@ from standards_runtime.collections import (
     OrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 
 from standards_python.rules.python_source import stale_entries, stale_finding
 
@@ -219,11 +220,18 @@ class MutmutJudgement:
 
 def judge_mutmut(
     ran: MutmutRun, *, paths: Sequence[str], exceptions: Exceptions
-) -> MutmutJudgement:
+) -> Result[MutmutJudgement, Malformed]:
+    found = valid_entries(
+        FrozenOrderedDict(
+            (path, data)
+            for path in paths
+            if (data := ran.metadata.get(mutant_metadata(path))) is not None
+        )
+    )
+    if isinstance(found, Err):
+        return found
     metadata = FrozenOrderedDict(
-        (path, valid(data).exit_code_by_key)
-        for path in paths
-        if (data := ran.metadata.get(mutant_metadata(path))) is not None
+        (path, data.exit_code_by_key) for path, data in found.value.items()
     )
     scores = FrozenList(
         module_score(
@@ -251,19 +259,21 @@ def judge_mutmut(
         for score in scores
         if not score.tally.passes()
     )
-    return MutmutJudgement(
-        scores=scores,
-        stale=FrozenList(
-            StaleMutation(
-                finding=stale_finding(MUTATION, issue=issue), entry=entry
-            )
-            for entry in stale_entries(
-                MUTATION, paths=FrozenList(metadata), exceptions=exceptions
-            )
-            for issue in stale_exceptions(
-                (entry,), found=evidence, unchecked=unchecked
-            )
-        ),
+    return Ok(
+        value=MutmutJudgement(
+            scores=scores,
+            stale=FrozenList(
+                StaleMutation(
+                    finding=stale_finding(MUTATION, issue=issue), entry=entry
+                )
+                for entry in stale_entries(
+                    MUTATION, paths=FrozenList(metadata), exceptions=exceptions
+                )
+                for issue in stale_exceptions(
+                    (entry,), found=evidence, unchecked=unchecked
+                )
+            ),
+        )
     )
 
 

@@ -10,7 +10,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.catalogued import Case, Recorded
 from standards_testkit.fakes import Spy
 from standards_testkit.gates import AT_PINS, faked
-from standards_testkit.helpers import STANDARDS
+from standards_testkit.helpers import STANDARDS, present
 from standards_testkit.recorded import Output, Recording, encoded, named
 from standards_testkit.recordings import (
     Gate,
@@ -25,7 +25,7 @@ from standards_testkit.recordings import (
 )
 from standards_testkit.worktrees import repository, write
 
-VERSIONS: Final = read_pins(STANDARDS).versions
+VERSIONS: Final = present(read_pins(STANDARDS)).versions
 CASE: Final = Case(
     rule="F401",
     unit="lint",

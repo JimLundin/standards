@@ -3,11 +3,12 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.exceptions import Issue
-from checks.base.schema import EMPTY_MAPPING, InvalidInputError
+from checks.base.schema import EMPTY_MAPPING, Malformed, all_decoded
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Ok
 from standards_testkit.drift import Drift, issues
 from standards_testkit.fixes import assert_each_names_the_fix
+from standards_testkit.helpers import ok
 from standards_testkit.snapshots import Snapshots
 
 from standards_rust.rules.drift import rust_drift, rust_sources, rust_wanted
@@ -131,11 +132,15 @@ pedantic = { level = "warn" }
     )),
 )
 def test_rust_nextest_retries_are_drift(config: str) -> None:
-    found = FrozenList(
-        rust_drift(
-            snapshot(
-                FrozenOrderedDict({".config/nextest.toml": config}),
-                RUST_STANDARDS,
+    found = ok(
+        all_decoded(
+            FrozenList(
+                rust_drift(
+                    snapshot(
+                        FrozenOrderedDict({".config/nextest.toml": config}),
+                        RUST_STANDARDS,
+                    )
+                )
             )
         )
     )
@@ -184,11 +189,6 @@ def test_proptest_cases(config: str, expected: int | None) -> None:
     assert proptest_cases(config) == Ok(value=expected)
 
 
-def test_a_proptest_setting_of_the_wrong_type_is_refused() -> None:
-    with pytest.raises(InvalidInputError, match="CargoConfig"):
-        _ = proptest_cases("[env]\nPROPTEST_CASES = true\n")
-
-
 @pytest.mark.parametrize("value", FrozenList(('"many"', "-1")))
 def test_an_uncounted_proptest_setting_is_refused_as_drift(value: str) -> None:
     project = FrozenOrderedDict({
@@ -203,6 +203,15 @@ def test_an_uncounted_proptest_setting_is_refused_as_drift(value: str) -> None:
             ),
         ),
     )
+
+
+def test_a_proptest_cases_flag_is_malformed_drift_input() -> None:
+    project = FrozenOrderedDict({
+        ".cargo/config.toml": "[env]\nPROPTEST_CASES = true\n"
+    })
+    (found,) = rust_drift(snapshot(project, RUST_STANDARDS))
+    assert isinstance(found, Malformed)
+    assert "CargoConfig" in found.message
 
 
 def test_rust_lint_missing_from_the_project() -> None:
@@ -315,7 +324,11 @@ def test_an_allowed_lint_is_overridden_only_by_a_stricter_later_entry(
     lints: str, drifted: Sequence[str]
 ) -> None:
     project = FrozenOrderedDict({"Cargo.toml": f"[lints.clippy]\n{lints}"})
-    found = rust_drift(snapshot(project, DOC_LINT_STANDARDS))
+    found = ok(
+        all_decoded(
+            FrozenList(rust_drift(snapshot(project, DOC_LINT_STANDARDS)))
+        )
+    )
     assert FrozenList(issue.rule.removeprefix("drift:") for issue in found) == (
         drifted
     )
