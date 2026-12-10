@@ -370,5 +370,8 @@ RUST: Final = Configuration(
     project=RUST_FILES,
     standards=FrozenList((CARGO_FRAGMENT, CLIPPY_STANDARD)),
     rules=RUST_RULES,
-    rule_folder=f"{CONFIG}/rules/rules",
+    rule_folders=FrozenList((
+        f"{CONFIG}/rules/rules",
+        f"{CONFIG}/rules-core/rules",
+    )),
 )

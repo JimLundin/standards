@@ -1,7 +1,7 @@
 from json import dumps
 from re import search
 from typing import Final
-lazy from collections.abc import Mapping
+lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import (
     EMPTY_MAPPING,
@@ -166,15 +166,19 @@ def test_the_tests_run_ignores_the_exceptions_and_keeps_the_test_files() -> (
     })
 
 
-def named(path: str, names: str) -> str:
-    return entry(path, rule="unused") + f"names = {names}\n"
+def listed(path: str, **lists: str) -> str:
+    return entry(path, rule="unused") + "".join(
+        f"{key} = {names}\n" for key, names in lists.items()
+    )
 
 
-def ignoring(*names: str) -> Mapping[str, object]:
+def ignoring(
+    binaries: Sequence[str], dependencies: Sequence[str] = ()
+) -> Mapping[str, object]:
     return as_json(
         FrozenOrderedDict({
-            "ignoreBinaries": FrozenList(names),
-            "ignoreDependencies": FrozenList(names),
+            "ignoreBinaries": FrozenList(binaries),
+            "ignoreDependencies": FrozenList(dependencies),
         })
     )
 
@@ -185,12 +189,12 @@ def test_a_name_on_the_root_package_json_is_ignored_at_the_root() -> None:
             FrozenOrderedDict({"entry": FrozenList(("src/cli.ts!",))}),
             default=dict,
         ),
-        "exceptions.toml": named("package.json", '["wasm-pack"]'),
+        "exceptions.toml": listed("package.json", binaries='["wasm-pack"]'),
     })
     assert production(texts).get("workspaces") == FrozenOrderedDict({
         ".": FrozenOrderedDict({
             "entry": ["src/cli.ts!"],
-            **ignoring("wasm-pack"),
+            **ignoring(("wasm-pack",)),
         })
     })
     assert written("tests", WRITTEN_TESTS, texts) == FrozenOrderedDict({
@@ -198,7 +202,7 @@ def test_a_name_on_the_root_package_json_is_ignored_at_the_root() -> None:
         "workspaces": FrozenOrderedDict({
             ".": FrozenOrderedDict({
                 "entry": ["src/cli.ts!"],
-                **ignoring("wasm-pack"),
+                **ignoring(("wasm-pack",)),
             })
         }),
     })
@@ -220,13 +224,19 @@ def test_a_name_on_a_workspace_s_package_json_keeps_its_entries() -> None:
             FrozenOrderedDict({"workspaces": FrozenList(("packages/*",))}),
             default=dict,
         ),
-        "exceptions.toml": named("packages/web/package.json", '["wasm-pack"]')
-        + named("packages/web/package.json", '["cargo", "wasm-pack"]'),
+        "exceptions.toml": listed(
+            "packages/web/package.json", binaries='["wasm-pack"]'
+        )
+        + listed(
+            "packages/web/package.json",
+            binaries='["cargo"]',
+            dependencies='["wasm-pack"]',
+        ),
     })
     ignored = as_json(
         FrozenOrderedDict({
             "entry": FrozenList(("src/main.ts!",)),
-            **ignoring("wasm-pack", "cargo"),
+            **ignoring(("wasm-pack", "cargo"), ("wasm-pack",)),
         })
     )
     assert production(texts).get("workspaces") == FrozenOrderedDict({
@@ -258,46 +268,52 @@ HINTS: Final = (
 )
 
 
-def test_a_name_knip_ignores_as_neither_finding_is_stale() -> None:
+def test_a_name_knip_finds_no_use_for_is_stale_in_its_list() -> None:
     texts = FrozenOrderedDict({
-        "exceptions.toml": named(
-            "packages/web/package.json", '["cargo", "wasm-pack"]'
+        "exceptions.toml": listed(
+            "packages/web/package.json",
+            binaries='["cargo"]',
+            dependencies='["wasm-pack"]',
         )
-        + named("package.json", '["pnpm"]')
+        + listed("package.json", binaries='["pnpm"]')
     })
     outcome = ok(knip.stale(Ok(value=HINTS), exceptions=excepted(texts)))
     assert outcome.lines == (
         (
             "exceptions.toml (packages/web/package.json): unused name `cargo`"
-            " matches no finding; fix: remove it from `names`"
+            " matches no finding; fix: remove it from `dependencies`"
+        ),
+        (
+            "exceptions.toml (packages/web/package.json): unused name"
+            " `wasm-pack` matches no finding; fix: remove it from"
+            " `dependencies`"
         ),
         (
             "exceptions.toml (package.json): unused name `pnpm` matches no"
-            " finding; fix: remove it from `names`"
+            " finding; fix: remove it from `dependencies`"
         ),
-        "Found 2 issues",
+        (
+            "exceptions.toml (packages/web/package.json): unused name `cargo`"
+            " matches no finding; fix: remove it from `binaries`"
+        ),
+        (
+            "exceptions.toml (package.json): unused name `pnpm` matches no"
+            " finding; fix: remove it from `binaries`"
+        ),
+        "Found 5 issues",
     )
     assert outcome.status == 1
-    assert outcome.findings == (
-        Finding(
-            rule="stale-exception",
-            message=(
-                "(packages/web/package.json) unused name `cargo` matches no"
-                " finding; fix: remove it from `names`"
-            ),
-            path="exceptions.toml",
+    *_, last = outcome.findings
+    assert last == Finding(
+        rule="stale-exception",
+        message=(
+            "(package.json) unused name `pnpm` matches no finding; fix:"
+            " remove it from `binaries`"
         ),
-        Finding(
-            rule="stale-exception",
-            message=(
-                "(package.json) unused name `pnpm` matches no finding; fix:"
-                " remove it from `names`"
-            ),
-            path="exceptions.toml",
-        ),
+        path="exceptions.toml",
     )
     assert (
-        ok(knip.stale(Ok(value=HINTS[:2]), exceptions=excepted(texts)))
+        ok(knip.stale(Ok(value=HINTS[:1]), exceptions=excepted(texts)))
         == Outcome()
     )
 
@@ -406,8 +422,10 @@ def test_a_name_s_workspace_takes_the_entries_of_its_deepest_pattern() -> None:
     )
     texts = FrozenOrderedDict({
         "knip.json": dumps(config, default=dict),
-        "exceptions.toml": named("packages/web/package.json", '["cargo"]')
-        + named("apps/site/package.json", '["pnpm"]'),
+        "exceptions.toml": listed(
+            "packages/web/package.json", dependencies='["cargo"]'
+        )
+        + listed("apps/site/package.json", dependencies='["pnpm"]'),
     })
     assert written("tests", WRITTEN_TESTS, texts).get(
         "workspaces"
@@ -415,9 +433,9 @@ def test_a_name_s_workspace_takes_the_entries_of_its_deepest_pattern() -> None:
         **json_table(config.get("workspaces")),
         "packages/web": FrozenOrderedDict({
             "entry": ["deep.ts!"],
-            **ignoring("cargo"),
+            **ignoring((), ("cargo",)),
         }),
-        "apps/site": ignoring("pnpm"),
+        "apps/site": ignoring((), ("pnpm",)),
     })
 
 
@@ -457,7 +475,7 @@ def test_an_audit_writes_the_config_without_the_exceptions() -> None:
             default=dict,
         ),
         "exceptions.toml": entry("src/generated/**", rule="unused")
-        + named("package.json", '["pnpm"]'),
+        + listed("package.json", binaries='["pnpm"]'),
     })
     path = "node_modules/.cache/standards/knip-tests-audit.json"
     outcome = ok(
@@ -478,14 +496,16 @@ def test_a_name_knip_ignores_outside_the_exceptions_names_its_workspace() -> (
     outcome = ok(
         knip.stale(Ok(value=hints), exceptions=excepted(EMPTY_MAPPING))
     )
-    (finding,) = outcome.findings
-    assert finding.message.startswith("(apps/site) unused name `pnpm`")
     assert outcome.lines == (
         (
             "exceptions.toml (apps/site): unused name `pnpm` matches no"
-            " finding; fix: remove it from `names`"
+            " finding; fix: remove it from `binaries`"
         ),
-        "Found 1 issues",
+        (
+            "exceptions.toml (apps/site): unused name `pnpm` matches no"
+            " finding; fix: remove it from `dependencies`"
+        ),
+        "Found 2 issues",
     )
 
 

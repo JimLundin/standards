@@ -140,9 +140,30 @@ def test_paths_name_the_definitions_of_excepted_rule_rules() -> None:
         configuration=PYTHON, standards=STD, files=FrozenList(("src/a.py",))
     )
     found = paths(policy, exceptions=load(texts.get("exceptions.toml")))
-    assert found[-2:] == (
+    assert found[-4:] == (
         f"{PY}/config/rules/rules/for-range-len.yml",
+        f"{PY}/config/rules-core/rules/for-range-len.yml",
         f"{PY}/config/rules/rules/no-such-rule.yml",
+        f"{PY}/config/rules-core/rules/no-such-rule.yml",
+    )
+
+
+def test_policy_validates_core_rules_against_their_definitions() -> None:
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("src/a.py", rule="core-no-raise")
+        + entry("src/a.py", rule="core-no-such-rule"),
+        "src/a.py": "x = 1\n",
+        f"{PY}/config/rules-core/rules/core-no-raise.yml": "id: core-no-raise\nrule:\n  kind: x\n",
+    })
+    outcome = run(
+        Policy(
+            configuration=PYTHON, standards=STD, files=FrozenList(("src/a.py",))
+        ),
+        texts,
+    )
+    assert lines(outcome) == (
+        f"exceptions.toml (src/a.py, core-no-such-rule): {UNKNOWN_PYTHON}",
+        "Found 1 issues",
     )
 
 

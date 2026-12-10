@@ -111,9 +111,9 @@ from standards_python.rules.drift import (
     CONFIG,
     PYTHON,
     PYTHON_STANDARD,
+    RULE_FOLDERS,
     RULES_CONFIG,
     RULES_CORE_CONFIG,
-    RULES_FOLDER,
     python_drift,
     python_wanted,
 )
@@ -163,7 +163,10 @@ HOME: Final = Path(str(files("standards_python"))).as_posix()
 PACKAGE: Final = "packages/python/src/standards_python"
 PROFILE: Final = FrozenList((f"{PACKAGE}/{PYTHON_STANDARD}",))
 READS: Final = ConfigReads(
-    exceptions=FrozenList((*PROFILE, f"{PACKAGE}/{RULES_FOLDER}/**")),
+    exceptions=FrozenList((
+        *PROFILE,
+        *(f"{PACKAGE}/{folder}/**" for folder in RULE_FOLDERS),
+    )),
     rules=FrozenList((
         f"{PACKAGE}/{CONFIG}/rules/**",
         f"{PACKAGE}/{CONFIG}/rules-core/**",

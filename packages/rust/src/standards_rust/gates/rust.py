@@ -1400,7 +1400,7 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 
 
 READS: Final = ConfigReads(
-    exceptions=FrozenList((f"{CONFIG}/rules/rules/**",)),
+    exceptions=FrozenList(f"{folder}/**" for folder in RUST.rule_folders),
     rules=FrozenList((f"{CONFIG}/rules/**", f"{CONFIG}/rules-core/**")),
 )
 LANGUAGE: Final = Package(

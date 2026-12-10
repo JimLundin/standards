@@ -550,7 +550,7 @@ TYPESCRIPT: Final = Configuration(
         f"{CONFIG}/vitest.config.ts",
     )),
     rules=TYPESCRIPT_RULES,
-    rule_folder=f"{CONFIG}/rules/rules",
+    rule_folders=FrozenList((f"{CONFIG}/rules/rules",)),
 )
 
 
