@@ -1,0 +1,8 @@
+id: comprehension-used-but-ignored-result
+valid:
+  - "export const doubled = (xs: ReadonlyArray<number>) => xs.map((x) => x * 2);"
+  - "export const run = (xs: ReadonlyArray<number>) => Effect.forEach(xs, (x) => Console.log(x));"
+  - "for (const x of xs) {\n  log(x);\n}"
+invalid:
+  - "xs.map((x) => log(x));"
+  - "xs.filter((x) => x > 0).map((x) => log(x));"

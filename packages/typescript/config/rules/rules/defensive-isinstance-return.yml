@@ -1,0 +1,31 @@
+id: defensive-isinstance-return
+language: typescript
+severity: error
+message: "`if (!(x instanceof T)) return …` polices a type the signature should already guarantee"
+note: "decode unknown input with Schema at the boundary and pass the decoded type on; narrow a union with `Match` or its `_tag`"
+utils:
+  negative-guard:
+    any:
+      - pattern: "!($_ instanceof $_)"
+      - pattern: "typeof $_ !== $_"
+      - pattern: "typeof $_ != $_"
+      - pattern: "!Array.isArray($_)"
+      - kind: unary_expression
+        has:
+          field: argument
+          kind: call_expression
+          has: { field: function, regex: "^Predicate\\.is[A-Z]" }
+  lone-return:
+    any:
+      - kind: return_statement
+      - kind: statement_block
+        has: { kind: return_statement }
+        not: { has: { nthChild: 2 } }
+rule:
+  kind: if_statement
+  not: { has: { field: alternative, kind: else_clause } }
+  all:
+    - has:
+        field: condition
+        has: { stopBy: end, matches: negative-guard }
+    - has: { field: consequence, matches: lone-return }

@@ -1,0 +1,7 @@
+id: defensive-function-isinstance-heavy
+valid:
+  - "export const size = (value: string | number) => {\n  if (typeof value === \"string\") {\n    return value.length;\n  }\n  return value;\n};"
+  - "export const size = (value: Shape) => Match.value(value).pipe(Match.tag(\"Circle\", (circle) => circle.radius), Match.exhaustive);"
+invalid:
+  - "export const area = (width: unknown, height: unknown) => {\n  if (typeof width !== \"number\") {\n    return 0;\n  }\n  if (typeof height !== \"number\") {\n    return 0;\n  }\n  return width * height;\n};"
+  - "function describe(value: unknown): string {\n  if (value instanceof Failure) {\n    return value.message;\n  }\n  if (!Array.isArray(value)) {\n    return \"other\";\n  }\n  return \"list\";\n}"

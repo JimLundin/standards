@@ -1,0 +1,44 @@
+id: defensive-function-nullable-heavy
+language: typescript
+severity: error
+message: a function that returns early on `undefined` or `null` more than once threads absence through its body
+note: "settle absence once at the boundary: a required field in the Schema, a default, or one `Option` the function maps over"
+utils:
+  nullish:
+    any:
+      - pattern: "$_ === undefined"
+      - pattern: "$_ === null"
+      - pattern: "$_ == null"
+      - pattern: "$_ == undefined"
+  exit:
+    any:
+      - kind: return_statement
+      - kind: throw_statement
+  nullish-guard:
+    kind: if_statement
+    all:
+      - has:
+          field: condition
+          has: { stopBy: end, matches: nullish }
+      - has:
+          field: consequence
+          any:
+            - matches: exit
+            - kind: statement_block
+              has: { matches: exit }
+              not: { has: { nthChild: 2 } }
+rule:
+  any:
+    - kind: function_declaration
+    - kind: generator_function_declaration
+    - kind: function_expression
+    - kind: generator_function
+    - kind: arrow_function
+    - kind: method_definition
+  has:
+    field: body
+    kind: statement_block
+    has:
+      stopBy: end
+      matches: nullish-guard
+      precedes: { stopBy: end, matches: nullish-guard }

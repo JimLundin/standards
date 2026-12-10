@@ -1,0 +1,15 @@
+id: comprehension-used-but-ignored-result
+language: typescript
+severity: error
+message: the array this call builds is thrown away
+note: "use the array it returns, or run the effects with `for...of` or `Effect.forEach`"
+rule:
+  kind: expression_statement
+  has:
+    kind: call_expression
+    has:
+      field: function
+      kind: member_expression
+      has:
+        field: property
+        regex: "^(map|filter|flatMap|toSorted|toReversed|toSpliced|concat|slice)$"

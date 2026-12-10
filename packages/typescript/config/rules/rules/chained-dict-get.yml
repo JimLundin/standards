@@ -1,0 +1,19 @@
+id: chained-dict-get
+language: typescript
+severity: error
+message: "`.get(a)?.get(b)` walks nested lookups by hand"
+note: "key one `ReadonlyMap` by the pair of keys, or decode the data into a Schema struct and read its fields"
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: member_expression
+    all:
+      - has: { field: property, regex: "^get$" }
+      - has:
+          field: object
+          kind: call_expression
+          has:
+            field: function
+            kind: member_expression
+            has: { field: property, regex: "^get$" }

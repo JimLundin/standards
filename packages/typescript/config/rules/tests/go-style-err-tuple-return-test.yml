@@ -1,0 +1,8 @@
+id: go-style-err-tuple-return
+valid:
+  - "export const pair = (key: string, value: number) => {\n  return [key, value] as const;\n};"
+  - "export const parse = (text: string) => {\n  return [false, toError(text)];\n};"
+invalid:
+  - "export const parse = (text: string) => {\n  return [null, \"empty input\"];\n};"
+  - "export const parse = (text: string) => {\n  return [undefined, error] as const;\n};"
+  - "export const parse = (text: string) => {\n  return [false, `bad ${text}`];\n};"

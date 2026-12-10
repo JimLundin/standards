@@ -1,0 +1,26 @@
+id: go-style-err-tuple-return
+language: typescript
+severity: error
+message: "`return [null, error]` hand-codes a result type in a tuple"
+note: "fail the Effect with a `Data.TaggedError`, so the failure is in its type"
+utils:
+  flag-pair:
+    kind: array
+    all:
+      - has:
+          nthChild: 1
+          any:
+            - kind: undefined
+            - kind: "null"
+            - kind: "true"
+            - kind: "false"
+      - has: { nthChild: 2 }
+      - not: { has: { nthChild: 3 } }
+      - not: { has: { stopBy: end, kind: call_expression } }
+rule:
+  kind: return_statement
+  has:
+    any:
+      - matches: flag-pair
+      - kind: as_expression
+        has: { matches: flag-pair }
