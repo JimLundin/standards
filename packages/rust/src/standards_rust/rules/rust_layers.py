@@ -2,13 +2,15 @@ from dataclasses import field
 from typing import Final, final
 lazy from collections.abc import Sequence
 
-from checks.base.schema import InvalidInputError, Malformed
+from checks.base.schema import Malformed
 from checks.base.values import Outcome, listing
 from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 
 from standards_rust.rules.cargo import (
     CargoPackage,
+    IncompleteMetadataError,
     MetadataPayload,
     core_packages,
     manifest_of,
@@ -41,8 +43,12 @@ def layer_issues(
     )
 
 
-def run(document: MetadataPayload | Malformed | None) -> Outcome:
+def run(
+    document: MetadataPayload | Malformed | None,
+) -> Result[Outcome, Malformed]:
     metadata = metadata_of(document)
+    if isinstance(metadata, Malformed):
+        return Err(error=metadata)
     root = metadata.root
     packages = metadata.packages
     libraries = FrozenList(package.name for package in core_packages(packages))
@@ -56,8 +62,8 @@ def run(document: MetadataPayload | Malformed | None) -> Outcome:
         )
     )
     if issues := (*layer_issues(root, packages=packages), *coreless):
-        return Outcome(lines=FrozenList(issues), status=1)
-    return listing(libraries)
+        return Ok(value=Outcome(lines=FrozenList(issues), status=1))
+    return Ok(value=listing(libraries))
 
 
 @final
@@ -71,9 +77,12 @@ def layered(document: MetadataPayload | Malformed | None) -> Layers:
     if document is None:
         return Layers(problem=UNLISTED)
     try:
-        outcome = run(document)
-    except InvalidInputError as error:
+        found = run(document)
+    except IncompleteMetadataError as error:
         return Layers(problem=f"core-libraries: {error}")
+    if isinstance(found, Err):
+        return Layers(problem=f"core-libraries: {found.error.message}")
+    outcome = found.value
     if outcome.status:
         return Layers(problem="\n".join(outcome.lines) or UNLISTED)
     return Layers(libraries=FrozenList(outcome.lines))

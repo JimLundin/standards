@@ -2,13 +2,22 @@ from json import dumps
 from typing import Final, TypedDict, final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
-from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
+from checks.base.schema import (
+    JsonValue,
+    Malformed,
+    Records,
+    Schema,
+    Wanted,
+    all_decoded,
+    decoded,
+)
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err
 
 FORMATS: Final = FrozenOrderedSet((61,))
 
@@ -183,7 +192,9 @@ def unchecked(node: JsonValue) -> Iterator[Wanted]:
                 yield from unchecked(value)
 
 
-def effects(node: JsonValue, *, records: Records) -> Iterator[Effect]:
+def effects(
+    node: JsonValue, *, records: Records
+) -> Iterator[Effect | Malformed]:
     if isinstance(node, list):
         for value in node:
             yield from effects(value, records=records)
@@ -191,23 +202,30 @@ def effects(node: JsonValue, *, records: Records) -> Iterator[Effect]:
         return
     match node:
         case {"dyn_trait": payload}:
-            traits = accepted(
+            found = decoded(
                 records, schema=OBJECT_PAYLOAD, source=dumps(payload)
-            ).get("traits")
+            )
+            if isinstance(found, Malformed):
+                yield found
+                return
             yield TraitObject(
                 traits=FrozenList(
-                    reference(bound.get("trait")) for bound in traits
+                    reference(bound.get("trait"))
+                    for bound in found.get("traits")
                 )
             )
         case {"function_pointer": _}:
             yield FunctionPointer()
         case fields:
             if "trait_bound" in fields:
-                bound = accepted(
+                bound = decoded(
                     records,
                     schema=BOUND_PAYLOAD,
                     source=dumps(fields.get("trait_bound")),
                 )
+                if isinstance(bound, Malformed):
+                    yield bound
+                    return
                 yield TraitBound(trait=reference(bound.get("trait")))
             for value in fields.values():
                 yield from effects(value, records=records)
@@ -236,7 +254,14 @@ def item_parts(inner: RustdocInner) -> Iterator[JsonValue]:
         yield inner.impl.trait.get("args")
 
 
-def api_item(item: RustdocItem, *, records: Records) -> Item:
+def api_item(item: RustdocItem, *, records: Records) -> Item | Malformed:
+    found = all_decoded(
+        effect
+        for part in item_parts(item.inner)
+        for effect in effects(part, records=records)
+    )
+    if isinstance(found, Err):
+        return found.error
     span = item.span or RustdocSpan()
     line = next(iter(span.begin), None)
     return Item(
@@ -246,11 +271,7 @@ def api_item(item: RustdocItem, *, records: Records) -> Item:
         if isinstance(line, int) and not isinstance(line, bool)
         else 0,
         async_function=item.inner.function.header.is_async,
-        effects=FrozenList(
-            effect
-            for part in item_parts(item.inner)
-            for effect in effects(part, records=records)
-        ),
+        effects=found.value,
     )
 
 
@@ -332,22 +353,27 @@ def own_item(item: RustdocItem) -> bool:
 
 def read_crate(
     source: str | None, *, records: Records
-) -> Crate | UnsupportedFormat:
+) -> Crate | UnsupportedFormat | Malformed:
     if source is None:
         return UnsupportedFormat(version=None)
-    version = accepted(
-        records, schema=RUSTDOC_ENVELOPE, source=source
-    ).format_version
-    if version not in FORMATS:
-        return UnsupportedFormat(version=version)
-    document = accepted(records, schema=RUSTDOC_PAYLOAD, source=source)
+    envelope = decoded(records, schema=RUSTDOC_ENVELOPE, source=source)
+    if isinstance(envelope, Malformed):
+        return envelope
+    if envelope.format_version not in FORMATS:
+        return UnsupportedFormat(version=envelope.format_version)
+    document = decoded(records, schema=RUSTDOC_PAYLOAD, source=source)
+    if isinstance(document, Malformed):
+        return document
     excluded = foreign_methods(document.index)
+    items = all_decoded(
+        api_item(item, records=records)
+        for identifier, item in document.index.items()
+        if identifier not in excluded and own_item(item)
+    )
+    if isinstance(items, Err):
+        return items.error
     return Crate(
-        items=FrozenList(
-            api_item(item, records=records)
-            for identifier, item in document.index.items()
-            if identifier not in excluded and own_item(item)
-        ),
+        items=items.value,
         paths=FrozenOrderedDict(
             (
                 identifier,

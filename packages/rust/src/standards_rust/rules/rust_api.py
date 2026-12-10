@@ -1,12 +1,14 @@
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
+from checks.base.schema import Malformed, all_decoded
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, posix
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records, Wanted
 
@@ -137,10 +139,13 @@ def run(
     exceptions: Exceptions,
     records: Records,
     completed: bool,
-) -> Outcome:
-    crates = FrozenList(
+) -> Result[Outcome, Malformed]:
+    read = all_decoded(
         read_crate(document, records=records) for document in documented
     )
+    if isinstance(read, Err):
+        return read
+    crates = read.value
     findings = FrozenOrderedSet(
         finding for crate in crates for finding in crate_findings(crate)
     )
@@ -158,13 +163,15 @@ def run(
         and all(isinstance(crate, Crate) for crate in crates)
         else FrozenList()
     )
-    return reported(
-        FrozenList(
-            finding.reported(API)
-            for finding in sorted(
-                findings, key=lambda f: (f.path, f.line, f.message)
-            )
-            if not exceptions.covers(finding.rule, path=finding.path)
-        ),
-        stale=stale,
+    return Ok(
+        value=reported(
+            FrozenList(
+                finding.reported(API)
+                for finding in sorted(
+                    findings, key=lambda f: (f.path, f.line, f.message)
+                )
+                if not exceptions.covers(finding.rule, path=finding.path)
+            ),
+            stale=stale,
+        )
     )

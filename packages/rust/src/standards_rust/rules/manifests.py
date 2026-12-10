@@ -2,7 +2,6 @@ from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
-from checks.base.schema import InvalidInputError
 from checks.base.values import absolute, normalized, required
 from standards_runtime.collections import (
     FrozenList,
@@ -277,13 +276,17 @@ def standards_of(package: CargoPackageTable) -> PackageMetadata | None:
     )
 
 
+class UnnamedPackageError(ValueError):
+    pass
+
+
 def package_payload(
     root: str, *, member: Member, workspace: CargoWorkspace
 ) -> PackagePayload:
     package = package_of(member.manifest)
     if "name" not in package:
         message = f"{member.folder}/{MANIFEST} names no package; fix: set package.name"
-        raise InvalidInputError(message)
+        raise UnnamedPackageError(message)
     name = package.get("name", "")
     return PackagePayload(
         name=name,

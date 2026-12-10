@@ -3,6 +3,7 @@ from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
+from checks.base.schema import Malformed, all_decoded
 from checks.base.stale import STALE
 from checks.base.values import DRIVE, Finding, Verdict, normalized, required
 from standards_runtime.collections import (
@@ -11,6 +12,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Records
 
@@ -70,8 +72,13 @@ def outside(path: str) -> bool:
     )
 
 
-def compiled(evidence: Evidence) -> FrozenList[Artifact | CompilerMessage]:
-    return FrozenList(cargo_records(evidence.built, records=evidence.records))
+def compiled(
+    evidence: Evidence,
+) -> FrozenList[Artifact | CompilerMessage] | Malformed:
+    found = all_decoded(cargo_records(evidence.built, records=evidence.records))
+    if isinstance(found, Err):
+        return found.error
+    return found.value
 
 
 def built_packages(
@@ -151,8 +158,10 @@ def unbuilt(
 
 def analysed(
     check: str, *, evidence: Evidence, packages: Sequence[Package], root: str
-) -> FrozenOrderedSet[str] | None:
+) -> FrozenOrderedSet[str] | Malformed | None:
     records = compiled(evidence)
+    if isinstance(records, Malformed):
+        return records
     findings = evidence.findings if check in ANALYSES else ()
     paths = found_paths(findings) if findings is not None else None
     targets = failed_targets(records)
@@ -198,7 +207,7 @@ def found_in(
 
 def failed_or_unreached(
     check: str, *, evidence: Evidence, metadata: CargoMetadata
-) -> FrozenOrderedSet[str] | None:
+) -> FrozenOrderedSet[str] | Malformed | None:
     packages = workspace(metadata)
     if check in TESTS:
         return tests_failed(evidence.tests, packages=packages)
@@ -239,10 +248,12 @@ def passed(
     evidence: Evidence,
     selected: Sequence[str],
     metadata: CargoMetadata,
-) -> FrozenList[str]:
+) -> FrozenList[str] | Malformed:
     if status == "0":
         return FrozenList(selected)
     failing = failed_or_unreached(check, evidence=evidence, metadata=metadata)
+    if isinstance(failing, Malformed):
+        return failing
 
     if failing is None or not any(name in failing for name in selected):
         return FrozenList()

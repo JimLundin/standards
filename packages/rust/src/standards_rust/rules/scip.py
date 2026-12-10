@@ -4,7 +4,6 @@ from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator
 
-from checks.base.schema import InvalidInputError
 from checks.base.values import required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
@@ -65,7 +64,7 @@ class Field:
     data: bytes = b""
 
 
-class MalformedIndexError(InvalidInputError):
+class MalformedIndexError(ValueError):
     def __init__(self, problem: str) -> None:
         super().__init__(f"the SCIP index {problem}")
 

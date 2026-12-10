@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from typing import Final, NotRequired, TypedDict, final
 
 import tomli_w
-from checks.base.schema import Malformed, Schema, TomlValue, valid
+from checks.base.schema import Schema, TomlValue
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
@@ -85,8 +85,7 @@ def ban(value: BanSetting) -> ClippyBan:
 CLIPPY: Final[Schema[ClippyPayload]] = Schema(name="ClippyPayload", form="toml")
 
 
-def clippy_config(document: ClippyPayload | Malformed) -> ClippyConfig:
-    raw = valid(document)
+def clippy_config(raw: ClippyPayload) -> ClippyConfig:
     return ClippyConfig(
         disallowed_types=FrozenList(map(ban, raw.get("disallowed-types", ()))),
         disallowed_methods=FrozenList(

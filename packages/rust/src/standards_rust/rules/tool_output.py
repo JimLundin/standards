@@ -2,8 +2,10 @@ from pathlib import PurePath
 from typing import Final
 lazy from collections.abc import Sequence
 
+from checks.base.schema import Malformed, all_decoded
 from checks.base.values import Finding
 from standards_runtime.collections import FrozenList
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.schema import Records
 
 from standards_rust.rules.cargo import (
@@ -25,11 +27,16 @@ def primary(message: Diagnostic) -> DiagnosticSpan | None:
 
 def compiler_messages(
     text: str, *, records: Records
-) -> FrozenList[CompilerMessage]:
-    return FrozenList(
-        record
-        for record in cargo_records(text, records=records)
-        if isinstance(record, CompilerMessage)
+) -> Result[FrozenList[CompilerMessage], Malformed]:
+    found = all_decoded(cargo_records(text, records=records))
+    if isinstance(found, Err):
+        return found
+    return Ok(
+        value=FrozenList(
+            record
+            for record in found.value
+            if isinstance(record, CompilerMessage)
+        )
     )
 
 

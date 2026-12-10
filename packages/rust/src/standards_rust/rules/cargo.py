@@ -5,15 +5,12 @@ from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.schema import (
-    InvalidInputError,
     JsonValue,
     Malformed,
     Records,
     Schema,
     Wanted,
-    accepted,
     decoded,
-    valid,
 )
 from checks.base.values import normalized, reach
 from standards_runtime.collections import (
@@ -161,10 +158,16 @@ def package_of(payload: PackagePayload) -> CargoPackage:
     )
 
 
-def metadata_of(document: MetadataPayload | Malformed | None) -> CargoMetadata:
-    return metadata_from(
-        valid(document) if document is not None else MetadataPayload()
-    )
+def metadata_of(
+    document: MetadataPayload | Malformed | None,
+) -> CargoMetadata | Malformed:
+    match document:
+        case Malformed():
+            return document
+        case None:
+            return metadata_from(MetadataPayload())
+        case _:
+            return metadata_from(document)
 
 
 def metadata_from(payload: MetadataPayload) -> CargoMetadata:
@@ -179,7 +182,7 @@ def is_library(target: Target) -> bool:
     return any(kind in LIBRARY_KINDS for kind in target.kinds)
 
 
-class IncompleteMetadataError(InvalidInputError):
+class IncompleteMetadataError(ValueError):
     def __init__(self, package: str, field: str) -> None:
         super().__init__(f"Cargo metadata for {package} needs {field}")
 
@@ -333,7 +336,7 @@ def cargo_wanted(text: str, *, records: Records) -> FrozenList[Wanted]:
 
 def cargo_records(
     text: str, *, records: Records
-) -> Iterator[Artifact | CompilerMessage]:
+) -> Iterator[Artifact | CompilerMessage | Malformed]:
     for line in text.splitlines():
         if line.lstrip().startswith("{"):
             yield from detailed(line, records=records)
@@ -341,14 +344,14 @@ def cargo_records(
 
 def detailed(
     line: str, *, records: Records
-) -> Iterator[Artifact | CompilerMessage]:
+) -> Iterator[Artifact | CompilerMessage | Malformed]:
     record = decoded(records, schema=CARGO_RECORD, source=line)
     if isinstance(record, Malformed):
         return
     if record.reason == "compiler-artifact":
-        yield accepted(records, schema=ARTIFACT, source=line)
+        yield decoded(records, schema=ARTIFACT, source=line)
     elif record.reason == "compiler-message":
-        yield accepted(records, schema=COMPILER_MESSAGE, source=line)
+        yield decoded(records, schema=COMPILER_MESSAGE, source=line)
 
 
 def owner(file: str, *, packages: Sequence[Package]) -> Package | None:

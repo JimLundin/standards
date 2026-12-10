@@ -1,13 +1,12 @@
 from typing import Final
 
 import pytest
-from checks.base.schema import InvalidInputError
 from standards_runtime.collections import FrozenList
-
 from standards_rust.rules.scip import (
     Descriptor,
     Document,
     Implementation,
+    MalformedIndexError,
     Occurrence,
     base,
     index,
@@ -119,7 +118,7 @@ def test_index_reads_unpacked_ranges_skips_fixed_fields_and_fills_gaps(
     ],
 )
 def test_index_refuses_a_malformed_file(data: bytes, problem: str) -> None:
-    with pytest.raises(InvalidInputError, match=problem):
+    with pytest.raises(MalformedIndexError, match=problem):
         _ = index(data)
 
 

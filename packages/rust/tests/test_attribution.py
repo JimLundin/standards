@@ -6,8 +6,9 @@ import pytest
 from checks.base.values import Finding, Verdict
 from checks.runtime.markup import decode_xml
 from standards_runtime.collections import FrozenList
-
 from standards_rust.rules.attribution import Evidence, analysis_findings, passed
+from standards_testkit.helpers import present
+
 from tests.texts import cargo_known, read_metadata
 
 ROOT: Final = "/work"
@@ -90,7 +91,7 @@ def evidence(
         built=records,
         records=cargo_known(records),
         findings=findings,
-        tests=decode_xml(tests) if tests is not None else None,
+        tests=present(decode_xml(tests)) if tests is not None else None,
         undocumented=FrozenList(undocumented),
     )
 
@@ -102,12 +103,14 @@ def attributed(
     selected: Sequence[str] = SELECTED,
     metadata: str = METADATA,
 ) -> FrozenList[str]:
-    return passed(
-        check,
-        status=status,
-        evidence=given,
-        selected=selected,
-        metadata=read_metadata(metadata),
+    return present(
+        passed(
+            check,
+            status=status,
+            evidence=given,
+            selected=selected,
+            metadata=read_metadata(metadata),
+        )
     )
 
 

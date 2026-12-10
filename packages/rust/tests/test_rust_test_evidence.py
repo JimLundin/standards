@@ -5,9 +5,9 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.values import Finding, Outcome, required
 from standards_runtime.collections import FrozenList
-from standards_testkit.helpers import entry, excepted
-
 from standards_rust.rules.rust_test_evidence import NextestRun, mutation_run
+from standards_testkit.helpers import entry, excepted, ok
+
 from tests.texts import flaky_run, mutants_run, nextest_run
 
 
@@ -75,7 +75,7 @@ def mutated(texts: Mapping[str, str]) -> Outcome:
         texts.get("outcomes.json"),
         texts.get("eligible.json"),
     )
-    return mutation_run(ran, exceptions=excepted(texts))
+    return ok(mutation_run(ran, exceptions=excepted(texts)))
 
 
 def test_nextest_checks_exceptions_against_the_tool_filter() -> None:

@@ -2,7 +2,7 @@ from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.exceptions import Issue
-from checks.base.schema import Records, Wanted, accepted, decoded
+from checks.base.schema import Malformed, Wanted, decoded
 from checks.base.values import required, text
 from checks.rules.repository.drift import (
     Configuration,
@@ -15,7 +15,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.comments import Source
 
 from standards_rust.rules.catalog import RUST_RULES
-from standards_rust.rules.clippy import CLIPPY, clippy_config
+from standards_rust.rules.clippy import CLIPPY, ClippyPayload, clippy_config
 from standards_rust.rules.policy import source_issues, test_module_issues
 from standards_rust.rules.rust_config import (
     CARGO_CONFIG,
@@ -120,29 +120,25 @@ def rust_lint_drift(
 
 
 def clippy_drift(
-    standard_source: str | None, *, project_source: str, records: Records
+    standard: ClippyPayload, *, project: ClippyPayload
 ) -> Iterator[Issue]:
-    standard = clippy_config(
-        accepted(records, schema=CLIPPY, source=standard_source or "")
-    )
-    project = clippy_config(
-        accepted(records, schema=CLIPPY, source=project_source)
-    )
+    wanted_config = clippy_config(standard)
+    actual_config = clippy_config(project)
     for key, wanted, actual in (
         (
             "disallowed-types",
-            standard.disallowed_types,
-            project.disallowed_types,
+            wanted_config.disallowed_types,
+            actual_config.disallowed_types,
         ),
         (
             "disallowed-methods",
-            standard.disallowed_methods,
-            project.disallowed_methods,
+            wanted_config.disallowed_methods,
+            actual_config.disallowed_methods,
         ),
         (
             "disallowed-macros",
-            standard.disallowed_macros,
-            project.disallowed_macros,
+            wanted_config.disallowed_macros,
+            actual_config.disallowed_macros,
         ),
     ):
         yield from missing(
@@ -191,36 +187,58 @@ def rust_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
     ))
 
 
-def rust_drift(snapshot: Snapshot) -> Iterator[Issue]:
-    fragment = cargo_lints(
-        accepted(
-            snapshot.records,
-            schema=CARGO_MANIFEST,
-            source=snapshot.standards.get(CARGO_FRAGMENT) or "",
-        )
+def lint_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
+    fragment = decoded(
+        snapshot.records,
+        schema=CARGO_MANIFEST,
+        source=snapshot.standards.get(CARGO_FRAGMENT) or "",
     )
-    if lints := cargo_lints(
-        accepted(
-            snapshot.records,
-            schema=CARGO_MANIFEST,
-            source=snapshot.project.get("Cargo.toml") or "",
-        )
-    ):
-        yield from rust_lint_drift(fragment, project=lints)
+    if isinstance(fragment, Malformed):
+        yield fragment
+        return
+    manifest = decoded(
+        snapshot.records,
+        schema=CARGO_MANIFEST,
+        source=snapshot.project.get("Cargo.toml") or "",
+    )
+    if isinstance(manifest, Malformed):
+        yield manifest
+        return
+    if lints := cargo_lints(manifest):
+        yield from rust_lint_drift(cargo_lints(fragment), project=lints)
+
+
+def clippy_drifts(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
+    standard = decoded(
+        snapshot.records,
+        schema=CLIPPY,
+        source=snapshot.standards.get(CLIPPY_STANDARD) or "",
+    )
+    if isinstance(standard, Malformed):
+        yield standard
+        return
     clippy = project_clippy(snapshot)
-    if clippy is not None:
-        yield from clippy_drift(
-            snapshot.standards.get(CLIPPY_STANDARD),
-            project_source=clippy,
-            records=snapshot.records,
-        )
+    if clippy is None:
+        return
+    project = decoded(snapshot.records, schema=CLIPPY, source=clippy)
+    if isinstance(project, Malformed):
+        yield project
+        return
+    yield from clippy_drift(standard, project=project)
+
+
+def mutants_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
+    mutants = decoded(
+        snapshot.records,
+        schema=MUTANTS_CONFIG,
+        source=text(snapshot.project, path=MUTANTS),
+    )
+    if isinstance(mutants, Malformed):
+        yield mutants
+        return
     yield from present(
         MUTANTS,
-        data=accepted(
-            snapshot.records,
-            schema=MUTANTS_CONFIG,
-            source=text(snapshot.project, path=MUTANTS),
-        ),
+        data=mutants,
         keys=FrozenList((
             "exclude_globs",
             "exclude_re",
@@ -229,13 +247,17 @@ def rust_drift(snapshot: Snapshot) -> Iterator[Issue]:
         )),
         prefix="mutants",
     )
-    if nextest_retries(
-        accepted(
-            snapshot.records,
-            schema=NEXTEST_CONFIG,
-            source=snapshot.project.get(NEXTEST) or "",
-        )
-    ):
+
+
+def nextest_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
+    nextest = decoded(
+        snapshot.records,
+        schema=NEXTEST_CONFIG,
+        source=snapshot.project.get(NEXTEST) or "",
+    )
+    if isinstance(nextest, Malformed):
+        yield nextest
+    elif nextest_retries(nextest):
         yield Issue(
             path=NEXTEST,
             message=(
@@ -245,13 +267,18 @@ def rust_drift(snapshot: Snapshot) -> Iterator[Issue]:
             ),
             rule="drift:nextest.retries",
         )
-    cases = proptest_cases(
-        accepted(
-            snapshot.records,
-            schema=CARGO_CONFIG,
-            source=snapshot.project.get(CARGO_SETTINGS) or "",
-        )
+
+
+def proptest_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
+    settings = decoded(
+        snapshot.records,
+        schema=CARGO_CONFIG,
+        source=snapshot.project.get(CARGO_SETTINGS) or "",
     )
+    if isinstance(settings, Malformed):
+        yield settings
+        return
+    cases = proptest_cases(settings)
     if cases is not None and cases < PROPTEST_CASES:
         yield drift(
             CARGO_SETTINGS,
@@ -261,13 +288,34 @@ def rust_drift(snapshot: Snapshot) -> Iterator[Issue]:
         )
 
 
+RUST_DRIFTS: Final = (
+    lint_drift,
+    clippy_drifts,
+    mutants_drift,
+    nextest_drift,
+    proptest_drift,
+)
+
+
+def rust_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
+    for part in RUST_DRIFTS:
+        found = FrozenList(part(snapshot))
+        yield from found
+        if any(isinstance(item, Malformed) for item in found):
+            return
+
+
 def rust_sources(
     snapshot: Snapshot, *, parsed: Mapping[str, Source]
 ) -> Iterator[Issue]:
-    standard = snapshot.standards.get(CLIPPY_STANDARD, "")
-    bans = clippy_config(
-        decoded(snapshot.records, schema=CLIPPY, source=standard)
+    standard = decoded(
+        snapshot.records,
+        schema=CLIPPY,
+        source=snapshot.standards.get(CLIPPY_STANDARD) or "",
     )
+    if isinstance(standard, Malformed):
+        return
+    bans = clippy_config(standard)
     yield from source_issues(parsed)
     yield from type_issues(parsed, bans=bans.disallowed_types)
     yield from assertion_issues(parsed)

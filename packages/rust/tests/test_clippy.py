@@ -1,10 +1,17 @@
 from datetime import date
 
 import pytest
-from checks.base.schema import InvalidInputError
+from checks.base.schema import Malformed
+from checks.runtime.decoder import decode_toml
 from standards_runtime.collections import FrozenOrderedDict
+from standards_rust.rules.clippy import (
+    PLAIN,
+    POINTERS,
+    ClippyBan,
+    ClippyPayload,
+    rendered,
+)
 
-from standards_rust.rules.clippy import PLAIN, POINTERS, ClippyBan, rendered
 from tests.texts import clippy_config
 
 
@@ -85,8 +92,9 @@ def test_the_standard_settings_win_over_the_project_settings() -> None:
     "setting", ['"serde_json::Value"', '[{ reason = "typed payloads" }]']
 )
 def test_clippy_rejects_malformed_standard_bans(setting: str) -> None:
-    with pytest.raises(InvalidInputError, match="disallowed-types"):
-        _ = clippy_config(f"disallowed-types = {setting}")
+    found = decode_toml(f"disallowed-types = {setting}", schema=ClippyPayload)
+    assert isinstance(found, Malformed)
+    assert "disallowed-types" in found.message
 
 
 def test_a_ban_without_options_keeps_none() -> None:

@@ -2,7 +2,14 @@ from collections.abc import Sequence
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping
 
-from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
+from checks.base.schema import (
+    JsonValue,
+    Malformed,
+    Records,
+    Schema,
+    Wanted,
+    decoded,
+)
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
 
@@ -309,14 +316,15 @@ def source_wanted(
 
 def read_public(
     source: str | None, *, records: Records
-) -> FrozenList[PublicItem] | UnreadDocument:
+) -> FrozenList[PublicItem] | UnreadDocument | Malformed:
     if source is None:
         return UnreadDocument(version=None)
-    version = accepted(
-        records, schema=RUSTDOC_ENVELOPE, source=source
-    ).format_version
-    if version not in FORMATS:
-        return UnreadDocument(version=version)
-    return public_items(
-        accepted(records, schema=PUBLIC_DOCUMENT, source=source).index
-    )
+    envelope = decoded(records, schema=RUSTDOC_ENVELOPE, source=source)
+    if isinstance(envelope, Malformed):
+        return envelope
+    if envelope.format_version not in FORMATS:
+        return UnreadDocument(version=envelope.format_version)
+    document = decoded(records, schema=PUBLIC_DOCUMENT, source=source)
+    if isinstance(document, Malformed):
+        return document
+    return public_items(document.index)

@@ -6,7 +6,7 @@ lazy from collections.abc import Sequence
 
 from checks.base.exceptions import FLAKY, MUTATION, Exceptions
 from checks.base.mutation import Fate, Tally, tallied
-from checks.base.schema import JsonValue, Malformed, valid
+from checks.base.schema import JsonValue, Malformed, valid_entries
 from checks.base.stale import issue_line, stale_exceptions, stale_finding
 from checks.base.values import (
     Finding,
@@ -23,6 +23,7 @@ from standards_runtime.collections import (
     OrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.markup import XmlElement
 
 FLAKY_RUNS: Final = FrozenOrderedSet(("flakyFailure", "flakyError"))
@@ -148,7 +149,10 @@ def flaky_run(
     *,
     listings: Mapping[str, NextestList | Malformed],
     exceptions: Exceptions,
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
+    listed = valid_entries(listings)
+    if isinstance(listed, Err):
+        return listed
     cases = junit_cases(report)
     finished = FrozenOrderedSet(
         (binary, case.attribute("name"))
@@ -162,8 +166,8 @@ def flaky_run(
     )
     stale = FrozenOrderedSet(
         glob
-        for glob, listing in listings.items()
-        if no_retry_needed(valid(listing), finished=finished, retried=retried)
+        for glob, listing in listed.value.items()
+        if no_retry_needed(listing, finished=finished, retried=retried)
     )
     issues = stale_exceptions(
         FrozenList(
@@ -172,7 +176,7 @@ def flaky_run(
             if entry.rule == FLAKY and entry.path in stale
         )
     )
-    return summarized(FrozenList(map(issue_line, issues)))
+    return Ok(value=summarized(FrozenList(map(issue_line, issues))))
 
 
 @final
@@ -290,25 +294,30 @@ def failing_packages(scores: Mapping[str, Tally]) -> FrozenOrderedSet[str]:
     )
 
 
-def mutation_run(ran: MutantsRun, *, exceptions: Exceptions) -> Outcome:
-    discovered = valid(ran.mutants)
+def mutation_run(
+    ran: MutantsRun, *, exceptions: Exceptions
+) -> Result[Outcome, Malformed]:
+    discovered = ran.mutants
+    if isinstance(discovered, Malformed):
+        return Err(error=discovered)
     report = (
-        valid(ran.outcomes)
-        if ran.outcomes is not None
-        else MutationReport(outcomes=())
+        MutationReport(outcomes=()) if ran.outcomes is None else ran.outcomes
     )
+    if isinstance(report, Malformed):
+        return Err(error=report)
     trials = mutation_trials(discovered, report=report)
     if trials is None:
-        return summarized(
-            FrozenList((
-                "cargo-mutants did not report a complete mutation run; fix: review the tool log",
-            ))
+        return Ok(
+            value=summarized(
+                FrozenList((
+                    "cargo-mutants did not report a complete mutation run; fix: review the tool log",
+                ))
+            )
         )
-    omitted = (
-        FrozenOrderedSet(valid(ran.eligible)) - FrozenOrderedSet(discovered)
-        if ran.eligible is not None
-        else FrozenOrderedSet()
-    )
+    eligible = () if ran.eligible is None else ran.eligible
+    if isinstance(eligible, Malformed):
+        return Err(error=eligible)
+    omitted = FrozenOrderedSet(eligible) - FrozenOrderedSet(discovered)
     entries = FrozenList(
         entry for entry in exceptions.entries if entry.rule == MUTATION
     )
@@ -356,19 +365,21 @@ def mutation_run(ran: MutantsRun, *, exceptions: Exceptions) -> Outcome:
             *map(issue_line, issues),
         ))
     )
-    return replace(
-        outcome,
-        lines=FrozenList((
-            *(
-                f"{package}: {tally.text()}"
-                for package, tally in scores.items()
-            ),
-            *(
-                f"{posix(item.file)}: {item.name}: missed"
-                for item in missed
-                if item.package not in failing
-            ),
-            *outcome.lines,
-        )),
-        findings=FrozenList((*reported, *map(stale_finding, issues))),
+    return Ok(
+        value=replace(
+            outcome,
+            lines=FrozenList((
+                *(
+                    f"{package}: {tally.text()}"
+                    for package, tally in scores.items()
+                ),
+                *(
+                    f"{posix(item.file)}: {item.name}: missed"
+                    for item in missed
+                    if item.package not in failing
+                ),
+                *outcome.lines,
+            )),
+            findings=FrozenList((*reported, *map(stale_finding, issues))),
+        )
     )
