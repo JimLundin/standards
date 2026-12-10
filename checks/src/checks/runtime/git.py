@@ -139,13 +139,11 @@ def noted(
 def swap(
     repo: Repository, *, who: pygit2.Signature, ref: str, key: str, message: str
 ) -> None:
-    old = repo.references.get(ref)
-    new = noted(repo, who=who, old=old, key=key, message=message)
-    _ = (
-        old.set_target(new)
-        if old is not None
-        else repo.references.create(ref, new)
-    )
+    with repo.transaction() as locked:
+        locked.lock_ref(ref)
+        old = repo.references.get(ref)
+        new = noted(repo, who=who, old=old, key=key, message=message)
+        locked.set_target(ref, new)
 
 
 def written(repo: Repository, *, ref: str, key: str, message: str) -> bool:
