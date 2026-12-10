@@ -555,10 +555,26 @@ def test_the_companion_skips_the_rules_that_point_to_it(root: Path) -> None:
     write(
         root,
         files=FrozenOrderedDict({
-            "pyproject.toml": "[tool.standards]\ncompanion = true\n"
+            "pyproject.toml": '[project]\nname = "standards-runtime"\n'
         }),
     )
     assert ran(context(root), "immutability") == Verdict(status="passed")
+
+
+def test_an_adopter_cannot_declare_itself_the_companion(root: Path) -> None:
+    write(
+        root,
+        files=FrozenOrderedDict({
+            "src/a.py": "x = {1}\n",
+            "pyproject.toml": '[project]\nname = "app"\n'
+            "[tool.standards]\ncompanion = true\n",
+        }),
+    )
+    given = context(root)
+    assert ran(given, "immutability").status == "failed"
+    assert "pyproject.toml: Invalid data for Pyproject in tool" in log(
+        given, check="immutability"
+    )
 
 
 def test_purity_trusts_the_core_a_path_dependency_declares(root: Path) -> None:

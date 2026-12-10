@@ -38,9 +38,6 @@ layers = [
 ]
 exhaustive = true
 
-[tool.standards]
-test-support = true
-
 [tool.pytest]
 strict = true
 testpaths = ["tests"]
