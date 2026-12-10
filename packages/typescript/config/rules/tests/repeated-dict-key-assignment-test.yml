@@ -1,0 +1,7 @@
+id: repeated-dict-key-assignment
+valid:
+  - "export const build = (a: string, b: string): Fields => ({ a: parse(a), b: render(b) });"
+  - "const update = (fields: Fields, a: string, b: string): void => {\n\tfields[\"a\"] = parse(a);\n\tfields[\"b\"] = render(b);\n};"
+invalid:
+  - "const update = (fields: Fields, a: string, b: string): void => {\n\tfields[\"a\"] = parse(a);\n\tfields[\"b\"] = parse(b);\n};"
+  - "const update = (fields: Fields, a: string, b: string): void => {\n\tfields.a = parse(a);\n\tfields.b = parse(b);\n};"

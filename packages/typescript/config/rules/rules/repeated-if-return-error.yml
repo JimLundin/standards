@@ -1,0 +1,18 @@
+id: repeated-if-return-error
+language: typescript
+severity: error
+message: consecutive `if` guards each return an error
+note: "decode the input once with a Schema whose filters name each failure, or collect the checks into one validator"
+utils:
+  error-guard:
+    kind: if_statement
+    has:
+      field: consequence
+      any:
+        - kind: return_statement
+          regex: error|Error|ERROR
+        - kind: statement_block
+          has: { kind: return_statement, regex: error|Error|ERROR }
+rule:
+  matches: error-guard
+  follows: { matches: error-guard }

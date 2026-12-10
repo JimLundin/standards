@@ -1,0 +1,6 @@
+id: verbose-dict-elif-updates
+valid:
+  - "const sign = (fields: Fields, x: number): void => {\n\tprepare();\n\tfields[\"sign\"] = x > 0 ? 1 : -1;\n\tfinish();\n};"
+  - "const sign = (fields: Fields, other: Fields, x: number): void => {\n\tif (x > 0) {\n\t\tfields[\"sign\"] = 1;\n\t} else if (x < 0) {\n\t\tother[\"sign\"] = -1;\n\t}\n};"
+invalid:
+  - "const sign = (fields: Fields, x: number): void => {\n\tif (x > 0) {\n\t\tprepare();\n\t\tfields[\"sign\"] = 1;\n\t\tfinish();\n\t} else if (x < 0) {\n\t\tprepare();\n\t\tfields[\"sign\"] = -1;\n\t\tfinish();\n\t}\n};"

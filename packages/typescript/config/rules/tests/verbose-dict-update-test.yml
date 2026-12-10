@@ -1,0 +1,7 @@
+id: verbose-dict-update
+valid:
+  - "export const index = (rows: ReadonlyArray<Row>): Readonly<Record<string, number>> =>\n\tObject.fromEntries(rows.map((row) => [row.key, row.value]));"
+  - "const index = (rows: ReadonlyArray<Row>, out: Out): void => {\n\tfor (const row of rows) {\n\t\tlog(row);\n\t\tout[row.key] = row.value;\n\t}\n};"
+invalid:
+  - "const index = (rows: ReadonlyArray<Row>): Record<string, number> => {\n\tconst out: Record<string, number> = {};\n\tfor (const row of rows) {\n\t\tout[row.key] = row.value;\n\t}\n\treturn out;\n};"
+  - "const index = (rows: ReadonlyArray<Row>, out: Out): void => {\n\tfor (const row of rows) {\n\t\tif (row.ok) {\n\t\t\tout.set(row.key, row.value);\n\t\t}\n\t}\n};"

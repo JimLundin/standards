@@ -1,0 +1,16 @@
+id: verbose-type-conversion-chain
+language: typescript
+severity: error
+message: "a chain of conversions such as `String(Number(x))` reparses the value"
+note: "decode the text once with a Schema, such as `Schema.NumberFromString`, and keep the decoded value"
+rule:
+  kind: call_expression
+  any:
+    - pattern: String(Number($X))
+    - pattern: Number(String($X))
+    - pattern: String(parseInt($$$))
+    - pattern: String(parseFloat($X))
+    - pattern: String(Number.parseInt($$$))
+    - pattern: String(Number.parseFloat($X))
+    - pattern: Number(Number($X))
+    - pattern: String(String($X))

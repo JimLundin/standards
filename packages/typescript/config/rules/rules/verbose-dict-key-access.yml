@@ -1,0 +1,26 @@
+id: verbose-dict-key-access
+language: typescript
+severity: error
+message: "`if (key in record) value = record[key]` checks for a key before reading it"
+note: "read it once: `record[key]` and `map.get(key)` are `undefined` when the key is absent; add `?? fallback` for a default"
+utils:
+  read:
+    any:
+      - pattern: $V = $D[$K]
+      - pattern: $V = $D.get($K)
+rule:
+  kind: if_statement
+  has:
+    field: condition
+    has:
+      any:
+        - pattern: $K in $D
+        - pattern: $D.has($K)
+  all:
+    - has:
+        field: consequence
+        any:
+          - kind: expression_statement
+            has: { matches: read }
+          - kind: statement_block
+            has: { kind: expression_statement, has: { matches: read } }

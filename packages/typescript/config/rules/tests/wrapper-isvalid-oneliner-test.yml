@@ -1,0 +1,6 @@
+id: wrapper-isvalid-oneliner
+valid:
+  - "export const isValidName = (name: string): boolean => name.length > 0 && name.trim() === name;"
+invalid:
+  - "export const isValidName = (name: string): boolean => /^\\w+$/u.test(name);"
+  - "export function isValidName(name: string): boolean {\n\treturn Boolean(name.match(/^\\w+$/u));\n}"

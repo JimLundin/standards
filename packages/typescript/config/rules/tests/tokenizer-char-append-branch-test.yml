@@ -1,0 +1,6 @@
+id: tokenizer-char-append-branch
+valid:
+  - "const step = (lexer: Lexer, token: Token): void => {\n\tlexer.tokens.push(token);\n};"
+invalid:
+  - "const step = (lexer: Lexer, token: Token): void => {\n\tlexer.tokens.push(token);\n\tlexer.pos += 1;\n};"
+  - "const step = (lexer: Lexer, token: Token): void => {\n\tlexer.tokens.push(token);\n\tlexer.pos++;\n};"

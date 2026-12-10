@@ -1,0 +1,8 @@
+id: unnecessary-list-call
+valid:
+  - "for (const item of items) {\n\tprint(item);\n}"
+  - "for (const item of [...first, ...second]) {\n\tprint(item);\n}"
+  - "for (const _ of Array.from({ length: count })) {\n\tstep();\n}"
+invalid:
+  - "for (const item of [...items]) {\n\tprint(item);\n}"
+  - "for (const key of Array.from(map.keys())) {\n\tprint(key);\n}"

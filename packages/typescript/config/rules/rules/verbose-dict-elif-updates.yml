@@ -1,0 +1,23 @@
+id: verbose-dict-elif-updates
+language: typescript
+severity: error
+message: "an `if`/`else if` that sets the same object's key in each branch"
+note: "compute the value in one expression, such as a ternary or a `ReadonlyMap` lookup, and set it once"
+utils:
+  sets:
+    kind: statement_block
+    has:
+      kind: expression_statement
+      has:
+        kind: assignment_expression
+        has: { field: left, any: [{ kind: subscript_expression }, { kind: member_expression }], has: { field: object, pattern: $D } }
+rule:
+  kind: if_statement
+  not: { inside: { kind: else_clause } }
+  has: { field: consequence, matches: sets }
+  all:
+    - has:
+        kind: else_clause
+        has:
+          kind: if_statement
+          has: { field: consequence, matches: sets }

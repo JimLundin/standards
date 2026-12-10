@@ -1,0 +1,16 @@
+id: tokenizer-char-append-branch
+language: typescript
+severity: error
+message: "pushing a token and advancing a cursor field tokenizes one character branch at a time"
+note: "map each character to its token through a `ReadonlyMap` and build the tokens in one pass, such as `Array.from(text, (char) => tokens.get(char))`"
+rule:
+  kind: expression_statement
+  has: { pattern: $O.tokens.push($$$) }
+  precedes:
+    kind: expression_statement
+    has:
+      any:
+        - pattern: $O.pos += 1
+        - pattern: $O.pos++
+        - pattern: ++$O.pos
+        - pattern: $O.pos = $O.pos + 1

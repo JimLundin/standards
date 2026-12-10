@@ -1,0 +1,19 @@
+id: verbose-and-return
+language: typescript
+severity: error
+message: "`if (!x) return false` spells out a conjunction as a guard"
+note: "fold the check into the final return: `return x && …`"
+utils:
+  returns-false:
+    any:
+      - kind: return_statement
+        regex: '^return\s+false\s*;?$'
+      - kind: statement_block
+        has: { kind: return_statement, regex: '^return\s+false\s*;?$' }
+        not: { has: { nthChild: 2 } }
+rule:
+  kind: if_statement
+  has: { field: condition, has: { kind: unary_expression, regex: "^!" } }
+  all:
+    - has: { field: consequence, matches: returns-false }
+    - not: { has: { kind: else_clause } }

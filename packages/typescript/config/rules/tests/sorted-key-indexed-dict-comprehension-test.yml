@@ -1,0 +1,6 @@
+id: sorted-key-indexed-dict-comprehension
+valid:
+  - "export const sorted = (record: Readonly<Record<string, number>>): Readonly<Record<string, number>> =>\n\tObject.fromEntries(Object.entries(record).toSorted(([left], [right]) => left.localeCompare(right)));"
+invalid:
+  - "export const sorted = (record: Readonly<Record<string, number>>): Readonly<Record<string, number>> =>\n\tObject.fromEntries(Object.keys(record).toSorted().map((key) => [key, record[key]]));"
+  - "export const sorted = (record: Readonly<Record<string, number>>): Readonly<Record<string, string>> =>\n\tObject.fromEntries(Object.keys(record).sort().map((key) => [key, String(record[key])]));"

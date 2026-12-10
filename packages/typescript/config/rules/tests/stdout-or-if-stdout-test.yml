@@ -1,0 +1,7 @@
+id: stdout-or-if-stdout
+valid:
+  - "export const text = (stdout: string | undefined): string => stdout ?? \"\";"
+  - "export const text = (stdout: string | undefined, other: string): string => (stdout ? other || \"\" : \"\");"
+invalid:
+  - "export const text = (stdout: string | undefined): string => (stdout ? stdout || \"\" : \"\");"
+  - "export const text = (stdout: string | undefined): string => (stdout !== undefined ? (stdout ?? \"\") : \"\");"
