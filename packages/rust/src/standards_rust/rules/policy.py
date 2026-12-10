@@ -267,7 +267,12 @@ def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
 def source_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     for file, source in sources.items():
         yield from file_issues(
-            file, source=source, kept=kept(source), failure=failure
+            file,
+            source=source,
+            kept=kept(source),
+            failures=FrozenOrderedDict(
+                (comment, failure(comment)) for comment in source.comments
+            ),
         )
     yield from record_format_issues(
         FrozenOrderedDict(

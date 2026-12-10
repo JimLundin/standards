@@ -1,7 +1,7 @@
 from itertools import groupby, takewhile
 from re import compile as regex
 from typing import Final
-lazy from collections.abc import Callable, Iterator, Sequence
+lazy from collections.abc import Iterator, Mapping, Sequence
 
 from standards_runtime.collections import (
     FrozenList,
@@ -76,18 +76,14 @@ def file_issues(
     *,
     source: Source,
     kept: Sequence[Comment],
-    failure: Callable[[Comment], str],
+    failures: Mapping[Comment, str],
 ) -> Iterator[Issue]:
     allowed = FrozenOrderedSet((
         *licence(source.text, found=source.comments),
         *kept,
     ))
     yield from (
-        Issue(
-            path=f"{file}:{comment.line}",
-            message=failure(comment),
-            rule=COMMENT,
-        )
-        for comment in source.comments
+        Issue(path=f"{file}:{comment.line}", message=message, rule=COMMENT)
+        for comment, message in failures.items()
         if comment not in allowed
     )

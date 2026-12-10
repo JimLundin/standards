@@ -291,7 +291,9 @@ def findings(
             file,
             source=source,
             kept=FrozenList(filter(is_suppression, source.comments)),
-            failure=failure,
+            failures=FrozenOrderedDict(
+                (comment, failure(comment)) for comment in source.comments
+            ),
         )
     yield from record_format_issues(
         FrozenOrderedDict(
