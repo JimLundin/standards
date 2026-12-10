@@ -3,7 +3,7 @@ lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
-from checks.base.values import Finding, Reason, Verdict
+from checks.base.values import Failed, Finding, Reason, Verdict
 from checks.plan.selection import Selection
 from checks.runtime.markup import decode_xml
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
@@ -43,8 +43,7 @@ def nextest(_: Context, *, selected: Sequence[str]) -> Verdict:
     )
     finding = Finding(rule="test", message="client::wire tests::encodes failed")
     return Verdict(
-        status="failed",
-        reason=Reason(text="2 tests failed", fix="fix them"),
+        status=Failed(reason=Reason(text="2 tests failed", fix="fix them")),
         findings=FrozenList((finding,)),
         passed=credited,
     )

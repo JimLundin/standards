@@ -14,7 +14,16 @@ from checks.base.git_index import project_entries
 from checks.base.imports import Module, source
 from checks.base.schema import JsonValue, Malformed
 from checks.base.sides import files_of, language_of, side_of
-from checks.base.values import Finding, Outcome, Reason, Verdict, posix
+from checks.base.values import (
+    Failed,
+    Finding,
+    Outcome,
+    Passed,
+    Reason,
+    Skipped,
+    Verdict,
+    posix,
+)
 from checks.gates.judging import (
     exceptions_at,
     read,
@@ -182,15 +191,16 @@ def staged(want: schemas.Want) -> Records:
 
 LOCK: Final = "uv.lock"
 CONTRACTS: Final = ".importlinter"
-NO_LOCK: Final = Verdict(status="skipped", reason=Reason(text="no uv.lock"))
+NO_LOCK: Final = Verdict(status=Skipped(reason=Reason(text="no uv.lock")))
 NO_UV: Final = Verdict(
-    status="skipped", reason=Reason(text="uv not installed", fix="install uv")
+    status=Skipped(reason=Reason(text="uv not installed", fix="install uv"))
 )
 NO_FORK: Final = Verdict(
-    status="skipped",
-    reason=Reason(
-        text="mutmut needs os.fork", fix="run it on Linux, macOS or WSL"
-    ),
+    status=Skipped(
+        reason=Reason(
+            text="mutmut needs os.fork", fix="run it on Linux, macOS or WSL"
+        )
+    )
 )
 UV_RUN: Final = FrozenList(("uv", "run", "--frozen", "-q"))
 FORK: Final = "import os; os.fork"
@@ -579,12 +589,12 @@ def thorough(context: Context) -> FrozenList[str]:
 
 def failed_tests(context: Context, *, check: str, report: Path) -> Verdict:
     if not report.is_file():
-        return Verdict(status="failed")
+        return Verdict(status=Failed())
     decoded = decode_xml(report.read_bytes().decode(errors="replace"))
     if isinstance(decoded, Err):
         return undecoded(context, check=check, error=decoded.error)
     return Verdict(
-        status="failed",
+        status=Failed(),
         findings=failures(context.project, report=decoded.value),
     )
 
@@ -635,7 +645,7 @@ def measured(context: Context, **_: Unpack[Selected]) -> Verdict:
         check="test",
         argv=(*UV_RUN, "python", "-m", "coverage", "report"),
     )
-    return Verdict(status="passed" if status == 0 else "failed")
+    return Verdict(status=Passed() if status == 0 else Failed())
 
 
 def tests(context: Context) -> FrozenList[Unit]:
@@ -753,7 +763,7 @@ def mutants_judged(
     with Path(log_of(context, name="mutation")).open("ab") as log:
         _ = log.write(told_run)
     if NOTHING_MATCHES in told_run:
-        return Verdict(status="passed")
+        return Verdict(status=Passed())
     if status:
         return FAILED
     mutable = FrozenList(path for path in selected if path not in shell)

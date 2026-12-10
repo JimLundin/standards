@@ -11,7 +11,7 @@ from checks.base.git_index import listed, project
 from checks.base.pins import PinName
 from checks.base.schema import EMPTY_MAPPING, Malformed, Records
 from checks.base.sides import files_of
-from checks.base.values import Outcome, Reason, Verdict
+from checks.base.values import Failed, Outcome, Passed, Reason, Skipped, Verdict
 from checks.gates.judging import exceptions_at, read, ruled, texts, undecoded
 from checks.gates.shared import (
     SCC,
@@ -231,15 +231,16 @@ FLAGS: Final = FrozenOrderedDict({
     "forbid": "-F",
 })
 NO_CARGO: Final = Verdict(
-    status="skipped",
-    reason=Reason(text="cargo not installed", fix="install cargo"),
+    status=Skipped(
+        reason=Reason(text="cargo not installed", fix="install cargo")
+    )
 )
 INDEX: Final = "index.scip"
 INDEX_SETTINGS: Final = '{"cfg": {"setTest": false}}\n'
 MUTANTS: Final = "cargo-mutants"
 MACHETE: Final = "cargo-machete"
 TESTER: Final = f"cargo-{NEXTEST}"
-PASSED: Final = Verdict(status="passed")
+PASSED: Final = Verdict(status=Passed())
 RULES_CONFIG: Final = f"{CONFIG}/rules/sgconfig.yml"
 RULES_CORE_CONFIG: Final = f"{CONFIG}/rules-core/sgconfig.yml"
 
@@ -281,8 +282,7 @@ def uninstalled(context: Context, *, program: str) -> Verdict:
         pins=context.pins,
     )
     return Verdict(
-        status="skipped",
-        reason=Reason(text=f"{program} not installed", fix=fix),
+        status=Skipped(reason=Reason(text=f"{program} not installed", fix=fix))
     )
 
 
@@ -550,7 +550,7 @@ def linted(context: Context, *, selected: Sequence[str]) -> Verdict:
     return outcome_of(
         context,
         check="lint",
-        checked=Verdict(status="passed", findings=found),
+        checked=Verdict(status=Passed(), findings=found),
         selected=selected,
         completed=status == 0,
     )
@@ -565,7 +565,7 @@ def batch_failed(
     undocumented: Sequence[str] = (),
 ) -> Verdict:
     return Verdict(
-        status="failed",
+        status=Failed(),
         findings=checked.findings,
         passed=credited(
             context,
@@ -585,7 +585,7 @@ def outcome_of(
     selected: Sequence[str],
     completed: bool,
 ) -> Verdict:
-    if completed and checked.status == "passed":
+    if completed and isinstance(checked.status, Passed):
         return checked
     return batch_failed(
         context, check=check, checked=checked, selected=selected
@@ -599,7 +599,7 @@ def targeted(log: str, *, status: int) -> Verdict | None:
     with Path(log).open("ab") as written:
         _ = written.write(f"{fix}\n".encode())
     missing = f"the {CORE_TARGET} target {UNINSTALLED}"
-    return Verdict(status="failed", reason=Reason(text=missing, fix=fix))
+    return Verdict(status=Failed(reason=Reason(text=missing, fix=fix)))
 
 
 def cored(
@@ -761,7 +761,7 @@ def apis(
         return outcome_of(
             context,
             check="api",
-            checked=Verdict(status="failed"),
+            checked=Verdict(status=Failed()),
             selected=selected,
             completed=False,
         )
@@ -785,7 +785,7 @@ def api_outcome(
     selected: Sequence[str],
     undocumented: Sequence[str],
 ) -> Verdict:
-    if not undocumented and checked.status == "passed":
+    if not undocumented and isinstance(checked.status, Passed):
         return checked
     return batch_failed(
         context,
@@ -844,7 +844,7 @@ def listed_flaky(
             log=log_of(context, name=check),
             env=environment(context),
         ):
-            return Verdict(status="failed")
+            return Verdict(status=Failed())
     return ruled(
         context,
         check=check,
@@ -905,7 +905,7 @@ def unpassed(
     if not status:
         return None
     return Verdict(
-        status="failed",
+        status=Failed(),
         findings=run.findings,
         passed=credited(context, check=check, selected=selected),
     )
@@ -1018,9 +1018,7 @@ def doctests(context: Context) -> FrozenList[Unit]:
 
 def unstarted(log: str) -> Verdict:
     *_, error = ("", *logged_text(log).splitlines())
-    return Verdict(
-        status="failed", reason=Reason(text=error) if error else None
-    )
+    return Verdict(status=Failed(reason=Reason(text=error) if error else None))
 
 
 def mutation_options(context: Context) -> FrozenList[str]:
@@ -1134,7 +1132,7 @@ def unused_dependencies(context: Context, **_: Unpack[Selected]) -> Verdict:
     status = appended(context, argv=(*cargo_of(context), "machete"), log=log)
     if status == NOT_STARTED:
         return unstarted(log)
-    return Verdict(status="passed" if status == 0 else "failed")
+    return Verdict(status=Passed() if status == 0 else Failed())
 
 
 def releases(context: Context) -> FrozenList[Unit]:

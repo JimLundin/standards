@@ -3,7 +3,7 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.values import Finding, Verdict
+from checks.base.values import Failed, Finding, Passed, Verdict
 from checks.runtime.markup import decode_xml
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import ok
@@ -421,9 +421,9 @@ def test_only_a_finished_analysis_has_findings() -> None:
         Finding(rule="box", message="x", path="crates/home/src/lib.rs", line=1),
     ))
     assert analysis_findings(None) is None
-    assert analysis_findings(Verdict(status="failed")) is None
-    assert analysis_findings(Verdict(status="passed")) == ()
-    assert analysis_findings(Verdict(status="failed", findings=found)) == found
+    assert analysis_findings(Verdict(status=Failed())) is None
+    assert analysis_findings(Verdict(status=Passed())) == ()
+    assert analysis_findings(Verdict(status=Failed(), findings=found)) == found
 
 
 def test_surviving_mutants_fail_only_the_package_that_owns_them() -> None:

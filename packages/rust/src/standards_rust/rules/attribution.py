@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import Malformed
 from checks.base.stale import STALE
-from checks.base.values import DRIVE, Finding, Verdict, normalized
+from checks.base.values import DRIVE, Finding, Passed, Verdict, normalized
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -233,7 +233,7 @@ def unfinished(statuses: Mapping[str, int]) -> FrozenList[str]:
 def analysis_findings(checked: Verdict | None) -> Sequence[Finding] | None:
     if checked is None:
         return None
-    finished = checked.status == "passed" or bool(checked.findings)
+    finished = isinstance(checked.status, Passed) or bool(checked.findings)
     return checked.findings if finished else None
 
 
