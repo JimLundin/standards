@@ -1,5 +1,4 @@
 from functools import partial
-from os import defpath, devnull
 from sys import executable
 from typing import Final
 lazy from collections.abc import Sequence
@@ -7,6 +6,7 @@ lazy from pathlib import Path
 
 import pytest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_testkit.helpers import GIT
 from standards_testkit.runner import FakeLanguage, loadable
 from standards_testkit.shells import AT_PINS, cache_at, faked, shell
 from standards_testkit.worktrees import write
@@ -25,7 +25,6 @@ from checks.runtime.git import git
 from checks.runtime.process import SUBPROCESSES, run
 
 TIDY: Final = "tidy\n"
-GIT: Final = FrozenOrderedDict({"PATH": defpath, "GIT_CONFIG_GLOBAL": devnull})
 FORMAT: Final = Check(
     name="format",
     scope="project",

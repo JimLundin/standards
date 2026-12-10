@@ -1,4 +1,4 @@
-from os import defpath, devnull, fsdecode, fsencode
+from os import fsdecode, fsencode
 from pathlib import Path
 from typing import Final, final
 lazy from collections.abc import Sequence
@@ -11,7 +11,7 @@ from standards_runtime.collections import (
 )
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok
-from standards_testkit.helpers import NO_REPOSITORY, ok
+from standards_testkit.helpers import GIT, NO_REPOSITORY, ok
 
 from checks.base.git_index import (
     Entry,
@@ -26,14 +26,6 @@ from checks.runtime.git import scripts, snapshot, tracks_modes
 from checks.runtime.process import run, started
 lazy from checks.runtime.process import ProcessResult
 
-IDENTITY: Final = (
-    "-c",
-    "user.name=fixture",
-    "-c",
-    "user.email=fixture@example.com",
-    "-c",
-    "commit.gpgsign=false",
-)
 SCRIPT: Final = "#!/bin/sh\necho ran\n"
 GREP: Final = (
     "grep",
@@ -66,7 +58,7 @@ def shebangs(found: str) -> FrozenOrderedSet[str]:
 
 
 def attempt(directory: Path, *arguments: str) -> ProcessResult:
-    return run("git", "-C", str(directory), *IDENTITY, *arguments)
+    return run("git", "-C", str(directory), *arguments, env=GIT)
 
 
 def git(directory: Path, *arguments: str) -> str:
@@ -83,8 +75,7 @@ def output(
     directory: Path | str, *arguments: str, index: Path | None = None
 ) -> bytes:
     environment = FrozenOrderedDict({
-        "PATH": defpath,
-        "GIT_CONFIG_GLOBAL": devnull,
+        **GIT,
         **(
             FrozenOrderedDict({"GIT_INDEX_FILE": str(index)})
             if index

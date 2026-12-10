@@ -23,7 +23,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_testkit.helpers import STANDARDS, PartRun, entry, run_part
+from standards_testkit.helpers import GIT, STANDARDS, PartRun, entry, run_part
 lazy from checks.plan.results import CheckLine, Status
 
 TYPESCRIPT: Final = STANDARDS / "packages/typescript/config"
@@ -223,9 +223,7 @@ def checked(run: PartRun) -> Checked:
 
 
 def git(directory: Path, *arguments: str) -> str:
-    done = checks.runtime.git.git(
-        EMPTY_MAPPING, *arguments, directory=str(directory)
-    )
+    done = checks.runtime.git.git(GIT, *arguments, directory=str(directory))
     assert done.returncode == 0, done.stderr
     return done.stdout
 

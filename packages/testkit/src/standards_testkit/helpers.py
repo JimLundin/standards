@@ -1,6 +1,7 @@
 import os
 from dataclasses import replace
 from json import dumps
+from os import defpath, devnull
 from pathlib import Path
 from sys import executable
 from typing import Final, assert_never, final
@@ -29,11 +30,28 @@ lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.values import Outcome
 
 NO_ENVIRONMENT: Final = FrozenOrderedDict[str, str]()
+FIXTURE: Final = "fixture"
+FIXTURE_EMAIL: Final = "fixture@example.com"
 STANDARDS: Final = next(
     folder
     for folder in Path(__file__).resolve().parents
     if (folder / "tools.env").is_file()
 )
+
+
+def git_environment(path: str = defpath) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict({
+        "PATH": path,
+        "GIT_CONFIG_GLOBAL": devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": FIXTURE,
+        "GIT_AUTHOR_EMAIL": FIXTURE_EMAIL,
+        "GIT_COMMITTER_NAME": FIXTURE,
+        "GIT_COMMITTER_EMAIL": FIXTURE_EMAIL,
+    })
+
+
+GIT: Final = git_environment()
 
 
 @final
@@ -73,6 +91,7 @@ def run_part(
             argv=FrozenList((executable, "-m", "checks", mode)),
             env=FrozenOrderedDict({
                 **os.environ,
+                **git_environment(os.environ.get("PATH", defpath)),
                 **(environment or EMPTY_MAPPING),
             }),
             cwd=str(project.parent),

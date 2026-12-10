@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 from standards_runtime.collections import FrozenOrderedDict
-from standards_testkit.helpers import entry, run_part
+from standards_testkit.helpers import entry, git_environment, run_part
 from standards_testkit.worktrees import write
 
 from checks.runtime.git import git
@@ -57,17 +57,11 @@ def verdict(
     project: Path, *, files: Mapping[str, str], path: str
 ) -> tuple[str, int]:
     write(project, files=files)
-    _ = git(
-        FrozenOrderedDict({"PATH": path}), "init", "-q", directory=str(project)
-    )
-    _ = git(
-        FrozenOrderedDict({"PATH": path}), "add", "-A", directory=str(project)
-    )
+    environment = git_environment(path)
+    _ = git(environment, "init", "-q", directory=str(project))
+    _ = git(environment, "add", "-A", directory=str(project))
     run = run_part(
-        "python",
-        "workflows",
-        project=project,
-        environment=FrozenOrderedDict({"PATH": path}),
+        "python", "workflows", project=project, environment=environment
     )
     (result,) = run.checks
     issues = f"\n{run.log('workflows')}".count("\n.github/workflows/")
