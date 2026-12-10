@@ -27,17 +27,6 @@ valid:
         side: float | None = None
 invalid:
   - |
-    from typing import Optional
-
-    from standards_runtime.records import record
-
-
-    @record
-    class Shape:
-        kind: str
-        radius: Optional[float] = None
-        side: Optional[float] = None
-  - |
     from standards_runtime.records import record
 
 
@@ -47,8 +36,6 @@ invalid:
         radius: float | None = None
         side: None | float = None
   - |
-    from typing import Optional
-
     from standards_runtime.records import record
 
 
@@ -57,4 +44,4 @@ invalid:
         kind: str
         name: str
         radius: float | None
-        side: Optional[float] = None
+        side: float | None = None

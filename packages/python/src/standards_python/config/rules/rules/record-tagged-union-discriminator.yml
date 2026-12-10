@@ -1,28 +1,23 @@
 id: record-tagged-union-discriminator
 language: python
 severity: error
-message: "@record with `kind: str` + multiple Optional fields - model as distinct types or a Literal discriminator"
+message: "@record with `kind: str` + several `X | None` fields - model as distinct types or a Literal discriminator"
 metadata:
   category: banned
 utils:
-  optional-type:
+  nullable-type:
     kind: type
     has:
+      kind: binary_operator
+      has: { field: operator, regex: "^[|]$" }
       any:
-        - kind: generic_type
-          has: { kind: identifier, regex: "^Optional$" }
-        - kind: subscript
-          has: { field: value, regex: "^(typing[.])?Optional$" }
-        - kind: binary_operator
-          has: { field: operator, regex: "^[|]$" }
-          any:
-            - has: { field: left, kind: none }
-            - has: { field: right, kind: none }
-  optional-field:
+        - has: { field: left, kind: none }
+        - has: { field: right, kind: none }
+  nullable-field:
     kind: expression_statement
     has:
       kind: assignment
-      has: { field: type, matches: optional-type }
+      has: { field: type, matches: nullable-type }
   discriminator:
     kind: expression_statement
     has:
@@ -43,5 +38,5 @@ rule:
     all:
       - has: { matches: discriminator }
       - has:
-          matches: optional-field
-          follows: { matches: optional-field, stopBy: end }
+          matches: nullable-field
+          follows: { matches: nullable-field, stopBy: end }

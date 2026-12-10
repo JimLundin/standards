@@ -21,7 +21,4 @@ rule:
 constraints:
   C:
     not:
-      any:
-      - regex: "^Union$"
-      - regex: "^Optional$"
-      - regex: "^Callable$"
+      regex: "^Callable$"
