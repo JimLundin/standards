@@ -7,8 +7,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
 
 from standards_rust.rules.rust_layers import UNLISTED, Layers
-from tests.texts import layered
-from tests.texts import layers_run as run
+from tests.texts import layered, layers_run
 
 CORELESS: Final = (
     "has binaries but no no_std library to hold the pure core; fix: add a"
@@ -25,7 +24,10 @@ def package(
         "id": f"path+file:///C:/work/{name}#0.1.0",
         "manifest_path": f"C:\\work\\{name}\\Cargo.toml",
         "targets": FrozenList((
-            FrozenOrderedDict({"kind": FrozenList(kinds)}),
+            FrozenOrderedDict({
+                "kind": FrozenList(kinds),
+                "src_path": f"C:\\work\\{name}\\src\\lib.rs",
+            }),
         )),
         "metadata": FrozenOrderedDict({
             "standards": FrozenOrderedDict({"layer": layer})
@@ -43,7 +45,7 @@ def metadata(*packages: Mapping[str, object]) -> str:
 
 
 def core_libraries(*packages: Mapping[str, object]) -> Outcome:
-    outcome = run(metadata(*packages))
+    outcome = layers_run(metadata(*packages))
     assert_lines_name_the_fix(outcome.lines if outcome.status else ())
     return outcome
 

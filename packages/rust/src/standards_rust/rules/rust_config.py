@@ -1,11 +1,16 @@
 from collections.abc import Mapping, Sequence
 from json import dumps
-from typing import Final, Literal, NotRequired, TypedDict, final
+from typing import Final, Literal, NotRequired, TypedDict
 
 from checks.base.exceptions import FLAKY
-from checks.base.schema import EMPTY_MAPPING, JsonValue, Schema, TomlValue
+from checks.base.schema import (
+    EMPTY_MAPPING,
+    JsonValue,
+    Malformed,
+    Schema,
+    TomlValue,
+)
 from standards_runtime.collections import FrozenList
-from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Exceptions
 
@@ -165,15 +170,12 @@ def cargo_lints(manifest: CargoManifest) -> CargoLints:
     return workspace.get("lints", CargoLints())
 
 
-@final
-@record
-class UncountedCases:
-    @property
-    def message(self) -> str:
-        return "env.PROPTEST_CASES must be a non-negative integer"
+UNCOUNTED: Final = Malformed(
+    message="env.PROPTEST_CASES must be a non-negative integer"
+)
 
 
-def proptest_cases(config: CargoConfig) -> Result[int | None, UncountedCases]:
+def proptest_cases(config: CargoConfig) -> Result[int | None, Malformed]:
     env = config.get("env", CargoEnv())
     setting = env.get("PROPTEST_CASES")
     match setting.get("value") if isinstance(setting, Mapping) else setting:
@@ -184,7 +186,7 @@ def proptest_cases(config: CargoConfig) -> Result[int | None, UncountedCases]:
         case str() as cases if cases.isdecimal():
             return Ok(value=int(cases))
         case _:
-            return Err(error=UncountedCases())
+            return Err(error=UNCOUNTED)
 
 
 def nextest_retries(config: NextestConfig) -> bool:

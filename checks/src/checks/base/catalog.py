@@ -1,6 +1,6 @@
+import re
 from pathlib import PurePosixPath
 from re import DOTALL, Pattern
-from re import compile as regex
 from typing import Final, Protocol, TypedDict, Unpack, final
 lazy from collections.abc import Container, Sequence
 
@@ -31,11 +31,11 @@ from checks.base.package_json import MANIFEST
 from checks.base.sides import language_of
 from checks.base.values import matches
 
-WORKFLOWS: Final = regex(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
-DRIFT: Final = regex(r"drift:.*", DOTALL)
+WORKFLOWS: Final = re.compile(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
+DRIFT: Final = re.compile(r"drift:.*", DOTALL)
 UNPATHED: Final = FrozenOrderedSet(("drift", FLAKY))
 NAMING: Final = FrozenOrderedSet((RULES, UNUSED))
-KNIP_PATTERN: Final = regex(r"[*+\\(|{^$]")
+KNIP_PATTERN: Final = re.compile(r"[*+\\(|{^$]")
 
 
 @final
@@ -195,19 +195,55 @@ def names_problem(
             "names items, but only ast-grep rules and `unused` name the item"
             " of a finding; fix: remove `names`"
         )
-    typescript = next(
-        (file for file in matched if language_of(file) == "typescript"), None
+    other = next(
+        (
+            file
+            for file in matched
+            if language_of(file) == "typescript"
+            or PurePosixPath(file).name == MANIFEST
+        ),
+        None,
     )
-    if entry.rule == UNUSED and typescript is not None:
+    if entry.rule == UNUSED and other is not None:
         return (
-            "names items, which `unused` reads only in Python files and one"
-            f" package.json, and its path covers `{typescript}`; fix: narrow"
-            " the path to Python files or one package.json, or remove `names`"
+            "names items, which `unused` reads only in Python files, and its"
+            f" path covers `{other}`; fix: narrow the path to Python files, or"
+            " remove `names`"
         )
-    manifests = FrozenList(
-        file for file in matched if PurePosixPath(file).name == MANIFEST
+    return ""
+
+
+def manifest_problem(entry: ExceptionEntry, *, matched: Sequence[str]) -> str:
+    if not (entry.binaries or entry.dependencies):
+        return ""
+    if entry.rule != UNUSED:
+        return (
+            "lists binaries or dependencies, which only `unused` reads; fix:"
+            " remove `binaries` and `dependencies`"
+        )
+    if FrozenList(matched) != (entry.path,) or (
+        PurePosixPath(entry.path).name != MANIFEST
+    ):
+        covered = ", ".join(f"`{file}`" for file in matched)
+        return (
+            "lists a package.json's binaries and dependencies, which knip"
+            f" ignores in one workspace, and its path covers {covered}; fix:"
+            " point the path at one package.json"
+        )
+    pattern = next(
+        (
+            name
+            for name in (*entry.binaries, *entry.dependencies)
+            if KNIP_PATTERN.search(name)
+        ),
+        None,
     )
-    return manifest_names(entry, manifests=manifests) if manifests else ""
+    if pattern is not None:
+        return (
+            f"lists `{pattern}`, which knip reads as a pattern; fix: name the"
+            " binary or dependency exactly"
+        )
+    return ""
 
 
 def invalidity(
@@ -231,29 +267,12 @@ def invalidity(
         )
     if problem := names_problem(entry, rule_kind=rule_kind, matched=matched):
         return problem
+    if problem := manifest_problem(entry, matched=matched):
+        return problem
     if rule_kind == "attribute" and not any(
         (file, entry.rule) in attributes for file in matched
     ):
         return "no matching #[expect] attribute; fix: remove the entry"
-    return ""
-
-
-def manifest_names(entry: ExceptionEntry, *, manifests: Sequence[str]) -> str:
-    if manifests != (entry.path,):
-        covered = ", ".join(f"`{file}`" for file in manifests)
-        return (
-            "names a package.json's binaries and dependencies, which knip"
-            f" ignores in one workspace, and its path covers {covered}; fix:"
-            " point the path at one package.json"
-        )
-    pattern = next(
-        (name for name in entry.names if KNIP_PATTERN.search(name)), None
-    )
-    if pattern is not None:
-        return (
-            f"names `{pattern}`, which knip reads as a pattern; fix: name the"
-            " binary or dependency exactly"
-        )
     return ""
 
 

@@ -7,16 +7,16 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.results import Ok
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import PINS
-from standards_testkit.helpers import load_suites as load
+from standards_testkit.helpers import NO_REPOSITORY, PINS, load_suites
 from standards_testkit.keyed import NO_SUITES, TRUE
 
+import checks.plan.keys
 from checks.base.git_index import Entry, Snapshot
 from checks.base.values import Failed, Finding, Passed, Reason, Skipped, Verdict
 from checks.plan.declaration import Command, Context, Probe, Sources, Unit
 from checks.plan.keys import Facts
-from checks.plan.keys import keys as derive
 from checks.plan.results import Kind, Status, UnitLine, unit_line
 from checks.plan.selection import (
     Passes,
@@ -41,14 +41,14 @@ CONTEXT: Final = Context(
     project="/project",
     standards="/standards",
     pins=PINS,
-    snapshot=None,
+    snapshot=NO_REPOSITORY,
     logs="/logs",
 )
 HERE: Final = Context(
     project="/here",
     standards="/standards",
     pins=PINS,
-    snapshot=None,
+    snapshot=NO_REPOSITORY,
     logs="/logs",
 )
 
@@ -580,18 +580,22 @@ def test_planning_reads_the_keys_and_suites_the_gate_derives() -> None:
         exceptions=None,
     )
     declared = (unit("format"), unit("lint"))
-    keys_found = derive(
+    keys_found = checks.plan.keys.keys(
         facts,
-        context=replace(CONTEXT, snapshot=snapshot),
+        context=replace(CONTEXT, snapshot=Ok(value=snapshot)),
         declared=declared,
-        suites=load(CHECKS_TOML, language="python", packages=FrozenList()),
+        suites=load_suites(
+            CHECKS_TOML, language="python", packages=FrozenList()
+        ),
     )
     assert not keys_found.errors
     keys = keys_found.keys
     within = Project(
         language="python",
         members=FrozenList(),
-        suites=load(CHECKS_TOML, language="python", packages=FrozenList()),
+        suites=load_suites(
+            CHECKS_TOML, language="python", packages=FrozenList()
+        ),
         context=CONTEXT,
     )
     lint, scrub = (keys.get(("lint", ".")), keys.get(("suite", "scrub")))

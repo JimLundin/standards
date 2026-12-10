@@ -4,7 +4,6 @@ from argparse import ArgumentParser
 from dataclasses import replace
 from functools import partial
 from importlib.metadata import entry_points
-from json import dumps
 from pathlib import Path
 from tempfile import mkdtemp
 from time import monotonic
@@ -12,16 +11,15 @@ from typing import Final, Literal, Protocol, final
 lazy from collections.abc import Callable, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result
 
+import checks.plan.parts
 from checks.base.schema import Malformed
 from checks.base.values import Passed, reason_of, status_name
 from checks.plan.parts import PartDocument, failures
-from checks.plan.parts import load as load_parts
 from checks.plan.selection import Selection, stages_of
 from checks.plan.suites import SUITES
-from checks.runtime.decoder import decode_json, decode_toml, optional
+from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.fixing import fixes
 from checks.runtime.forks import UNFINISHED, concurrently
 from checks.runtime.keying import warmed
@@ -35,8 +33,7 @@ from checks.runtime.pins import (
     unpinned,
 )
 from checks.runtime.process import SUBPROCESSES
-from checks.runtime.runner import Host, Remote, synced
-from checks.runtime.runner import run as run_part
+from checks.runtime.runner import Host, Remote, run, synced
 from checks.runtime.shell import Shell
 lazy from checks.base.pins import Pins
 lazy from checks.plan.parts import Part, Parts
@@ -100,10 +97,10 @@ def unready(
     found: Package, *, shell: Shell, pins: Pins, project: str
 ) -> str | None:
     home = shell.home
-    tools = FrozenList((
-        *RUNTIME,
-        *found.tools(home.as_posix(), project=project),
-    ))
+    declared = found.tools(home.as_posix(), project=project)
+    if isinstance(declared, Err):
+        return declared.error.message
+    tools = FrozenList((*RUNTIME, *declared.value))
     return unpinned(
         replace(shell, folder=project), tools=tools, pins=pins, home=home
     ) or found.unready(home.as_posix(), pins=pins)
@@ -156,9 +153,7 @@ def launched(
     started = started_run(
         found, part=part, selection=selection, shell=shell, pins=pins
     )
-    return run_part(
-        started, host=host(shell, pins=pins), unfetched=shell.unfetched
-    )
+    return run(started, host=host(shell, pins=pins), unfetched=shell.unfetched)
 
 
 def package_at(part: Part, *, shell: Shell) -> Package | None:
@@ -243,7 +238,7 @@ def fixed(shell: Shell, *, given: Sequence[str]) -> int:
 def read_parts(shell: Shell) -> Parts | None:
     path = Path(shell.folder, SUITES)
     text = path.read_text(encoding="utf-8") if path.is_file() else None
-    found = load_parts(
+    found = checks.plan.parts.load(
         optional(decode_toml, text=text, schema=PartDocument),
         languages=FrozenList(shell.languages),
     )
@@ -421,23 +416,18 @@ def parser() -> ArgumentParser:
 
 
 @final
-@record
 class Commanded:
-    command: Verb
+    command: Verb = "verify"
     parts: Sequence[str] = ()
 
 
 def commanded(shell: Shell, *, given: Sequence[str]) -> int:
-    parsed = vars(parser().parse_args(given))
-    command = decode_json(dumps(parsed), schema=Commanded)
-    if isinstance(command, Err):
-        complain((f"checks: {command.error.message}",))
-        return 2
-    match command.value.command:
+    command = parser().parse_args(given, namespace=Commanded())
+    match command.command:
         case "fix":
-            return fixed(shell, given=command.value.parts)
+            return fixed(shell, given=command.parts)
         case mode:
-            return every(shell, mode=mode, given=command.value.parts)
+            return every(shell, mode=mode, given=command.parts)
 
 
 def main() -> int:

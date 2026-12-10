@@ -1,4 +1,4 @@
-from re import compile as regex
+import re
 from typing import Final, final
 lazy from collections.abc import Iterable, Mapping
 
@@ -10,7 +10,14 @@ from standards_runtime.collections import (
 )
 
 from checks.plan.declaration import Invocation
-from checks.runtime.git import IDENTITY, annotate, annotated, has_remote, top
+from checks.runtime.git import (
+    IDENTITY,
+    SWAP_PATIENCE,
+    annotate,
+    annotated,
+    has_remote,
+    top,
+)
 from checks.runtime.process import SUBPROCESSES
 lazy from checks.plan.declaration import Finished, Tools
 lazy from checks.runtime.git import Repository
@@ -21,8 +28,8 @@ REFSPEC: Final = f"+{REF}:{FETCHED}"
 UNION: Final = "cat_sort_uniq"
 PUSH_ATTEMPTS: Final = 3
 REF_ABSENT: Final = 2
-KEY: Final = regex(r"[0-9a-fA-F]{40}")
-USERINFO: Final = regex(r"(?<=://)[^/\s]+@")
+KEY: Final = re.compile(r"[0-9a-fA-F]{40}")
+USERINFO: Final = re.compile(r"(?<=://)[^/\s]+@")
 
 
 @final
@@ -81,13 +88,18 @@ def described(repo: Repository, *, key: str) -> str:
 
 
 def record(
-    repo: Repository, *, passes: Iterable[tuple[str, str]]
+    repo: Repository,
+    *,
+    passes: Iterable[tuple[str, str]],
+    patience: float = SWAP_PATIENCE,
 ) -> FrozenList[str]:
     return FrozenList(
         key
         for key, message in passes
         if KEY.fullmatch(key)
-        and annotate(repo, ref=REF, key=key, message=f"{message}\n")
+        and annotate(
+            repo, ref=REF, key=key, message=f"{message}\n", patience=patience
+        )
     )
 
 

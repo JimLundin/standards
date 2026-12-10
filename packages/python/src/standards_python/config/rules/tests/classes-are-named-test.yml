@@ -21,6 +21,11 @@ valid:
 
     def described(value):
         return types.SimpleNamespace(kind=type(value))
+  - |
+    from dataclasses import fields
+
+    def names(record):
+        return [field.name for field in fields(record)]
 invalid:
   - |
     class Held:
@@ -52,3 +57,13 @@ invalid:
 
     def loader():
         return new_class("CoreLoader", (Base,))
+  - |
+    from dataclasses import make_dataclass
+
+    def point():
+        return make_dataclass("Point", ["across"])
+  - |
+    import dataclasses
+
+    def point():
+        return dataclasses.make_dataclass("Point", [("across", int)], frozen=True)

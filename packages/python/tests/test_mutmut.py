@@ -4,9 +4,9 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from checks.base import values
 from checks.base.mutation import Tally
 from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import Finding as Reported
 from checks.base.values import Outcome
 from checks.runtime.decoder import decode_json
 from standards_runtime.collections import (
@@ -288,7 +288,7 @@ def test_an_excepted_module_passes_and_still_lists_its_survivors() -> None:
         "app.core.z__mutmut_3: survived",
     )
     _, found = outcome.findings
-    assert found == Reported(
+    assert found == values.Finding(
         rule="mutation",
         message="app.core.z__mutmut_3: survived",
         path="src/app/core.py",
@@ -330,7 +330,9 @@ def test_an_unchecked_mutant_fails_its_module() -> None:
     outcome = mutmut_outcome(judged)
     assert outcome.status == 1
     assert outcome.findings == (
-        Reported(rule="mutation", message=f"{KEY}: not checked", path=path),
+        values.Finding(
+            rule="mutation", message=f"{KEY}: not checked", path=path
+        ),
     )
     assert passing_modules(judged, modules=(path,)) == ()
 
@@ -344,7 +346,7 @@ def test_mutmut_findings_name_the_file_mutmut_mutated() -> None:
     })
     outcome = filter_mutmut(mutmut_run("", texts), (path,), load(None))
     assert outcome.findings == (
-        Reported(
+        values.Finding(
             rule="mutation", message="pkg.main.x__mutmut_1: survived", path=path
         ),
     )
@@ -376,10 +378,10 @@ def test_an_exception_is_stale_once_its_module_reaches_the_score() -> None:
     *_, line = stale.lines
     assert line.startswith(f"exceptions.toml ({path}, mutation):")
     assert stale.findings == (
-        Reported(
+        values.Finding(
             rule="mutation", message="pkg.main.x__mutmut_5: survived", path=path
         ),
-        Reported(rule="mutation", message=line, path="exceptions.toml"),
+        values.Finding(rule="mutation", message=line, path="exceptions.toml"),
     )
     assert (
         mutated(FrozenOrderedDict({"pkg.main.x__mutmut_1": None})).status == 0

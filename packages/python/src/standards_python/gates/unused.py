@@ -1,14 +1,12 @@
+import re
+from ast import Name, Store, parse, walk
 from importlib import import_module
+from inspect import getmembers
 from pathlib import Path
 from pkgutil import get_data
+from re import IGNORECASE
 from typing import Final, Protocol, final, runtime_checkable
-lazy from collections.abc import (
-    Callable,
-    Container,
-    Mapping,
-    MutableMapping,
-    Sequence,
-)
+lazy from collections.abc import Container, Mapping, Sequence
 
 from checks.base.sides import side_of
 from checks.base.values import Outcome, normalized, posix
@@ -27,21 +25,19 @@ from standards_python.rules.vulture import Swept, swept_outcome, vulture_paths
 
 class Item(Protocol):
     @property
-    def typ(self) -> str: ...
-
-    @property
     def name(self) -> str: ...
 
     @property
     def confidence(self) -> int: ...
 
     @property
+    def message(self) -> str: ...
+
+    @property
     def filename(self) -> Path: ...
 
     @property
     def first_lineno(self) -> int: ...
-
-    def get_report(self) -> str: ...
 
 
 @runtime_checkable
@@ -52,75 +48,86 @@ class Scan(Protocol):
     @property
     def defined_imports(self) -> list[Item]: ...
 
+    @property
+    def used_names(self) -> Container[str]: ...
+
     def scan(self, code: str, filename: Path) -> None: ...
 
     def get_unused_code(self) -> list[Item]: ...
 
 
-def namespace(module: str) -> MutableMapping[str, object]:
-    return vars(import_module(module))
-
-
-CORE: Final = namespace("vulture.core")
-NOQA: Final = namespace("vulture.noqa")
-
-
-def hook(name: str) -> object:
-    match CORE.get(name):
+def public(name: str) -> object:
+    found = FrozenOrderedDict[str, object](getmembers(import_module("vulture")))
+    match found.get(name):
         case None:
-            message = f"vulture.core has no {name}"
+            message = f"vulture has no {name}"
             raise ImportError(message)
-        case found:
-            return found
+        case value:
+            return value
 
 
-IGNORED: Final = hook("_ignore_variable")
-VULTURE: Final = hook("Vulture")
-ARGUMENT_CONFIDENCE: Final = 100
+VULTURE: Final = public("Vulture")
+VARIABLE_CONFIDENCE: Final = 60
+PACKAGE: Final = "__init__.py"
+NOQA: Final = re.compile(r"# noqa", IGNORECASE)
+
+
+@final
+@record
+class Unused:
+    path: str
+    line: int
+    name: str
+    message: str
+    confidence: int
 
 
 def private(name: str) -> bool:
     return name.startswith("_") and not name.startswith("__") and name != "_"
 
 
-def ignored_variable(name: str, *, filename: Path) -> bool:
-    return (
-        callable(IGNORED)
-        and IGNORED(filename, name) is True
-        and not private(name)
-    )
+def neutral_path(index: int, *, path: str) -> Path:
+    module = PACKAGE if Path(path).name == PACKAGE else "module.py"
+    return Path("/", str(index), module)
 
 
-def no_test_file(_: Path) -> bool:
-    return False
+def stores_private(node: Name) -> bool:
+    return isinstance(node.ctx, Store) and private(node.id)
 
 
-def no_noqa(*_: object) -> bool:
-    return False
-
-
-def unused_argument(item: Item) -> bool:
-    return (
-        item.typ == "variable"
-        and item.confidence == ARGUMENT_CONFIDENCE
-        and private(item.name)
+def private_variables(path: str, *, text: str) -> FrozenList[Unused]:
+    return FrozenList(
+        Unused(
+            path=path,
+            line=node.lineno,
+            name=node.id,
+            message=f"unused variable '{node.id}'",
+            confidence=VARIABLE_CONFIDENCE,
+        )
+        for node in walk(parse(text))
+        if isinstance(node, Name) and stores_private(node)
     )
 
 
 def kept(
-    item: Item,
+    item: Unused,
     *,
     reported: Container[str],
     entered: Container[tuple[str, str]],
     fields: Container[KeyedField],
 ) -> bool:
-    found = normalized(str(item.filename))
     return (
-        found in reported
-        and (found, item.name) not in entered
-        and KeyedField(path=found, line=item.first_lineno, name=item.name)
+        item.path in reported
+        and (item.path, item.name) not in entered
+        and KeyedField(path=item.path, line=item.line, name=item.name)
         not in fields
-        and not unused_argument(item)
+    )
+
+
+def report(item: Unused) -> str:
+    return (
+        f"{item.path}:{item.line}: {item.message}"
+        f" ({item.confidence}% confidence)"
     )
 
 
@@ -143,10 +150,46 @@ def whitelisted(scan: Scan) -> None:
             scan.scan(data.decode("utf-8"), filename=path)
 
 
+def unsuppressed(text: str) -> str:
+    return NOQA.sub("#-noqa", text)
+
+
 def scanned_all(scan: Scan, *, sources: Mapping[str, str]) -> None:
-    for path, text in sources.items():
-        scan.scan(text, filename=Path(path))
+    for index, (path, text) in enumerate(sources.items()):
+        scan.scan(unsuppressed(text), filename=neutral_path(index, path=path))
     whitelisted(scan)
+
+
+def unused_code(
+    scan: Scan, *, sources: Mapping[str, str]
+) -> FrozenList[Unused]:
+    paths = FrozenOrderedDict(
+        (neutral_path(index, path=path), path)
+        for index, path in enumerate(sources)
+    )
+    scanned = FrozenList(
+        Unused(
+            path=path,
+            line=item.first_lineno,
+            name=item.name,
+            message=item.message,
+            confidence=item.confidence,
+        )
+        for item in scan.get_unused_code()
+        if (path := paths.get(item.filename)) is not None
+    )
+    hidden = FrozenList(
+        variable
+        for path, text in sources.items()
+        for variable in private_variables(path, text=text)
+        if variable.name not in scan.used_names
+    )
+    return FrozenList(
+        sorted(
+            FrozenOrderedSet((*scanned, *hidden)),
+            key=lambda item: (item.path.lower(), item.line),
+        )
+    )
 
 
 def sided(paths: Sequence[str], *, side: Side) -> FrozenList[str]:
@@ -165,11 +208,6 @@ def read_from(
     )
 
 
-def hooked(*, ignore_variable: Callable[[Path, str], bool]) -> None:
-    CORE.update(_is_test_file=no_test_file, _ignore_variable=ignore_variable)
-    NOQA.update(ignore_line=no_noqa)
-
-
 def findings(
     side: Side,
     *,
@@ -178,11 +216,6 @@ def findings(
     callers: Sequence[str] = (),
     loaded: Sequence[tuple[str, str]] = (),
 ) -> FrozenList[str] | None:
-    hooked(
-        ignore_variable=lambda filename, name: ignored_variable(
-            name, filename=filename
-        )
-    )
     scan = scanner()
     if scan is None:
         return None
@@ -197,8 +230,8 @@ def findings(
         (normalized(path), name) for path, name in loaded
     )
     return FrozenList(
-        item.get_report()
-        for item in scan.get_unused_code()
+        report(item)
+        for item in unused_code(scan, sources=scanned)
         if kept(item, reported=reported, entered=entered, fields=fields)
     )
 

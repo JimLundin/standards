@@ -30,7 +30,6 @@ from checks.base.schema import (
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, optional
 from checks.runtime.schemas import KINDS, decode
-from checks.runtime.schemas import decoded as decoded_records
 from tests.texts import known, staged
 lazy from checks.base.schema import Records
 
@@ -86,7 +85,7 @@ def test_records_keep_what_is_known_and_add_what_is_wanted() -> None:
     first = Wanted(schema=JSON_TABLE, text=TABLE)
     stale: Records = FrozenOrderedDict({first: KEPT})
     second = Wanted(schema=JSON_TABLE, text="[1]")
-    records = decoded_records(
+    records = schemas.decoded(
         KINDS, wanted=FrozenList((first, second)), held=stale
     )
     assert records == FrozenOrderedDict({

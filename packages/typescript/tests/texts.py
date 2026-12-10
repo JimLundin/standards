@@ -12,16 +12,16 @@ lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository.policy import Policy
 
-from standards_typescript.gates import typescript as typescript_gate
-from standards_typescript.rules import knip as knip_rule
+from standards_typescript.gates import typescript
 from standards_typescript.rules import (
     reports,
     tool_config,
+    tool_output,
     typescript_layers,
     typescript_mutation,
     typescript_stale,
 )
-from standards_typescript.rules import tool_output as typescript_output
+from standards_typescript.rules.knip import KnipSetup, run, wanted
 from standards_typescript.rules.reports import VitestReport
 from standards_typescript.rules.tool_config import (
     OxlintRead,
@@ -39,9 +39,9 @@ from standards_typescript.rules.typescript_stale import (
     LintRule,
 )
 
-KINDS: Final = typescript_gate.KINDS
-known: Final = typescript_gate.known
-staged: Final = typescript_gate.staged
+KINDS: Final = typescript.KINDS
+known: Final = typescript.known
+staged: Final = typescript.staged
 
 
 def refusal[T](found: Result[T, Malformed]) -> str:
@@ -88,13 +88,13 @@ def oxlint_read(texts: Mapping[str, str]) -> OxlintRead:
 
 
 def oxlint(text: str, status: int) -> Result[Outcome, Malformed]:
-    return typescript_output.oxlint(
+    return tool_output.oxlint(
         decode_json(text, schema=OxlintReport), status=status
     )
 
 
 def knip(text: str) -> Result[FrozenList[Finding], Malformed]:
-    return typescript_output.knip(decode_json(text, schema=KnipJson))
+    return tool_output.knip(decode_json(text, schema=KnipJson))
 
 
 def vitest_report(
@@ -112,13 +112,13 @@ def layers_of(
 
 
 def knip_run(
-    setup: knip_rule.KnipSetup, texts: Mapping[str, str], exceptions: Exceptions
+    setup: KnipSetup, texts: Mapping[str, str], exceptions: Exceptions
 ) -> Result[Outcome, Malformed]:
-    return knip_rule.run(
+    return run(
         setup,
         texts=texts,
         exceptions=exceptions,
-        records=staged(partial(knip_rule.wanted, texts)),
+        records=staged(partial(wanted, texts)),
     )
 
 
@@ -159,7 +159,7 @@ def stale_knip(
 
 
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
-    standard = typescript_gate.STANDARD_POLICY
+    standard = typescript.STANDARD_POLICY
     held = staged(
         partial(standard_wanted, asked, standard=standard, found=texts)
     )

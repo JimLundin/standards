@@ -2,6 +2,7 @@ from typing import Final
 
 import pytest
 from checks.base.ast_grep import Match
+from checks.base.items import UNNAMED
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.hook_bases import OWN_HOOK_BASE, from_own_package
@@ -19,6 +20,7 @@ def kept(imports: str, *, base: str, rule: str = OWN_HOOK_BASE) -> bool:
         column=len("class CsvExporter("),
         rule=rule,
         message="",
+        item=UNNAMED,
     )
     return bool(
         from_own_package(

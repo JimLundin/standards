@@ -1,7 +1,7 @@
 id: namespaces-are-declared
 language: python
 severity: error
-message: "a whole namespace, from `dir`, `locals`, `globals` or `__dict__`, or a class that answers for any name, hides which names the code depends on"
+message: "a whole namespace, from `dir`, `vars`, `locals`, `globals` or `__dict__`, or a class that answers for any name, hides which names the code depends on"
 note: "name each attribute the code reads, and declare each field the class holds"
 metadata:
   category: banned
@@ -11,7 +11,7 @@ rule:
       has:
         field: function
         kind: identifier
-        regex: "^(dir|locals|globals)$"
+        regex: "^(dir|vars|locals|globals)$"
     - kind: attribute
       has:
         field: attribute

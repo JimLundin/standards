@@ -82,7 +82,7 @@ def test_an_entry_without_names_may_cover_several_manifests() -> None:
         ("python", "flaky", ""),
         ("python", "std", "rules"),
         ("python", "drift:tool.ruff", "drift"),
-        ("python", "IMM002", "immutability"),
+        ("python", "IMM005", "immutability"),
         ("python", "IMM02", "ruff"),
         ("python", "PUR001", "purity"),
         ("python", "PUR001:attrs.x", "purity"),

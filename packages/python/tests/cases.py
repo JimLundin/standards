@@ -27,13 +27,13 @@ def counts(text: str) -> FrozenOrderedDict[str, int]:
 def report(text: str) -> str:
     return "".join(f"{word} {count}\\n" for word, count in counts(text).items())
 """
-MUTABLE_PARAMETER: Final = """
+UNORDERED_PARAMETER: Final = """
 
 
-def longest(found: list[str]) -> str:
+def longest(found: frozenset[str]) -> str:
     return max(found, key=len)
 """
-IMMUTABLE_PARAMETER: Final = """
+ORDERED_PARAMETER: Final = """
 
 
 def longest(found: FrozenList[str]) -> str:
@@ -332,15 +332,15 @@ def case(
 
 CASES: Final = FrozenList((
     case(
-        "IMM002",
+        "IMM005",
         "immutability",
-        FrozenOrderedDict({CORE: HEAD + MUTABLE_PARAMETER}),
-        Found(rule="IMM002", path=CORE, line=20),
+        FrozenOrderedDict({CORE: HEAD + UNORDERED_PARAMETER}),
+        Found(rule="IMM005", path=CORE, line=20),
     ),
     case(
-        "IMM002",
+        "IMM005",
         "immutability",
-        FrozenOrderedDict({CORE: HEAD + IMMUTABLE_PARAMETER}),
+        FrozenOrderedDict({CORE: HEAD + ORDERED_PARAMETER}),
     ),
     case(
         "PUR001:os",

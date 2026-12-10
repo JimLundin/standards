@@ -4,7 +4,7 @@ from checks.rules.repository.policy import is_source
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from tree_sitter import Node, Parser, Point
 
-from standards_rust.rules.drift import RUST as CONFIGURATION
+from standards_rust.rules import drift
 from standards_rust.rules.sources import (
     RUST,
     attribute_of,
@@ -29,7 +29,7 @@ def found(file: str, text: str) -> FrozenList[Comment]:
     ("file", "expected"), FrozenList((("a.rs", True), ("a.py", False)))
 )
 def test_is_source(file: str, *, expected: bool) -> None:
-    assert is_source(CONFIGURATION, file=file) is expected
+    assert is_source(drift.RUST, file=file) is expected
 
 
 def test_rust_strings_hold_no_comments() -> None:

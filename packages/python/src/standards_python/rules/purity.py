@@ -1,3 +1,4 @@
+import re
 from ast import (
     AST,
     AnnAssign,
@@ -17,11 +18,11 @@ from ast import (
     stmt,
     walk,
 )
-from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import Source, imported, source
+from checks.base.items import UNNAMED
 from checks.base.sides import side_of
 from checks.base.values import within
 from standards_runtime.collections import (
@@ -54,6 +55,7 @@ PURE_MODULES: Final = FrozenOrderedSet((
     "base64",
     "binascii",
     "bisect",
+    "builtins",
     "calendar",
     "cmath",
     "collections",
@@ -128,7 +130,7 @@ EFFECT_TYPES: Final = FrozenOrderedSet((
     "type",
 ))
 PORT_BASES: Final = FrozenOrderedSet(("ABC", "Protocol"))
-LAYER: Final = regex(r"[\w.]+")
+LAYER: Final = re.compile(r"[\w.]+")
 AWAIT_IN_THE_SHELL: Final = "make it a plain `def` and await in the shell"
 ONLY_DATA: Final = (
     "fix: take the plain values it would give, and keep it in the shell, or,"
@@ -234,6 +236,7 @@ def import_findings(
     typed = typing_only(tree)
     yield from (
         Finding(
+            item=UNNAMED,
             line=found.statement.lineno,
             column=found.statement.col_offset,
             code="PUR001",
@@ -373,6 +376,7 @@ def api_findings(
         )
         yield from (
             Finding(
+                item=UNNAMED,
                 line=given.node.lineno,
                 column=given.node.col_offset,
                 code="PUR003",
@@ -382,6 +386,7 @@ def api_findings(
         )
     yield from (
         Finding(
+            item=UNNAMED,
             line=node.lineno,
             column=node.col_offset,
             code="PUR003",

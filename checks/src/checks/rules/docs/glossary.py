@@ -1,9 +1,9 @@
+import re
 from contextlib import closing
 from itertools import accumulate, islice, pairwise, takewhile
 from operator import attrgetter
 from pathlib import PurePosixPath
 from re import IGNORECASE, Pattern, escape
-from re import compile as regex
 from typing import Final, final
 from xml.parsers.expat import ErrorString
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
@@ -23,9 +23,9 @@ from checks.rules.docs.doc_links import (
 )
 lazy from checks.base.values import Outcome
 
-AVOID: Final = regex(r"^_Avoid_:[ \t]*(.*)$")
-TERM: Final = regex(r"^\*\*(.+?)\*\*:\s*")
-QUALIFIER: Final = regex(r"^(?:as|which)\s", IGNORECASE)
+AVOID: Final = re.compile(r"^_Avoid_:[ \t]*(.*)$")
+TERM: Final = re.compile(r"^\*\*(.+?)\*\*:\s*")
+QUALIFIER: Final = re.compile(r"^(?:as|which)\s", IGNORECASE)
 SVG_LABELS: Final = FrozenOrderedSet(("text", "title", "desc"))
 AUTOLINK: Final = "autolink"
 
@@ -249,7 +249,7 @@ def svg_labels(source: str) -> FrozenList[Label]:
 
 def whole_phrase(phrase: str) -> Pattern[str]:
     words = r"\s+".join(escape(word) for word in phrase.split())
-    return regex(rf"(?<!\w){words}(?!\w)", IGNORECASE)
+    return re.compile(rf"(?<!\w){words}(?!\w)", IGNORECASE)
 
 
 @final

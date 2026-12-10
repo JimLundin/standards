@@ -19,7 +19,7 @@ from standards_testkit.gates import (
     recorded,
     shell,
 )
-from standards_testkit.helpers import NO_ENVIRONMENT, PINS, STANDARDS, ok
+from standards_testkit.helpers import NO_ENVIRONMENT, PINS, STANDARDS
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, write
 
@@ -45,7 +45,7 @@ def test_a_context_keeps_its_logs_beside_the_project_or_above_it(
         project=str(work),
         standards=str(STANDARDS),
         pins=PINS,
-        snapshot=ok(worktree(str(work))),
+        snapshot=worktree(str(work)),
         logs=str(tmp_path / "logs"),
     )
     (work / "part").mkdir()

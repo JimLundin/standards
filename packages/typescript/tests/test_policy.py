@@ -10,7 +10,7 @@ from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry, lines, load
 
 from standards_typescript.rules.drift import TYPESCRIPT
-from tests.texts import policy_run as run
+from tests.texts import policy_run
 
 STD: Final = "C:/standards"
 UNTRACKED: Final = (
@@ -25,7 +25,7 @@ def test_policy_rejects_an_oxlint_exception_for_no_tracked_file() -> None:
         "exceptions.toml": entry("src/a.ts", rule="lint/eslint/no-bitwise")
         + entry("gone/*.ts", rule="lint/typescript/no-floating-promises")
     })
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=TYPESCRIPT,
             standards=STD,
@@ -69,7 +69,7 @@ def test_policy_reports_drift_between_resolved_oxlint_configs() -> None:
         "/logs/project.json": '{"rules": {"no-bitwise": "warn"}}',
         "/logs/standard.json": '{"rules": {"no-bitwise": "deny"}}',
     })
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=TYPESCRIPT,
             standards=STD,
@@ -103,7 +103,7 @@ def test_policy_ignores_attributes_outside_rust() -> None:
         "exceptions.toml": entry("a.ts", rule="lint/style/noVar"),
         "a.ts": '#[expect(clippy::a, reason = "x")]\n',
     })
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=TYPESCRIPT, standards=STD, files=FrozenList(("a.ts",))
         ),
@@ -123,7 +123,7 @@ def knip_findings(config: object, exceptions: str = "") -> FrozenList[str]:
         "exceptions.toml": exceptions,
     })
     return lines(
-        run(
+        policy_run(
             Policy(
                 configuration=TYPESCRIPT,
                 standards=STD,
@@ -247,7 +247,7 @@ def test_a_pnpm_workspace_fails_exceptions_naming_it() -> None:
     texts = FrozenOrderedDict({"knip.json": "{}", "exceptions.toml": ""})
     files = (*KNIP_FILES, "pnpm-workspace.yaml")
     found = lines(
-        run(
+        policy_run(
             Policy(
                 configuration=TYPESCRIPT, standards=STD, files=FrozenList(files)
             ),
@@ -324,7 +324,7 @@ def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions() -> (
         "exceptions.toml": entry("src/*", rule="unused") + 'names = ["kept"]\n'
     })
     found = lines(
-        run(
+        policy_run(
             Policy(
                 configuration=TYPESCRIPT,
                 standards=STD,
@@ -341,12 +341,13 @@ def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions() -> (
 MANIFESTS: Final = ("package.json", "packages/web/package.json")
 
 
-def named_findings(path: str, names: str) -> FrozenList[str]:
+def listed_findings(path: str, binaries: str) -> FrozenList[str]:
     texts = FrozenOrderedDict({
-        "exceptions.toml": entry(path, rule="unused") + f"names = {names}\n"
+        "exceptions.toml": entry(path, rule="unused")
+        + f"binaries = {binaries}\n"
     })
     return lines(
-        run(
+        policy_run(
             Policy(
                 configuration=TYPESCRIPT,
                 standards=STD,
@@ -357,30 +358,48 @@ def named_findings(path: str, names: str) -> FrozenList[str]:
     )
 
 
-def test_a_named_unused_exception_on_one_package_json_passes_exceptions() -> (
-    None
-):
-    found = named_findings("packages/web/package.json", '["wasm-pack"]')
+def test_binaries_on_one_package_json_pass_exceptions() -> None:
+    found = listed_findings("packages/web/package.json", '["wasm-pack"]')
     assert found == ("All checks passed",)
 
 
-def test_a_named_unused_exception_on_a_package_json_pattern_fails() -> None:
-    found = named_findings("**/package.json", '["wasm-pack"]')
+def test_binaries_on_a_package_json_pattern_fail() -> None:
+    found = listed_findings("**/package.json", '["wasm-pack"]')
     first, *_ = found
     assert first == (
-        "exceptions.toml (**/package.json, unused): names a package.json's"
+        "exceptions.toml (**/package.json, unused): lists a package.json's"
         " binaries and dependencies, which knip ignores in one workspace,"
         " and its path covers `package.json`, `packages/web/package.json`;"
         " fix: point the path at one package.json"
     )
 
 
-def test_a_name_knip_would_read_as_a_pattern_fails_exceptions() -> None:
-    found = named_findings("package.json", '["wasm-*"]')
+def test_a_binary_knip_would_read_as_a_pattern_fails_exceptions() -> None:
+    found = listed_findings("package.json", '["wasm-*"]')
     first, *_ = found
     assert first == (
-        "exceptions.toml (package.json, unused): names `wasm-*`, which knip"
+        "exceptions.toml (package.json, unused): lists `wasm-*`, which knip"
         " reads as a pattern; fix: name the binary or dependency exactly"
+    )
+
+
+def test_names_on_a_package_json_fail_exceptions() -> None:
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("package.json", rule="unused")
+        + 'names = ["cargo"]\n'
+    })
+    first, *_ = lines(
+        policy_run(
+            Policy(
+                configuration=TYPESCRIPT,
+                standards=STD,
+                files=FrozenList(MANIFESTS),
+            ),
+            texts,
+        )
+    )
+    assert first.startswith(
+        "exceptions.toml (package.json, unused): names items"
     )
 
 
@@ -389,7 +408,7 @@ def test_a_tracked_file_git_ignores_fails_exceptions_naming_it() -> None:
     policy = Policy(
         configuration=TYPESCRIPT, standards=STD, files=files, ignored=files
     )
-    outcome = run(
+    outcome = policy_run(
         policy, FrozenOrderedDict({"src/dead.ts": "export const a = 1;\n"})
     )
     assert lines(outcome) == (
@@ -425,7 +444,7 @@ def test_a_drift_exception_no_longer_allows_a_pnpm_workspace() -> None:
     })
     files = (*KNIP_FILES, "pnpm-workspace.yaml")
     found = lines(
-        run(
+        policy_run(
             Policy(
                 configuration=TYPESCRIPT, standards=STD, files=FrozenList(files)
             ),
@@ -441,7 +460,7 @@ def test_a_drift_exception_no_longer_allows_a_pnpm_workspace() -> None:
 
 @pytest.mark.parametrize("rule", FrozenList(("comment", "record-format")))
 def test_clean_source_reports_its_stale_policy_exception(rule: str) -> None:
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=TYPESCRIPT, standards=STD, files=FrozenList(("a.ts",))
         ),

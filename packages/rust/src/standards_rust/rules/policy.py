@@ -1,8 +1,9 @@
-from re import compile as regex
+import re
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from checks.base.exceptions import UNNAMED, Exceptions, Issue
+from checks.base.exceptions import Exceptions, Issue
+from checks.base.items import UNNAMED
 from checks.base.values import matches
 from checks.rules.repository.comment_rule import blocks, file_issues, reshaped
 from checks.rules.repository.record_formats import (
@@ -32,8 +33,8 @@ from standards_rust.rules.sources import (
 from standards_rust.rules.use_paths import rust_imports
 lazy from standards_rust.rules.sources import SyntaxNode
 
-SAFETY: Final = regex(r"(?://|/\*)\s*SAFETY:")
-SUPPRESSING: Final = regex(r"\b(allow|expect|skip)\b")
+SAFETY: Final = re.compile(r"(?://|/\*)\s*SAFETY:")
+SUPPRESSING: Final = re.compile(r"\b(allow|expect|skip)\b")
 FORBIDDEN_ATTRIBUTES: Final = FrozenOrderedSet((
     "allow",
     "mutants::skip",
@@ -225,7 +226,7 @@ def attribute_issue(
                 ),
             )
             for lint in attribute_lints(arguments)
-            if not exceptions.covers(lint, path=file, name=UNNAMED)
+            if not exceptions.covers(lint, path=file, item=UNNAMED)
         )
     elif name in FORBIDDEN_ATTRIBUTES or (
         name == "cfg_attr" and SUPPRESSING.search(arguments)

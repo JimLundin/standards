@@ -2,7 +2,7 @@
   "outputs": {
     "knip-tests.hints.json": {
       "status": 0,
-      "text": "[{\"identifier\":\"wasm-pack\",\"type\":\"ignoreDependencies\",\"workspace\":\".\"}]\n"
+      "text": "[]\n"
     },
     "knip-tests.json": {
       "status": 0,

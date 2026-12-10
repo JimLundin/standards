@@ -7,7 +7,7 @@ from checks.base.exceptions import UNUSED
 from checks.base.git_index import matching
 from checks.base.schema import Malformed
 from checks.base.values import Outcome
-from checks.gates.judging import read as read_file
+from checks.gates.judging import read
 from checks.gates.shared import policy_judged
 from checks.rules.repository import policy
 from checks.runtime import schemas
@@ -17,7 +17,7 @@ from standards_runtime.results import Err, Ok, Result, collected
 from standards_testkit.helpers import STANDARDS, excepted, ok
 lazy from standards_testkit.catalogued import Case, Recorded
 
-from standards_typescript.gates import typescript as gate
+from standards_typescript.gates import typescript
 from standards_typescript.rules import knip, tool_output, typescript_stale
 from standards_typescript.rules.drift import oxlint_validate
 from standards_typescript.rules.typescript_config import OxlintInspection
@@ -35,14 +35,14 @@ type Judge = Callable[[Case, Project], Result[Outcome, Malformed]]
 
 INSPECTION: Final = "oxlint.inspection.json"
 RESOLVED: Final = FrozenOrderedDict({
-    gate.OXLINT: "oxlint.project.json",
-    f"{gate.OXLINT}#inspection": INSPECTION,
-    f"{gate.STANDARD}/{gate.OXLINT}": "oxlint.standard.json",
+    typescript.OXLINT: "oxlint.project.json",
+    f"{typescript.OXLINT}#inspection": INSPECTION,
+    f"{typescript.STANDARD}/{typescript.OXLINT}": "oxlint.standard.json",
 })
 
 
 def scripts(project: Project) -> FrozenList[str]:
-    return matching(FrozenList(project), globs=gate.SCRIPTS)
+    return matching(FrozenList(project), globs=typescript.SCRIPTS)
 
 
 def output(case: Case, name: str) -> Recorded:
@@ -91,12 +91,12 @@ def joined(
     found = collected(FrozenList(outcomes))
     if isinstance(found, Err):
         return found
-    return Ok(value=gate.joined_outcomes(found.value))
+    return Ok(value=typescript.joined_outcomes(found.value))
 
 
 def linted(case: Case, project: Project) -> Result[Outcome, Malformed]:
     reports = FrozenList(
-        gate.oxlint_outcome(found.output, status=found.status)
+        typescript.oxlint_outcome(found.output, status=found.status)
         for name in ("oxlint.json", "oxlint-imports.json")
         if (found := case.recorded.get(name)) is not None
     )
@@ -105,7 +105,7 @@ def linted(case: Case, project: Project) -> Result[Outcome, Malformed]:
 
 def unused(case: Case, _: Project) -> Result[Outcome, Malformed]:
     found = output(case, "knip.json")
-    return gate.knip_outcome(found.output, status=found.status)
+    return typescript.knip_outcome(found.output, status=found.status)
 
 
 def knip_audit(case: Case, project: Project) -> Result[Outcome, Malformed]:
@@ -127,7 +127,7 @@ def unused_tests(case: Case, project: Project) -> Result[Outcome, Malformed]:
         text(case, "knip-tests.hints.json"), schema=Sequence[knip.KnipHint]
     )
     return joined((
-        gate.knip_outcome(found.output, status=found.status),
+        typescript.knip_outcome(found.output, status=found.status),
         knip.stale(hints, exceptions=excepted(project)),
         knip_audit(case, project),
     ))
@@ -168,7 +168,7 @@ def shared_text(case: Case, project: Project, path: str) -> str | None:
     if path in RESOLVED.values():
         return text(case, path)
     if PurePosixPath(path).is_absolute():
-        return read_file("/", path=path)
+        return read("/", path=path)
     return project.get(path)
 
 
@@ -199,12 +199,12 @@ def rejected(case: Case, project: Project) -> Outcome | None:
 
 
 def policed(case: Case, project: Project) -> Result[Outcome, Malformed]:
-    configured = gate.OXLINT in project
+    configured = typescript.OXLINT in project
     failed = rejected(case, project) if configured else None
     if failed is not None:
         return Ok(value=failed)
     asked = policy.Policy(
-        configuration=gate.STANDARD_POLICY.configuration,
+        configuration=typescript.STANDARD_POLICY.configuration,
         standards=STANDARDS.as_posix(),
         files=FrozenList(project),
         resolved=RESOLVED if configured else FrozenOrderedDict(),
@@ -215,7 +215,10 @@ def policed(case: Case, project: Project) -> Result[Outcome, Malformed]:
         if (found := shared_text(case, project, path)) is not None
     )
     return policy_judged(
-        asked, standard=gate.STANDARD_POLICY, kinds=gate.KINDS, found=found
+        asked,
+        standard=typescript.STANDARD_POLICY,
+        kinds=typescript.KINDS,
+        found=found,
     )
 
 

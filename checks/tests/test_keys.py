@@ -1,8 +1,8 @@
+import re
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from re import IGNORECASE, escape
-from re import compile as regex
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -12,8 +12,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import PINS
-from standards_testkit.helpers import load_suites as load
+from standards_testkit.helpers import NO_REPOSITORY, PINS, load_suites
 from standards_testkit.keyed import (
     NO_SUITES,
     TRUE,
@@ -165,7 +164,7 @@ def test_exceptions_pair_the_unused_sides_and_share_named_files() -> None:
 
 
 def test_a_suite_s_key_holds_the_repository_files_it_reads() -> None:
-    loaded = load(READING_SUITES, language="python", packages=None)
+    loaded = load_suites(READING_SUITES, language="python", packages=None)
 
     def suite_keys(outside_blob: str) -> FrozenOrderedDict[str, str]:
         found = keys(
@@ -268,7 +267,9 @@ def test_a_unit_that_meets_a_file_not_in_utf8_has_no_key() -> None:
     assert FrozenList(labelled(found)) == ("lint .",)
 
 
-def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
+def test_a_declared_verdict_has_no_key_and_a_project_out_of_git_names_why() -> (
+    None
+):
     declared = Unit(
         check="types",
         scope="project",
@@ -285,18 +286,15 @@ def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
         project="/work",
         standards="/standards",
         pins=PINS,
-        snapshot=None,
+        snapshot=NO_REPOSITORY,
         logs="/logs",
     )
-    assert (
-        keys(
-            facts(), context=outside, declared=(unit("lint"),), suites=NO_SUITES
-        )
-        == Keys()
-    )
+    assert keys(
+        facts(), context=outside, declared=(unit("lint"),), suites=NO_SUITES
+    ) == Keys(errors=FrozenList((NO_REPOSITORY.error.message,)))
 
 
-LANGUAGE_NAMES: Final = regex(
+LANGUAGE_NAMES: Final = re.compile(
     r"\b(python|rust|typescript|cargo|npm|uv)\b", IGNORECASE
 )
 
@@ -438,7 +436,7 @@ packages = ["client"]
 
 
 def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
-    loaded = load(
+    loaded = load_suites(
         PACKAGE_SUITES, language="rust", packages=FrozenList(PACKAGES)
     )
     declared = (
@@ -508,7 +506,7 @@ RULE: Final = "packages/python/src/standards_python/rules/rule.py"
 RUNNER: Final = "checks/src/checks/runtime/runner.py"
 TEST: Final = "tests/test_core.py"
 IMPORTS_SHARED: Final = "from checks.base import shared\n"
-OWN_SUITE: Final = load(READING_SUITES, language="python", packages=None)
+OWN_SUITE: Final = load_suites(READING_SUITES, language="python", packages=None)
 
 
 def ruled(_: Context) -> str | None:

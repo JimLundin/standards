@@ -18,15 +18,16 @@ from ast import (
     Tuple,
     TypeAlias,
     TypeVar,
+    arguments,
     expr,
     parse,
     walk,
 )
-from ast import arguments as signature_arguments
 from itertools import compress
 from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
+from checks.base.items import UNNAMED
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -45,10 +46,6 @@ from standards_python.rules.python_source import (
     unquoted,
 )
 
-MUTABLE_ANNOTATION: Final = Rule(
-    code="IMM002",
-    advice="in a parameter or field; fix: use Sequence, Mapping, an Ordered type from standards_runtime.collections, or FrozenList, FrozenOrderedSet or FrozenOrderedDict",
-)
 HASH_ORDERED_SET: Final = Rule(
     code="IMM004", advice="iterates in hash order, which changes per process"
 )
@@ -81,55 +78,6 @@ SET_BUILDERS: Final = FrozenOrderedDict[type[expr], str]({
     Set: "a set literal",
     SetComp: "a set comprehension",
 })
-MUTABLE_TYPES: Final = FrozenOrderedSet((
-    "list",
-    "dict",
-    "set",
-    "bytearray",
-    "MutableSequence",
-    "MutableMapping",
-    "MutableSet",
-    "List",
-    "Dict",
-    "Set",
-    "DefaultDict",
-    "OrderedDict",
-    "Counter",
-    "Deque",
-    "defaultdict",
-    "deque",
-))
-
-
-def mutable_type(annotation: expr) -> expr | None:
-    return next(
-        (
-            node
-            for node in walk(annotation)
-            if isinstance(node, Name | Attribute)
-            and name_of(node) in MUTABLE_TYPES
-        ),
-        None,
-    )
-
-
-def annotations(tree: Module) -> Iterator[expr]:
-    for node in walk(tree):
-        match node:
-            case FunctionDef() | AsyncFunctionDef():
-                yield from (
-                    parameter.annotation
-                    for parameter in parameters(node.args)
-                    if parameter.annotation is not None
-                )
-            case ClassDef():
-                yield from (
-                    statement.annotation
-                    for statement in node.body
-                    if isinstance(statement, AnnAssign)
-                )
-            case _:
-                pass
 
 
 def node_annotations(node: AST) -> Iterator[expr]:
@@ -217,6 +165,7 @@ def hash_ordered_sets(tree: Module) -> Iterator[Finding]:
             continue
         message = f"{built} {rule.advice}; fix: use FrozenOrderedSet"
         yield Finding(
+            item=UNNAMED,
             line=node.lineno,
             column=node.col_offset,
             code=rule.code,
@@ -241,6 +190,7 @@ def unordered_annotation(node: expr, *, place: expr) -> Finding | None:
     else:
         return None
     return Finding(
+        item=UNNAMED,
         line=place.lineno,
         column=place.col_offset,
         code=rule.code,
@@ -259,21 +209,6 @@ def unordered_annotations(tree: Module) -> Iterator[Finding]:
     )
 
 
-def mutable_annotations(tree: Module) -> Iterator[Finding]:
-    rule = MUTABLE_ANNOTATION
-    for annotation in annotations(tree):
-        found = mutable_type(annotation)
-        if found is None:
-            continue
-        message = f"mutable type `{name_of(found)}` {rule.advice}"
-        yield Finding(
-            line=found.lineno,
-            column=found.col_offset,
-            code=rule.code,
-            message=message,
-        )
-
-
 def is_field_lookup(node: AST, *, receiver: str) -> bool:
     match node:
         case Subscript(value=Attribute(value=Name(id=name))):
@@ -286,8 +221,7 @@ def own_lookups(owner: ClassDef) -> Iterator[AST]:
     for method in owner.body:
         match method:
             case FunctionDef(
-                name="__getitem__",
-                args=signature_arguments(args=[receiver, *_]),
+                name="__getitem__", args=arguments(args=[receiver, *_])
             ):
                 yield from (
                     node
@@ -308,6 +242,7 @@ def raw_element_accesses(tree: Module) -> Iterator[Finding]:
     )
     yield from (
         Finding(
+            item=UNNAMED,
             line=node.lineno,
             column=node.col_offset,
             code=rule.code,
@@ -322,7 +257,6 @@ def raw_element_accesses(tree: Module) -> Iterator[Finding]:
 
 def findings(tree: Module) -> FrozenList[Finding]:
     return FrozenList((
-        *mutable_annotations(tree),
         *hash_ordered_sets(tree),
         *unordered_annotations(tree),
         *raw_element_accesses(tree),

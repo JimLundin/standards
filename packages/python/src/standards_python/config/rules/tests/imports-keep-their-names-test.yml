@@ -1,0 +1,26 @@
+id: imports-keep-their-names
+valid:
+  - "import re"
+  - "from re import fullmatch"
+  - "import collections.abc"
+  - "from hypothesis import strategies"
+  - |
+    with open(path) as handle:
+        pass
+  - |
+    try:
+        pass
+    except OSError as error:
+        raise
+invalid:
+  - "import numpy as np"
+  - "import os.path as paths"
+  - "from re import compile as regex"
+  - "from dataclasses import dataclass as dc"
+  - "from types import new_class as nc"
+  - |
+    from checks.base.values import (
+        Finding as Reported,
+        Status,
+    )
+  - "lazy from collections.abc import Set as AbstractSet"

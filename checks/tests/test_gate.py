@@ -8,7 +8,11 @@ from typing import Final
 lazy from collections.abc import Callable
 
 import pytest
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_runtime.results import Result
 from standards_testkit.fakes import Spy
 from standards_testkit.fixes import (
@@ -19,6 +23,7 @@ from standards_testkit.gates import AT_PINS, faked, printed, shell
 from standards_testkit.helpers import PINS, STANDARDS, decode_json, pinned
 from standards_testkit.runner import FakeGate, loadable
 
+from checks.base.git_index import GitFailure
 from checks.base.schema import Malformed
 from checks.base.values import Failed, Reason, Skipped, Verdict
 from checks.cli import every, loaded
@@ -43,6 +48,7 @@ from checks.runtime.pins import (
     unpinned,
 )
 from checks.runtime.process import SUBPROCESSES
+from checks.runtime.runner import unkept
 lazy from checks.base.sides import Language
 lazy from checks.plan.selection import Mode
 lazy from checks.runtime.package import Package
@@ -142,7 +148,10 @@ def test_the_gate_runs_the_units_of_its_gate_in_the_part(
     lines = ('path = "part"', checks)
     assert ran(tmp_path, "run", *lines, tools=faked(placed), known=known) == 0
     captured = capsys.readouterr()
-    assert not captured.err
+    outside = GitFailure(message=f"no Git repository at {tmp_path / 'part'}")
+    assert FrozenList(
+        FrozenOrderedSet(captured.err.splitlines(keepends=True))
+    ) == (unkept(outside),)
     first, second, closing, last = captured.out.splitlines()
     assert decode_json(last, schema=RunResult).status == "passed"
     lint = decode_json(first, schema=UnitLine)

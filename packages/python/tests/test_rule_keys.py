@@ -12,7 +12,7 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
-from standards_testkit.gates import context as context_of
+from standards_testkit import gates
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.keyed import NO_SUITES, context, files, labelled
 from standards_testkit.planned import config_keys, facts
@@ -144,7 +144,7 @@ def home(*names: str) -> FrozenOrderedDict[str, str]:
 def test_a_rule_added_at_home_keys_only_the_checks_that_read_rules(
     tmp_path: Path,
 ) -> None:
-    given = context_of(project(tmp_path))
+    given = gates.context(project(tmp_path))
     merged = config_keys(
         LANGUAGE, given=given, standards=home("bool", "alpha", "beta")
     )
@@ -155,7 +155,7 @@ def test_a_rule_added_at_home_keys_only_the_checks_that_read_rules(
 
 
 def test_the_ruff_profile_keys_the_checks_that_read_it(tmp_path: Path) -> None:
-    given = context_of(project(tmp_path))
+    given = gates.context(project(tmp_path))
     before = home("bool")
     profile = FrozenOrderedDict({
         **before,

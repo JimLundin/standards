@@ -10,9 +10,9 @@ from standards_testkit.fixes import (
 )
 from standards_testkit.helpers import entry, load, ok
 
+import checks.base.exceptions
 from checks.base.catalog import Rule, catalog, validate
 from checks.base.exceptions import (
-    UNNAMED,
     ExceptionDocument,
     ExceptionEntry,
     Exceptions,
@@ -26,7 +26,7 @@ from checks.base.exceptions import (
     python_finding_key,
     read_python_key,
 )
-from checks.base.exceptions import parse_entry as parse_fields
+from checks.base.items import UNNAMED
 from checks.base.schema import Malformed, TomlValue
 from checks.runtime.decoder import decode_json
 
@@ -60,7 +60,7 @@ def exceptions_for(excepted: str) -> Exceptions:
 def test_an_exception_covers_its_rule_in_matching_paths(
     excepted: str, rule: str, path: str
 ) -> None:
-    assert exceptions_for(excepted).covers(rule, path=path, name=UNNAMED)
+    assert exceptions_for(excepted).covers(rule, path=path, item=UNNAMED)
 
 
 @pytest.mark.parametrize(
@@ -84,7 +84,7 @@ def test_an_exception_covers_its_rule_in_matching_paths(
 def test_an_exception_leaves_other_rules_and_paths(
     excepted: str, rule: str, path: str
 ) -> None:
-    assert not exceptions_for(excepted).covers(rule, path=path, name=UNNAMED)
+    assert not exceptions_for(excepted).covers(rule, path=path, item=UNNAMED)
 
 
 def parse_entry(index: int, fields: TomlValue) -> Result[ExceptionEntry, Issue]:
@@ -94,7 +94,7 @@ def parse_entry(index: int, fields: TomlValue) -> Result[ExceptionEntry, Issue]:
             schema=ExceptionDocument,
         )
     )
-    return parse_fields(
+    return checks.base.exceptions.parse_entry(
         index, entry=next(iter(document.get("exception", ())), None)
     )
 
@@ -122,7 +122,8 @@ def test_parse_entry_rejects_unknown_keys_in_order() -> None:
         path="exceptions.toml",
         message=(
             "exception 3 has unknown keys: alpha, zeta; fix: remove them,"
-            " leaving only path, rule, reason and names"
+            " leaving only path, rule, reason, names, binaries and"
+            " dependencies"
         ),
     )
     assert parse_entry(2, fields) == Err(error=issue)
@@ -153,9 +154,12 @@ def test_an_unused_exception_keeps_the_names_it_covers() -> None:
         FrozenList(("Mapping.keys", " ")),
         FrozenList(("Mapping.keys", 1)),
         "Mapping.keys",
+        FrozenList(("12",)),
+        FrozenList(("src/x.py:4",)),
+        FrozenList(("Mapping..keys",)),
     )),
 )
-def test_names_must_be_a_list_of_item_names(names: TomlValue) -> None:
+def test_names_must_be_a_list_of_item_paths(names: TomlValue) -> None:
     fields: TomlValue = FrozenOrderedDict({
         "path": "a.py",
         "rule": "unused",
@@ -165,13 +169,59 @@ def test_names_must_be_a_list_of_item_names(names: TomlValue) -> None:
     issue = Issue(
         path="exceptions.toml",
         message=(
-            "exception 2 needs `names` as a list of item names such as"
-            " `Class.method`; fix: give each name as a non-empty string,"
-            " or remove `names`"
+            "exception 2 needs `names` as a list of dotted item paths such as"
+            " `Class.method` or `Type.Trait`; fix: give each name as an"
+            " item path, or remove `names`"
         ),
     )
     assert parse_entry(1, fields) == Err(error=issue)
     assert_names_the_fix(issue.message)
+
+
+def test_a_manifest_exception_keeps_its_binaries_and_dependencies() -> None:
+    fields: TomlValue = FrozenOrderedDict({
+        "path": "package.json",
+        "rule": "unused",
+        "reason": "r",
+        "binaries": FrozenList(("wasm-pack",)),
+        "dependencies": FrozenList((" @a/b",)),
+    })
+    assert parse_entry(0, fields) == Ok(
+        value=ExceptionEntry(
+            path="package.json",
+            rule="unused",
+            reason="r",
+            binaries=FrozenList(("wasm-pack",)),
+            dependencies=FrozenList(("@a/b",)),
+        )
+    )
+
+
+@pytest.mark.parametrize("key", FrozenList(("binaries", "dependencies")))
+def test_manifest_names_must_be_a_list_of_names(key: str) -> None:
+    fields: TomlValue = FrozenOrderedDict({
+        "path": "package.json",
+        "rule": "unused",
+        "reason": "r",
+        key: FrozenList(("a", " ")),
+    })
+    issue = Issue(
+        path="exceptions.toml",
+        message=(
+            f"exception 1 needs `{key}` as a list of the package.json's {key}"
+            f" such as `wasm-pack`; fix: give each as a non-empty string, or"
+            f" remove `{key}`"
+        ),
+    )
+    assert parse_entry(0, fields) == Err(error=issue)
+    assert_names_the_fix(issue.message)
+
+
+def test_a_manifest_exception_covers_no_finding_on_its_path() -> None:
+    (listed,) = load(
+        entry("package.json", rule="unused") + 'binaries = ["wasm-pack"]\n'
+    ).entries
+    assert not listed.covers("unused", path="package.json", item=UNNAMED)
 
 
 def test_any_rule_s_exception_keeps_the_names_it_covers() -> None:
@@ -297,44 +347,44 @@ def test_typed_findings_match_only_the_named_function_or_the_file() -> None:
     assert loaded.covers(
         StructureKey(code="STR001", qualifier="C.method"),
         path="src/qualified.py",
-        name=UNNAMED,
+        item=UNNAMED,
     )
     assert not loaded.covers(
         StructureKey(code="STR001", qualifier="C.method.inner"),
         path="src/qualified.py",
-        name=UNNAMED,
+        item=UNNAMED,
     )
     assert not loaded.covers(
         StructureKey(code="STR002", qualifier="C.method"),
         path="src/qualified.py",
-        name=UNNAMED,
+        item=UNNAMED,
     )
     assert loaded.covers(
         StructureKey(code="STR002", qualifier="f"),
         path="src/file_wide.py",
-        name=UNNAMED,
+        item=UNNAMED,
     )
     assert loaded.covers(
         StructureKey(code="STR002", qualifier="f.inner"),
         path="src/file_wide.py",
-        name=UNNAMED,
+        item=UNNAMED,
     )
     assert not loaded.covers(
         StructureKey(code="STR002", qualifier="f"),
         path="src/other.py",
-        name=UNNAMED,
+        item=UNNAMED,
     )
     assert loaded.covers(
-        RuleKey(rule_id="for-range-len"), path="src/matcher.py", name=UNNAMED
+        RuleKey(rule_id="for-range-len"), path="src/matcher.py", item=UNNAMED
     )
     assert not loaded.covers(
-        RuleKey(rule_id="other-rule"), path="src/matcher.py", name=UNNAMED
+        RuleKey(rule_id="other-rule"), path="src/matcher.py", item=UNNAMED
     )
 
 
 def test_unparseable_structure_finding_does_not_match_file_wide_rule() -> None:
     assert not exceptions_for("STR001").covers(
-        "STR001:", path="src/a.py", name=UNNAMED
+        "STR001:", path="src/a.py", item=UNNAMED
     )
 
 
@@ -390,22 +440,24 @@ UNUSED_RULES: Final = catalog(
 )
 
 
-def test_names_over_a_typescript_file_are_refused_with_the_fix() -> None:
+@pytest.mark.parametrize("other", FrozenList(("src/b.ts", "src/package.json")))
+def test_names_over_a_file_vulture_does_not_read_are_refused(
+    other: str,
+) -> None:
     exceptions = load(entry("src/*", rule="unused") + 'names = ["f"]\n')
     issues = validate(
         UNUSED_RULES,
         exceptions=exceptions,
-        files=("src/a.py", "src/b.ts"),
+        files=("src/a.py", other),
         attributes=(),
     )
     assert issues == (
         Issue(
             path="exceptions.toml (src/*, unused)",
             message=(
-                "names items, which `unused` reads only in Python files and"
-                " one package.json, and its path covers `src/b.ts`; fix:"
-                " narrow the path to Python files or one package.json, or"
-                " remove `names`"
+                "names items, which `unused` reads only in Python files, and"
+                f" its path covers `{other}`; fix: narrow the path to Python"
+                " files, or remove `names`"
             ),
         ),
     )
@@ -419,9 +471,9 @@ def test_an_entry_without_names_may_cover_several_manifests() -> None:
     )
 
 
-def test_names_over_several_manifests_are_refused_with_the_fix() -> None:
+def test_binaries_over_several_manifests_are_refused_with_the_fix() -> None:
     exceptions = load(
-        entry("*/package.json", rule="unused") + 'names = ["a"]\n'
+        entry("*/package.json", rule="unused") + 'binaries = ["a"]\n'
     )
     files = ("a/package.json", "b/package.json")
     assert validate(
@@ -430,7 +482,7 @@ def test_names_over_several_manifests_are_refused_with_the_fix() -> None:
         Issue(
             path="exceptions.toml (*/package.json, unused)",
             message=(
-                "names a package.json's binaries and dependencies, which knip"
+                "lists a package.json's binaries and dependencies, which knip"
                 " ignores in one workspace, and its path covers"
                 " `a/package.json`, `b/package.json`; fix: point the path at"
                 " one package.json"
@@ -439,8 +491,41 @@ def test_names_over_several_manifests_are_refused_with_the_fix() -> None:
     )
 
 
-def test_exact_names_over_one_manifest_are_valid() -> None:
-    exceptions = load(entry("package.json", rule="unused") + 'names = ["a"]\n')
+def test_dependencies_over_a_source_file_are_refused() -> None:
+    exceptions = load(entry("a.ts", rule="unused") + 'dependencies = ["a"]\n')
+    (issue,) = validate(
+        UNUSED_RULES, exceptions=exceptions, files=("a.ts",), attributes=()
+    )
+    assert issue.message.startswith("lists a package.json's binaries")
+
+
+def test_binaries_on_another_rule_are_refused_with_the_fix() -> None:
+    rules = catalog(
+        "fake",
+        entries=(
+            Rule(kind="unused", statement="Every item is used."),
+            Rule(kind="dupe", statement="No copies."),
+        ),
+    )
+    exceptions = load(entry("package.json", rule="dupe") + 'binaries = ["a"]\n')
+    assert validate(
+        rules, exceptions=exceptions, files=("package.json",), attributes=()
+    ) == (
+        Issue(
+            path="exceptions.toml (package.json, dupe)",
+            message=(
+                "lists binaries or dependencies, which only `unused` reads;"
+                " fix: remove `binaries` and `dependencies`"
+            ),
+        ),
+    )
+
+
+def test_exact_binaries_and_dependencies_over_one_manifest_are_valid() -> None:
+    exceptions = load(
+        entry("package.json", rule="unused")
+        + 'binaries = ["wasm-pack"]\ndependencies = ["@a/b"]\n'
+    )
     assert not validate(
         UNUSED_RULES,
         exceptions=exceptions,
@@ -451,7 +536,7 @@ def test_exact_names_over_one_manifest_are_valid() -> None:
 
 def test_a_pattern_name_over_one_manifest_is_refused_with_the_fix() -> None:
     exceptions = load(
-        entry("package.json", rule="unused") + 'names = ["@a/*"]\n'
+        entry("package.json", rule="unused") + 'dependencies = ["@a/*"]\n'
     )
     assert validate(
         UNUSED_RULES,
@@ -462,7 +547,7 @@ def test_a_pattern_name_over_one_manifest_is_refused_with_the_fix() -> None:
         Issue(
             path="exceptions.toml (package.json, unused)",
             message=(
-                "names `@a/*`, which knip reads as a pattern; fix: name the"
+                "lists `@a/*`, which knip reads as a pattern; fix: name the"
                 " binary or dependency exactly"
             ),
         ),

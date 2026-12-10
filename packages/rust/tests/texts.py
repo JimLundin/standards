@@ -13,27 +13,24 @@ lazy from checks.base.schema import Malformed, Records
 lazy from checks.base.values import Outcome
 lazy from checks.rules.repository.policy import Policy
 
-from standards_rust.gates import rust as rust_gate
+from standards_rust.gates import rust
 from standards_rust.rules import (
     cargo,
     clippy,
     rust_api,
     rust_config,
-    rust_core,
     rust_layers,
     rust_test_evidence,
+    tool_output,
 )
-from standards_rust.rules import tool_output as rust_output
 from standards_rust.rules.cargo import (
     Artifact,
     CargoMetadata,
-    Library,
     MetadataPayload,
-    Package,
     cargo_wanted,
 )
 from standards_rust.rules.clippy import ClippyPayload
-from standards_rust.rules.rust_config import CargoConfig, UncountedCases
+from standards_rust.rules.rust_config import CargoConfig
 from standards_rust.rules.rust_core import CoreRun
 from standards_rust.rules.rust_test_evidence import (
     Mutant,
@@ -45,9 +42,9 @@ lazy from standards_rust.rules.cargo import CompilerMessage
 lazy from standards_rust.rules.clippy import ClippyConfig
 lazy from standards_rust.rules.rust_layers import Layers
 
-KINDS: Final = rust_gate.KINDS
-known: Final = rust_gate.known
-staged: Final = rust_gate.staged
+KINDS: Final = rust.KINDS
+known: Final = rust.known
+staged: Final = rust.staged
 
 
 def metadata(text: str | None) -> Result[MetadataPayload, Malformed] | None:
@@ -58,24 +55,12 @@ def read_metadata(text: str | None) -> CargoMetadata:
     return ok(cargo.metadata_of(metadata(text)))
 
 
-def workspace(metadata: CargoMetadata) -> FrozenList[Package]:
-    found = cargo.workspace(metadata)
-    assert isinstance(found, Ok)
-    return found.value
-
-
-def core_libraries(metadata: CargoMetadata) -> FrozenList[Library]:
-    found = rust_core.libraries(metadata)
-    assert isinstance(found, Ok)
-    return found.value
-
-
 def cargo_known(text: str) -> Records:
     return staged(partial(cargo_wanted, text))
 
 
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
-    standard = rust_gate.STANDARD_POLICY
+    standard = rust.STANDARD_POLICY
     held = staged(
         partial(standard_wanted, asked, standard=standard, found=texts)
     )
@@ -86,7 +71,7 @@ def clippy_config(text: str) -> ClippyConfig:
     return clippy.clippy_config(ok(decode_toml(text, schema=ClippyPayload)))
 
 
-def proptest_cases(text: str | None) -> Result[int | None, UncountedCases]:
+def proptest_cases(text: str | None) -> Result[int | None, Malformed]:
     return rust_config.proptest_cases(
         ok(decode_toml(text or "", schema=CargoConfig))
     )
@@ -103,7 +88,7 @@ def layered(text: str | None) -> Layers:
 
 
 def compiler_messages(text: str) -> FrozenList[CompilerMessage]:
-    return ok(rust_output.compiler_messages(text, records=cargo_known(text)))
+    return ok(tool_output.compiler_messages(text, records=cargo_known(text)))
 
 
 def api_run(

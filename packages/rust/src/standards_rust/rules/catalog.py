@@ -1,4 +1,4 @@
-from re import compile as regex
+import re
 from typing import Final
 
 from checks.base.catalog import RULE_FAMILY, Family, Rule, catalog
@@ -10,8 +10,8 @@ API: Final = "api"
 BOX: Final = "box"
 UNUSED_PUBLIC: Final = "unused-public"
 
-RUST_LINT: Final = regex(r"(?:clippy::)?[a-z_]+")
-PUBLIC_ITEM: Final = regex(
+RUST_LINT: Final = re.compile(r"(?:clippy::)?[a-z_]+")
+PUBLIC_ITEM: Final = re.compile(
     rf"{UNUSED_PUBLIC}:[A-Za-z0-9_]+(?:::[A-Za-z0-9_]+)?"
 )
 

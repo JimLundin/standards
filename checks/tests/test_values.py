@@ -2,8 +2,7 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
-from hypothesis import given
-from hypothesis import strategies as st
+from hypothesis import given, strategies
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -23,8 +22,8 @@ from checks.base.values import (
     text,
 )
 
-segments: Final = st.lists(
-    st.sampled_from(("a", "b", ".", "..", "")), max_size=6
+segments: Final = strategies.lists(
+    strategies.sampled_from(("a", "b", ".", "..", "")), max_size=6
 )
 
 

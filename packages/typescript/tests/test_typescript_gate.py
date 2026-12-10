@@ -1,3 +1,4 @@
+import re
 from dataclasses import field, replace
 from fnmatch import fnmatchcase
 from functools import partial
@@ -5,7 +6,6 @@ from hashlib import sha256
 from itertools import pairwise
 from json import dumps
 from pathlib import Path
-from re import compile as regex
 from re import fullmatch, search
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
@@ -26,7 +26,14 @@ from standards_runtime.records import record
 from standards_testkit import gates, verdicts
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.gates import CALLS, calls, context
-from standards_testkit.helpers import PINS, STANDARDS, decode_json, entry, ok
+from standards_testkit.helpers import (
+    NO_REPOSITORY,
+    PINS,
+    STANDARDS,
+    decode_json,
+    entry,
+    ok,
+)
 from standards_testkit.runner import appended
 from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Unit
@@ -201,11 +208,6 @@ HINTS: Final = dumps(
             "identifier": "cargo",
             "workspace": ".",
         }),
-        FrozenOrderedDict({
-            "type": "ignoreDependencies",
-            "identifier": "cargo",
-            "workspace": ".",
-        }),
     )),
     default=dict,
 )
@@ -245,7 +247,7 @@ KNIP_CONFIGS: Final = FrozenOrderedDict({
     "knip.json": "knip",
     "knip-tests.json": "knip-tests",
 })
-STRYKER_REPORT: Final = regex(r'jsonReporter: \{ fileName: "([^"]*)"')
+STRYKER_REPORT: Final = re.compile(r'jsonReporter: \{ fileName: "([^"]*)"')
 
 
 def after(argv: Sequence[str], flag: str) -> FrozenList[str]:
@@ -449,7 +451,9 @@ def test_mutation_is_a_unit_for_each_script_the_stryker_config_mutates(
         "packages/a/src/x.ts": ("packages/a/src/x.ts",),
         "src/y.ts": ("src/y.ts",),
     })
-    assert declared.reached(replace(context(root), snapshot=None)) is None
+    assert (
+        declared.reached(replace(context(root), snapshot=NO_REPOSITORY)) is None
+    )
     write(
         root,
         files=FrozenOrderedDict({"stryker.config.mjs": "export default {};\n"}),
@@ -1005,7 +1009,7 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
             "exceptions.toml": entry(
                 "package.json", rule="unused", reason="a Rust tool"
             )
-            + 'names = ["cargo"]\n',
+            + 'binaries = ["cargo"]\n',
         }),
     )
     node = Node(
@@ -1020,7 +1024,7 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
         rule="stale-exception",
         message=(
             "(package.json) unused name `cargo` matches no finding; fix:"
-            " remove it from `names`"
+            " remove it from `binaries`"
         ),
         path="exceptions.toml",
     )
@@ -1039,7 +1043,7 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
     assert config.get("workspaces") == FrozenOrderedDict({
         ".": FrozenOrderedDict({
             "ignoreBinaries": ["cargo"],
-            "ignoreDependencies": ["cargo"],
+            "ignoreDependencies": [],
         })
     })
     log = (tools.parent / "logs/unused-tests.log").read_text(encoding="utf-8")
@@ -1119,7 +1123,7 @@ def test_unused_tests_fails_on_a_name_matching_no_finding_alone(
             "exceptions.toml": entry(
                 "package.json", rule="unused", reason="a Rust tool"
             )
-            + 'names = ["cargo"]\n',
+            + 'binaries = ["cargo"]\n',
         }),
     )
     node = Node(texts=FrozenOrderedDict({"knip-hints": HINTS}))

@@ -15,12 +15,15 @@ from typing import (
 lazy from collections.abc import Iterator
 
 from checks.base.exceptions import (
+    BINARIES,
+    DEPENDENCIES,
     EXCEPTIONS,
     UNUSED,
+    ExceptionEntry,
     Exceptions,
     Issue,
-    named,
     rule_covers,
+    unused_by_name,
 )
 from checks.base.package_json import (
     MANIFEST,
@@ -65,7 +68,11 @@ DECLARED: Final = FrozenList(("$schema", ENTRY, WORKSPACES))
 WILDCARDS: Final = "*?[{("
 PRODUCTION: Final = "!"
 REMOVE: Final = "remove it"
-IGNORED: Final = FrozenList(("ignoreBinaries", "ignoreDependencies"))
+IGNORE_BINARIES: Final = "ignoreBinaries"
+IGNORED: Final = FrozenOrderedDict[str, str]((
+    (IGNORE_BINARIES, BINARIES),
+    ("ignoreDependencies", DEPENDENCIES),
+))
 
 
 @final
@@ -106,7 +113,7 @@ class Config:
 KNIP_FIELDS: Final[Schema[KnipFields]] = Schema(name="KnipFields", form="data")
 
 
-def written_as(path: str) -> Schema[dict[str, JsonValue]]:
+def written_as(path: str) -> Schema[Mapping[str, JsonValue]]:
     return JSONC_TABLE if path.endswith(".jsonc") else JSON_TABLE
 
 
@@ -274,7 +281,7 @@ def excepted(exceptions: Exceptions) -> FrozenList[str]:
     return FrozenList(
         entry.path
         for entry in exceptions.entries
-        if rule_covers(entry.rule, found=UNUSED) and not entry.names
+        if rule_covers(entry.rule, found=UNUSED) and entry.whole_path()
     )
 
 
@@ -285,24 +292,34 @@ def workspace_of(path: str) -> str:
 def manifests(exceptions: Exceptions) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
         (workspace_of(entry.path), entry.path)
-        for entry in named(exceptions.entries)
+        for entry in unused_by_name(exceptions.entries)
         if PurePosixPath(entry.path).name == MANIFEST
     )
 
 
+def ignored_names(entry: ExceptionEntry, *, key: str) -> FrozenList[str]:
+    return entry.binaries if key == IGNORE_BINARIES else entry.dependencies
+
+
 def named_items(
     exceptions: Exceptions,
-) -> FrozenOrderedDict[str, FrozenList[str]]:
+) -> FrozenOrderedDict[str, FrozenOrderedDict[str, FrozenList[str]]]:
     return FrozenOrderedDict(
         (
             workspace,
-            FrozenList(
-                FrozenOrderedSet(
-                    name
-                    for entry in named(exceptions.entries)
-                    if workspace_of(entry.path) == workspace
-                    for name in entry.names
+            FrozenOrderedDict(
+                (
+                    key,
+                    FrozenList(
+                        FrozenOrderedSet(
+                            name
+                            for entry in unused_by_name(exceptions.entries)
+                            if workspace_of(entry.path) == workspace
+                            for name in ignored_names(entry, key=key)
+                        )
+                    ),
                 )
+                for key in IGNORED
             ),
         )
         for workspace in manifests(exceptions)
@@ -328,16 +345,18 @@ def covering(
 
 
 def with_names(
-    workspaces: Mapping[str, JsonValue], *, items: Mapping[str, Sequence[str]]
+    workspaces: Mapping[str, JsonValue],
+    *,
+    items: Mapping[str, Mapping[str, Sequence[str]]],
 ) -> Mapping[str, JsonValue]:
     return FrozenOrderedDict({
         **workspaces,
         **{
             workspace: FrozenOrderedDict({
                 **covering(workspaces, workspace=workspace),
-                **{key: FrozenList(names) for key in IGNORED},
+                **{key: FrozenList(names) for key, names in ignores.items()},
             })
-            for workspace, names in items.items()
+            for workspace, ignores in items.items()
         },
     })
 
@@ -551,7 +570,7 @@ class KnipHint(TypedDict, extra_items=JsonValue):
 class IgnoredHint:
     name: str
     workspace: str
-    kind: str
+    listed_in: str
 
 
 def ignored_hints(hints: Sequence[KnipHint]) -> FrozenList[IgnoredHint]:
@@ -559,10 +578,10 @@ def ignored_hints(hints: Sequence[KnipHint]) -> FrozenList[IgnoredHint]:
         IgnoredHint(
             name=hint.get("identifier"),
             workspace=hint.get("workspace") or ROOT,
-            kind=hint.get("type"),
+            listed_in=listed_in,
         )
         for hint in hints
-        if hint.get("type") in IGNORED
+        if (listed_in := IGNORED.get(hint.get("type"))) is not None
     )
 
 
@@ -571,20 +590,16 @@ def stale(
 ) -> Result[Outcome, Malformed]:
     if isinstance(hints, Err):
         return hints
-    found = ignored_hints(hints.value)
     paths = manifests(exceptions)
     issues = FrozenList(
         Issue(
-            path=f"{EXCEPTIONS} ({paths.get(workspace, workspace)})",
-            message=f"unused name `{name}` matches no finding; fix: remove it from `names`",
-            entry=paths.get(workspace, workspace),
+            path=f"{EXCEPTIONS} ({paths.get(hint.workspace, hint.workspace)})",
+            message=(
+                f"unused name `{hint.name}` matches no finding; fix: remove it"
+                f" from `{hint.listed_in}`"
+            ),
+            entry=paths.get(hint.workspace, hint.workspace),
         )
-        for name, workspace in FrozenOrderedSet(
-            (hint.name, hint.workspace) for hint in found
-        )
-        if all(
-            IgnoredHint(name=name, workspace=workspace, kind=key) in found
-            for key in IGNORED
-        )
+        for hint in FrozenOrderedSet(ignored_hints(hints.value))
     )
     return Ok(value=reported((), stale=issues) if issues else Outcome())

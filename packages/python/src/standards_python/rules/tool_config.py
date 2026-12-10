@@ -1,11 +1,12 @@
 from functools import reduce
 from json import dumps
-from typing import Final, TypedDict, final
+from typing import Final, final
 lazy from collections.abc import Sequence
 
-from checks.base.schema import JsonValue, Malformed
+from checks.base.items import UNNAMED
+from checks.base.schema import Malformed
 from checks.base.sides import tests_of
-from checks.base.stale import Finding as ExceptionFinding
+from checks.base.stale import Finding
 from checks.base.values import Outcome, relative
 from standards_runtime.collections import (
     FrozenList,
@@ -20,6 +21,7 @@ lazy from checks.base.exceptions import ExceptionEntry, Exceptions
 from standards_python.rules.catalog import PYTHON_RULES
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 from standards_python.rules.python_source import concluded, stale_found
+from standards_python.rules.tool_output import RuffFinding
 
 TEST_IGNORES: Final = FrozenList((
     "assert",
@@ -67,12 +69,6 @@ def ruff_config(
     return f"lint.extend-per-file-ignores = {{{pairs}}}"
 
 
-class RuffFinding(TypedDict, extra_items=JsonValue):
-    code: str | None
-    name: str | None
-    filename: str
-
-
 @final
 @record
 class RuffRun:
@@ -110,8 +106,10 @@ def ruff_stale(
         if PYTHON_RULES.kind(entry.rule) == "ruff"
     )
     evidence = FrozenList(
-        ExceptionFinding(
-            path=relative(item.get("filename"), cwd=ran.cwd), rule=rule
+        Finding(
+            path=relative(item.get("filename"), cwd=ran.cwd),
+            rule=rule,
+            item=UNNAMED,
         )
         for item in found
         if (code := item.get("code"))

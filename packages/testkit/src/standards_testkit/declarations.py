@@ -1,14 +1,18 @@
 from importlib import import_module
+from inspect import getmembers
 from pkgutil import iter_modules
-lazy from collections.abc import Mapping
 lazy from types import ModuleType
 
 from checks.base.schema import Schema
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 
 
 def members(module: str) -> FrozenList[object]:
-    found: Mapping[str, object] = vars(import_module(module))
+    found = FrozenOrderedDict[str, object](getmembers(import_module(module)))
     return FrozenList(found.values())
 
 

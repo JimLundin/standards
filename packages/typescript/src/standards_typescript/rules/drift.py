@@ -1,9 +1,9 @@
+import re
 from json import dumps
-from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping
 
-from checks.base.exceptions import UNNAMED
+from checks.base.items import UNNAMED
 from checks.base.schema import (
     JsonValue,
     Malformed,
@@ -53,7 +53,7 @@ from standards_typescript.rules.typescript_config import (
     rule_severity,
 )
 
-VITEST_MODE_RUNS: Final = regex(r"\b(\w+):\s*\{[^{}]*?\bruns:\s*(\d+)")
+VITEST_MODE_RUNS: Final = re.compile(r"\b(\w+):\s*\{[^{}]*?\bruns:\s*(\d+)")
 
 VITEST_CONFIGS_IN_ORDER_READ: Final = FrozenList((
     "vitest.config.ts",
@@ -550,7 +550,7 @@ TYPESCRIPT: Final = Configuration(
         f"{CONFIG}/vitest.config.ts",
     )),
     rules=TYPESCRIPT_RULES,
-    rule_folder=f"{CONFIG}/rules/rules",
+    rule_folders=FrozenList((f"{CONFIG}/rules/rules",)),
 )
 
 
@@ -566,6 +566,6 @@ def oxlint_validate(
     lines = FrozenList(
         f"{issue.path}: {issue.message}"
         for issue in oxlint_inspection_drift(path, inspected=inspected.value)
-        if not exceptions.covers(issue.rule, path=issue.path, name=UNNAMED)
+        if not exceptions.covers(issue.rule, path=issue.path, item=UNNAMED)
     )
     return Ok(value=Outcome(lines=lines, status=int(bool(lines))))

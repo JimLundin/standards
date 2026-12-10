@@ -1,5 +1,5 @@
 import pytest
-from checks.base.schema import EMPTY_MAPPING
+from checks.base.schema import EMPTY_MAPPING, Malformed
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok
 from standards_testkit.helpers import decode_toml, entry, excepted, load
@@ -8,7 +8,6 @@ from standards_rust.rules.rust_config import (
     CargoLints,
     CargoManifest,
     NextestConfig,
-    UncountedCases,
     cargo_lints,
     nextest_config,
     nextest_retries,
@@ -76,10 +75,10 @@ def test_proptest_cases_accept_any_non_negative_count(
 @pytest.mark.parametrize("value", FrozenList(("-1", '"-1"', '"many"')))
 def test_proptest_cases_reject_anything_else(value: str) -> None:
     found = proptest_cases(f"[env]\nPROPTEST_CASES = {value}\n")
-    assert found == Err(error=UncountedCases())
-    assert (
-        UncountedCases().message
-        == "env.PROPTEST_CASES must be a non-negative integer"
+    assert found == Err(
+        error=Malformed(
+            message="env.PROPTEST_CASES must be a non-negative integer"
+        )
     )
 
 

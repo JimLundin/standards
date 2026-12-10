@@ -1,8 +1,9 @@
 from standards_runtime.collections import FrozenList
-from standards_testkit.helpers import entry, load
+from standards_testkit.helpers import dotted, entry, load
 
+from checks.base import values
+from checks.base.items import UNNAMED
 from checks.base.stale import Finding, reported, stale_exceptions
-from checks.base.values import Finding as Reported
 
 
 def test_an_unchecked_path_leaves_its_matching_exceptions_undecided() -> None:
@@ -23,7 +24,7 @@ def test_a_rule_judges_only_the_exceptions_it_owns() -> None:
         + entry("a.py", rule="api")
         + entry("c.py", rule="box")
     )
-    found = (Finding(path="a.py", rule="api"),)
+    found = (Finding(path="a.py", rule="api", item=UNNAMED),)
     issues = stale_exceptions(exceptions.entries, found=found, rule="api")
     assert FrozenList(issue.entry for issue in issues) == ("b.py, api",)
 
@@ -33,7 +34,8 @@ def test_each_overlapping_exception_can_cover_the_same_finding() -> None:
         entry("src/**", rule="STR001") + entry("src/a.py", rule="STR001:f")
     )
     assert not stale_exceptions(
-        exceptions.entries, found=(Finding(path="src/a.py", rule="STR001:f"),)
+        exceptions.entries,
+        found=(Finding(path="src/a.py", rule="STR001:f", item=UNNAMED),),
     )
 
 
@@ -41,7 +43,7 @@ def test_each_unused_name_needs_its_own_finding() -> None:
     exceptions = load(entry("a.py", rule="unused") + 'names = ["one", "two"]\n')
     issues = stale_exceptions(
         exceptions.entries,
-        found=(Finding(path="a.py", rule="unused", name="two"),),
+        found=(Finding(path="a.py", rule="unused", item=dotted("two")),),
     )
     assert len(issues) == 1
     assert "`one`" in next(iter(issues)).message
@@ -51,11 +53,11 @@ def test_a_rule_reports_the_same_findings_as_lines_and_records() -> None:
     exceptions = load(entry("src/b.ts", rule="api"))
     stale = stale_exceptions(exceptions.entries, found=())
     found = (
-        Reported(
+        values.Finding(
             rule="api", message="exports too much", path="src/a.ts", line=12
         ),
-        Reported(rule="api", message="has no entry", path="src/c.ts"),
-        Reported(rule="api", message="nowhere"),
+        values.Finding(rule="api", message="has no entry", path="src/c.ts"),
+        values.Finding(rule="api", message="nowhere"),
     )
     outcome = reported(found, stale=stale)
     assert outcome.lines == (
@@ -68,7 +70,7 @@ def test_a_rule_reports_the_same_findings_as_lines_and_records() -> None:
     assert outcome.status == 1
     assert outcome.findings == (
         *found,
-        Reported(
+        values.Finding(
             rule="stale-exception",
             message="(src/b.ts, api) matches no finding; fix: remove the entry",
             path="exceptions.toml",

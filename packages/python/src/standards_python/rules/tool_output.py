@@ -18,6 +18,7 @@ class Location(TypedDict, extra_items=JsonValue):
 
 class RuffFinding(TypedDict, extra_items=JsonValue):
     code: str | None
+    name: str | None
     message: str
     filename: str
     location: Location | None

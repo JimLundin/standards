@@ -7,6 +7,7 @@ from checks.plan import units
 from checks.plan.declaration import Command, Context, Unit
 from checks.plan.suites import Suites
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Ok
 lazy from checks.base.sides import Language
 lazy from checks.plan.keys import Keys
 
@@ -42,7 +43,9 @@ def context(
         project="/work",
         standards="/standards",
         pins=PINS,
-        snapshot=snapshot(files, prefix=prefix, outside_blob=outside_blob),
+        snapshot=Ok(
+            value=snapshot(files, prefix=prefix, outside_blob=outside_blob)
+        ),
         logs="/logs",
     )
 

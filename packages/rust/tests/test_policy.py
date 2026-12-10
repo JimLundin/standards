@@ -8,7 +8,7 @@ from standards_testkit.helpers import entry, lines, load
 
 from standards_rust.rules.drift import RUST
 from standards_rust.rules.policy import INLINE_TESTS, WRAPPED_TESTS
-from tests.texts import policy_run as run
+from tests.texts import policy_run
 
 STD: Final = "C:/standards"
 NEEDS: Final = (
@@ -34,7 +34,7 @@ def test_policy_validates_rust_exceptions() -> None:
         "Cargo.toml": "",
         "src/lib.rs": '#[expect(clippy::a, reason = "x")]\nfn f() {}\n',
     })
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=RUST,
             standards=STD,
@@ -72,7 +72,7 @@ def test_policy_refuses_an_inline_rust_test_module_and_passes_tests_rs() -> (
     texts = FrozenOrderedDict({
         "exceptions.toml": entry("src/lib.rs", rule="clippy::a")
     })
-    refused = run(
+    refused = policy_run(
         Policy(configuration=RUST, standards=STD, files=FrozenList(files)),
         FrozenOrderedDict({
             **texts,
@@ -80,7 +80,7 @@ def test_policy_refuses_an_inline_rust_test_module_and_passes_tests_rs() -> (
             "src/tests.rs": tests,
         }),
     )
-    passed = run(
+    passed = policy_run(
         Policy(configuration=RUST, standards=STD, files=FrozenList(files)),
         FrozenOrderedDict({
             **texts,
@@ -94,7 +94,7 @@ def test_policy_refuses_an_inline_rust_test_module_and_passes_tests_rs() -> (
 
 def test_a_test_only_module_under_tests_is_told_to_drop_its_cfg() -> None:
     text = "#[cfg(test)]\nmod vectors {}\n"
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=RUST, standards=STD, files=FrozenList(("tests/a.rs",))
         ),
@@ -108,7 +108,7 @@ def test_a_test_only_module_under_tests_is_told_to_drop_its_cfg() -> None:
         "Found 1 issues",
     )
     file_level = "#![cfg(test)]\n\n#[test]\nfn vectors() {}\n"
-    passed = run(
+    passed = policy_run(
         Policy(
             configuration=RUST, standards=STD, files=FrozenList(("tests/a.rs",))
         ),
@@ -122,9 +122,34 @@ def test_paths_name_the_definition_of_an_excepted_rule() -> None:
     policy = Policy(
         configuration=RUST, standards=STD, files=FrozenList(("src/a.rs",))
     )
-    *_, definition = paths(policy, exceptions=excepted)
-    assert definition == (
-        f"{STD}/packages/rust/config/rules/rules/pub-field-private-struct.yml"
+    *_, shared, core = paths(policy, exceptions=excepted)
+    assert (shared, core) == (
+        f"{STD}/packages/rust/config/rules/rules/pub-field-private-struct.yml",
+        f"{STD}/packages/rust/config/rules-core/rules/pub-field-private-struct.yml",
+    )
+
+
+def test_policy_validates_core_rules_against_their_definitions() -> None:
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("src/lib.rs", rule="core-no-async")
+        + entry("src/lib.rs", rule="core-no-such-rule"),
+        "Cargo.toml": "",
+        "src/lib.rs": "fn f() {}\n",
+        f"{STD}/packages/rust/config/rules-core/rules/core-no-async.yml": (
+            "id: core-no-async\nrule:\n  kind: x\n"
+        ),
+    })
+    outcome = policy_run(
+        Policy(
+            configuration=RUST,
+            standards=STD,
+            files=FrozenList(("Cargo.toml", "src/lib.rs")),
+        ),
+        texts,
+    )
+    assert lines(outcome) == (
+        f"exceptions.toml (src/lib.rs, core-no-such-rule): {UNKNOWN}",
+        "Found 1 issues",
     )
 
 
@@ -134,7 +159,7 @@ def test_flaky_tests_are_named_not_tracked_paths() -> None:
         + entry("x", rule="flaky", reason=" "),
         "Cargo.toml": "",
     })
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=RUST, standards=STD, files=FrozenList(("Cargo.toml",))
         ),
@@ -148,7 +173,7 @@ def test_flaky_tests_are_named_not_tracked_paths() -> None:
 
 @pytest.mark.parametrize("rule", FrozenList(("comment", "record-format")))
 def test_clean_source_reports_its_stale_policy_exception(rule: str) -> None:
-    outcome = run(
+    outcome = policy_run(
         Policy(configuration=RUST, standards=STD, files=FrozenList(("a.rs",))),
         FrozenOrderedDict({
             "exceptions.toml": entry("a.rs", rule=rule),

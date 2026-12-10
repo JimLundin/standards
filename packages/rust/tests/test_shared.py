@@ -9,11 +9,12 @@ from checks.gates.shared import policed, repository_units, scanned
 from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.gates import context, log
+from standards_testkit.helpers import NO_REPOSITORY
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, tracked, write
 lazy from checks.plan.declaration import Context, Unit
 
-from standards_rust.gates import rust as rust_gate
+from standards_rust.gates import rust
 from tests.texts import KINDS
 
 PASSED: Final = "All checks passed\n"
@@ -31,11 +32,11 @@ def root(tmp_path: Path) -> Path:
 
 
 def exceptions(given: Context) -> Unit:
-    policy = partial(policed, standard=rust_gate.STANDARD_POLICY, kinds=KINDS)
+    policy = partial(policed, standard=rust.STANDARD_POLICY, kinds=KINDS)
     first, *_ = repository_units(
         given,
         policy=policy,
-        scan=partial(scanned, scans=rust_gate.rule_scans),
+        scan=partial(scanned, scans=rust.rule_scans),
         rules=(),
     )
     return first
@@ -62,6 +63,6 @@ def test_exceptions_runs_out_of_git(tmp_path: Path) -> None:
         tmp_path / "work",
         files=FrozenOrderedDict({"app.rs": f"const VALUE: u8 = 1; // {TAG}\n"}),
     )
-    given = replace(context(tmp_path / "work"), snapshot=None)
+    given = replace(context(tmp_path / "work"), snapshot=NO_REPOSITORY)
     assert ran(exceptions(given), given=given) == Verdict(status=Passed())
     assert log(given, check="exceptions") == PASSED

@@ -15,6 +15,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Ok
 from standards_testkit.helpers import (
     PINS,
     entry,
@@ -35,13 +36,14 @@ lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.sides import Language
 lazy from checks.plan import declaration
 
+from standards_rust.rules.cargo import workspace
 from standards_rust.rules.inputs import (
     ProjectFiles,
     package_inputs,
     workspace_files,
 )
 from tests.test_attribution import METADATA, ROOT
-from tests.texts import read_metadata, workspace
+from tests.texts import read_metadata
 
 PACKAGE_UNITS: Final = FrozenList(
     f"{check} {name}"
@@ -98,7 +100,7 @@ def labelled(
         project=ROOT,
         standards="/standards",
         pins=given.pins,
-        snapshot=snapshot(files),
+        snapshot=Ok(value=snapshot(files)),
         logs="/logs",
     )
     taken = keys(facts, context=context, declared=declared, suites=loaded)

@@ -24,6 +24,7 @@ from checks.base.values import (
     Verdict,
     posix,
 )
+from checks.gates import shared
 from checks.gates.judging import (
     exceptions_at,
     read,
@@ -41,12 +42,11 @@ from checks.gates.shared import (
     ast_grep_report,
     duplication,
     into,
-    item_report,
     policed,
     repository_units,
+    rules_fixed,
     volume,
 )
-from checks.gates.shared import files as indexed
 from checks.plan.declaration import Command, Rule, Unit
 from checks.plan.units import digest, fingerprint
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited, stopped
@@ -94,9 +94,9 @@ from standards_python.rules import (
     policy,
     purity,
     pyproject,
+    structure,
     vendor_calls,
 )
-from standards_python.rules import structure as structure_rule
 from standards_python.rules.catalog import GUARDED_VENDOR_CALLS
 from standards_python.rules.dependencies import (
     called_side,
@@ -111,12 +111,13 @@ from standards_python.rules.drift import (
     CONFIG,
     PYTHON,
     PYTHON_STANDARD,
+    RULE_FOLDERS,
     RULES_CONFIG,
     RULES_CORE_CONFIG,
-    RULES_FOLDER,
     python_drift,
     python_wanted,
 )
+from standards_python.rules.items import sources_items
 from standards_python.rules.mutmut import (
     MutmutJudgement,
     MutmutMetadata,
@@ -136,7 +137,6 @@ from standards_python.rules.python_commands import (
     release_arguments,
 )
 from standards_python.rules.reach import Located, located, reached
-from standards_python.rules.tool_config import RuffFinding as StaleFinding
 from standards_python.rules.tool_config import (
     RuffRun,
     basedpyright_config,
@@ -163,7 +163,10 @@ HOME: Final = Path(str(files("standards_python"))).as_posix()
 PACKAGE: Final = "packages/python/src/standards_python"
 PROFILE: Final = FrozenList((f"{PACKAGE}/{PYTHON_STANDARD}",))
 READS: Final = ConfigReads(
-    exceptions=FrozenList((*PROFILE, f"{PACKAGE}/{RULES_FOLDER}/**")),
+    exceptions=FrozenList((
+        *PROFILE,
+        *(f"{PACKAGE}/{folder}/**" for folder in RULE_FOLDERS),
+    )),
     rules=FrozenList((
         f"{PACKAGE}/{CONFIG}/rules/**",
         f"{PACKAGE}/{CONFIG}/rules-core/**",
@@ -372,7 +375,7 @@ def stale_ruff(
         files=logged_text(context, name="ruff-files"),
         report=decode_json(
             logged_text(context, name="ruff-findings.json"),
-            schema=list[StaleFinding],
+            schema=list[RuffFinding],
         ),
         cwd=context.project,
     )
@@ -812,9 +815,10 @@ def dependency_modules(
 def reach_inputs(
     context: Context,
 ) -> FrozenOrderedDict[str, FrozenList[str]] | None:
-    taken = context.snapshot
-    if taken is None:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
         return None
+    taken = snapshot.value
     found = sides_of(context)
     owned = FrozenList(own_modules(context, paths=found.files))
     others = dependency_modules(context, taken=taken)
@@ -870,7 +874,7 @@ def guarded_calls(
 RULES: Final[FrozenOrderedDict[str, Rule[SourceJudge]]] = FrozenOrderedDict({
     "immutability": Rule(judge=partial(sourced, judge=immutability.run)),
     "purity": Rule(judge=pure, inputs=purity_inputs),
-    "structure": Rule(judge=partial(sourced, judge=structure_rule.run)),
+    "structure": Rule(judge=partial(sourced, judge=structure.run)),
     GUARDED_VENDOR_CALLS: Rule(judge=guarded_calls),
 })
 
@@ -891,7 +895,7 @@ def rule_scans(
         Scan(
             config=Path(HOME, RULES_CONFIG).as_posix(),
             files=FrozenList(files),
-            names_items=True,
+            names_items=False,
         ),
         Scan(
             config=Path(HOME, RULES_CORE_CONFIG).as_posix(),
@@ -911,33 +915,58 @@ def scanned(
     report = ast_grep_report(context, scans=scans)
     if isinstance(report, Verdict):
         return report
-    items = item_report(context, scans=scans)
-    if isinstance(items, Verdict):
-        return items
     return ruled(
         context,
         check="rules",
-        judge=partial(
-            banned_judged, context, report=report, items=items, files=files
-        ),
+        judge=partial(banned_judged, context, report=report, files=files),
     )
 
 
+def rules_rewritten(
+    context: Context, *, files: Sequence[str], **_: Unpack[Selected]
+) -> Verdict:
+    loaded = pyproject_loaded(context.project)
+    if isinstance(loaded, Err):
+        return undecoded(context, check="rules", error=loaded.error)
+    declared = declared_exceptions(context.project)
+    if isinstance(declared, Err):
+        return undecoded(context, check="rules", error=declared.error)
+    return rules_fixed(
+        context,
+        scans=rule_scans(files, declared=loaded.value),
+        exceptions=declared.value,
+    )
+
+
+def rewriting(unit: Unit, *, files: Sequence[str]) -> Unit:
+    if unit.check != "rules":
+        return unit
+    return replace(unit, fix=partial(rules_rewritten, files=files))
+
+
 def banned_judged(
-    context: Context, *, report: str, items: str, files: Sequence[str]
+    context: Context, *, report: str, files: Sequence[str]
 ) -> Result[Outcome, Malformed]:
     declared = declared_exceptions(context.project)
     if isinstance(declared, Err):
         return declared
-    matched = ast_grep.named(
-        report, items=items, records=known(ast_grep.wanted(report, items=items))
+    sources = texts(context.project, paths=files)
+    named = ast_grep.named_files(files, exceptions=declared.value)
+    matched = ast_grep.located(
+        report,
+        items=sources_items(
+            FrozenOrderedDict(
+                (path, text) for path, text in sources.items() if path in named
+            )
+        ),
+        records=known(ast_grep.wanted(report)),
     )
     if isinstance(matched, Err):
         return matched
     return Ok(
         value=banned.run(
             matched.value,
-            sources=texts(context.project, paths=files),
+            sources=sources,
             exceptions=declared.value,
             standard=STANDARD_MODULES,
         )
@@ -974,9 +1003,10 @@ def dependents(
 def caller_entries(
     context: Context, *, side: Side
 ) -> Result[FrozenList[Entry], Malformed]:
-    taken = context.snapshot
-    if taken is None:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
         return Ok(value=FrozenList())
+    taken = snapshot.value
     folder = folder_of(taken)
     declared = pyproject_loaded(context.project)
     if isinstance(declared, Err):
@@ -1007,9 +1037,10 @@ def caller_entries(
 def callers(
     context: Context, *, side: Side
 ) -> Result[FrozenList[str], Malformed]:
-    taken = context.snapshot
-    if taken is None:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
         return Ok(value=FrozenList())
+    taken = snapshot.value
     found = caller_entries(context, side=side)
     if isinstance(found, Err):
         return found
@@ -1039,13 +1070,17 @@ def unused_inputs(side: Side) -> Callable[[Context], str | None]:
             return None
         manifests = FrozenList(
             entry
-            for entry in (context.snapshot.worktree if context.snapshot else ())
+            for entry in (
+                context.snapshot.value.worktree
+                if isinstance(context.snapshot, Ok)
+                else ()
+            )
             if basename(entry.path) == PYPROJECT
         )
         return digest((
             python_inputs(context),
-            fingerprint(indexed(found.value)),
-            fingerprint(indexed(manifests)),
+            fingerprint(shared.files(found.value)),
+            fingerprint(shared.files(manifests)),
         ))
 
     return inputs
@@ -1148,8 +1183,10 @@ def imports(context: Context) -> FrozenList[Unit]:
     ))
 
 
-def tools(_standards: str, **_: Unpack[Project]) -> FrozenList[Tool]:
-    return FrozenList((SCC,))
+def tools(
+    _standards: str, **_: Unpack[Project]
+) -> Result[FrozenList[Tool], Malformed]:
+    return Ok(value=FrozenList((SCC,)))
 
 
 def toolchain(context: Context) -> str:
@@ -1159,12 +1196,15 @@ def toolchain(context: Context) -> str:
 def units(context: Context) -> FrozenList[Unit]:
     found = sides_of(context)
     return FrozenList((
-        *repository_units(
-            context,
-            policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
-            scan=partial(scanned, files=found.files),
-            rules=(*files_of("python").files, PYPROJECT),
-            reads=READS,
+        *(
+            rewriting(unit, files=found.files)
+            for unit in repository_units(
+                context,
+                policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
+                scan=partial(scanned, files=found.files),
+                rules=(*files_of("python").files, PYPROJECT),
+                reads=READS,
+            )
         ),
         Unit(
             check="format",

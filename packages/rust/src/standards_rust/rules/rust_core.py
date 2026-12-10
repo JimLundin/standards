@@ -1,11 +1,11 @@
+import re
 from dataclasses import field, replace
-from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from checks.base.exceptions import UNNAMED
+import checks.base.stale
+from checks.base.items import UNNAMED
 from checks.base.schema import Malformed
-from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Outcome, normalized, text
 from standards_runtime.collections import (
@@ -14,14 +14,13 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records
 
 from standards_rust.rules.cargo import (
     CargoMetadata,
     CompilerMessage,
-    Complete,
     Diagnostic,
     Library,
     cargo_records,
@@ -38,9 +37,11 @@ NO_POINTER: Final = (
 )
 BUILDS_NO_STD: Final = "make the core build under `#![no_std]`, moving what needs std into the shell"
 DISALLOWED: Final = "clippy::disallowed_types"
-QUOTED: Final = regex(r"`([^`]+)`")
-NO_STD: Final = regex(r"#!\[(?:no_std|cfg_attr\(not\(test\),\s*no_std\))\]")
-STD: Final = regex(r"\bextern\s+crate\s+std\b")
+QUOTED: Final = re.compile(r"`([^`]+)`")
+NO_STD: Final = re.compile(
+    r"#!\[(?:no_std|cfg_attr\(not\(test\),\s*no_std\))\]"
+)
+STD: Final = re.compile(r"\bextern\s+crate\s+std\b")
 TEST_ONLY: Final = "#[cfg(test)]"
 UNCONDITIONAL: Final = (
     "the root doesn't declare `#![no_std]` unconditionally; fix: put"
@@ -52,16 +53,11 @@ TESTS_ONLY: Final = (
 )
 
 
-def libraries(metadata: CargoMetadata) -> Complete[FrozenList[Library]]:
-    root = metadata.root
-    groups = collected(
-        library_of(package, root=root)
+def libraries(metadata: CargoMetadata) -> FrozenList[Library]:
+    return FrozenList(
+        library
         for package in core_packages(metadata.packages)
-    )
-    if isinstance(groups, Err):
-        return groups
-    return Ok(
-        value=FrozenList(library for group in groups.value for library in group)
+        for library in library_of(package, root=metadata.root)
     )
 
 
@@ -224,7 +220,7 @@ def run(
         *diagnosed.value,
     ))
     pointers = FrozenList(
-        ExceptionFinding(path=finding.path, rule=BOX)
+        checks.base.stale.Finding(path=finding.path, rule=BOX, item=UNNAMED)
         for finding in findings
         if finding.rule == BOX
     )
@@ -243,7 +239,7 @@ def run(
                     key=lambda f: (f.path, f.line, f.message),
                 )
                 if not exceptions.covers(
-                    finding.rule, path=finding.path, name=UNNAMED
+                    finding.rule, path=finding.path, item=UNNAMED
                 )
             ),
             stale=stale,

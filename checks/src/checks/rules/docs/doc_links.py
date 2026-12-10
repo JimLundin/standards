@@ -1,7 +1,7 @@
+import re
 from functools import reduce
 from itertools import pairwise
 from pathlib import PurePosixPath
-from re import compile as regex
 from typing import Final, final
 from unicodedata import category
 from urllib.parse import unquote, urlsplit
@@ -209,9 +209,9 @@ PATH_EXTENSIONS: Final = (
     ".env",
     ".lock",
 )
-NOT_A_PATH: Final = regex(r"\s|[*?\[\]{}<>]|://|^[-/~]")
+NOT_A_PATH: Final = re.compile(r"\s|[*?\[\]{}<>]|://|^[-/~]")
 SPAN_FIX: Final = "fix: name a path that exists, or drop the code span"
-LINE_SUFFIX: Final = regex(r":\d+(?:-\d+)?$")
+LINE_SUFFIX: Final = re.compile(r":\d+(?:-\d+)?$")
 
 
 def span_path(content: str) -> str | None:

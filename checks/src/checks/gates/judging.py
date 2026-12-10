@@ -6,7 +6,7 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
-from standards_runtime.results import Err, Result
+from standards_runtime.results import Err, Ok, Result
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument, load
 from checks.base.schema import Malformed
@@ -21,22 +21,48 @@ lazy from checks.plan.declaration import Context
 type Judge = Callable[[], Result[Outcome, Malformed]]
 
 
-def read(root: str, *, path: str) -> str | None:
+def readable(root: str, *, path: str) -> Result[str | None, UnreadableError]:
     found = Path(root, path)
     if not found.is_file():
-        return None
+        return Ok(value=None)
     try:
-        return found.read_bytes().decode().replace("\r\n", "\n")
+        return Ok(value=found.read_bytes().decode().replace("\r\n", "\n"))
     except UnicodeDecodeError as error:
-        raise UnreadableError(path=path, cause=error) from None
+        return Err(error=UnreadableError(path=path, cause=error))
+
+
+def read(root: str, *, path: str) -> str | None:
+    found = readable(root, path=path)
+    if isinstance(found, Err):
+        raise found.error
+    return found.value
+
+
+def readable_texts(
+    root: str, *, paths: Iterable[str]
+) -> Result[FrozenOrderedDict[str, str], UnreadableError]:
+    found = FrozenOrderedDict(
+        (path, readable(root, path=path)) for path in FrozenOrderedSet(paths)
+    )
+    failed = next(
+        (loaded for loaded in found.values() if isinstance(loaded, Err)), None
+    )
+    if failed is not None:
+        return failed
+    return Ok(
+        value=FrozenOrderedDict(
+            (path, loaded.value)
+            for path, loaded in found.items()
+            if isinstance(loaded, Ok) and loaded.value is not None
+        )
+    )
 
 
 def texts(root: str, *, paths: Iterable[str]) -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict(
-        (path, text)
-        for path in FrozenOrderedSet(paths)
-        if (text := read(root, path=path)) is not None
-    )
+    found = readable_texts(root, paths=paths)
+    if isinstance(found, Err):
+        raise found.error
+    return found.value
 
 
 def exceptions_at(root: str) -> Exceptions:

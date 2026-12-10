@@ -15,5 +15,4 @@ invalid:
   - "fn predicate(value: bool) -> bool { value }"
   - "fn watch_live(live: watch::Receiver<bool>) -> Watcher { Watcher::new(live) }"
   - "fn ready(a: Seq, b: Seq) { let same: bool = a.is_after(b); }"
-  - "#[derive(Parser)] struct Cli { #[arg(long)] verbose: bool }"
-  - "#[derive(Args)] struct Flags { #[arg(long)] all: bool }"
+  - "#[derive(Debug)] struct Flags { #[serde(default)] all: bool }"

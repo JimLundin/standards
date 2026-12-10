@@ -6,8 +6,8 @@ from standards_runtime.records import record
 
 from checks.base.schema import closed_record
 from checks.base.values import Reason, reason_of, status_name
+lazy from checks.base import values
 lazy from checks.base.values import Finding
-lazy from checks.base.values import Status as VerdictStatus
 
 type Kind = Literal["check", "suite"]
 type Status = Literal[
@@ -38,13 +38,13 @@ class Logged:
 @final
 @record
 class Judged:
-    status: VerdictStatus
+    status: values.Status
 
 
 @final
 @record
 class LoggedRun:
-    status: VerdictStatus
+    status: values.Status
     logged: Logged
 
 

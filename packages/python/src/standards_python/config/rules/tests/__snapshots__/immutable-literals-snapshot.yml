@@ -1,0 +1,153 @@
+id: immutable-literals
+snapshots:
+  'TABLE = {''one'': 1}':
+    fixed: 'TABLE = {''one'': 1}'
+    labels:
+    - source: '{''one'': 1}'
+      style: primary
+      start: 8
+      end: 18
+  __all__ = ['TABLE']:
+    fixed: __all__ = FrozenList(('TABLE',))
+    labels:
+    - source: '[''TABLE'']'
+      style: primary
+      start: 10
+      end: 19
+  ? |
+    def checked(names: Set[str]) -> None:
+        assert names == {"one"}
+  : fixed: |
+      def checked(names: Set[str]) -> None:
+          assert names == {"one"}
+    labels:
+    - source: '{"one"}'
+      style: primary
+      start: 58
+      end: 65
+  ? |
+    def checked(row: int) -> bool:
+        return row in [1, 2]
+  : fixed: |
+      def checked(row: int) -> bool:
+          return row in FrozenList((1, 2))
+    labels:
+    - source: '[1, 2]'
+      style: primary
+      start: 49
+      end: 55
+  ? |
+    def checked(row: int) -> bool:
+        return row in {value for value in range(3)}
+  : fixed: |
+      def checked(row: int) -> bool:
+          return row in {value for value in range(3)}
+    labels:
+    - source: '{value for value in range(3)}'
+      style: primary
+      start: 49
+      end: 78
+  ? |
+    def checked(rows: Mapping[str, int]) -> None:
+        assert rows == {"one": 1}
+  : fixed: |
+      def checked(rows: Mapping[str, int]) -> None:
+          assert rows == {"one": 1}
+    labels:
+    - source: '{"one": 1}'
+      style: primary
+      start: 65
+      end: 75
+  ? |
+    def checked(rows: Sequence[int]) -> None:
+        assert rows == (lambda: [1, 2])()
+  : fixed: |
+      def checked(rows: Sequence[int]) -> None:
+          assert rows == (lambda: FrozenList((1, 2)))()
+    labels:
+    - source: '[1, 2]'
+      style: primary
+      start: 70
+      end: 76
+  doubled = [row * 2 for row in rows]:
+    fixed: doubled = FrozenList(row * 2 for row in rows)
+    labels:
+    - source: '[row * 2 for row in rows]'
+      style: primary
+      start: 10
+      end: 35
+  empty = []:
+    fixed: empty = FrozenList(())
+    labels:
+    - source: '[]'
+      style: primary
+      start: 8
+      end: 10
+  'keyed = {row: row for row in rows}':
+    fixed: 'keyed = {row: row for row in rows}'
+    labels:
+    - source: '{row: row for row in rows}'
+      style: primary
+      start: 8
+      end: 34
+  ? |
+    lines = [
+        "one",
+        "two",
+    ]
+  : fixed: |
+      lines = FrozenList((
+          "one",
+          "two",
+      ))
+    labels:
+    - source: |-
+        [
+            "one",
+            "two",
+        ]
+      style: primary
+      start: 8
+      end: 33
+  listed = [1, 2]:
+    fixed: listed = FrozenList((1, 2))
+    labels:
+    - source: '[1, 2]'
+      style: primary
+      start: 9
+      end: 15
+  'mapped = {''one'': 1}':
+    fixed: 'mapped = {''one'': 1}'
+    labels:
+    - source: '{''one'': 1}'
+      style: primary
+      start: 9
+      end: 19
+  nested = FrozenList(([1],)):
+    fixed: nested = FrozenList((FrozenList((1,)),))
+    labels:
+    - source: '[1]'
+      style: primary
+      start: 21
+      end: 24
+  setted = {1, 2}:
+    fixed: setted = {1, 2}
+    labels:
+    - source: '{1, 2}'
+      style: primary
+      start: 9
+      end: 15
+  single = [1]:
+    fixed: single = FrozenList((1,))
+    labels:
+    - source: '[1]'
+      style: primary
+      start: 9
+      end: 12
+  unique = {row for row in rows}:
+    fixed: unique = {row for row in rows}
+    labels:
+    - source: '{row for row in rows}'
+      style: primary
+      start: 9
+      end: 30

@@ -7,7 +7,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import error, record
 
 from checks.plan.verdicts import NOT_STARTED
-lazy from checks.base.git_index import Snapshot
+lazy from checks.base.git_index import Taken
 lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.sides import Side
 lazy from checks.base.values import Verdict
@@ -95,7 +95,7 @@ class Context:
     project: str
     standards: str
     pins: Pins
-    snapshot: Snapshot | None
+    snapshot: Taken
     logs: str
     jobs: int = 1
     tools: Tools = NO_TOOLS

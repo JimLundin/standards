@@ -1,5 +1,5 @@
+import re
 from dataclasses import replace
-from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -7,17 +7,17 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
 
-from checks.base.exceptions import UNNAMED
+from checks.base import values
+from checks.base.items import UNNAMED
 from checks.base.schema import Malformed, Records, Schema, Wanted, decoded
 from checks.base.stale import Finding, issue_line, stale_exceptions
-from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, summarized
 from checks.rules.repository import run_steps, verify_only
 from checks.rules.repository.run_steps import STEP_FILE
 from checks.rules.repository.verify_only import StepFinding
 lazy from checks.base.exceptions import Exceptions, Issue
 
-SHELLCHECK_CODE: Final = regex(r"\bSC\d+\b")
+SHELLCHECK_CODE: Final = re.compile(r"\bSC\d+\b")
 
 
 @final
@@ -105,10 +105,13 @@ def stale(
         ),
         found=FrozenList((
             *(
-                Finding(path=error.filepath, rule=rule_of(error))
+                Finding(path=error.filepath, rule=rule_of(error), item=UNNAMED)
                 for error in errors
             ),
-            *(Finding(path=step.path, rule=step.rule) for step in steps),
+            *(
+                Finding(path=step.path, rule=step.rule, item=UNNAMED)
+                for step in steps
+            ),
         )),
     )
 
@@ -134,13 +137,13 @@ def run(
         error
         for error in parsed
         if not exceptions.covers(
-            rule_of(error), path=error.filepath, name=UNNAMED
+            rule_of(error), path=error.filepath, item=UNNAMED
         )
     )
     unexcepted = FrozenList(
         step
         for step in steps
-        if not exceptions.covers(step.rule, path=step.path, name=UNNAMED)
+        if not exceptions.covers(step.rule, path=step.path, item=UNNAMED)
     )
     lines = FrozenList((
         *map(reported, kept),
@@ -152,7 +155,7 @@ def run(
             summarized(lines),
             findings=FrozenList((
                 *(
-                    Reported(
+                    values.Finding(
                         rule=rule_of(error),
                         message=error.message,
                         path=error.filepath,
@@ -161,7 +164,7 @@ def run(
                     for error in kept
                 ),
                 *(
-                    Reported(
+                    values.Finding(
                         rule=step.rule,
                         message=step.line.removeprefix(f"{step.path}: "),
                         path=step.path,

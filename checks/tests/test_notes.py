@@ -1,6 +1,7 @@
 from concurrent.futures import ProcessPoolExecutor
-from os import defpath, devnull
+from os import defpath, devnull, getpid, utime
 from pathlib import Path
+from time import sleep
 from typing import Final
 
 import pygit2
@@ -9,8 +10,9 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err
 from standards_testkit.helpers import ok
 
+from checks.base.git_index import GitFailure
 from checks.runtime import notes
-from checks.runtime.git import IDENTITY, GitFailure, repository
+from checks.runtime.git import IDENTITY, PENDING, repository
 from checks.runtime.process import run
 lazy from checks.runtime.git import Repository
 
@@ -27,6 +29,7 @@ MANY: Final = 300
 SPREAD: Final = 0x9E3779B97F4A7C15F39CC0605CEDC8341082276B
 SPACE: Final = 2**160
 FAN: Final = 2
+HELD: Final = 0.5
 ENVIRONMENT: Final = FrozenOrderedDict({
     "PATH": defpath,
     "GIT_CONFIG_GLOBAL": devnull,
@@ -161,13 +164,63 @@ def test_a_key_that_is_no_object_id_is_not_recorded(
     assert notes.lookup(project) == ()
 
 
+def lock_of(project: Repository) -> Path:
+    lock = Path(project.path) / f"{notes.REF}.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    return lock
+
+
 def test_a_pass_that_cannot_be_written_is_not_reported(origin: Path) -> None:
     project = local(origin, "project")
     assert notes.record(project, passes=((FIRST, "python lint ."),)) == (FIRST,)
-    lock = Path(project.path) / f"{notes.REF}.lock"
-    _ = lock.write_text("")
-    assert notes.record(project, passes=((SECOND, "python lint ."),)) == ()
+    lock = lock_of(project)
+    with lock.open("w"):
+        assert (
+            notes.record(
+                project, passes=((SECOND, "python lint ."),), patience=0.2
+            )
+            == ()
+        )
     lock.unlink()
+    assert notes.lookup(project) == (FIRST,)
+
+
+def recorded_first(directory: str) -> FrozenList[str]:
+    return notes.record(opened(directory), passes=((FIRST, "python lint ."),))
+
+
+def test_a_pass_waits_for_the_lock_its_holder_releases(origin: Path) -> None:
+    project = local(origin, "project")
+    lock = lock_of(project)
+    with ProcessPoolExecutor(max_workers=1) as pool:
+        assert pool.submit(len, project.workdir).result()
+        with lock.open("w"):
+            waiting = pool.submit(recorded_first, project.workdir)
+            sleep(HELD)
+        lock.unlink()
+        assert waiting.result() == (FIRST,)
+    assert notes.lookup(project) == (FIRST,)
+
+
+def test_a_lock_its_holder_left_behind_is_recovered(origin: Path) -> None:
+    project = local(origin, "project")
+    lock = lock_of(project)
+    _ = lock.write_text("")
+    utime(lock, (0, 0))
+    assert notes.record(project, passes=((FIRST, "python lint ."),)) == (FIRST,)
+    assert not lock.exists()
+    assert notes.lookup(project) == (FIRST,)
+
+
+def test_a_pending_ref_a_crashed_run_left_adds_nothing(origin: Path) -> None:
+    project = local(origin, "project")
+    assert notes.record(project, passes=((SECOND, "python lint ."),)) == (
+        SECOND,
+    )
+    written = project.lookup_reference(notes.REF)
+    _ = project.references.create(f"{PENDING}{getpid()}", written.target)
+    written.delete()
+    assert notes.record(project, passes=((FIRST, "python lint ."),)) == (FIRST,)
     assert notes.lookup(project) == (FIRST,)
 
 

@@ -1,6 +1,6 @@
+import re
 from dataclasses import field, replace
 from re import Match
-from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -10,7 +10,9 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Ok
 
+from checks.base import values
 from checks.base.catalog import validate
 from checks.base.exceptions import (
     COMMENT,
@@ -18,7 +20,6 @@ from checks.base.exceptions import (
     EXCEPTIONS,
     RECORD_FORMAT,
     RULES,
-    UNNAMED,
     Exceptions,
     Issue,
     RuleKey,
@@ -28,16 +29,16 @@ from checks.base.exceptions import (
     rule_wanted,
 )
 from checks.base.git_index import project_ignored
+from checks.base.items import UNNAMED
 from checks.base.schema import Records, Wanted, recorded, sought
 from checks.base.stale import Finding, issue_line, stale_exceptions
-from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, summarized
 from checks.rules.repository.drift import Configuration, Snapshot
 from checks.rules.repository.suppressions import used_attributes
+lazy from checks.base import git_index
 lazy from checks.base.comments import Source
-lazy from checks.base.git_index import Snapshot as Taken
 
-DEBUG_TAG: Final = regex(r"\[DEBUG-[^\s\[\]]{4}\]")
+DEBUG_TAG: Final = re.compile(r"\[DEBUG-[^\s\[\]]{4}\]")
 
 
 def is_source(configuration: Configuration, *, file: str) -> bool:
@@ -74,14 +75,16 @@ def asked(
     standards: str,
     files: Sequence[str],
     resolved: Mapping[str, str] | None,
-    taken: Taken | None,
+    taken: git_index.Taken,
 ) -> Policy:
     return Policy(
         configuration=configuration,
         standards=standards,
         files=FrozenList(files),
         resolved=FrozenOrderedDict(resolved or ()),
-        ignored=project_ignored(taken) if taken else FrozenList(),
+        ignored=project_ignored(taken.value)
+        if isinstance(taken, Ok)
+        else FrozenList(),
     )
 
 
@@ -118,16 +121,19 @@ def snapshot_of(
 
 def definition_files(
     policy: Policy, *, exceptions: Exceptions
-) -> FrozenOrderedDict[RuleKey, str]:
-    rules = policy.configuration.rule_folder
-    if not rules:
-        return FrozenOrderedDict()
+) -> FrozenOrderedDict[str, RuleKey]:
     banned = FrozenList(
         entry.rule
         for entry in exceptions.entries
         if policy.configuration.rules.kind(entry.rule) == RULES
     )
-    return rule_files(shared_path(policy, path=rules), banned=banned)
+    return rule_files(
+        FrozenList(
+            shared_path(policy, path=folder)
+            for folder in policy.configuration.rule_folders
+        ),
+        banned=banned,
+    )
 
 
 def paths(policy: Policy, *, exceptions: Exceptions) -> FrozenList[str]:
@@ -139,7 +145,7 @@ def paths(policy: Policy, *, exceptions: Exceptions) -> FrozenList[str]:
         *project_paths(policy.configuration, files=policy.files),
         *shared,
         *policy.resolved.values(),
-        *definition_files(policy, exceptions=exceptions).values(),
+        *definition_files(policy, exceptions=exceptions),
     ))
 
 
@@ -167,7 +173,7 @@ def stale_drift(
         for entry in exceptions.entries
         if entry.rule.startswith("drift:")
         and not any(
-            entry.covers(issue.rule, path=issue.path, name=UNNAMED)
+            entry.covers(issue.rule, path=issue.path, item=UNNAMED)
             for issue in found
         )
     )
@@ -201,11 +207,13 @@ def source_path(issue: Issue) -> str:
     return path
 
 
-def found_in(issue: Issue) -> Reported:
+def found_in(issue: Issue) -> values.Finding:
     path, _, line = issue.path.rpartition(":")
     if not line.isdecimal():
-        return Reported(rule=issue.rule, message=issue.message, path=issue.path)
-    return Reported(
+        return values.Finding(
+            rule=issue.rule, message=issue.message, path=issue.path
+        )
+    return values.Finding(
         rule=issue.rule, message=issue.message, path=path, line=int(line)
     )
 
@@ -257,7 +265,7 @@ def run(
     drifted = FrozenList(
         issue
         for issue in found
-        if not exceptions.covers(issue.rule, path=issue.path, name=UNNAMED)
+        if not exceptions.covers(issue.rule, path=issue.path, item=UNNAMED)
     )
     defined = rule_definitions(
         definition_files(policy, exceptions=exceptions),
@@ -272,7 +280,7 @@ def run(
         and not parsed_whole(sources.get(path))
     )
     raw = FrozenList(
-        Finding(path=source_path(issue), rule=issue.rule)
+        Finding(path=source_path(issue), rule=issue.rule, item=UNNAMED)
         for issue in source_issues
         if issue.rule
     )
@@ -291,7 +299,7 @@ def run(
             for issue in source_issues
             if not issue.rule
             or not exceptions.covers(
-                issue.rule, path=source_path(issue), name=UNNAMED
+                issue.rule, path=source_path(issue), item=UNNAMED
             )
         ),
         *stale_exceptions(

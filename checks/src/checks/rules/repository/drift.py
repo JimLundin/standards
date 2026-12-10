@@ -28,7 +28,7 @@ class Configuration:
     project: FrozenList[str]
     standards: FrozenList[str]
     rules: Catalog
-    rule_folder: str = ""
+    rule_folders: FrozenList[str] = field(default_factory=FrozenList)
     home: str = ""
 
 

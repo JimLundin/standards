@@ -14,7 +14,14 @@ from standards_runtime.collections import (
 )
 from standards_runtime.results import Err, Ok
 from standards_testkit.gates import context, faked, log, printed
-from standards_testkit.helpers import PINS, STANDARDS, entry, load_suites, ok
+from standards_testkit.helpers import (
+    NO_REPOSITORY,
+    PINS,
+    STANDARDS,
+    entry,
+    load_suites,
+    ok,
+)
 from standards_testkit.keyed import NO_SUITES, labelled
 from standards_testkit.planned import facts
 from standards_testkit.unit_keys import changed_keys
@@ -146,14 +153,14 @@ def test_the_glob_filter_lists_project_paths_as_a_case_pattern_does(
             ".github/workflows/outside.yml": "",
         }),
     )
-    taken = ok(worktree(str(root / "part")))
+    taken = worktree(str(root / "part"))
     globs = (".github/workflows/*.yml", ".github/workflows/*.yaml")
     assert listed(taken, globs=globs) == (
         ".github/workflows/ci.yml",
         ".github/workflows/deep/release.yaml",
     )
     assert listed(taken, globs=()) == ()
-    assert listed(None, globs=globs) == ()
+    assert listed(NO_REPOSITORY, globs=globs) == ()
 
 
 def test_the_ignored_files_of_a_project_are_named_from_its_folder(
@@ -402,15 +409,15 @@ def test_glossary_reports_a_term_the_glossary_avoids(root: Path) -> None:
     assert log(given, check="doc-links") == PASSED
 
 
-def test_the_document_and_mode_units_need_a_git_worktree(
+def test_the_document_and_mode_units_name_why_they_need_a_git_worktree(
     tmp_path: Path,
 ) -> None:
-    write(
-        tmp_path / "work",
-        files=FrozenOrderedDict({"README.md": "[gone](gone.md)\n"}),
+    work = tmp_path / "work"
+    write(work, files=FrozenOrderedDict({"README.md": "[gone](gone.md)\n"}))
+    given = context(work)
+    skipped = Verdict(
+        status=Skipped(reason=Reason(text=f"no Git repository at {work}"))
     )
-    given = replace(context(tmp_path / "work"), snapshot=None)
-    skipped = Verdict(status=Skipped(reason=Reason(text="no Git worktree")))
     for unit in (
         repository_unit("doc-links", given),
         repository_unit("glossary", given),
@@ -418,10 +425,9 @@ def test_the_document_and_mode_units_need_a_git_worktree(
     ):
         assert unit.run == skipped
         assert read(given, unit) is None
-    within = context(tmp_path / "work")
     for scanned in (
-        repository_unit("doc-links", within),
-        repository_unit("mode", within),
+        repository_unit("doc-links", given),
+        repository_unit("mode", given),
     ):
         assert ran(scanned, given=given) == skipped
 
@@ -601,7 +607,7 @@ def test_accepted_passes_a_clean_outcome_and_tells_a_failed_one(
         project=str(tmp_path),
         standards=str(STANDARDS),
         pins=PINS,
-        snapshot=None,
+        snapshot=NO_REPOSITORY,
         logs=str(tmp_path),
     )
     clean = Outcome(
@@ -624,7 +630,7 @@ def test_a_malformed_record_fails_the_check_with_its_message(
         project=str(tmp_path),
         standards=str(STANDARDS),
         pins=PINS,
-        snapshot=None,
+        snapshot=NO_REPOSITORY,
         logs=str(tmp_path),
     )
     assert accepted(
@@ -902,13 +908,13 @@ def test_parts_keys_each_language_by_the_part_folder_that_holds_it(
     tracked(root)
     after = context(root)
     assert read(after, unit) != read(before, unit)
-    bare = replace(after, snapshot=None)
+    bare = replace(after, snapshot=NO_REPOSITORY)
     assert repository_unit("parts", bare).run == Verdict(
-        status=Skipped(reason=Reason(text="no Git worktree"))
+        status=Skipped(reason=Reason(text=NO_REPOSITORY.error.message))
     )
     assert read(bare, unit) is None
     assert ran(unit, given=bare) == Verdict(
-        status=Skipped(reason=Reason(text="no Git worktree"))
+        status=Skipped(reason=Reason(text=NO_REPOSITORY.error.message))
     )
 
 
@@ -1158,11 +1164,10 @@ def test_mode_keys_on_what_it_flags_and_not_on_each_file(root: Path) -> None:
     tracked(root)
     given = context(root)
     unit = repository_unit("mode", given)
-    assert given.snapshot is not None
     excepted = read_by_globs(
         FrozenList(
             File(path=found.path, blob=f"{found.mode} {found.blob}")
-            for found in given.snapshot.worktree
+            for found in ok(given.snapshot).worktree
         ),
         globs=(EXCEPTIONS,),
     )

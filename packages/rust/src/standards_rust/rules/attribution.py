@@ -1,6 +1,6 @@
 from dataclasses import field
 from pathlib import PurePosixPath
-from typing import Final, assert_never, final
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import Malformed
@@ -194,15 +194,12 @@ def found_in(
 def failed_or_unreached(
     check: str, *, evidence: Evidence, metadata: CargoMetadata
 ) -> Result[FrozenOrderedSet[str] | None, Malformed]:
-    match found := workspace(metadata):
-        case Ok(value=packages):
-            return failed_among(
-                check, evidence=evidence, packages=packages, root=metadata.root
-            )
-        case Err():
-            return Ok(value=None)
-        case _:
-            assert_never(found)
+    return failed_among(
+        check,
+        evidence=evidence,
+        packages=workspace(metadata),
+        root=metadata.root,
+    )
 
 
 def failed_among(

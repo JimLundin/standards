@@ -14,30 +14,24 @@ from standards_runtime.results import Err
 from standards_rust.rules import cargo
 from standards_rust.rules.cargo import (
     Artifact,
-    CargoPackage,
-    IncompleteMetadata,
     Package,
     PackagePayload,
-    Target,
     dependencies,
     dependents,
-    library_of,
     metadata_of,
     owned,
     owner,
     package_of,
     relative,
-)
-from standards_rust.rules.cargo import workspace as checked_workspace
-from tests.texts import (
-    cargo_known,
-    cargo_records,
-    metadata,
-    read_metadata,
     workspace,
 )
+from tests.texts import cargo_known, cargo_records, metadata, read_metadata
 
 ROOT: Final = "C:\\work"
+SOURCELESS: Final = (
+    '{"packages":[{"name":"lost","manifest_path":"/work/Cargo.toml",'
+    '"targets":[{"name":"lost","kind":["lib"]}]}]}'
+)
 
 
 def member(
@@ -193,28 +187,13 @@ def test_recognized_cargo_record_rejects_wrong_field_type() -> None:
     assert "manifest_path" in found.error.message
 
 
-def test_a_member_without_a_manifest_path_is_refused() -> None:
-    incomplete = IncompleteMetadata(package="lost", needs="a manifest path")
-    assert checked_workspace(
-        read_metadata('{"packages":[{"name":"lost"}]}')
-    ) == Err(error=incomplete)
-    assert incomplete.message == "Cargo metadata for lost needs a manifest path"
-
-
-def test_a_library_target_without_a_source_path_is_refused() -> None:
-    package = CargoPackage(
-        name="lost",
-        manifest="/work/Cargo.toml",
-        targets=FrozenList((
-            Target(name="lost", source=None, kinds=FrozenList(("lib",))),
-        )),
-        dependency_paths=FrozenList(),
-        shell=False,
-        layer_problem=None,
-    )
-    assert library_of(package, root="/work") == Err(
-        error=IncompleteMetadata(package="lost", needs="a target source path")
-    )
+@pytest.mark.parametrize(
+    "text", FrozenList(('{"packages":[{"name":"lost"}]}', SOURCELESS))
+)
+def test_metadata_without_a_cargo_path_is_malformed(text: str) -> None:
+    found = metadata(text)
+    assert isinstance(found, Err)
+    assert "packages" in found.error.message
 
 
 @pytest.mark.parametrize(
@@ -224,5 +203,7 @@ def test_a_library_target_without_a_source_path_is_refused() -> None:
 def test_a_package_is_publishable_unless_its_registries_are_empty(
     publish: Sequence[str] | None, *, publishable: bool
 ) -> None:
-    package = package_of(PackagePayload(name="p", publish=publish))
+    package = package_of(
+        PackagePayload(name="p", manifest_path="/p/Cargo.toml", publish=publish)
+    )
     assert package.publishable is publishable

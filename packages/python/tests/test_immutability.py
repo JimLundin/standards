@@ -10,10 +10,6 @@ lazy from checks.base.values import Outcome
 
 from standards_python.rules.immutability import run
 
-MUTABLE: Final = (
-    "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from "
-    "standards_runtime.collections, or FrozenList, FrozenOrderedSet or FrozenOrderedDict"
-)
 UNORDERED: Final = (
     "promises no order; fix: use OrderedSet or OrderedCollection from standards_runtime.collections, or "
     "Container for membership only"
@@ -50,36 +46,6 @@ def test_clean_file() -> None:
     outcome = checked(("m.py",), FrozenOrderedDict({"m.py": "x = (1, 2)\n"}))
     assert FrozenList(outcome.lines) == ("All checks passed",)
     assert outcome.status == 0
-
-
-@pytest.mark.parametrize(
-    ("source", "name", "column"),
-    FrozenList((
-        ("def f(x: list[int]) -> None: ...\n", "list", 10),
-        ("def f(*, x: dict[str, int]) -> None: ...\n", "dict", 13),
-        ("def f(x, /, y: bytearray) -> None: ...\n", "bytearray", 16),
-        ("def f(*x: typing.List[int]) -> None: ...\n", "List", 11),
-        ("def f(**x: Deque[int]) -> None: ...\n", "Deque", 12),
-        ("async def f(x: MutableMapping) -> None: ...\n", "MutableMapping", 16),
-        ("class A:\n    x: Counter[str]\n", "Counter", 8),
-        ("def f(x: Sequence[defaultdict]) -> None: ...\n", "defaultdict", 19),
-    )),
-)
-def test_mutable_annotations(source: str, name: str, column: int) -> None:
-    line = source.count("\n", 0, source.index(name)) + 1
-    finding, *_ = findings(source)
-    assert finding == f"{line}:{column}: IMM002 mutable type `{name}` {MUTABLE}"
-
-
-def test_mutable_annotation_reports_the_first_mutable_type_only() -> None:
-    assert findings("def f(x: list[dict[str, int]]) -> None: ...\n") == (
-        f"1:10: IMM002 mutable type `list` {MUTABLE}",
-    )
-
-
-def test_mutable_annotations_skip_returns_and_locals() -> None:
-    source = "def f() -> list[int]:\n    x: list[int] = []\n    return x\n"
-    assert findings(source) == ()
 
 
 @pytest.mark.parametrize(
@@ -186,17 +152,17 @@ def test_allowed_annotations(source: str) -> None:
 
 
 def test_findings_sort_by_position() -> None:
-    source = "x = {1}\nclass A:\n    y: list[int]\n"
+    source = "x = {1}\nclass A:\n    y: frozenset[int]\n"
     assert FrozenList(
         code
         for _, code, _ in (line.split(maxsplit=2) for line in findings(source))
-    ) == ("IMM004", "IMM002")
+    ) == ("IMM004", "IMM005")
 
 
 def test_an_exception_covers_its_rule_in_matching_paths() -> None:
-    source = "x = {1}\nclass A:\n    y: list[int]\n"
+    source = "x = {1}\nclass A:\n    y: frozenset[int]\n"
     assert findings(source, entry("*.py", rule="IMM004")) == (
-        "3:8: IMM002 mutable type `list` in a parameter or field; fix: use Sequence, Mapping, an Ordered type from standards_runtime.collections, or FrozenList, FrozenOrderedSet or FrozenOrderedDict",
+        f"3:8: IMM005 `frozenset` {UNORDERED}",
     )
 
 
@@ -207,7 +173,7 @@ def test_an_exception_covers_its_rule_in_matching_paths() -> None:
 def test_findings_outside_any_exception_are_reported(
     exceptions: str | None,
 ) -> None:
-    source = "x = {1}\nclass A:\n    y: list[int]\n"
+    source = "x = {1}\nclass A:\n    y: frozenset[int]\n"
     assert len(findings(source, exceptions)) == 2
 
 

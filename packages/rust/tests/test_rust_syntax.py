@@ -8,8 +8,7 @@ from standards_rust.rules.catalog import RUST_RULES
 from standards_rust.rules.drift import RUST
 from standards_rust.rules.rust_syntax import assertion_issues, type_issues
 from standards_rust.rules.sources import rust_source
-from tests.texts import clippy_config
-from tests.texts import policy_run as run
+from tests.texts import clippy_config, policy_run
 
 BANS: Final = clippy_config(
     'disallowed-types = [{ path = "serde_json::Value", reason = "fix: use a declared type" }]'
@@ -43,7 +42,7 @@ fn packet() {
 
 def test_required_external_value_has_a_file_scoped_exception() -> None:
     source = "fn packet() { let _ = serde_json::Value::Null; }"
-    result = run(
+    result = policy_run(
         Policy(
             configuration=RUST,
             standards="/std",
@@ -168,7 +167,7 @@ def test_assertions_are_checked_only_in_rust_files() -> None:
 
 
 def test_the_policy_reports_an_assert_over_an_inequality() -> None:
-    result = run(
+    result = policy_run(
         Policy(
             configuration=RUST,
             standards="/std",

@@ -32,6 +32,7 @@ lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from checks.base.exceptions import STR001, STR002
 from checks.base.imports import Source, resolve, source
+from checks.base.items import UNNAMED
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -245,6 +246,7 @@ def trivial_wrapper(
     rule = TRIVIAL_WRAPPER
     message = f"`{function.name}` {rule.advice}"
     return Finding(
+        item=UNNAMED,
         line=function.lineno,
         column=function.col_offset,
         code=rule.code,
@@ -332,6 +334,7 @@ def cognitive_complexity(function: Function) -> Finding | None:
         f" above {COGNITIVE_LIMIT}; {rule.advice}"
     )
     return Finding(
+        item=UNNAMED,
         line=function.lineno,
         column=function.col_offset,
         code=rule.code,

@@ -9,10 +9,10 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Result
+from standards_runtime.results import Err, Result
 
 from checks.base import ast_grep
-from checks.base.exceptions import UNUSED, load, mixed_unused, named
+from checks.base.exceptions import UNUSED, load, mixed_unused, unused_by_name
 from checks.base.git_index import File, project, project_entries
 from checks.base.values import Verdict
 from checks.plan import units
@@ -92,7 +92,7 @@ def listed(facts: Facts, *, snapshot: Snapshot) -> Listed:
             file for file in files if file.path not in facts.claimed
         ),
         repository=filed(snapshot.worktree),
-        shared=FrozenList(entry.path for entry in named(entries)),
+        shared=FrozenList(entry.path for entry in unused_by_name(entries)),
         paired_unused=mixed_unused(
             entries, paths=FrozenList(file.path for file in files)
         ),
@@ -373,9 +373,10 @@ def unkeyed(unit: Unit) -> str:
 def keys(
     facts: Facts, *, context: Context, declared: Sequence[Unit], suites: Suites
 ) -> Keys:
-    if context.snapshot is None:
-        return Keys()
-    found = listed(facts, snapshot=context.snapshot)
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
+        return Keys(errors=FrozenList((snapshot.error.message,)))
+    found = listed(facts, snapshot=snapshot.value)
     taken = FrozenList(
         (unit, unit_keys(facts, context=context, unit=unit, found=found))
         for unit in declared

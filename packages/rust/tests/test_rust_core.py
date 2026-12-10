@@ -13,10 +13,11 @@ from standards_rust.rules.rust_core import (
     NO_POINTER,
     TESTS_ONLY,
     UNCONDITIONAL,
+    libraries,
     run,
     sources_of,
 )
-from tests.texts import core_libraries, core_run, read_metadata
+from tests.texts import core_run, read_metadata
 
 ROOT: Final = "C:\\work"
 CORE_ROOT: Final = "core/src/lib.rs"
@@ -28,6 +29,7 @@ def package(
 ) -> Mapping[str, object]:
     return FrozenOrderedDict({
         "name": name,
+        "manifest_path": f"{ROOT}\\{name}\\Cargo.toml",
         "targets": FrozenList((
             FrozenOrderedDict({
                 "kind": FrozenList((kind,)),
@@ -103,7 +105,7 @@ def core(
     completed: bool = False,
 ) -> Outcome:
     metadata = read_metadata(texts.get("m.json"))
-    found = core_libraries(metadata)
+    found = libraries(metadata)
     sources = FrozenOrderedDict({
         path: texts.get(path, "")
         for path in sources_of(found, files=files)
@@ -144,7 +146,7 @@ def checked(
 
 
 def test_the_core_sources_are_the_core_files_the_metadata_names() -> None:
-    found = core_libraries(read_metadata(METADATA))
+    found = libraries(read_metadata(METADATA))
     assert sources_of(found, files=FILES) == (CORE_ROOT, "core/src/a.rs")
 
 

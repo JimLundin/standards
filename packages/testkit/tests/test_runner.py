@@ -15,7 +15,7 @@ from checks.runtime.git import worktree
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.fakes import ABSENT, PASS, installed, unit
-from standards_testkit.helpers import PINS, ok
+from standards_testkit.helpers import NO_REPOSITORY, PINS, ok
 from standards_testkit.runner import (
     FakeGate,
     appended,
@@ -46,7 +46,7 @@ def given(work: Path) -> Context:
         project=str(work / "project"),
         standards=str(work / "home"),
         pins=PINS,
-        snapshot=ok(worktree(str(work / "project"))),
+        snapshot=worktree(str(work / "project")),
         logs=str(work / "logs"),
     )
 
@@ -79,7 +79,7 @@ def test_a_fake_gate_declares_its_units_and_digests_its_folders(
         made=FrozenList((made,)),
     )
     context = given(work)
-    assert gate.tools("home", project="project") == ()
+    assert ok(gate.tools("home", project="project")) == ()
     assert gate.unready("home", pins=PINS) is None
     assert gate.toolchain(context) == f"chain with {len(PINS.versions())} pins"
     assert gate.generated(context) is None
@@ -92,8 +92,7 @@ def test_a_fake_gate_declares_its_units_and_digests_its_folders(
         "lint",
         f"made-{len(PINS.versions())}",
     ]
-    assert context.snapshot is not None
-    files = project(context.snapshot)
+    files = project(ok(context.snapshot))
     assert gate.packages(context) == FrozenOrderedDict({
         name: digest(
             FrozenList(
@@ -105,7 +104,11 @@ def test_a_fake_gate_declares_its_units_and_digests_its_folders(
         for name in ("a", "b")
     })
     bare = Context(
-        project="/p", standards="/h", pins=PINS, snapshot=None, logs="/l"
+        project="/p",
+        standards="/h",
+        pins=PINS,
+        snapshot=NO_REPOSITORY,
+        logs="/l",
     )
     assert gate.packages(bare) == FrozenOrderedDict({
         "a": digest(()),

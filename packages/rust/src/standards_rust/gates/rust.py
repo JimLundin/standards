@@ -3,7 +3,7 @@ from json import dumps
 from os import fdopen
 from pathlib import Path
 from tempfile import mkdtemp, mkstemp
-from typing import Final, Unpack, assert_never
+from typing import Final, Unpack
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import FLAKY
@@ -52,6 +52,7 @@ lazy from checks.base.schema import Wanted
 lazy from checks.plan.declaration import Context, Selected, Step
 lazy from checks.runtime.schemas import Kinds
 
+import standards_rust.rules.cargo
 from standards_rust.gates.manifests import described
 from standards_rust.rules import (
     cargo_commands,
@@ -79,7 +80,6 @@ from standards_rust.rules.cargo import (
     unpublished_libraries,
     workspace,
 )
-from standards_rust.rules.cargo import metadata_of as cargo_metadata
 from standards_rust.rules.cargo_commands import (
     MUTATED,
     NEXTEST,
@@ -253,7 +253,7 @@ def cargo(pin: PinName, *, command: str) -> Tool:
     )
 
 
-def tools(_standards: str, *, project: str) -> FrozenList[Tool]:
+def rust_tools(project: str) -> FrozenList[Tool]:
     owned = any(Path(project, name).exists() for name in TOOLCHAINS)
     return FrozenList((
         *(() if owned else (RUST_TOOLCHAIN,)),
@@ -269,6 +269,12 @@ def tools(_standards: str, *, project: str) -> FrozenList[Tool]:
     ))
 
 
+def tools(
+    _standards: str, *, project: str
+) -> Result[FrozenList[Tool], Malformed]:
+    return Ok(value=rust_tools(project))
+
+
 def existing(context: Context, *, names: Sequence[str]) -> str | None:
     return next(
         (name for name in names if Path(context.project, name).exists()), None
@@ -277,9 +283,7 @@ def existing(context: Context, *, names: Sequence[str]) -> str | None:
 
 def uninstalled(context: Context, *, program: str) -> Verdict:
     fix = install_fix(
-        program,
-        tools=tools(context.standards, project=context.project),
-        pins=context.pins,
+        program, tools=rust_tools(context.project), pins=context.pins
     )
     return Verdict(
         status=Skipped(reason=Reason(text=f"{program} not installed", fix=fix))
@@ -324,7 +328,7 @@ def environment(
 
 
 def metadata_of(context: Context) -> Result[CargoMetadata, Malformed]:
-    return cargo_metadata(
+    return standards_rust.rules.cargo.metadata_of(
         described(context.project, environment=context.environment)
     )
 
@@ -336,15 +340,14 @@ def layers(context: Context) -> Layers:
 
 
 def project_files(context: Context) -> ProjectFiles | None:
-    taken = context.snapshot
-    if taken is None:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
         return None
+    taken = snapshot.value
     metadata = metadata_of(context)
     if isinstance(metadata, Err):
         return None
     packages = workspace(metadata.value)
-    if isinstance(packages, Err):
-        return None
     loaded = load(
         optional(
             decode_toml,
@@ -352,12 +355,12 @@ def project_files(context: Context) -> ProjectFiles | None:
             schema=SuiteDocument,
         ),
         language="rust",
-        packages=FrozenList(package.name for package in packages.value),
+        packages=FrozenList(package.name for package in packages),
     )
     return workspace_files(
         files(project(taken)),
         metadata=metadata.value,
-        packages=packages.value,
+        packages=packages,
         loaded=loaded,
         exceptions=exceptions_at(context.project),
     )
@@ -675,22 +678,15 @@ def core_outcome(
         completed=completed,
         records=cargo_known(diagnostics),
     )
-    match found := rust_core.libraries(metadata.value):
-        case Ok(value=libraries):
-            sources = texts(
-                root, paths=rust_core.sources_of(libraries, files=tracked)
-            )
-            return rust_core.run(
-                ran,
-                found=libraries,
-                files=tracked,
-                sources=sources,
-                exceptions=exceptions_at(root),
-            )
-        case Err(error=incomplete):
-            return Err(error=Malformed(message=incomplete.message))
-        case _:
-            assert_never(found)
+    libraries = rust_core.libraries(metadata.value)
+    sources = texts(root, paths=rust_core.sources_of(libraries, files=tracked))
+    return rust_core.run(
+        ran,
+        found=libraries,
+        files=tracked,
+        sources=sources,
+        exceptions=exceptions_at(root),
+    )
 
 
 def api_of(
@@ -1201,13 +1197,7 @@ def public_documents(
 def scip_index(
     context: Context,
 ) -> Result[FrozenList[scip.Document], Malformed]:
-    match parsed := scip.index(Path(context.logs, INDEX).read_bytes()):
-        case Ok():
-            return parsed
-        case Err(error=malformed):
-            return Err(error=Malformed(message=malformed.message))
-        case _:
-            assert_never(parsed)
+    return scip.index(Path(context.logs, INDEX).read_bytes())
 
 
 def rooted_libraries(
@@ -1263,30 +1253,24 @@ def public_of(
     )
     if isinstance(libraries, Err):
         return libraries
-    match rooted := package_roots(metadata):
-        case Err(error=incomplete):
-            return Err(error=Malformed(message=incomplete.message))
-        case Ok(value=roots):
-            placed = rooted_libraries(libraries.value, roots=roots)
-            if isinstance(placed, Err):
-                return placed
-            return Ok(
-                value=unused_public.run(
-                    unused_public.workspace(
-                        index.value,
-                        roots=roots,
-                        texts=texts(
-                            root,
-                            paths=(document.path for document in index.value),
-                        ),
-                    ),
-                    libraries=placed.value,
-                    exceptions=exceptions_at(root),
-                    completed=completed,
-                )
-            )
-        case _:
-            assert_never(rooted)
+    roots = package_roots(metadata)
+    placed = rooted_libraries(libraries.value, roots=roots)
+    if isinstance(placed, Err):
+        return placed
+    return Ok(
+        value=unused_public.run(
+            unused_public.workspace(
+                index.value,
+                roots=roots,
+                texts=texts(
+                    root, paths=(document.path for document in index.value)
+                ),
+            ),
+            libraries=placed.value,
+            exceptions=exceptions_at(root),
+            completed=completed,
+        )
+    )
 
 
 def unused_public_items(context: Context, **_: Unpack[Selected]) -> Verdict:
@@ -1337,21 +1321,13 @@ def core_scan(context: Context, *, files: Sequence[str]) -> Scan | Verdict:
     metadata = metadata_of(context)
     if isinstance(metadata, Err):
         return undecoded(context, check="rules", error=metadata.error)
-    match found := rust_core.libraries(metadata.value):
-        case Ok(value=libraries):
-            return Scan(
-                config=Path(context.standards, RULES_CORE_CONFIG).as_posix(),
-                files=rust_core.core_files(libraries, files=files),
-                names_items=False,
-            )
-        case Err(error=incomplete):
-            return undecoded(
-                context,
-                check="rules",
-                error=Malformed(message=incomplete.message),
-            )
-        case _:
-            assert_never(found)
+    return Scan(
+        config=Path(context.standards, RULES_CORE_CONFIG).as_posix(),
+        files=rust_core.core_files(
+            rust_core.libraries(metadata.value), files=files
+        ),
+        names_items=False,
+    )
 
 
 def rule_scans(context: Context) -> FrozenList[Scan] | Verdict:
@@ -1400,7 +1376,7 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 
 
 READS: Final = ConfigReads(
-    exceptions=FrozenList((f"{CONFIG}/rules/rules/**",)),
+    exceptions=FrozenList(f"{folder}/**" for folder in RUST.rule_folders),
     rules=FrozenList((f"{CONFIG}/rules/**", f"{CONFIG}/rules-core/**")),
 )
 LANGUAGE: Final = Package(

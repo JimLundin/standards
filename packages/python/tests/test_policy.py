@@ -7,9 +7,8 @@ from checks.rules.repository.policy import Policy, paths
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, lines, load
 
-from standards_python.gates.python import HOME as PY
-from standards_python.gates.python import STANDARD_POLICY
-from tests.texts import policy_run as run
+from standards_python.gates.python import HOME, STANDARD_POLICY
+from tests.texts import policy_run
 
 STD: Final = "C:/standards"
 PYTHON: Final = STANDARD_POLICY.configuration
@@ -36,14 +35,14 @@ def test_paths_list_project_then_standard_files() -> None:
             "pyproject.toml",
             "src/a.py",
             "tests/conftest.py",
-            f"{PY}/config/pyproject.toml",
-            f"{PY}/config/conftest.py",
+            f"{HOME}/config/pyproject.toml",
+            f"{HOME}/config/conftest.py",
         ))
     )
 
 
 def test_policy_passes_a_clean_project() -> None:
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=PYTHON, standards=STD, files=FrozenList(("a.py",))
         ),
@@ -65,9 +64,9 @@ def test_policy_reports_problems_exceptions_suppressions_and_drift_in_order() ->
         + "[[exception]]\npath = 'x'\n",
         "pyproject.toml": "",
         "src/a.py": "x = 1  # noqa\n",
-        f"{PY}/config/pyproject.toml": '[tool.pytest]\naddopts = ["--a", "--b"]\n',
+        f"{HOME}/config/pyproject.toml": '[tool.pytest]\naddopts = ["--a", "--b"]\n',
     })
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=PYTHON,
             standards=STD,
@@ -109,7 +108,7 @@ def test_policy_reports_a_comment_as_a_finding_at_its_line() -> None:
         "pyproject.toml": "",
         "src/a:b.py": "x = 1\ny = 2  # note\n",
     })
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=PYTHON,
             standards=STD,
@@ -140,9 +139,30 @@ def test_paths_name_the_definitions_of_excepted_rule_rules() -> None:
         configuration=PYTHON, standards=STD, files=FrozenList(("src/a.py",))
     )
     found = paths(policy, exceptions=load(texts.get("exceptions.toml")))
-    assert found[-2:] == (
-        f"{PY}/config/rules/rules/for-range-len.yml",
-        f"{PY}/config/rules/rules/no-such-rule.yml",
+    assert found[-4:] == (
+        f"{HOME}/config/rules/rules/for-range-len.yml",
+        f"{HOME}/config/rules-core/rules/for-range-len.yml",
+        f"{HOME}/config/rules/rules/no-such-rule.yml",
+        f"{HOME}/config/rules-core/rules/no-such-rule.yml",
+    )
+
+
+def test_policy_validates_core_rules_against_their_definitions() -> None:
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("src/a.py", rule="core-no-raise")
+        + entry("src/a.py", rule="core-no-such-rule"),
+        "src/a.py": "x = 1\n",
+        f"{HOME}/config/rules-core/rules/core-no-raise.yml": "id: core-no-raise\nrule:\n  kind: x\n",
+    })
+    outcome = policy_run(
+        Policy(
+            configuration=PYTHON, standards=STD, files=FrozenList(("src/a.py",))
+        ),
+        texts,
+    )
+    assert lines(outcome) == (
+        f"exceptions.toml (src/a.py, core-no-such-rule): {UNKNOWN_PYTHON}",
+        "Found 1 issues",
     )
 
 
@@ -160,9 +180,9 @@ def test_policy_validates_rule_and_structure_rules_against_their_definitions(
         + entry("src/a.py", rule="STR002:Class.method")
         + entry("src/a.py", rule="STR009"),
         "src/a.py": "x = 1\n",
-        f"{PY}/config/rules/rules/for-range-len.yml": f"id: {rule_id}\nseverity: warning\nrule:\n  kind: x\n",
+        f"{HOME}/config/rules/rules/for-range-len.yml": f"id: {rule_id}\nseverity: warning\nrule:\n  kind: x\n",
     })
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=PYTHON, standards=STD, files=FrozenList(("src/a.py",))
         ),
@@ -181,9 +201,9 @@ def test_policy_validates_rule_and_structure_paths() -> None:
         + entry("gone.py", rule="for-range-len")
         + entry("gone.py", rule="STR002"),
         "src/a.py": "x = 1\n",
-        f"{PY}/config/rules/rules/for-range-len.yml": "id: for-range-len\nrule:\n  kind: x\n",
+        f"{HOME}/config/rules/rules/for-range-len.yml": "id: for-range-len\nrule:\n  kind: x\n",
     })
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=PYTHON, standards=STD, files=FrozenList(("src/a.py",))
         ),
@@ -202,9 +222,9 @@ def test_a_drift_exception_that_covers_a_drift_is_not_stale() -> None:
             "pyproject.toml", rule="drift:tool.pytest.addopts:--a"
         ),
         "pyproject.toml": "",
-        f"{PY}/config/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
+        f"{HOME}/config/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
     })
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=PYTHON,
             standards=STD,
@@ -223,9 +243,9 @@ def test_a_drift_exception_that_covers_no_drift_fails_as_stale() -> None:
             "pyproject.toml", rule="drift:tool.pytest.addopts:--a"
         ),
         "pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
-        f"{PY}/config/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
+        f"{HOME}/config/pyproject.toml": '[tool.pytest]\naddopts = ["--a"]\n',
     })
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=PYTHON,
             standards=STD,
@@ -256,10 +276,10 @@ def test_policy_rejects_a_rule_definition_without_the_excepted_id(
     texts = FrozenOrderedDict({
         "exceptions.toml": entry("src/a.py", rule="for-range-len"),
         "src/a.py": "x = 1\n",
-        f"{PY}/config/rules/rules/for-range-len.yml": definition,
+        f"{HOME}/config/rules/rules/for-range-len.yml": definition,
     })
     assert lines(
-        run(
+        policy_run(
             Policy(
                 configuration=PYTHON,
                 standards=STD,
@@ -282,7 +302,7 @@ def test_policy_rejects_malformed_reserved_python_keys() -> None:
         "src/a.py": "x = 1\n",
     })
     assert lines(
-        run(
+        policy_run(
             Policy(
                 configuration=PYTHON,
                 standards=STD,
@@ -300,7 +320,7 @@ def test_policy_rejects_malformed_reserved_python_keys() -> None:
 
 def test_a_comment_exception_covers_a_path_holding_a_colon() -> None:
     path = "src/odd:name.py"
-    outcome = run(
+    outcome = policy_run(
         Policy(configuration=PYTHON, standards=STD, files=FrozenList((path,))),
         FrozenOrderedDict({
             "exceptions.toml": entry(path, rule="comment"),
@@ -313,7 +333,7 @@ def test_a_comment_exception_covers_a_path_holding_a_colon() -> None:
 
 
 def test_python_has_no_flaky_rule() -> None:
-    python = run(
+    python = policy_run(
         Policy(configuration=PYTHON, standards=STD, files=FrozenList()),
         FrozenOrderedDict({"exceptions.toml": entry("test_x", rule="flaky")}),
     )
@@ -328,7 +348,7 @@ def drift_excepted(rule: str, texts: Mapping[str, str]) -> FrozenList[str]:
     })
     files = FrozenList(path for path in texts if path != "exceptions.toml")
     return lines(
-        run(
+        policy_run(
             Policy(
                 configuration=PYTHON, standards=STD, files=FrozenList(files)
             ),
@@ -339,7 +359,7 @@ def drift_excepted(rule: str, texts: Mapping[str, str]) -> FrozenList[str]:
 
 @pytest.mark.parametrize("rule", FrozenList(("comment", "record-format")))
 def test_clean_source_reports_its_stale_policy_exception(rule: str) -> None:
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=PYTHON, standards=STD, files=FrozenList(("a.py",))
         ),

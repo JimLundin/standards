@@ -25,7 +25,14 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_testkit import gates, verdicts
 from standards_testkit.gates import context, log
-from standards_testkit.helpers import PINS, STANDARDS, decode_json, entry, ok
+from standards_testkit.helpers import (
+    NO_REPOSITORY,
+    PINS,
+    STANDARDS,
+    decode_json,
+    entry,
+    ok,
+)
 from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Unit
 
@@ -631,6 +638,33 @@ def test_rules_reports_what_ast_grep_matched(root: Path) -> None:
     assert call.endswith("--json=stream --include-metadata -- a.py")
 
 
+def test_the_rules_fix_rewrites_each_file_no_exception_covers(
+    root: Path,
+) -> None:
+    write(
+        root,
+        files=FrozenOrderedDict({
+            "a.py": "",
+            "b.py": "",
+            "exceptions.toml": entry("b.py", rule="immutable-literals"),
+        }),
+    )
+    assert fixed(faked(root, Fake(status=1)), "rules") == Verdict(
+        status=Passed()
+    )
+    everywhere, excepted = calls(root)
+    assert " --update-all --filter " in everywhere
+    assert "immutable-literals" not in everywhere
+    assert everywhere.endswith("$ -- a.py b.py")
+    assert excepted.endswith(
+        "--update-all --filter ^(?:immutable\\-literals)$ -- a.py"
+    )
+    assert fixed(faked(root, Fake(status=2)), "rules") == Verdict(
+        status=Failed()
+    )
+    assert fixed(faked(root, Fake(missing=MISSING)), "rules") == NO_UVX
+
+
 def test_banned_runs_the_core_rules_over_the_core_alone(root: Path) -> None:
     write(
         root,
@@ -715,7 +749,7 @@ def test_unused_counts_the_uses_of_the_packages_around_the_project(
         project=str(project),
         standards=str(STANDARDS),
         pins=PINS,
-        snapshot=ok(worktree(str(project))),
+        snapshot=worktree(str(project)),
         logs=str(root.parent / "logs"),
     )
     verdict = ran(given, "unused")
@@ -1237,7 +1271,7 @@ def test_mutation_maps_each_test_and_module_to_the_modules_it_reaches(
         "src/app/core.py": ("src/app/core.py",),
         "src/app/shell.py": ("src/app/shell.py",),
     })
-    assert reach(replace(given, snapshot=None)) is None
+    assert reach(replace(given, snapshot=NO_REPOSITORY)) is None
 
 
 def test_mutation_reach_refuses_a_file_that_is_not_utf8(root: Path) -> None:

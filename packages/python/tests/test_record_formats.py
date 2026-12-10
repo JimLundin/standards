@@ -7,7 +7,7 @@ from standards_testkit.helpers import entry
 
 from standards_python.rules.drift import PYTHON
 from standards_python.rules.policy import parse, record_lines
-from tests.texts import policy_run as run
+from tests.texts import policy_run
 
 
 @pytest.mark.parametrize(
@@ -53,7 +53,7 @@ def test_only_a_delimiter_in_the_data_or_separator_argument_is_flagged(
 
 def test_policy_honors_path_scoped_format_exception() -> None:
     source = "path.write_text(','.join(columns))\n"
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=PYTHON,
             standards="/standards",

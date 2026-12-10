@@ -1,3 +1,4 @@
+import ast
 from ast import (
     AST,
     Attribute,
@@ -12,8 +13,6 @@ from ast import (
     parse,
     walk,
 )
-from ast import alias as import_alias
-from ast import keyword as keyword_argument
 from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
@@ -148,9 +147,9 @@ def basedpyright_drift(
     )
 
 
-def max_examples(argument: keyword_argument) -> int | None:
+def max_examples(argument: ast.keyword) -> int | None:
     match argument:
-        case keyword_argument(
+        case ast.keyword(
             arg="max_examples", value=Constant(value=int(examples))
         ):
             return examples
@@ -205,13 +204,13 @@ def binds_all(text: str) -> bool:
     )
 
 
-def hides(alias: import_alias, *, read: Container[str], package: bool) -> bool:
+def hides(alias: ast.alias, *, read: Container[str], package: bool) -> bool:
     return alias.asname == alias.name or (
         package and alias.asname is not None and alias.asname not in read
     )
 
 
-def hiding_aliases(file: str, *, text: str) -> Iterator[import_alias]:
+def hiding_aliases(file: str, *, text: str) -> Iterator[ast.alias]:
     module = parsed(text)
     read = FrozenOrderedSet(
         node.id
@@ -233,7 +232,10 @@ CONFIG: Final = "config"
 PYTHON_STANDARD: Final = f"{CONFIG}/pyproject.toml"
 CONFTEST_STANDARD: Final = f"{CONFIG}/conftest.py"
 RULES_CONFIG: Final = f"{CONFIG}/rules/sgconfig.yml"
-RULES_FOLDER: Final = f"{CONFIG}/rules/rules"
+RULE_FOLDERS: Final = FrozenList((
+    f"{CONFIG}/rules/rules",
+    f"{CONFIG}/rules-core/rules",
+))
 RULES_CORE_CONFIG: Final = f"{CONFIG}/rules-core/sgconfig.yml"
 
 
@@ -373,5 +375,5 @@ PYTHON: Final = Configuration(
     project=FrozenList(("pyproject.toml",)),
     standards=FrozenList((PYTHON_STANDARD, CONFTEST_STANDARD)),
     rules=PYTHON_RULES,
-    rule_folder=RULES_FOLDER,
+    rule_folders=RULE_FOLDERS,
 )

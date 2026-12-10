@@ -67,14 +67,14 @@ def piped(manifest: str) -> FrozenOrderedDict[str, str]:
     })
 
 
-def named_exception(path: str, names: str) -> FrozenOrderedDict[str, str]:
+def binary_exception(path: str, binaries: str) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict({
         "exceptions.toml": (
             "[[exception]]\n"
             f'path = "{path}"\n'
             'rule = "unused"\n'
             'reason = "a Rust tool installed outside npm"\n'
-            f"names = {names}\n"
+            f"binaries = {binaries}\n"
         )
     })
 
@@ -895,7 +895,7 @@ BEHAVIOURS: Final = FrozenOrderedDict((
         "unused-tests",
         FrozenOrderedDict({
             **piped("package.json"),
-            **named_exception("package.json", '["wasm-pack"]'),
+            **binary_exception("package.json", '["wasm-pack"]'),
         }),
     ),
     behaviour(
@@ -903,7 +903,7 @@ BEHAVIOURS: Final = FrozenOrderedDict((
         "unused-tests",
         FrozenOrderedDict({
             **piped(CORE_MANIFEST),
-            **named_exception(CORE_MANIFEST, '["wasm-pack", "cargo"]'),
+            **binary_exception(CORE_MANIFEST, '["wasm-pack", "cargo"]'),
         }),
     ),
     behaviour(
