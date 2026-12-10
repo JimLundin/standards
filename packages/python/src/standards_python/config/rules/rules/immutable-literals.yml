@@ -33,6 +33,7 @@ utils:
     follows: { regex: "^(in|not in)$" }
     inside: { kind: comparison_operator }
 rule:
+  pattern: $LITERAL
   any:
     - kind: list
     - kind: dictionary
@@ -48,3 +49,29 @@ rule:
       - matches: needle
       - matches: set-haystack
       - matches: spread
+rewriters:
+  - id: frozen-single-list
+    rule:
+      kind: list
+      pattern: "[$ITEM]"
+      not: { has: { regex: "^,$" } }
+    fix: FrozenList(($ITEM,))
+  - id: frozen-list
+    rule: { kind: list, pattern: $LIST }
+    transform:
+      ITEMS: { substring: { source: $LIST, startChar: 1, endChar: -1 } }
+    fix: FrozenList(($ITEMS))
+  - id: frozen-list-comprehension
+    rule: { kind: list_comprehension, pattern: $COMPREHENSION }
+    transform:
+      GENERATOR: { substring: { source: $COMPREHENSION, startChar: 1, endChar: -1 } }
+    fix: FrozenList($GENERATOR)
+  - id: kept
+    rule: { pattern: $KEPT }
+    fix: $KEPT
+transform:
+  FROZEN:
+    rewrite:
+      rewriters: [frozen-single-list, frozen-list, frozen-list-comprehension, kept]
+      source: $LITERAL
+fix: $FROZEN

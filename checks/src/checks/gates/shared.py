@@ -15,7 +15,7 @@ from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
 
 from checks.base import ast_grep
-from checks.base.exceptions import EXCEPTIONS, RULES
+from checks.base.exceptions import EXCEPTIONS, RULES, UNNAMED
 from checks.base.git_index import File, listed, project
 from checks.base.pins import PinName
 from checks.base.schema import Malformed
@@ -27,6 +27,7 @@ from checks.base.values import (
     Reason,
     Skipped,
     Verdict,
+    matches,
     summarized,
 )
 from checks.gates.judging import (
@@ -721,6 +722,72 @@ def item_report(context: Context, *, scans: Sequence[Scan]) -> str | Verdict:
         if scan.files
     )
     return reports.error if isinstance(reports, Err) else "".join(reports.value)
+
+
+def unexcepted(
+    rule: str, *, files: Sequence[str], exceptions: Exceptions
+) -> FrozenList[str]:
+    globs = exceptions.paths(rule)
+    return FrozenList(
+        path
+        for path in files
+        if not exceptions.covers(rule, path=path, name=UNNAMED)
+        and not any(matches(path, glob=glob) for glob in globs)
+    )
+
+
+def fix_runs(
+    scan: Scan, *, exceptions: Exceptions
+) -> FrozenOrderedDict[FrozenList[str], FrozenList[str]]:
+    kept = FrozenList(
+        (
+            rule.stem,
+            unexcepted(rule.stem, files=scan.files, exceptions=exceptions),
+        )
+        for rule in sorted(Path(scan.config).parent.glob("rules/*.yml"))
+    )
+    return FrozenOrderedDict(
+        (
+            files,
+            FrozenList(
+                rule for rule, kept_files in kept if kept_files == files
+            ),
+        )
+        for files in FrozenOrderedSet(files for _, files in kept if files)
+    )
+
+
+def rewritten(
+    context: Context, *, config: str, rules: Sequence[str], files: Sequence[str]
+) -> Verdict | None:
+    ids = "|".join(escape(rule) for rule in rules)
+    status = appended(
+        context,
+        argv=(
+            *ast_grep_cli(context),
+            "scan",
+            "--config",
+            config,
+            "--update-all",
+            "--filter",
+            f"^(?:{ids})$",
+            "--",
+            *files,
+        ),
+        log=log_of(context, name=RULES),
+    )
+    return stopped(status, missing=NO_UVX, failure=FAILED, tolerated=1)
+
+
+def rules_fixed(
+    context: Context, *, scans: Sequence[Scan], exceptions: Exceptions
+) -> Verdict:
+    stops = (
+        rewritten(context, config=scan.config, rules=rules, files=files)
+        for scan in scans
+        for files, rules in fix_runs(scan, exceptions=exceptions).items()
+    )
+    return next(filter(None, stops), Verdict(status=Passed()))
 
 
 def scanned(

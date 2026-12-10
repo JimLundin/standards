@@ -631,6 +631,33 @@ def test_rules_reports_what_ast_grep_matched(root: Path) -> None:
     assert call.endswith("--json=stream --include-metadata -- a.py")
 
 
+def test_the_rules_fix_rewrites_each_file_no_exception_covers(
+    root: Path,
+) -> None:
+    write(
+        root,
+        files=FrozenOrderedDict({
+            "a.py": "",
+            "b.py": "",
+            "exceptions.toml": entry("b.py", rule="immutable-literals"),
+        }),
+    )
+    assert fixed(faked(root, Fake(status=1)), "rules") == Verdict(
+        status=Passed()
+    )
+    everywhere, excepted = calls(root)
+    assert " --update-all --filter " in everywhere
+    assert "immutable-literals" not in everywhere
+    assert everywhere.endswith("$ -- a.py b.py")
+    assert excepted.endswith(
+        "--update-all --filter ^(?:immutable\\-literals)$ -- a.py"
+    )
+    assert fixed(faked(root, Fake(status=2)), "rules") == Verdict(
+        status=Failed()
+    )
+    assert fixed(faked(root, Fake(missing=MISSING)), "rules") == NO_UVX
+
+
 def test_banned_runs_the_core_rules_over_the_core_alone(root: Path) -> None:
     write(
         root,

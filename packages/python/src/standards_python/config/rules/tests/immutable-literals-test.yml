@@ -49,6 +49,13 @@ valid:
         assert counted([1, 2]) == Counted(rows=[1, 2])
 invalid:
   - "listed = [1, 2]"
+  - "single = [1]"
+  - "empty = []"
+  - |
+    lines = [
+        "one",
+        "two",
+    ]
   - "mapped = {'one': 1}"
   - "setted = {1, 2}"
   - "doubled = [row * 2 for row in rows]"
