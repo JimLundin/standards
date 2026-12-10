@@ -1,0 +1,8 @@
+id: manual-removeprefix-replace
+valid:
+  - "fn bare(line: &str) -> &str { match line.strip_prefix(MARK) { Some(rest) => rest, None => line } }"
+  - "fn spaced(line: &str) -> String { if line.starts_with(TAB) { line.replace(TAB, SPACES) } else { line.to_owned() } }"
+  - "fn bare(line: &str, other: &str) -> String { if line.starts_with(MARK) { other.replace(MARK, \"\") } else { line.to_owned() } }"
+invalid:
+  - "fn bare(line: &str) -> String { if line.starts_with(MARK) { line.replace(MARK, \"\") } else { line.to_owned() } }"
+  - "fn bare(name: &str) -> String { if name.ends_with(SUFFIX) { name.replacen(SUFFIX, \"\", 1) } else { name.to_owned() } }"

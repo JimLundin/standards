@@ -1,0 +1,7 @@
+id: manual-float-dot-check
+valid:
+  - "fn amount(text: &str) -> Result<f64, ParseFloatError> { text.parse::<f64>() }"
+  - "fn dotted(name: &str) -> Name { if name.contains('.') { Name::Qualified } else { Name::Plain } }"
+invalid:
+  - "fn number(text: &str) -> Result<Number, NumberError> { if text.contains('.') { text.parse::<f64>().map(Number::Float).map_err(NumberError::Float) } else { text.parse::<i64>().map(Number::Int).map_err(NumberError::Int) } }"
+  - "fn number(text: &str) -> Number { if text.contains(\".\") { Number::from_float(text.parse()) } else { Number::Text } }"

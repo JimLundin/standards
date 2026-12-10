@@ -1,0 +1,9 @@
+id: optional-param-self-getter-fallback
+valid:
+  - "impl Lane { fn width(&self) -> Width { self.width } fn padded(&self, width: Width) -> Width { width.padded() } }"
+  - "impl Lane { fn label(&self, name: Option<Name>) -> Label { match name { Some(name) => Label::Named(name), None => Label::Anonymous } } }"
+  - "impl Lane { fn label(&self, name: Option<Name>) -> Label { match self.name { Some(name) => Label::Named(name), None => self.fallback() } } }"
+  - "impl Writer { fn option(&mut self, value: Option<Byte>) { match value { Some(value) => self.byte(value), None => self.byte(Byte::ZERO) } } }"
+invalid:
+  - "impl Lane { fn padded(&self, width: Option<Width>) -> Width { match width { Some(width) => width, None => self.width() } } }"
+  - "impl Lane { fn padded(&self, width: Option<Width>) -> Width { width.unwrap_or(self.width) } }"

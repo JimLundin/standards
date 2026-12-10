@@ -1,0 +1,19 @@
+id: len-arity-raise
+language: rust
+severity: error
+message: "this `if` checks a length against a small count and fails with an `Err`, so the items are read one by one after the check"
+note: "match a slice pattern, `match args { [name, value] => .., _ => Err(..) }`, which checks the count and binds the items in one step"
+rule:
+  kind: if_expression
+  all:
+    - has:
+        field: condition
+        kind: binary_expression
+        all:
+          - has: { field: left, regex: \.len\(\s*\)$ }
+          - has: { field: operator, regex: ^(==|!=|<|>|<=|>=)$ }
+          - has: { field: right, kind: integer_literal, regex: '^[1-9](_?usize)?$' }
+    - has:
+        stopBy: end
+        kind: call_expression
+        has: { field: function, regex: ^Err$ }

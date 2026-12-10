@@ -1,0 +1,64 @@
+id: multi-none-or-chain
+language: rust
+severity: error
+message: "this condition tests several `Option`s for `None` at once, so each absent value is policed here rather than where it arises"
+note: "take the values rather than `Option`s as parameters, so callers settle the absence once; or match them together, `match (left, right) { (Some(left), Some(right)) => .., _ => .. }`"
+utils:
+  held:
+    any:
+      - kind: identifier
+      - kind: field_expression
+        not: { has: { stopBy: end, kind: call_expression } }
+  none-test:
+    kind: call_expression
+    regex: \.is_none\(\s*\)$
+    has: { field: function, kind: field_expression, all: [{ has: { field: field, regex: ^is_none$ } }, { has: { field: value, matches: held } }] }
+  some-test:
+    kind: call_expression
+    regex: \.is_some\(\s*\)$
+    has: { field: function, kind: field_expression, all: [{ has: { field: field, regex: ^is_some$ } }, { has: { field: value, matches: held } }] }
+  none-chain:
+    kind: binary_expression
+    all:
+      - has: { field: operator, regex: ^\|\|$ }
+      - has: { field: right, matches: none-test }
+      - has: { field: left, any: [{ matches: none-test }, { matches: none-chain }] }
+  some-chain:
+    kind: binary_expression
+    all:
+      - has: { field: operator, regex: ^&&$ }
+      - has: { field: right, matches: some-test }
+      - has: { field: left, any: [{ matches: some-test }, { matches: some-chain }] }
+  chain:
+    any:
+      - matches: none-chain
+      - matches: some-chain
+rule:
+  kind: binary_expression
+  any:
+    - all:
+        - has: { field: operator, regex: ^\|\|$ }
+        - has: { field: right, matches: none-test }
+        - has:
+            field: left
+            any:
+              - matches: none-test
+              - kind: binary_expression
+                all:
+                  - has: { field: operator, regex: ^\|\|$ }
+                  - has: { field: right, matches: none-test }
+    - all:
+        - has: { field: operator, regex: ^&&$ }
+        - has: { field: right, matches: some-test }
+        - has:
+            field: left
+            any:
+              - matches: some-test
+              - kind: binary_expression
+                all:
+                  - has: { field: operator, regex: ^&&$ }
+                  - has: { field: right, matches: some-test }
+  not:
+    inside:
+      field: left
+      matches: chain

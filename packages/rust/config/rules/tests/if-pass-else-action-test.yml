@@ -1,0 +1,7 @@
+id: if-pass-else-action
+valid:
+  - "fn step(job: &Job) -> Step { if job.is_done() { Step::Stop } else { Step::Run } }"
+  - "fn step(job: &Job) { if !job.is_done() { job.run() } }"
+invalid:
+  - "fn step(job: &Job) { if job.is_done() {} else { job.run() } }"
+  - "fn step(job: &Job) { if job.is_done() { } else { job.run(); } }"

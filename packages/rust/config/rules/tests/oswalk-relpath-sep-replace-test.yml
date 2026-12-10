@@ -1,0 +1,8 @@
+id: oswalk-relpath-sep-replace
+valid:
+  - "fn key(path: &Path, root: &Path) -> Result<PathBuf, StripPrefixError> { path.strip_prefix(root).map(Path::to_path_buf) }"
+  - "fn spaced(line: &str) -> String { line.replace('/', SPACE) }"
+invalid:
+  - "fn key(path: &Path, root: &Path) -> Option<String> { path.strip_prefix(root).ok().map(|rel| rel.to_string_lossy().replace(MAIN_SEPARATOR, \"/\")) }"
+  - "fn key(text: &str) -> String { text.replace('\\\\', \"/\") }"
+  - "fn key(text: &str) -> String { text.replace(std::path::MAIN_SEPARATOR_STR, \"/\") }"

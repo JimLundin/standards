@@ -1,0 +1,7 @@
+id: lbyl-isfile-before-open
+valid:
+  - "fn load(path: &Path) -> Result<Config, LoadError> { match fs::read_to_string(path) { Ok(text) => Config::parse(&text), Err(error) if error.kind() == ErrorKind::NotFound => Ok(Config::EMPTY), Err(error) => Err(LoadError::Read(error)) } }"
+  - "fn mark(path: &Path) -> Mark { if path.exists() { Mark::Present } else { Mark::Absent } }"
+invalid:
+  - "fn load(path: &Path) -> Result<String, Error> { if path.is_file() { fs::read_to_string(path) } else { Ok(String::new()) } }"
+  - "fn load(path: &Path) -> Result<File, Error> { if !path.exists() { Err(Error::Missing) } else { File::open(path).map_err(Error::Open) } }"
