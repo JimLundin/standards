@@ -1,0 +1,38 @@
+id: except-return-static-sentinel
+language: typescript
+severity: error
+message: catching every failure into a fixed value hides which failure happened
+note: "catch the failures you expect by tag with `Effect.catchTag` and let the rest stay in the error channel"
+utils:
+  sentinel:
+    any:
+      - kind: undefined
+      - kind: "null"
+      - kind: "true"
+      - kind: "false"
+      - { kind: number, regex: "^0$" }
+      - { kind: string, regex: "^(\"\"|'')$" }
+      - { kind: template_string, regex: "^``$" }
+      - { kind: array, regex: "^\\[\\s*\\]$" }
+      - { kind: object, regex: "^\\{\\s*\\}$" }
+      - kind: parenthesized_expression
+        has: { kind: object, regex: "^\\{\\s*\\}$" }
+  succeeds-with-sentinel:
+    any:
+      - matches: sentinel
+      - kind: call_expression
+        all:
+          - has: { field: function, regex: "^Effect\\.succeed$" }
+          - has: { field: arguments, has: { matches: sentinel } }
+          - not: { has: { field: arguments, has: { nthChild: 2 } } }
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        regex: "^Effect\\.(catch|catchAll|catchCause|catchAllCause|orElse|orElseSucceed)$"
+    - has:
+        field: arguments
+        has:
+          kind: arrow_function
+          has: { field: body, matches: succeeds-with-sentinel }

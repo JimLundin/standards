@@ -1,0 +1,7 @@
+id: defensive-function-nullable-heavy
+valid:
+  - "export const greet = (user: User) => `hello ${user.name}`;"
+  - "export const greet = (user: User | undefined) => {\n  if (user === undefined) {\n    return \"hello\";\n  }\n  return `hello ${user.name}`;\n};"
+invalid:
+  - "export const greet = (user: User | undefined, shop: Shop | null) => {\n  if (user === undefined) {\n    return \"\";\n  }\n  if (shop === null) return \"\";\n  return `${user.name} at ${shop.name}`;\n};"
+  - "function total(order: Order | undefined, rate: number | undefined) {\n  if (order == null) return 0;\n  if (rate === undefined) return 0;\n  return order.sum * rate;\n}"

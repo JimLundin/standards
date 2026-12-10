@@ -1,0 +1,7 @@
+id: duplicate-regex-return
+valid:
+  - "export const kind = (text: string) => {\n  if (/^\\d+$/u.test(text)) {\n    return \"number\";\n  }\n  if (/^\\w+$/u.test(text)) {\n    return \"word\";\n  }\n  return \"other\";\n};"
+  - "export const kind = (text: string) => (/^(?:\\d+|0x[\\da-f]+)$/u.test(text) ? \"number\" : \"other\");"
+invalid:
+  - "export const kind = (text: string) => {\n  if (/^\\d+$/u.test(text)) {\n    return \"number\";\n  }\n  if (/^0x[\\da-f]+$/u.test(text)) {\n    return \"number\";\n  }\n  return \"other\";\n};"
+  - "export const kind = (text: string) => {\n  if (decimal.test(text)) return \"number\";\n  if (hex.test(text)) return \"number\";\n  return \"other\";\n};"

@@ -1,0 +1,36 @@
+id: guard-return-none
+language: typescript
+severity: error
+message: "`if (x === undefined) return undefined;` before a `return` spells out what optional chaining does"
+note: "return `x?.field` or `x === undefined ? … : …` in one expression, or map an `Option` with `Option.map`"
+utils:
+  absent:
+    any:
+      - kind: undefined
+      - kind: "null"
+  nullish:
+    any:
+      - pattern: "$X === undefined"
+      - pattern: "$X === null"
+      - pattern: "$X == null"
+      - pattern: "$X == undefined"
+  returns-absent:
+    kind: return_statement
+    any:
+      - regex: "^return\\s*;?$"
+      - has: { matches: absent }
+rule:
+  kind: if_statement
+  not: { has: { field: alternative, kind: else_clause } }
+  all:
+    - has: { field: condition, has: { matches: nullish } }
+    - has:
+        field: consequence
+        any:
+          - matches: returns-absent
+          - kind: statement_block
+            has: { matches: returns-absent }
+            not: { has: { nthChild: 2 } }
+  precedes:
+    kind: return_statement
+    has: { stopBy: end, pattern: $X }

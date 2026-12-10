@@ -1,0 +1,8 @@
+id: dispatch-by-string-equality
+valid:
+  - "export const run = (op: Op) => {\n  switch (op) {\n    case \"add\":\n      return 1;\n    case \"sub\":\n      return 2;\n  }\n};"
+  - "export const run = (op: string, mode: string) => {\n  if (op === \"add\") {\n    return 1;\n  }\n  if (mode === \"strict\") {\n    return 2;\n  }\n  return 0;\n};"
+  - "export const run = (op: string) => {\n  if (op === \"add\") {\n    return 1;\n  }\n  return 0;\n};"
+invalid:
+  - "export const run = (op: string) => {\n  if (op === \"add\") {\n    return 1;\n  }\n  if (op === \"sub\") {\n    return 2;\n  }\n  return 0;\n};"
+  - "export const run = (event: Event) => {\n  if (event.kind === \"open\") {\n    return 1;\n  } else if (event.kind === \"close\") {\n    return 2;\n  }\n  return 0;\n};"

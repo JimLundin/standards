@@ -1,0 +1,7 @@
+id: dict-get-empty-string-default
+valid:
+  - "export const title = (titles: ReadonlyMap<string, string>, key: string) => {\n  const found = titles.get(key);\n  if (found !== undefined) {\n    return found;\n  }\n  return \"untitled\";\n};"
+  - "export const title = (titles: ReadonlyMap<string, string>, key: string) => {\n  const found = titles.get(key) ?? \"\";\n  return found.toUpperCase();\n};"
+invalid:
+  - "export const title = (titles: ReadonlyMap<string, string>, key: string) => {\n  const found = titles.get(key) ?? \"\";\n  if (found) {\n    return found;\n  }\n  return \"untitled\";\n};"
+  - "export const title = (titles: Readonly<Record<string, string>>, key: string) => {\n  const found = titles[key] || \"\";\n  if (!found) {\n    return \"untitled\";\n  }\n  return found;\n};"
