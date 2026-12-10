@@ -441,7 +441,7 @@ def linted(
     stop = stopped(status, missing=NO_UVX, failure=FAILED, tolerated=1)
     if stop is not None:
         return stop
-    judged = guarded(
+    match judged := guarded(
         partial(
             lint_judged,
             context,
@@ -449,8 +449,7 @@ def linted(
             sources=sources,
             status=status,
         )
-    )
-    match judged:
+    ):
         case Verdict():
             return judged
         case Malformed():

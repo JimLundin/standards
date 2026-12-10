@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 from sys import executable
-from typing import Final, final
+from typing import Final, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
@@ -17,7 +17,7 @@ from checks.runtime.decoder import optional
 from checks.runtime.process import SUBPROCESSES, logged
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
-from standards_runtime.results import Err, Result
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 
@@ -107,9 +107,13 @@ def load_suites(
 
 
 def ok[T](result: Result[T, Malformed]) -> T:
-    if isinstance(result, Err):
-        raise AssertionError(result.error.message)
-    return result.value
+    match result:
+        case Ok(value=value):
+            return value
+        case Err(error=error):
+            raise AssertionError(error.message)
+        case _:
+            assert_never(result)
 
 
 def present[T](found: T | Malformed) -> T:
