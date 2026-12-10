@@ -530,6 +530,23 @@ def read_or_empty(root: str, *, path: str) -> str:
     return read(root, path=path) or ""
 
 
+def oxfmt(
+    context: Context, *, tools: Path, flag: str, paths: Sequence[str]
+) -> FrozenList[str]:
+    config = typescript_format.config_flags(
+        format_configs(context),
+        standard=(standard_folder(context) / OXFMT_CONFIG).as_posix(),
+    )
+    return FrozenList((
+        "node",
+        (tools / "node_modules/oxfmt/bin/oxfmt").as_posix(),
+        flag,
+        "--no-error-on-unmatched-pattern",
+        *config,
+        *paths,
+    ))
+
+
 def formatted(
     context: Context, *, owners: Mapping[str, str], selected: Sequence[str]
 ) -> Verdict:
@@ -541,22 +558,11 @@ def formatted(
     tools = prepared_tools(context, check="format")
     if isinstance(tools, Verdict):
         return tools
-    config = typescript_format.config_flags(
-        format_configs(context),
-        standard=(standard_folder(context) / OXFMT_CONFIG).as_posix(),
-    )
     status = into(
         context,
         check="format",
         name="oxfmt.txt",
-        argv=(
-            "node",
-            (tools / "node_modules/oxfmt/bin/oxfmt").as_posix(),
-            "--list-different",
-            "--no-error-on-unmatched-pattern",
-            *config,
-            *paths,
-        ),
+        argv=oxfmt(context, tools=tools, flag="--list-different", paths=paths),
     )
     shown(context, check="format", output=Path(context.logs, "oxfmt.txt"))
     return exited(
@@ -568,6 +574,23 @@ def formatted(
     )
 
 
+def reformatted(context: Context, **_: Unpack[Selected]) -> Verdict:
+    paths = format_paths(context)
+    if not paths:
+        return Verdict(status="passed")
+    tools = prepared_tools(context, check="format")
+    if isinstance(tools, Verdict):
+        return tools
+    status = into(
+        context,
+        check="format",
+        name="oxfmt.txt",
+        argv=oxfmt(context, tools=tools, flag="--write", paths=paths),
+    )
+    shown(context, check="format", output=Path(context.logs, "oxfmt.txt"))
+    return exited(status, missing=NO_NODE)
+
+
 def format_unit(context: Context) -> Unit:
     scoped = formatting(context)
     return Unit(
@@ -576,6 +599,7 @@ def format_unit(context: Context) -> Unit:
         run=partial(formatted, owners=scoped.owners),
         tools=FrozenList(("OXFMT",)),
         inputs=format_inputs,
+        fix=reformatted,
     )
 
 
@@ -815,10 +839,12 @@ def rule_scans(context: Context) -> FrozenList[Scan]:
         Scan(
             config=Path(context.standards, RULES_FOLDER, SGCONFIG).as_posix(),
             files=scripts,
+            names_items=True,
         ),
         Scan(
             config=tsx_config(context),
             files=FrozenList(path for path in scripts if path.endswith(".tsx")),
+            names_items=False,
         ),
     ))
 

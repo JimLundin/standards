@@ -1,5 +1,5 @@
 from collections import Counter
-from dataclasses import field
+from dataclasses import field, replace
 from pathlib import PurePosixPath
 from typing import Final, NotRequired, TypedDict, final
 lazy from collections.abc import Sequence
@@ -37,12 +37,35 @@ class Position:
 @record
 class Span:
     start: Position
+    end: Position
+
+
+@final
+@record
+class Captured:
+    text: str
 
 
 @final
 @record
 class Metadata:
     min_file_count: int = 0
+
+
+class ItemBindings(TypedDict, extra_items=JsonValue):
+    NAME: Captured
+
+
+@final
+@record
+class ItemVariables:
+    single: ItemBindings
+
+
+class ItemRecord(TypedDict, extra_items=JsonValue):
+    file: str
+    range: Span
+    metaVariables: ItemVariables
 
 
 class AstGrepRecord(TypedDict, extra_items=JsonValue):
@@ -65,6 +88,15 @@ class Match:
     rule: str
     message: str
     min_file_count: int = 0
+    item: str = ""
+
+
+@final
+@record
+class Item:
+    path: str
+    span: Span
+    name: str
 
 
 @final
@@ -73,9 +105,14 @@ class Scanned:
     report: str
     files: FrozenList[str]
     rules: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet)
+    items: str = ""
 
 
 AST_GREP_RECORD: Final[Schema[AstGrepRecord]] = Schema(name="AstGrepRecord")
+ITEM_RECORD: Final[Schema[ItemRecord]] = Schema(name="ItemRecord")
+ITEM: Final = "item"
+WITHOUT_ITEMS: Final = FrozenList((f"--off={ITEM}",))
+ONLY_ITEMS: Final = FrozenList(("--filter", f"^{ITEM}$"))
 CONFIGS: Final = FrozenOrderedSet(("sgconfig.yml", "sgconfig.yaml"))
 
 
@@ -150,14 +187,80 @@ def fixed(message: str, *, note: str | None) -> str:
 
 
 def parse_match(record: AstGrepRecord) -> Match:
-    start = record.get("range").start
+    start = one_based(record.get("range").start)
     return Match(
         path=posix(record.get("file")),
-        line=start.line + 1,
+        line=start.line,
         column=start.column,
         rule=record.get("ruleId"),
         message=fixed(record.get("message"), note=record.get("note")),
         min_file_count=record.get("metadata", Metadata()).min_file_count,
+    )
+
+
+def named_files(
+    files: Sequence[str], *, exceptions: Exceptions
+) -> FrozenList[str]:
+    return FrozenList(
+        path
+        for path in files
+        if any(
+            entry.names and matches(path, glob=entry.path)
+            for entry in exceptions.entries
+        )
+    )
+
+
+def one_based(position: Position) -> Position:
+    return Position(line=position.line + 1, column=position.column)
+
+
+def ordered(position: Position) -> tuple[int, int]:
+    return (position.line, position.column)
+
+
+def parse_item(record: ItemRecord) -> Item:
+    span = record.get("range")
+    return Item(
+        path=posix(record.get("file")),
+        span=Span(start=one_based(span.start), end=one_based(span.end)),
+        name=record.get("metaVariables").single.get("NAME").text,
+    )
+
+
+def items_of(
+    report: str, *, records: Records
+) -> Result[FrozenList[Item], Malformed]:
+    found = collected(
+        FrozenList(
+            accepted(
+                records,
+                schema=ITEM_RECORD,
+                source=line,
+                origin=f"item line {number}",
+            )
+            for number, line in numbered(report)
+        )
+    )
+    if isinstance(found, Err):
+        return found
+    return Ok(
+        value=FrozenList(
+            sorted(
+                map(parse_item, found.value),
+                key=lambda item: (item.path, ordered(item.span.start)),
+            )
+        )
+    )
+
+
+def item_name(match: Match, *, items: Sequence[Item]) -> str:
+    start = (match.line, match.column)
+    return ".".join(
+        item.name
+        for item in items
+        if item.path == match.path
+        and ordered(item.span.start) <= start <= ordered(item.span.end)
     )
 
 
@@ -169,11 +272,14 @@ def numbered(report: str) -> FrozenList[tuple[int, str]]:
     )
 
 
-def wanted(report: str) -> FrozenList[Wanted]:
-    return FrozenList(
-        Wanted(schema=AST_GREP_RECORD, text=line)
-        for _, line in numbered(report)
-    )
+def wanted(report: str, *, items: str = "") -> FrozenList[Wanted]:
+    return FrozenList((
+        *(
+            Wanted(schema=AST_GREP_RECORD, text=line)
+            for _, line in numbered(report)
+        ),
+        *(Wanted(schema=ITEM_RECORD, text=line) for _, line in numbered(items)),
+    ))
 
 
 def parsed(
@@ -212,13 +318,30 @@ def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:
     )
 
 
+def named(
+    report: str, *, items: str, records: Records
+) -> Result[FrozenList[Match], Malformed]:
+    listed = items_of(items, records=records)
+    if isinstance(listed, Err):
+        return listed
+    matched = parsed(report, records=records)
+    if isinstance(matched, Err):
+        return matched
+    return Ok(
+        value=FrozenList(
+            replace(match, item=item_name(match, items=listed.value))
+            for match in at_threshold(matched.value)
+        )
+    )
+
+
 def run(
     scanned: Scanned, *, exceptions: Exceptions, records: Records
 ) -> Result[Outcome, Malformed]:
-    matched = parsed(scanned.report, records=records)
+    matched = named(scanned.report, items=scanned.items, records=records)
     if isinstance(matched, Err):
         return matched
-    found = at_threshold(matched.value)
+    found = matched.value
     stale = stale_exceptions(
         FrozenList(
             entry
@@ -227,7 +350,8 @@ def run(
             and any(matches(path, glob=entry.path) for path in scanned.files)
         ),
         found=FrozenList(
-            Evidence(path=match.path, rule=match.rule) for match in found
+            Evidence(path=match.path, rule=match.rule, name=match.item)
+            for match in found
         ),
     )
     return Ok(
@@ -240,7 +364,9 @@ def run(
                     line=match.line,
                 )
                 for match in found
-                if not exceptions.covers(match.rule, path=match.path)
+                if not exceptions.covers(
+                    match.rule, path=match.path, name=match.item
+                )
             ),
             stale=stale,
         )

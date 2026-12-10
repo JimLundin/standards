@@ -1,0 +1,5 @@
+id: trait-impl
+language: rust
+rule:
+  kind: impl_item
+  has: { field: trait, regex: . }

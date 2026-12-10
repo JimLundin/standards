@@ -1,0 +1,5 @@
+id: construct-generics-where
+valid:
+  - "fn first<T>(values: Vec<T>) -> Option<T> { values.into_iter().next() }"
+invalid:
+  - "fn show<T>(value: T) -> String where T: Display { value.to_string() }"

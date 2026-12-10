@@ -343,6 +343,39 @@ def test_format_checks_with_the_standard_config_and_the_exceptions(
     assert ran(faked(root, Fake(missing=MISSING)), "format") == NO_UVX
 
 
+def fixed(given: Context, check: str) -> Verdict:
+    found = unit(given, check)
+    return verdicts.ran(replace(found, run=found.fix), given=given)
+
+
+@pytest.mark.parametrize(
+    ("check", "checking", "fixing"),
+    FrozenList((
+        ("format", " --check", ""),
+        ("lint", " --output-format=json", " --fix"),
+    )),
+)
+def test_a_fix_runs_ruff_as_its_check_does_with_the_fix_flag(
+    root: Path, check: str, checking: str, fixing: str
+) -> None:
+    write(
+        root,
+        files=FrozenOrderedDict({
+            "a.py": "",
+            "exceptions.toml": entry("a.py", rule="E501"),
+        }),
+    )
+    given = faked(root, Fake(found="[]", shown=str(root / "a.py")))
+    _ = ran(given, check)
+    checked, *_ = calls(root)
+    assert fixed(given, check) == Verdict(status="passed")
+    *_, written = calls(root)
+    assert written == checked.replace(f"{checking} .", f"{fixing} .")
+    assert "lint.extend-per-file-ignores" in written
+    assert fixed(faked(root, Fake(status=2)), check) == Verdict(status="failed")
+    assert fixed(faked(root, Fake(missing=MISSING)), check) == NO_UVX
+
+
 def ruff(path: Path, code: str | None, row: int) -> str:
     return dumps(
         FrozenList((
@@ -560,7 +593,8 @@ def test_rules_reports_what_ast_grep_matched(root: Path) -> None:
     match = FrozenOrderedDict({
         "file": "a.py",
         "range": FrozenOrderedDict({
-            "start": FrozenOrderedDict({"line": 0, "column": 0})
+            "start": FrozenOrderedDict({"line": 0, "column": 0}),
+            "end": FrozenOrderedDict({"line": 0, "column": 5}),
         }),
         "ruleId": "for-range-len",
         "message": "use enumerate",

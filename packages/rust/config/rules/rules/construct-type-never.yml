@@ -1,0 +1,7 @@
+id: construct-type-never
+language: rust
+severity: error
+message: "the `!` type marks code that never returns, such as a panic, an exit the caller can't handle"
+note: "return a `Result` with an error of ours"
+rule:
+  kind: never_type

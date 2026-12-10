@@ -1,7 +1,7 @@
 lazy from collections.abc import Container
 
 from checks.base.catalog import CORE, catalog, supported_kind
-from checks.base.exceptions import MODE, RuleKey
+from checks.base.exceptions import MARKDOWN, MODE, RuleKey
 
 
 def test_a_catalog_keeps_its_language_and_the_core_rules() -> None:
@@ -23,3 +23,9 @@ def all_but_mode(rule: str, **_: Container[RuleKey]) -> bool:
 def test_a_package_can_refuse_a_rule_its_entries_accept() -> None:
     rules = catalog("go", entries=(), known=all_but_mode)
     assert not supported_kind(rules, rule=MODE, defined=())
+
+
+def test_the_markdown_rule_says_skills_are_allowed() -> None:
+    assert any(
+        "skill" in entry.statement for entry in CORE if entry.accepts(MARKDOWN)
+    )

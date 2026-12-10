@@ -1,0 +1,5 @@
+id: construct-type-never
+valid:
+  - "fn stop(reason: Reason) -> Result<Done, Stopped> { Err(Stopped(reason)) }"
+invalid:
+  - "fn stop(reason: Reason) -> ! { exit(reason) }"

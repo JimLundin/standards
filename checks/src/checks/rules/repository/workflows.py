@@ -7,6 +7,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
 
+from checks.base.exceptions import UNNAMED
 from checks.base.schema import (
     Malformed,
     Records,
@@ -136,12 +137,14 @@ def run(
     kept = FrozenList(
         error
         for error in parsed
-        if not exceptions.covers(rule_of(error), path=error.filepath)
+        if not exceptions.covers(
+            rule_of(error), path=error.filepath, name=UNNAMED
+        )
     )
     unexcepted = FrozenList(
         step
         for step in steps
-        if not exceptions.covers(step.rule, path=step.path)
+        if not exceptions.covers(step.rule, path=step.path, name=UNNAMED)
     )
     lines = FrozenList((
         *map(reported, kept),

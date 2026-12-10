@@ -115,14 +115,14 @@ def scanned(case: Case, project: Project) -> Outcome:
         for name in SCANS
         if (found := case.recorded.get(name)) is not None
     )
-    return ok(
-        banned.run(
-            report,
-            sources=among(project, files(project)),
-            exceptions=excepted(project),
-            records=gate.known(ast_grep.wanted(report)),
-            standard=gate.STANDARD_MODULES,
-        )
+    named = ast_grep.named(
+        report, items="", records=gate.known(ast_grep.wanted(report))
+    )
+    return banned.run(
+        ok(named),
+        sources=among(project, files(project)),
+        exceptions=excepted(project),
+        standard=gate.STANDARD_MODULES,
     )
 
 

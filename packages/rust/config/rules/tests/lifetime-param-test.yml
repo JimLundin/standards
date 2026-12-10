@@ -1,0 +1,10 @@
+id: lifetime-param
+valid:
+  - "impl<'de> Deserialize<'de> for Seq { fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Seq, D::Error> { u64::deserialize(d).map(Seq) } }"
+  - "impl<'ast> Visit<'ast> for Names { fn visit_ident(&mut self, i: &'ast syn::Ident) { self.add(i.to_string()); } }"
+  - "fn first(name: &str) -> Name { Name::from(name) }"
+invalid:
+  - "fn first<'a>(name: &'a str) -> &'a str { name }"
+  - "struct View<'a> { bytes: &'a [u8] }"
+  - "impl<'a> View<'a> { fn bytes(&self) -> &'a [u8] { self.bytes } }"
+  - "fn call(f: &dyn for<'a> Fn(&'a u8)) -> u8 { f(&1) }"

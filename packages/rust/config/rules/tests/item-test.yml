@@ -1,0 +1,15 @@
+id: item
+valid:
+  - "let size = 2;"
+  - "#![cfg(unix)]"
+  - "let pair = { #[cfg(unix)] let size = 2; };"
+invalid:
+  - "fn socket() {}"
+  - "struct Config;"
+  - "#[derive(Debug)] struct Config;"
+  - "#[cfg(unix)] /// the socket\nfn socket() {}"
+  - "impl Listener {}"
+  - "impl<T> self::Listener<T> {}"
+  - "impl Visit for Collector {}"
+  - "impl<'de> serde::Deserialize<'de> for Config {}"
+  - "#[cfg(unix)] impl Listener {}"

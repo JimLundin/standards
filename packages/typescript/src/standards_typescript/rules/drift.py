@@ -3,6 +3,7 @@ from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping
 
+from checks.base.exceptions import UNNAMED
 from checks.base.schema import (
     JsonValue,
     Malformed,
@@ -516,6 +517,6 @@ def oxlint_validate(
     lines = FrozenList(
         f"{issue.path}: {issue.message}"
         for issue in oxlint_inspection_drift(path, inspected=inspected.value)
-        if not exceptions.covers(issue.rule, path=issue.path)
+        if not exceptions.covers(issue.rule, path=issue.path, name=UNNAMED)
     )
     return Ok(value=Outcome(lines=lines, status=int(bool(lines))))

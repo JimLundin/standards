@@ -1,0 +1,7 @@
+id: construct-expr-index
+valid:
+  - "fn spelled(bytes: &[u8]) -> Head { Head::read(bytes.get(1..=2)) }"
+  - "fn head(bytes: &[u8]) -> Head { Head::read(bytes.split_at_checked(2)) }"
+invalid:
+  - "fn spelled(bytes: &[u8]) -> Head { Head::read(&bytes[1..=2]) }"
+  - "fn first(ports: &[u16]) -> u16 { ports[0] }"

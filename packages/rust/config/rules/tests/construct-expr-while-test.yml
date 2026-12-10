@@ -1,0 +1,6 @@
+id: construct-expr-while
+valid:
+  - "fn bind(sockets: &Sockets, first: u16, last: u16) { for port in RangeInclusive::new(first, last) { sockets.bind(port); } }"
+  - "async fn drain(mut rx: Inbox) { while let Some(job) = rx.recv().await { job.run(); } }"
+invalid:
+  - "fn spin(flag: &Flag) { while flag.is_set() { flag.wait(); } }"

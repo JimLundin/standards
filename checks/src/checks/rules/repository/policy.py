@@ -18,6 +18,7 @@ from checks.base.exceptions import (
     EXCEPTIONS,
     RECORD_FORMAT,
     RULES,
+    UNNAMED,
     Exceptions,
     Issue,
     RuleKey,
@@ -166,7 +167,8 @@ def stale_drift(
         for entry in exceptions.entries
         if entry.rule.startswith("drift:")
         and not any(
-            entry.covers(issue.rule, path=issue.path) for issue in found
+            entry.covers(issue.rule, path=issue.path, name=UNNAMED)
+            for issue in found
         )
     )
 
@@ -255,7 +257,7 @@ def run(
     drifted = FrozenList(
         issue
         for issue in found
-        if not exceptions.covers(issue.rule, path=issue.path)
+        if not exceptions.covers(issue.rule, path=issue.path, name=UNNAMED)
     )
     defined = rule_definitions(
         definition_files(policy, exceptions=exceptions),
@@ -288,7 +290,9 @@ def run(
             issue
             for issue in source_issues
             if not issue.rule
-            or not exceptions.covers(issue.rule, path=source_path(issue))
+            or not exceptions.covers(
+                issue.rule, path=source_path(issue), name=UNNAMED
+            )
         ),
         *stale_exceptions(
             FrozenList(

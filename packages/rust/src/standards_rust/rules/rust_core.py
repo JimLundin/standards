@@ -3,6 +3,7 @@ from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
+from checks.base.exceptions import UNNAMED
 from checks.base.schema import Malformed, all_decoded
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
@@ -236,7 +237,9 @@ def run(
                     FrozenOrderedSet(findings),
                     key=lambda f: (f.path, f.line, f.message),
                 )
-                if not exceptions.covers(finding.rule, path=finding.path)
+                if not exceptions.covers(
+                    finding.rule, path=finding.path, name=UNNAMED
+                )
             ),
             stale=stale,
             passing=f"no_std: {names}" if names else "no libraries",

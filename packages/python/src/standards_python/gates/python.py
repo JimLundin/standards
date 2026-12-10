@@ -34,6 +34,7 @@ from checks.gates.shared import (
     ast_grep_report,
     duplication,
     into,
+    item_report,
     policed,
     repository_units,
     volume,
@@ -294,25 +295,35 @@ def ruff_base(context: Context) -> FrozenList[str]:
     return FrozenList(("--config", STANDARD))
 
 
+def ruff(
+    context: Context, *, command: str, config: str, flags: Sequence[str]
+) -> FrozenList[str]:
+    return FrozenList((
+        *ruff_of(context),
+        command,
+        *ruff_base(context),
+        "--config",
+        config,
+        *flags,
+        ".",
+    ))
+
+
 def executed(context: Context, *, check: str, argv: Sequence[str]) -> int:
     return appended(context, argv=argv, log=log_of(context, name=check))
 
 
-def formatted(context: Context, **_: Unpack[Selected]) -> Verdict:
+def formatted(
+    context: Context, *, flags: Sequence[str], **_: Unpack[Selected]
+) -> Verdict:
     excepted = guarded_result(partial(config_line, context))
     if isinstance(excepted, Err):
         return undecoded(context, check="format", error=excepted.error)
     status = executed(
         context,
         check="format",
-        argv=(
-            *ruff_of(context),
-            "format",
-            *ruff_base(context),
-            "--config",
-            excepted.value,
-            "--check",
-            ".",
+        argv=ruff(
+            context, command="format", config=excepted.value, flags=flags
         ),
     )
     return exited(status, missing=NO_UVX)
@@ -325,18 +336,13 @@ def logged_text(context: Context, *, name: str) -> str:
 def stale_ruff(
     context: Context, *, defaults: str, sources: Sequence[str]
 ) -> Result[Outcome, Malformed] | Verdict:
-    probe = FrozenList((
-        *ruff_of(context),
-        "check",
-        *ruff_base(context),
-        "--config",
-        defaults,
-    ))
     files = into(
         context,
         check="lint",
         name="ruff-files",
-        argv=(*probe, "--show-files", "."),
+        argv=ruff(
+            context, command="check", config=defaults, flags=("--show-files",)
+        ),
     )
     if files:
         return FAILED
@@ -344,7 +350,12 @@ def stale_ruff(
         context,
         check="lint",
         name="ruff-findings.json",
-        argv=(*probe, "--output-format=json", "."),
+        argv=ruff(
+            context,
+            command="check",
+            config=defaults,
+            flags=("--output-format=json",),
+        ),
     )
     if status > 1:
         return FAILED
@@ -415,6 +426,25 @@ def lint_judged(
     return Ok(value=lint_outcome(found.value, status=status, stale=stale.value))
 
 
+def relinted(
+    context: Context, *, sources: Sequence[str], **_: Unpack[Selected]
+) -> Verdict:
+    configs = guarded_result(partial(lint_configs, context, sources=sources))
+    if isinstance(configs, Err):
+        return undecoded(context, check="lint", error=configs.error)
+    status = executed(
+        context,
+        check="lint",
+        argv=ruff(
+            context,
+            command="check",
+            config=configs.value.excepted,
+            flags=("--fix",),
+        ),
+    )
+    return exited(status, missing=NO_UVX)
+
+
 def linted(
     context: Context, *, sources: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
@@ -426,14 +456,11 @@ def linted(
         context,
         check="lint",
         name="ruff.json",
-        argv=(
-            *ruff_of(context),
-            "check",
-            *ruff_base(context),
-            "--config",
-            excepted,
-            "--output-format=json",
-            ".",
+        argv=ruff(
+            context,
+            command="check",
+            config=excepted,
+            flags=("--output-format=json",),
         ),
     )
     stop = stopped(status, missing=NO_UVX, failure=FAILED, tolerated=1)
@@ -864,11 +891,14 @@ def rule_scans(
 ) -> FrozenList[Scan]:
     return FrozenList((
         Scan(
-            config=Path(HOME, RULES_CONFIG).as_posix(), files=FrozenList(files)
+            config=Path(HOME, RULES_CONFIG).as_posix(),
+            files=FrozenList(files),
+            names_items=True,
         ),
         Scan(
             config=Path(HOME, RULES_CORE_CONFIG).as_posix(),
             files=purity.core_paths(declared, paths=files),
+            names_items=False,
         ),
     ))
 
@@ -879,30 +909,40 @@ def scanned(
     loaded = guarded_result(partial(pyproject_loaded, context.project))
     if isinstance(loaded, Err):
         return undecoded(context, check="rules", error=loaded.error)
-    report = ast_grep_report(
-        context, scans=rule_scans(files, declared=loaded.value)
-    )
+    scans = rule_scans(files, declared=loaded.value)
+    report = ast_grep_report(context, scans=scans)
     if isinstance(report, Verdict):
         return report
+    items = item_report(context, scans=scans)
+    if isinstance(items, Verdict):
+        return items
     return ruled(
         context,
         check="rules",
-        judge=partial(banned_judged, context, report=report, files=files),
+        judge=partial(
+            banned_judged, context, report=report, items=items, files=files
+        ),
     )
 
 
 def banned_judged(
-    context: Context, *, report: str, files: Sequence[str]
+    context: Context, *, report: str, items: str, files: Sequence[str]
 ) -> Result[Outcome, Malformed]:
     declared = declared_exceptions(context.project)
     if isinstance(declared, Err):
         return declared
-    return banned.run(
-        report,
-        sources=texts(context.project, paths=files),
-        exceptions=declared.value,
-        records=known(ast_grep.wanted(report)),
-        standard=STANDARD_MODULES,
+    matched = ast_grep.named(
+        report, items=items, records=known(ast_grep.wanted(report, items=items))
+    )
+    if isinstance(matched, Err):
+        return matched
+    return Ok(
+        value=banned.run(
+            matched.value,
+            sources=texts(context.project, paths=files),
+            exceptions=declared.value,
+            standard=STANDARD_MODULES,
+        )
     )
 
 
@@ -1134,9 +1174,10 @@ def units(context: Context) -> FrozenList[Unit]:
         Unit(
             check="format",
             scope="project",
-            run=formatted,
+            run=partial(formatted, flags=("--check",)),
             tools=FrozenList(("RUFF",)),
             config=PROFILE,
+            fix=partial(formatted, flags=()),
         ),
         Unit(
             check="lint",
@@ -1144,6 +1185,7 @@ def units(context: Context) -> FrozenList[Unit]:
             run=partial(linted, sources=found.files),
             tools=FrozenList(("RUFF",)),
             config=PROFILE,
+            fix=partial(relinted, sources=found.files),
         ),
         types(context, files=found.files),
         *tests(context),

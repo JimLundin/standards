@@ -2,7 +2,7 @@ from re import compile as regex
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from checks.base.exceptions import Exceptions, Issue
+from checks.base.exceptions import UNNAMED, Exceptions, Issue
 from checks.base.values import matches
 from checks.rules.repository.comment_rule import blocks, file_issues, reshaped
 from checks.rules.repository.record_formats import (
@@ -225,7 +225,7 @@ def attribute_issue(
                 ),
             )
             for lint in attribute_lints(arguments)
-            if not exceptions.covers(lint, path=file)
+            if not exceptions.covers(lint, path=file, name=UNNAMED)
         )
     elif name in FORBIDDEN_ATTRIBUTES or (
         name == "cfg_attr" and SUPPRESSING.search(arguments)

@@ -1,0 +1,10 @@
+id: method-call
+language: rust
+rule:
+  kind: call_expression
+  has:
+    field: function
+    any:
+      - kind: field_expression
+      - kind: generic_function
+        has: { field: function, kind: field_expression }

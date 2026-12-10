@@ -31,7 +31,7 @@ def unmatched(
     covered = FrozenList(
         finding
         for finding in found
-        if entry.covers(finding.rule, path=finding.path)
+        if entry.covers(finding.rule, path=finding.path, name=finding.name)
     )
     if entry.names:
         names = FrozenOrderedSet(finding.name for finding in covered)

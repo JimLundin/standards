@@ -1,0 +1,5 @@
+id: construct-generics-const-param
+valid:
+  - "fn first<T>(values: Vec<T>) -> Option<T> { values.into_iter().next() }"
+invalid:
+  - "const fn generic<const N: usize>() -> usize { N }"

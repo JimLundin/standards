@@ -1,0 +1,6 @@
+id: construct-item-enum-discriminant
+valid:
+  - "enum Mode { Active, Idle }"
+  - "enum Reply { Done(u8) }"
+invalid:
+  - "enum Mode { Active = 7, Idle = 0 }"

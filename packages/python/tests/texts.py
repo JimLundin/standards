@@ -54,16 +54,16 @@ def type_findings(
 
 
 def banned_run(
-    report: str, files: Sequence[str], exceptions: Exceptions
+    report: str, files: Sequence[str], exceptions: Exceptions, items: str = ""
 ) -> Outcome:
-    return ok(
-        banned.run(
-            report,
-            sources=FrozenOrderedDict((path, "") for path in files),
-            exceptions=exceptions,
-            records=known(ast_grep.wanted(report)),
-            standard=python_gate.STANDARD_MODULES,
-        )
+    named = ast_grep.named(
+        report, items=items, records=known(ast_grep.wanted(report, items=items))
+    )
+    return banned.run(
+        ok(named),
+        sources=FrozenOrderedDict((path, "") for path in files),
+        exceptions=exceptions,
+        standard=python_gate.STANDARD_MODULES,
     )
 
 

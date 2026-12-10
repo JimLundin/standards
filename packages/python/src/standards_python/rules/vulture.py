@@ -152,9 +152,7 @@ def run_by_pytest(finding: Finding) -> bool:
 
 
 def drops(entry: ExceptionEntry, *, finding: Finding) -> bool:
-    return entry.covers(UNUSED, path=finding.file) and (
-        not entry.names or finding.item in entry.names
-    )
+    return entry.covers(UNUSED, path=finding.file, name=finding.item)
 
 
 def bound(node: AST) -> FrozenList[tuple[int, str]]:

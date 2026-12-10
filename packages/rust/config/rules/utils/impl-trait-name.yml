@@ -1,0 +1,6 @@
+id: impl-trait-name
+language: rust
+rule:
+  kind: type_identifier
+  inside: { kind: impl_item, field: trait, stopBy: end }
+  not: { inside: { kind: type_arguments, stopBy: { kind: impl_item } } }

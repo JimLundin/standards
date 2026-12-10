@@ -160,7 +160,7 @@ def test_policy_validates_rule_and_structure_rules_against_their_definitions(
         + entry("src/a.py", rule="STR002:Class.method")
         + entry("src/a.py", rule="STR009"),
         "src/a.py": "x = 1\n",
-        f"{PY}/config/rules/rules/for-range-len.yml": f"id: {rule_id}\nseverity: warning\n",
+        f"{PY}/config/rules/rules/for-range-len.yml": f"id: {rule_id}\nseverity: warning\nrule:\n  kind: x\n",
     })
     outcome = run(
         Policy(
@@ -181,7 +181,7 @@ def test_policy_validates_rule_and_structure_paths() -> None:
         + entry("gone.py", rule="for-range-len")
         + entry("gone.py", rule="STR002"),
         "src/a.py": "x = 1\n",
-        f"{PY}/config/rules/rules/for-range-len.yml": "id: for-range-len\n",
+        f"{PY}/config/rules/rules/for-range-len.yml": "id: for-range-len\nrule:\n  kind: x\n",
     })
     outcome = run(
         Policy(

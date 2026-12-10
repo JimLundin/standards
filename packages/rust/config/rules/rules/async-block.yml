@@ -1,0 +1,13 @@
+id: async-block
+language: rust
+severity: error
+message: "this `async` block is not the argument of `tokio::spawn`, so its future runs only where some other code polls it"
+note: "write the work as an `async fn` and await its call, or run it alongside with `tokio::spawn(async move { .. })`"
+rule:
+  kind: async_block
+  not:
+    inside:
+      kind: arguments
+      inside:
+        kind: call_expression
+        has: { field: function, regex: '^(::)?(tokio::)?(task::)?spawn$' }

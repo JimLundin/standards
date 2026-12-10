@@ -1,0 +1,19 @@
+id: range-pattern
+valid:
+  - "fn unsigned(attempts: u8) -> AttemptState { match attempts { 0 => AttemptState::Fresh, 1..=3 => AttemptState::Retrying, 4.. => AttemptState::Exhausted } }"
+  - "fn signed(value: i16) -> Option<i16> { match value { ..=-1 => None, n @ 0..=3 => Some(n), 4.. => None } }"
+  - "fn exclusive(value: u8) -> Option<u8> { match value { ..3 => None, n @ 3..4 => Some(n), 4.. => None } }"
+  - "fn character(value: char) -> Option<char> { match value { letter @ ('a'..='z' | 'A'..='Z') => Some(letter), _ => None } }"
+  - "fn byte(value: u8) -> Option<u8> { match value { letter @ b'a'..=b'z' => Some(letter), _ => None } }"
+  - "fn constants(value: u8) -> Option<u8> { match value { n @ bounds::LOW..=bounds::HIGH => Some(n), _ => None } }"
+  - "fn local(value: u8) -> Option<u8> { match value { n @ LOW..=HIGH => Some(n), _ => None } }"
+  - "fn slice(bytes: &[u8]) -> Option<Vec<u8>> { match bytes { packet @ ([0x01..=0x03, ..] | [0x08..=0x09, ..]) => Some(packet.to_vec()), _ => None } }"
+  - "fn tuple(value: (Option<i16>, char)) -> Option<i16> { match value { (Some(n @ (-3..=3)), 'a'..='z') => Some(n), _ => None } }"
+  - "fn wide_unsigned(value: u128) -> Option<u128> { match value { n @ 170141183460469231731687303715884105728..=340282366920938463463374607431768211455 => Some(n), _ => None } }"
+  - "fn range_value(value: u8) -> External { let range = 1.0..=3.0; use_range(range, value) }"
+invalid:
+  - "fn float(value: f64) -> Option<f64> { match value { n @ 1.0..=2.0 => Some(n), _ => None } }"
+  - "fn boolean(value: External) -> External { match value { flag @ true..=false => flag, _ => external() } }"
+  - "fn string(value: External) -> External { match value { text @ \"a\"..=\"z\" => text, _ => external() } }"
+  - "fn negative_float(value: f64) -> Option<f64> { match value { n @ -2.0..=2.0 => Some(n), _ => None } }"
+  - "fn open_float(value: f64) -> Option<f64> { match value { ..1.0 => None, _ => Some(value) } }"

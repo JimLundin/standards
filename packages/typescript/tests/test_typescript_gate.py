@@ -516,6 +516,26 @@ def test_format_keeps_a_project_config_and_checks_every_file(
     assert "src/y.ts" in call.split()
 
 
+def test_the_format_fix_runs_oxfmt_as_the_check_with_write(tools: Path) -> None:
+    write(tools, files=WORKSPACE)
+    found = given(tools, Node())
+    assert ran(found, "format", FrozenList()) == Verdict(status="passed")
+    declared = unit(found, "format")
+    fixed = verdicts.ran(replace(declared, run=declared.fix), given=found)
+    assert fixed == Verdict(status="passed")
+    checked, written = calls(tools)
+    assert written == checked.replace(" --list-different ", " --write ")
+    failing = given(
+        tools,
+        Node(
+            texts=FrozenOrderedDict({"oxfmt": "broken\n"}),
+            statuses=FrozenOrderedDict({"oxfmt": 2}),
+        ),
+    )
+    failed = verdicts.ran(replace(declared, run=declared.fix), given=failing)
+    assert failed == Verdict(status="failed")
+
+
 def test_format_passes_without_files_and_skips_without_node(
     tools: Path,
 ) -> None:

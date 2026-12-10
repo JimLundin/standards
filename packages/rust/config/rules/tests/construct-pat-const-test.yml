@@ -1,0 +1,6 @@
+id: construct-pat-const
+valid:
+  - "const TWO: u8 = 2; fn check(value: u8) -> Kind { match value { TWO => Kind::Two, _ => Kind::Other } }"
+  - "const fn const_block() -> u8 { const { 7 } }"
+invalid:
+  - "fn check(value: u8) -> Kind { match value { const { 1 + 1 } => Kind::Two, _ => Kind::Other } }"

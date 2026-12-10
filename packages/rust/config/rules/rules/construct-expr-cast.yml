@@ -1,0 +1,7 @@
+id: construct-expr-cast
+language: rust
+severity: error
+message: "an `as` cast, which truncates or wraps silently"
+note: "convert with `From`, or with `TryFrom` and match the `Result`"
+rule:
+  kind: type_cast_expression

@@ -139,3 +139,4 @@ class Unit:
     reached: Reach | None = None
     parallel: bool = False
     config: FrozenList[str] = field(default_factory=FrozenList)
+    fix: Command | Step | None = None

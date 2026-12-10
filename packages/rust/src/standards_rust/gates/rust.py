@@ -245,6 +245,7 @@ MACHETE: Final = "cargo-machete"
 TESTER: Final = f"cargo-{NEXTEST}"
 PASSED: Final = Verdict(status="passed")
 RULES_CONFIG: Final = f"{CONFIG}/rules/sgconfig.yml"
+RULES_CORE_CONFIG: Final = f"{CONFIG}/rules-core/sgconfig.yml"
 
 
 def cargo(pin: PinName, *, command: str) -> Tool:
@@ -372,7 +373,7 @@ def suite_scoped_inputs(context: Context) -> str | None:
     )
 
 
-def formatting(context: Context) -> Command:
+def rustfmt(context: Context, *, flags: Sequence[str] = ()) -> Command:
     options = (
         ()
         if existing(context, names=RUSTFMT_CONFIGS)
@@ -383,7 +384,7 @@ def formatting(context: Context) -> Command:
         )
     )
     return Command(
-        argv=FrozenList((*cargo_of(context), "fmt", "--check", *options))
+        argv=FrozenList((*cargo_of(context), "fmt", *flags, *options))
     )
 
 
@@ -1310,12 +1311,39 @@ def libraries_units(layered: Layers | Verdict) -> FrozenList[Unit]:
     )
 
 
-def rule_scans(context: Context) -> FrozenList[Scan]:
+def core_scan(context: Context, *, files: Sequence[str]) -> Scan | Verdict:
+    metadata = metadata_of(context)
+    if isinstance(metadata, Malformed):
+        return undecoded(context, check="rules", error=metadata)
+    match found := rust_core.libraries(metadata):
+        case Ok(value=libraries):
+            return Scan(
+                config=Path(context.standards, RULES_CORE_CONFIG).as_posix(),
+                files=rust_core.core_files(libraries, files=files),
+                names_items=False,
+            )
+        case Err(error=incomplete):
+            return undecoded(
+                context,
+                check="rules",
+                error=Malformed(message=incomplete.message),
+            )
+        case _:
+            assert_never(found)
+
+
+def rule_scans(context: Context) -> FrozenList[Scan] | Verdict:
+    files = written_in(context, language="rust")
+    core = core_scan(context, files=files)
+    if isinstance(core, Verdict):
+        return core
     return FrozenList((
         Scan(
             config=Path(context.standards, RULES_CONFIG).as_posix(),
-            files=written_in(context, language="rust"),
+            files=files,
+            names_items=True,
         ),
+        core,
     ))
 
 
@@ -1325,14 +1353,15 @@ def units(context: Context) -> FrozenList[Unit]:
             context,
             policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
             scan=partial(scanned, scans=rule_scans),
-            rules=files_of("rust").files,
+            rules=(*files_of("rust").files, f"**/{MANIFEST}"),
             reads=READS,
         ),
         Unit(
             check="format",
             scope="project",
-            run=formatting(context),
+            run=rustfmt(context, flags=("--check",)),
             inputs=suite_scoped_inputs,
+            fix=rustfmt(context),
         ),
         Unit(check="lint", scope="packages", run=linted),
         *libraries_units(layers(context)),
@@ -1350,7 +1379,7 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 
 READS: Final = ConfigReads(
     exceptions=FrozenList((f"{CONFIG}/rules/rules/**",)),
-    rules=FrozenList((f"{CONFIG}/rules/**",)),
+    rules=FrozenList((f"{CONFIG}/rules/**", f"{CONFIG}/rules-core/**")),
 )
 LANGUAGE: Final = Package(
     language="rust",

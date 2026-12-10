@@ -12,6 +12,7 @@ from standards_testkit.helpers import entry, load, present
 
 from checks.base.catalog import Rule, catalog, validate
 from checks.base.exceptions import (
+    UNNAMED,
     ExceptionDocument,
     ExceptionEntry,
     Exceptions,
@@ -19,6 +20,7 @@ from checks.base.exceptions import (
     PythonExceptionKey,
     RuleDefinition,
     RuleKey,
+    RuleMatcher,
     StructureKey,
     defines_rule,
     python_finding_key,
@@ -58,7 +60,7 @@ def exceptions_for(excepted: str) -> Exceptions:
 def test_an_exception_covers_its_rule_in_matching_paths(
     excepted: str, rule: str, path: str
 ) -> None:
-    assert exceptions_for(excepted).covers(rule, path=path)
+    assert exceptions_for(excepted).covers(rule, path=path, name=UNNAMED)
 
 
 @pytest.mark.parametrize(
@@ -82,7 +84,7 @@ def test_an_exception_covers_its_rule_in_matching_paths(
 def test_an_exception_leaves_other_rules_and_paths(
     excepted: str, rule: str, path: str
 ) -> None:
-    assert not exceptions_for(excepted).covers(rule, path=path)
+    assert not exceptions_for(excepted).covers(rule, path=path, name=UNNAMED)
 
 
 def parse_entry(index: int, fields: TomlValue) -> Result[ExceptionEntry, Issue]:
@@ -172,22 +174,18 @@ def test_names_must_be_a_list_of_item_names(names: TomlValue) -> None:
     assert_names_the_fix(issue.message)
 
 
-def test_only_an_unused_exception_takes_names() -> None:
+def test_any_rule_s_exception_keeps_the_names_it_covers() -> None:
     fields: TomlValue = FrozenOrderedDict({
         "path": "a.py",
         "rule": "E501",
         "reason": "r",
         "names": FrozenList(("f",)),
     })
-    issue = Issue(
-        path="exceptions.toml",
-        message=(
-            "exception 1 names items, which only rule `unused` takes; fix:"
-            " remove `names`"
-        ),
+    assert parse_entry(0, fields) == Ok(
+        value=ExceptionEntry(
+            path="a.py", rule="E501", reason="r", names=FrozenList(("f",))
+        )
     )
-    assert parse_entry(0, fields) == Err(error=issue)
-    assert_names_the_fix(issue.message)
 
 
 @pytest.mark.parametrize(
@@ -299,35 +297,45 @@ def test_typed_findings_match_only_the_named_function_or_the_file() -> None:
     assert loaded.covers(
         StructureKey(code="STR001", qualifier="C.method"),
         path="src/qualified.py",
+        name=UNNAMED,
     )
     assert not loaded.covers(
         StructureKey(code="STR001", qualifier="C.method.inner"),
         path="src/qualified.py",
+        name=UNNAMED,
     )
     assert not loaded.covers(
         StructureKey(code="STR002", qualifier="C.method"),
         path="src/qualified.py",
+        name=UNNAMED,
     )
     assert loaded.covers(
-        StructureKey(code="STR002", qualifier="f"), path="src/file_wide.py"
+        StructureKey(code="STR002", qualifier="f"),
+        path="src/file_wide.py",
+        name=UNNAMED,
     )
     assert loaded.covers(
         StructureKey(code="STR002", qualifier="f.inner"),
         path="src/file_wide.py",
+        name=UNNAMED,
     )
     assert not loaded.covers(
-        StructureKey(code="STR002", qualifier="f"), path="src/other.py"
+        StructureKey(code="STR002", qualifier="f"),
+        path="src/other.py",
+        name=UNNAMED,
     )
     assert loaded.covers(
-        RuleKey(rule_id="for-range-len"), path="src/matcher.py"
+        RuleKey(rule_id="for-range-len"), path="src/matcher.py", name=UNNAMED
     )
     assert not loaded.covers(
-        RuleKey(rule_id="other-rule"), path="src/matcher.py"
+        RuleKey(rule_id="other-rule"), path="src/matcher.py", name=UNNAMED
     )
 
 
 def test_unparseable_structure_finding_does_not_match_file_wide_rule() -> None:
-    assert not exceptions_for("STR001").covers("STR001:", path="src/a.py")
+    assert not exceptions_for("STR001").covers(
+        "STR001:", path="src/a.py", name=UNNAMED
+    )
 
 
 def test_every_malformed_entry_is_a_problem() -> None:
@@ -394,9 +402,9 @@ def test_names_over_a_typescript_file_are_refused_with_the_fix() -> None:
         Issue(
             path="exceptions.toml (src/*, unused)",
             message=(
-                "names items, which only Python's unused checks and knip's"
-                " package.json checks read, and its path covers `src/b.ts`;"
-                " fix: narrow the path to Python files or one package.json, or"
+                "names items, which `unused` reads only in Python files and"
+                " one package.json, and its path covers `src/b.ts`; fix:"
+                " narrow the path to Python files or one package.json, or"
                 " remove `names`"
             ),
         ),
@@ -462,9 +470,13 @@ def test_a_pattern_name_over_one_manifest_is_refused_with_the_fix() -> None:
 
 
 def test_a_rule_definition_defines_only_the_rule_it_names() -> None:
-    assert defines_rule(RuleDefinition(id="tidy"), key=RuleKey(rule_id="tidy"))
+    assert defines_rule(
+        RuleDefinition(id="tidy", rule=RuleMatcher()),
+        key=RuleKey(rule_id="tidy"),
+    )
     assert not defines_rule(
-        RuleDefinition(id="other"), key=RuleKey(rule_id="tidy")
+        RuleDefinition(id="other", rule=RuleMatcher()),
+        key=RuleKey(rule_id="tidy"),
     )
 
 

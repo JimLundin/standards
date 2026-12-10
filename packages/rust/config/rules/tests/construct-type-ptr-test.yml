@@ -1,0 +1,6 @@
+id: construct-type-ptr
+valid:
+  - "fn borrow(value: &Code) -> &u8 { &value.0 }"
+invalid:
+  - "struct Handle { raw: *const u8 }"
+  - "fn handle(raw: *mut u8) -> Handle { Handle::new(raw) }"

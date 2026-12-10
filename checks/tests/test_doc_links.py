@@ -269,3 +269,14 @@ def test_an_inline_token_without_a_source_map_starts_on_the_first_line() -> (
     (parsed,) = MarkdownIt().parseInline("`docs/gone.md`")
     inline = replace(parsed, map=None)
     assert [found.line for found in inline_spans(inline)] == [1]
+
+
+def test_a_skill_folder_link_is_checked() -> None:
+    texts = FrozenOrderedDict({
+        ".agents/skills/build/SKILL.md": "[worker](WORKER.md)"
+    })
+
+    assert checked(texts, files=(".agents/skills/build/SKILL.md",)).lines == (
+        ".agents/skills/build/SKILL.md: WORKER.md; fix: link to an existing project path",
+        "Found 1 issues",
+    )

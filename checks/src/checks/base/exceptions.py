@@ -27,6 +27,7 @@ from checks.base.values import matches, within
 EXCEPTIONS: Final = "exceptions.toml"
 FIELDS: Final = FrozenOrderedSet(("path", "rule", "reason"))
 NAMES: Final = "names"
+UNNAMED: Final = ""
 FLAKY: Final = "flaky"
 MUTATION: Final = "mutation"
 COMMENT: Final = "comment"
@@ -153,9 +154,11 @@ class ExceptionEntry:
     reason: str
     names: FrozenList[str] = field(default_factory=FrozenList)
 
-    def covers(self, rule: ExceptionKey, *, path: str) -> bool:
-        return rule_covers(self.rule, found=rule) and matches(
-            path, glob=self.path
+    def covers(self, rule: ExceptionKey, *, path: str, name: str) -> bool:
+        return (
+            rule_covers(self.rule, found=rule)
+            and matches(path, glob=self.path)
+            and (not self.names or name in self.names)
         )
 
 
@@ -175,10 +178,12 @@ class Exceptions:
     problems: FrozenList[Issue]
     skipped: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet)
 
-    def covers(self, rule: ExceptionKey, *, path: str) -> bool:
+    def covers(self, rule: ExceptionKey, *, path: str, name: str) -> bool:
         return any(
             rule_covers(skipped, found=rule) for skipped in self.skipped
-        ) or any(entry.covers(rule, path=path) for entry in self.entries)
+        ) or any(
+            entry.covers(rule, path=path, name=name) for entry in self.entries
+        )
 
     def paths(self, rule: str) -> FrozenList[str]:
         return FrozenList(
@@ -193,18 +198,8 @@ class Excepted(TypedDict, closed=True):
 
 
 def parse_names(
-    where: str, *, rule: str, names: Sequence[str] | None
+    where: str, *, names: Sequence[str] | None
 ) -> Result[FrozenList[str], Issue]:
-    if rule != UNUSED:
-        return Err(
-            error=Issue(
-                path=EXCEPTIONS,
-                message=(
-                    f"{where} names items, which only rule `unused` takes;"
-                    " fix: remove `names`"
-                ),
-            )
-        )
     texts = FrozenList(item.strip() for item in names or ())
     if texts and all(texts):
         return Ok(value=texts)
@@ -257,7 +252,7 @@ def parse_entry(
         )
     if NAMES not in fields:
         return Ok(value=ExceptionEntry(path=path, rule=rule, reason=reason))
-    match named := parse_names(where, rule=rule, names=fields.get("names")):
+    match named := parse_names(where, names=fields.get("names")):
         case Ok(value=names):
             return Ok(
                 value=ExceptionEntry(
@@ -367,8 +362,15 @@ def rule_files(
     )
 
 
+class RuleMatcher(TypedDict, total=False, extra_items=JsonValue):
+    kind: str
+    any: Sequence[RuleMatcher]
+    all: Sequence[RuleMatcher]
+
+
 class RuleDefinition(TypedDict, extra_items=JsonValue):
     id: str
+    rule: RuleMatcher
 
 
 RULE_DEFINITION: Final[Schema[RuleDefinition]] = Schema(

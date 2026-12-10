@@ -334,7 +334,7 @@ def test_a_rule_exception_needs_its_definition() -> None:
     assert checked(texts) == (unknown, "Found 1 issues")
     defined_texts = FrozenOrderedDict({
         **texts,
-        f"{STD}/rules/tidy.yml": "id: tidy\n",
+        f"{STD}/rules/tidy.yml": "id: tidy\nrule:\n  kind: x\n",
     })
     assert run(
         Policy(configuration=FAKE, standards=STD, files=FrozenList(("a.src",))),

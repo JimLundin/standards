@@ -8,7 +8,7 @@ from json import dumps
 from pathlib import Path
 from tempfile import mkdtemp
 from time import monotonic
-from typing import Final, Protocol, final
+from typing import Final, Literal, Protocol, final
 lazy from collections.abc import Callable, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
@@ -21,6 +21,7 @@ from checks.plan.parts import load as load_parts
 from checks.plan.selection import Selection, stages_of
 from checks.plan.suites import SUITES
 from checks.runtime.decoder import decode_json, decode_toml, optional
+from checks.runtime.fixing import fixes
 from checks.runtime.forks import concurrently
 from checks.runtime.keying import warmed
 from checks.runtime.package import Package, Run
@@ -39,8 +40,11 @@ from checks.runtime.shell import Shell
 lazy from checks.base.pins import Pins
 lazy from checks.plan.parts import Part, Parts
 lazy from checks.plan.selection import Mode, Stage
+lazy from checks.runtime.fixing import Fixed
 lazy from checks.runtime.forks import Task
 lazy from checks.runtime.notes import Failure
+
+type Verb = Literal["run", "verify", "fix"]
 
 LANGUAGES: Final = "standards.languages"
 ROOT: Final = "."
@@ -124,6 +128,26 @@ def blocked(
     return message is not None
 
 
+def started_run(
+    found: Package,
+    *,
+    part: Part,
+    selection: Selection,
+    shell: Shell,
+    pins: Pins,
+) -> Run:
+    return Run(
+        package=found,
+        selection=selection,
+        project=str(Path(shell.folder, part.path).resolve()),
+        home=str(shell.home),
+        pins=pins,
+        logs=mkdtemp(),
+        tools=shell.tools,
+        environment=shell.environment,
+    )
+
+
 def launched(
     found: Package,
     *,
@@ -134,38 +158,90 @@ def launched(
 ) -> int:
     if blocked(found, part=part, mode=selection.mode, shell=shell, pins=pins):
         return 2
-    started = Run(
-        package=found,
-        selection=selection,
-        project=str(Path(shell.folder, part.path).resolve()),
-        home=str(shell.home),
-        pins=pins,
-        logs=mkdtemp(),
-        tools=shell.tools,
-        environment=shell.environment,
+    started = started_run(
+        found, part=part, selection=selection, shell=shell, pins=pins
     )
     return run_part(
         started, host=host(shell, pins=pins), unfetched=shell.unfetched
     )
 
 
-def checked(
-    part: Part, *, selection: Selection, shell: Shell, pins: Pins
-) -> int:
+def package_at(part: Part, *, shell: Shell) -> Package | None:
     match shell.languages.get(part.language):
         case None:
             _ = shell.tell(
                 f"{part.path}: no language package {part.language}\n"
             )
-            return 2
+            return None
         case load:
             found = load()
             if isinstance(found, Malformed):
                 _ = shell.tell(f"{part.path}: {found.message}\n")
-                return 2
-            return launched(
-                found, part=part, selection=selection, shell=shell, pins=pins
-            )
+                return None
+            return found
+
+
+def checked(
+    part: Part, *, selection: Selection, shell: Shell, pins: Pins
+) -> int:
+    found = package_at(part, shell=shell)
+    if found is None:
+        return 2
+    return launched(
+        found, part=part, selection=selection, shell=shell, pins=pins
+    )
+
+
+def fix_lines(part: Part, *, done: Fixed) -> FrozenList[str]:
+    verdict = done.verdict
+    told = "; ".join(
+        text for text in (verdict.reason, verdict.fix, done.log) if text
+    )
+    return FrozenList((
+        *(f"{part.path}: {done.check} changed {path}" for path in done.changed),
+        *(
+            (f"{part.path}: {done.check} {verdict.status}: {told}",)
+            if verdict.status != "passed"
+            else ()
+        ),
+    ))
+
+
+def part_fixed(part: Part, *, shell: Shell, pins: Pins) -> int:
+    found = package_at(part, shell=shell)
+    if found is None or blocked(
+        found, part=part, mode="run", shell=shell, pins=pins
+    ):
+        return 2
+    selection = Selection(mode="run", checks=part.checks or None)
+    started = started_run(
+        found, part=part, selection=selection, shell=shell, pins=pins
+    )
+    done = fixes(started, host=host(shell, pins=pins))
+    for line in (line for each in done for line in fix_lines(part, done=each)):
+        _ = shell.write(f"{line}\n")
+    return max(
+        (int(each.verdict.status != "passed") for each in done), default=0
+    )
+
+
+def fixed(shell: Shell, *, given: Sequence[str]) -> int:
+    parts = declared_parts(shell, given=given)
+    if parts is None:
+        return 2
+    pins = pinned("fix", shell=shell)
+    if pins is None:
+        return 2
+    placed = replace(shell, environment=shell.environment | selected(pins))
+    others = FrozenList(part for part in parts if part.path != ROOT)
+    roots = FrozenList(part for part in parts if part.path == ROOT)
+    return max(
+        (
+            part_fixed(part, shell=placed, pins=pins)
+            for part in (*others, *roots)
+        ),
+        default=0,
+    )
 
 
 def read_parts(shell: Shell) -> Parts | None:
@@ -206,10 +282,10 @@ def declared_parts(
     return chosen(found, given=given) if found is not None else None
 
 
-def pinned(mode: Mode, *, shell: Shell) -> Pins | None:
+def pinned(verb: Verb, *, shell: Shell) -> Pins | None:
     found = read_pins(shell.home)
     if isinstance(found, Malformed):
-        complain((f"checks {mode}: {found.message}",))
+        complain((f"checks {verb}: {found.message}",))
         return None
     return found
 
@@ -319,7 +395,7 @@ def all_checked(shell: Shell, *, mode: Mode, parts: Sequence[Part]) -> int:
 def parser() -> ArgumentParser:
     found = ArgumentParser(
         prog="checks",
-        description=f"Run or verify the checks of the parts in {SUITES}.",
+        description=f"Run, verify or fix the checks of the parts in {SUITES}.",
         allow_abbrev=False,
     )
     commands = found.add_subparsers(dest="command", required=True)
@@ -333,13 +409,20 @@ def parser() -> ArgumentParser:
     _ = commands.add_parser(
         "verify", help="run nothing; fail naming each check without a pass"
     )
+    fixing = commands.add_parser(
+        "fix",
+        help="write the fixes the checks declare and name each file changed",
+    )
+    _ = fixing.add_argument(
+        "parts", nargs="*", metavar="PART", help="the parts to fix, all if none"
+    )
     return found
 
 
 @final
 @record
 class Commanded:
-    command: Mode
+    command: Verb
     parts: Sequence[str] = ()
 
 
@@ -349,7 +432,11 @@ def commanded(shell: Shell, *, given: Sequence[str]) -> int:
     if isinstance(command, Err):
         complain((f"checks: {command.error.message}",))
         return 2
-    return every(shell, mode=command.value.command, given=command.value.parts)
+    match command.value.command:
+        case "fix":
+            return fixed(shell, given=command.value.parts)
+        case mode:
+            return every(shell, mode=mode, given=command.value.parts)
 
 
 def main() -> int:

@@ -1,0 +1,5 @@
+id: construct-expr-block-labeled
+valid:
+  - "fn size(text: &str) -> usize { let size = { text.len() }; size }"
+invalid:
+  - "fn size(text: &str) -> usize { 'measure: { if text.is_empty() { break 'measure 0; } text.len() } }"

@@ -1,0 +1,5 @@
+id: construct-expr-cast
+valid:
+  - "fn widen(value: u8) -> u32 { u32::from(value) }"
+invalid:
+  - "fn narrow(value: u32) -> u8 { value as u8 }"

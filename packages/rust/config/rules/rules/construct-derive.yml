@@ -1,0 +1,18 @@
+id: construct-derive
+language: rust
+severity: error
+message: "this derive is outside `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Hash`, `PartialOrd`, `Ord` and `Default`, serde's `Serialize` and `Deserialize`, and thiserror's `Error`, so it generates behaviour that no code of ours shows"
+note: "derive only those traits, and write any other behaviour as a function of ours"
+rule:
+  kind: attribute
+  regex: '^derive\s*\('
+  has:
+    kind: token_tree
+    has:
+      kind: identifier
+      not:
+        any:
+          - regex: '^(Debug|Clone|Copy|PartialEq|Eq|Hash|PartialOrd|Ord|Default|Serialize|Deserialize|Error)$'
+          - all:
+              - regex: '^(serde|thiserror)$'
+              - precedes: { regex: '^::$' }

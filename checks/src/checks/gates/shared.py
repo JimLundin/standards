@@ -1,4 +1,4 @@
-from dataclasses import field
+from dataclasses import field, replace
 from functools import partial
 from hashlib import sha256 as hash_sha256
 from pathlib import Path, PurePosixPath
@@ -609,9 +609,10 @@ def logged_text(path: str) -> str:
 class Scan:
     config: str
     files: FrozenList[str]
+    names_items: bool
 
 
-type Scans = Callable[[Context], Sequence[Scan]]
+type Scans = Callable[[Context], Sequence[Scan] | Verdict]
 
 
 def written_in(context: Context, *, language: Language) -> FrozenList[str]:
@@ -635,8 +636,10 @@ def ast_grep_cli(context: Context) -> FrozenList[str]:
     ))
 
 
-def scan_report(context: Context, *, number: int, scan: Scan) -> str | Verdict:
-    output = Path(context.logs, f"ast-grep-{number}.jsonl")
+def scan_report(
+    context: Context, *, report_suffix: str, scan: Scan, selected: Sequence[str]
+) -> str | Verdict:
+    output = Path(context.logs, f"ast-grep-{report_suffix}.jsonl")
     status = captured(
         context,
         argv=(
@@ -644,6 +647,7 @@ def scan_report(context: Context, *, number: int, scan: Scan) -> str | Verdict:
             "scan",
             "--config",
             scan.config,
+            *selected,
             "--json=stream",
             "--include-metadata",
             "--",
@@ -662,8 +666,35 @@ def ast_grep_report(
     context: Context, *, scans: Sequence[Scan]
 ) -> str | Verdict:
     reports = gathered(
-        scan_report(context, number=number, scan=scan)
+        scan_report(
+            context,
+            report_suffix=str(number),
+            scan=scan,
+            selected=ast_grep.WITHOUT_ITEMS,
+        )
         for number, scan in enumerate(scans)
+        if scan.files
+    )
+    return reports if isinstance(reports, Verdict) else "".join(reports)
+
+
+def item_report(context: Context, *, scans: Sequence[Scan]) -> str | Verdict:
+    exceptions = exceptions_at(context.project)
+    named = FrozenList(
+        replace(
+            scan, files=ast_grep.named_files(scan.files, exceptions=exceptions)
+        )
+        for scan in scans
+        if scan.names_items
+    )
+    reports = gathered(
+        scan_report(
+            context,
+            report_suffix=f"items-{number}",
+            scan=scan,
+            selected=ast_grep.ONLY_ITEMS,
+        )
+        for number, scan in enumerate(named)
         if scan.files
     )
     return reports if isinstance(reports, Verdict) else "".join(reports)
@@ -673,9 +704,14 @@ def scanned(
     context: Context, *, scans: Scans, **_: Unpack[Selected]
 ) -> Verdict:
     found = scans(context)
+    if isinstance(found, Verdict):
+        return found
     report = ast_grep_report(context, scans=found)
     if isinstance(report, Verdict):
         return report
+    items = item_report(context, scans=found)
+    if isinstance(items, Verdict):
+        return items
     judged = ast_grep.Scanned(
         report=report,
         files=FrozenList(path for scan in found for path in scan.files),
@@ -684,6 +720,7 @@ def scanned(
             for scan in found
             for rule in Path(scan.config).parent.glob("rules/*.yml")
         ),
+        items=items,
     )
     return ruled(
         context,
@@ -691,7 +728,7 @@ def scanned(
         judge=lambda: ast_grep.run(
             judged,
             exceptions=exceptions_at(context.project),
-            records=known(KINDS, wanted=ast_grep.wanted(report)),
+            records=known(KINDS, wanted=ast_grep.wanted(report, items=items)),
         ),
     )
 
