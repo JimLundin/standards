@@ -35,13 +35,14 @@ lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.sides import Language
 lazy from checks.plan import declaration
 
+from standards_rust.rules.cargo import workspace
 from standards_rust.rules.inputs import (
     ProjectFiles,
     package_inputs,
     workspace_files,
 )
 from tests.test_attribution import METADATA, ROOT
-from tests.texts import read_metadata, workspace
+from tests.texts import read_metadata
 
 PACKAGE_UNITS: Final = FrozenList(
     f"{check} {name}"

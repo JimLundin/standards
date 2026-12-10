@@ -19,7 +19,6 @@ from standards_rust.rules import (
     clippy,
     rust_api,
     rust_config,
-    rust_core,
     rust_layers,
     rust_test_evidence,
 )
@@ -27,13 +26,11 @@ from standards_rust.rules import tool_output as rust_output
 from standards_rust.rules.cargo import (
     Artifact,
     CargoMetadata,
-    Library,
     MetadataPayload,
-    Package,
     cargo_wanted,
 )
 from standards_rust.rules.clippy import ClippyPayload
-from standards_rust.rules.rust_config import CargoConfig, UncountedCases
+from standards_rust.rules.rust_config import CargoConfig
 from standards_rust.rules.rust_core import CoreRun
 from standards_rust.rules.rust_test_evidence import (
     Mutant,
@@ -58,18 +55,6 @@ def read_metadata(text: str | None) -> CargoMetadata:
     return ok(cargo.metadata_of(metadata(text)))
 
 
-def workspace(metadata: CargoMetadata) -> FrozenList[Package]:
-    found = cargo.workspace(metadata)
-    assert isinstance(found, Ok)
-    return found.value
-
-
-def core_libraries(metadata: CargoMetadata) -> FrozenList[Library]:
-    found = rust_core.libraries(metadata)
-    assert isinstance(found, Ok)
-    return found.value
-
-
 def cargo_known(text: str) -> Records:
     return staged(partial(cargo_wanted, text))
 
@@ -86,7 +71,7 @@ def clippy_config(text: str) -> ClippyConfig:
     return clippy.clippy_config(ok(decode_toml(text, schema=ClippyPayload)))
 
 
-def proptest_cases(text: str | None) -> Result[int | None, UncountedCases]:
+def proptest_cases(text: str | None) -> Result[int | None, Malformed]:
     return rust_config.proptest_cases(
         ok(decode_toml(text or "", schema=CargoConfig))
     )

@@ -9,8 +9,7 @@ rule:
         - kind: struct_item
         - kind: enum_item
     - follows:
-        kind: attribute_item
-        regex: ^#\[derive\([^)]*\bthiserror::Error\b
+        matches: thiserror-derive
         stopBy: { not: { kind: attribute_item } }
     - has: { field: name, pattern: $NAME }
     - any:

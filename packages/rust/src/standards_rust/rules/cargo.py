@@ -63,7 +63,7 @@ def folder(path: str) -> str:
 @record
 class TargetPayload:
     name: str | None = None
-    src_path: str | None = None
+    src_path: str
     kind: Sequence[str] = ()
 
 
@@ -89,7 +89,7 @@ class PackageMetadata:
 @record
 class PackagePayload:
     name: str
-    manifest_path: str | None = None
+    manifest_path: str
     targets: Sequence[TargetPayload] = ()
     dependencies: Sequence[CargoDependency] = ()
     metadata: PackageMetadata | None = None
@@ -108,7 +108,7 @@ class MetadataPayload:
 @record
 class Target:
     name: str | None
-    source: str | None
+    source: str
     kinds: FrozenList[str]
 
 
@@ -116,7 +116,7 @@ class Target:
 @record
 class CargoPackage:
     name: str
-    manifest: str | None
+    manifest: str
     targets: FrozenList[Target]
     dependency_paths: FrozenList[str]
     shell: bool
@@ -183,30 +183,6 @@ def is_library(target: Target) -> bool:
     return any(kind in LIBRARY_KINDS for kind in target.kinds)
 
 
-@final
-@record
-class IncompleteMetadata:
-    package: str
-    needs: str
-
-    @property
-    def message(self) -> str:
-        return f"Cargo metadata for {self.package} needs {self.needs}"
-
-
-type Complete[T] = Result[T, IncompleteMetadata]
-
-
-def source_of(package: CargoPackage, *, target: Target) -> Complete[str]:
-    if target.source is None:
-        return Err(
-            error=IncompleteMetadata(
-                package=package.name, needs="a target source path"
-            )
-        )
-    return Ok(value=target.source)
-
-
 def library_at(package: CargoPackage, *, root: str, source: str) -> Library:
     return Library(
         name=package.name,
@@ -215,20 +191,10 @@ def library_at(package: CargoPackage, *, root: str, source: str) -> Library:
     )
 
 
-def library_of(
-    package: CargoPackage, *, root: str
-) -> Complete[FrozenList[Library]]:
-    sources = collected(
-        source_of(package, target=target)
+def library_of(package: CargoPackage, *, root: str) -> FrozenList[Library]:
+    return FrozenList(
+        library_at(package, root=root, source=target.source)
         for target in filter(is_library, package.targets)
-    )
-    if isinstance(sources, Err):
-        return sources
-    return Ok(
-        value=FrozenList(
-            library_at(package, root=root, source=source)
-            for source in sources.value
-        )
     )
 
 
@@ -246,17 +212,10 @@ def unpublished_libraries(metadata: CargoMetadata) -> FrozenList[str]:
     )
 
 
-def package_roots(
-    metadata: CargoMetadata,
-) -> Complete[FrozenOrderedDict[str, str]]:
-    folders = folders_of(metadata.packages)
-    if isinstance(folders, Err):
-        return folders
-    return Ok(
-        value=FrozenOrderedDict(
-            (package.name, relative(found, root=metadata.root))
-            for package, found in folders.value
-        )
+def package_roots(metadata: CargoMetadata) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict(
+        (package.name, relative(folder(package.manifest), root=metadata.root))
+        for package in metadata.packages
     )
 
 
@@ -268,27 +227,12 @@ def core_packages(packages: Sequence[CargoPackage]) -> FrozenList[CargoPackage]:
     )
 
 
-def manifest_of(package: CargoPackage) -> Complete[str]:
-    if package.manifest is None:
-        return Err(
-            error=IncompleteMetadata(
-                package=package.name, needs="a manifest path"
-            )
-        )
-    return Ok(value=package.manifest)
-
-
 def folders_of(
     packages: Sequence[CargoPackage],
-) -> Complete[FrozenList[tuple[CargoPackage, str]]]:
-    return collected(map(folder_of, packages))
-
-
-def folder_of(package: CargoPackage) -> Complete[tuple[CargoPackage, str]]:
-    path = manifest_of(package)
-    if isinstance(path, Err):
-        return path
-    return Ok(value=(package, folder(path.value)))
+) -> FrozenList[tuple[CargoPackage, str]]:
+    return FrozenList(
+        (package, folder(package.manifest)) for package in packages
+    )
 
 
 def members_of(
@@ -309,11 +253,8 @@ def members_of(
     )
 
 
-def workspace(metadata: CargoMetadata) -> Complete[FrozenList[Package]]:
-    folders = folders_of(metadata.packages)
-    if isinstance(folders, Err):
-        return folders
-    return Ok(value=members_of(folders.value, root=metadata.root))
+def workspace(metadata: CargoMetadata) -> FrozenList[Package]:
+    return members_of(folders_of(metadata.packages), root=metadata.root)
 
 
 @final

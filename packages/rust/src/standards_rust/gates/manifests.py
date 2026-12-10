@@ -63,16 +63,12 @@ def payload(
     found = members(root, manifest=manifest.value)
     if isinstance(found, Err):
         return found
-    match metadata(
+    return metadata(
         root.as_posix(),
         manifest=manifest.value,
         members=found.value,
         target=target,
-    ):
-        case Err(error=error):
-            return Err(error=Malformed(message=error.message))
-        case assembled:
-            return assembled
+    )
 
 
 def described(

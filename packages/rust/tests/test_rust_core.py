@@ -16,7 +16,8 @@ from standards_rust.rules.rust_core import (
     run,
     sources_of,
 )
-from tests.texts import core_libraries, core_run, read_metadata
+from standards_rust.rules.rust_core import libraries as core_libraries
+from tests.texts import core_run, read_metadata
 
 ROOT: Final = "C:\\work"
 CORE_ROOT: Final = "core/src/lib.rs"
@@ -28,6 +29,7 @@ def package(
 ) -> Mapping[str, object]:
     return FrozenOrderedDict({
         "name": name,
+        "manifest_path": f"{ROOT}\\{name}\\Cargo.toml",
         "targets": FrozenList((
             FrozenOrderedDict({
                 "kind": FrozenList((kind,)),

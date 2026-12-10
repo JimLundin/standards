@@ -6,14 +6,12 @@ from checks.base.schema import Malformed
 from checks.base.values import Outcome, listing
 from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from standards_runtime.results import Err, Ok, Result
 
 from standards_rust.rules.cargo import (
     CargoPackage,
-    Complete,
     MetadataPayload,
     core_packages,
-    manifest_of,
     metadata_of,
     relative,
     target_kinds,
@@ -29,16 +27,13 @@ CORELESS: Final = (
 )
 
 
-def issue(root: str, *, package: CargoPackage, problem: str) -> Complete[str]:
-    path = manifest_of(package)
-    if isinstance(path, Err):
-        return path
-    return Ok(value=f"{relative(path.value, root=root)}: {problem}")
+def issue(root: str, *, package: CargoPackage, problem: str) -> str:
+    return f"{relative(package.manifest, root=root)}: {problem}"
 
 
 def layer_issues(
     root: str, *, packages: Sequence[CargoPackage]
-) -> Iterator[Complete[str]]:
+) -> Iterator[str]:
     return (
         issue(root, package=package, problem=f"{LAYER} is {problem}; {USE}")
         for package in packages
@@ -48,7 +43,7 @@ def layer_issues(
 
 def coreless_issues(
     root: str, *, packages: Sequence[CargoPackage]
-) -> Iterator[Complete[str]]:
+) -> Iterator[str]:
     return (
         issue(root, package=package, problem=CORELESS)
         for package in packages
@@ -64,22 +59,16 @@ def judged(libraries: Sequence[str], *, issues: Sequence[str]) -> Outcome:
 
 def run(
     document: Result[MetadataPayload, Malformed] | None,
-) -> Result[Outcome, Malformed] | Complete[Outcome]:
+) -> Result[Outcome, Malformed]:
     metadata = metadata_of(document)
     if isinstance(metadata, Err):
         return metadata
     root = metadata.value.root
     packages = metadata.value.packages
     libraries = FrozenList(package.name for package in core_packages(packages))
-    coreless = collected(
-        () if libraries else coreless_issues(root, packages=packages)
-    )
-    if isinstance(coreless, Err):
-        return coreless
-    issues = collected(layer_issues(root, packages=packages))
-    if isinstance(issues, Err):
-        return issues
-    return Ok(value=judged(libraries, issues=(*issues.value, *coreless.value)))
+    coreless = () if libraries else coreless_issues(root, packages=packages)
+    issues = layer_issues(root, packages=packages)
+    return Ok(value=judged(libraries, issues=(*issues, *coreless)))
 
 
 @final

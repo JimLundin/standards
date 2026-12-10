@@ -14,14 +14,13 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records
 
 from standards_rust.rules.cargo import (
     CargoMetadata,
     CompilerMessage,
-    Complete,
     Diagnostic,
     Library,
     cargo_records,
@@ -52,16 +51,11 @@ TESTS_ONLY: Final = (
 )
 
 
-def libraries(metadata: CargoMetadata) -> Complete[FrozenList[Library]]:
-    root = metadata.root
-    groups = collected(
-        library_of(package, root=root)
+def libraries(metadata: CargoMetadata) -> FrozenList[Library]:
+    return FrozenList(
+        library
         for package in core_packages(metadata.packages)
-    )
-    if isinstance(groups, Err):
-        return groups
-    return Ok(
-        value=FrozenList(library for group in groups.value for library in group)
+        for library in library_of(package, root=metadata.root)
     )
 
 

@@ -158,27 +158,33 @@ METADATA: Final = dumps(
         "packages": FrozenList((
             FrozenOrderedDict({
                 "name": "demo-core",
+                "manifest_path": "C:\\work\\demo-core\\Cargo.toml",
                 "targets": FrozenList((
                     FrozenOrderedDict({
                         "name": "demo-core",
+                        "src_path": "C:\\work\\demo-core\\src\\lib.rs",
                         "kind": FrozenList(("lib",)),
                     }),
                 )),
             }),
             FrozenOrderedDict({
                 "name": "io",
+                "manifest_path": "C:\\work\\io\\Cargo.toml",
                 "targets": FrozenList((
                     FrozenOrderedDict({
                         "name": "io",
+                        "src_path": "C:\\work\\io\\src\\lib.rs",
                         "kind": FrozenList(("rlib", "cdylib")),
                     }),
                 )),
             }),
             FrozenOrderedDict({
                 "name": "app",
+                "manifest_path": "C:\\work\\app\\Cargo.toml",
                 "targets": FrozenList((
                     FrozenOrderedDict({
                         "name": "app",
+                        "src_path": "C:\\work\\app\\src\\lib.rs",
                         "kind": FrozenList(("bin",)),
                     }),
                 )),

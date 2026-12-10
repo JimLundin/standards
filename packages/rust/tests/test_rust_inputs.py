@@ -27,7 +27,7 @@ def blob(mode: str) -> str:
     return f"{mode} 0123456789abcdef"
 
 
-def package(source: str | None) -> CargoPackage:
+def package(source: str) -> CargoPackage:
     return CargoPackage(
         name="core",
         manifest="/work/crates/core/Cargo.toml",
@@ -98,15 +98,6 @@ def test_suite_files_leave_out_targets_inputs_and_shared_files() -> None:
 
 def test_suite_files_are_none_when_a_target_is_not_listed() -> None:
     assert not suite("crates/core/tests/flow.rs")
-
-
-def test_suite_files_are_none_when_a_target_has_no_source() -> None:
-    metadata = CargoMetadata(
-        root="/work",
-        target_directory=None,
-        packages=FrozenList((package(None),)),
-    )
-    assert not suite(LIBRARY, "crates/core/tests/flow.rs", metadata=metadata)
 
 
 def test_suite_files_are_none_when_a_file_is_unresolved() -> None:
