@@ -1,3 +1,5 @@
+import ast
+import re
 from ast import (
     AsyncFunctionDef,
     Attribute,
@@ -10,10 +12,8 @@ from ast import (
     expr,
     walk,
 )
-from ast import parse as parse_python
 from io import StringIO
 from re import IGNORECASE
-from re import compile as regex
 from tokenize import COMMENT, TokenError, generate_tokens
 from typing import Final, Unpack
 lazy from collections.abc import Iterator, Mapping
@@ -46,17 +46,17 @@ MARKERS: Final = FrozenOrderedDict({
     r"scbc\s+(?:ignore|boundary)\b": "scb-check",
 })
 OPENING: Final = r"#\s*"
-MARKER: Final = regex(rf"{OPENING}(?:{'|'.join(MARKERS)})", IGNORECASE)
+MARKER: Final = re.compile(rf"{OPENING}(?:{'|'.join(MARKERS)})", IGNORECASE)
 TOOLS: Final = FrozenOrderedDict({
-    regex(rf"{OPENING}(?:{pattern})", IGNORECASE): tool
+    re.compile(rf"{OPENING}(?:{pattern})", IGNORECASE): tool
     for pattern, tool in MARKERS.items()
 })
-TYPE_COMMENT: Final = regex(r"#\s*type\s*:")
+TYPE_COMMENT: Final = re.compile(r"#\s*type\s*:")
 
 
 def python_syntax(text: str) -> Module | None:
     try:
-        return parse_python(text)
+        return ast.parse(text)
     except SyntaxError:
         return None
 

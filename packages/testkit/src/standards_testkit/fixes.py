@@ -1,4 +1,4 @@
-from re import compile as regex
+import re
 from typing import Final
 lazy from collections.abc import Sequence
 
@@ -6,8 +6,8 @@ lazy from checks.base.exceptions import Issue
 lazy from checks.base.values import Outcome
 
 FIX: Final = "; fix: "
-ESCAPE: Final = regex(r"exception")
-ALTERNATIVE: Final = regex(r"\bor\b")
+ESCAPE: Final = re.compile(r"exception")
+ALTERNATIVE: Final = re.compile(r"\bor\b")
 
 
 def assert_names_the_fix(message: str) -> None:

@@ -1,10 +1,9 @@
+import re
 from ast import Name, Store, parse, walk
 from importlib import import_module
 from inspect import getmembers
 from pathlib import Path
 from pkgutil import get_data
-from re import IGNORECASE
-from re import compile as regex
 from typing import Final, Protocol, final, runtime_checkable
 lazy from collections.abc import Container, Mapping, Sequence
 
@@ -69,7 +68,7 @@ def public(name: str) -> object:
 VULTURE: Final = public("Vulture")
 VARIABLE_CONFIDENCE: Final = 60
 PACKAGE: Final = "__init__.py"
-NOQA: Final = regex(r"# noqa", IGNORECASE)
+NOQA: Final = re.compile(r"# noqa", re.IGNORECASE)
 
 
 @final

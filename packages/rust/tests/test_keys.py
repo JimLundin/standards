@@ -3,9 +3,7 @@ from checks.plan.declaration import Unit
 from checks.plan.keys import Facts, keys
 from checks.plan.suites import line
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import PINS
-from standards_testkit.helpers import load as load_exceptions
-from standards_testkit.helpers import load_suites as load
+from standards_testkit.helpers import PINS, load, load_suites
 from standards_testkit.keyed import TRUE, context, files, labelled
 from standards_testkit.unit_keys import FILES, SUITES, files_of
 
@@ -18,13 +16,13 @@ from tests.texts import read_metadata
 def test_packages_and_suites_key_their_inputs() -> None:
     metadata = read_metadata(METADATA)
     names = FrozenList(package.name for package in workspace(metadata))
-    loaded = load(SUITES, language="rust", packages=names)
+    loaded = load_suites(SUITES, language="rust", packages=names)
     packages = workspace_files(
         files_of(FILES),
         metadata=metadata,
         packages=workspace(metadata),
         loaded=loaded,
-        exceptions=load_exceptions(None),
+        exceptions=load(None),
     ).packages
     given = Facts(
         language="rust",

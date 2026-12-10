@@ -8,7 +8,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
 
-from tests.texts import banned_run as run
+from tests.texts import banned_run
 
 SENTINEL: Final = "sentinel-fallback-function"
 GUARD: Final = "isinstance-guard-raise"
@@ -48,7 +48,7 @@ def finding(
 
 
 def scanned(*findings: str, exceptions: str | None = None) -> Outcome:
-    return run("".join(f"{f}\n" for f in findings), (), load(exceptions))
+    return banned_run("".join(f"{f}\n" for f in findings), (), load(exceptions))
 
 
 def test_a_rule_below_its_file_count_passes() -> None:
@@ -138,9 +138,9 @@ def test_a_rule_exception_needs_a_finding_at_the_file_threshold() -> None:
     rule = f"{SENTINEL}"
     exceptions = load(entry("src/*.py", rule=rule) + entry(path, rule=rule))
     one = f"{finding(path, 2)}\n"
-    live = run(f"{one}{finding(path, 9)}\n", (path,), exceptions)
+    live = banned_run(f"{one}{finding(path, 9)}\n", (path,), exceptions)
     assert live.status == 0
-    stale = run(one, (path,), exceptions)
+    stale = banned_run(one, (path,), exceptions)
     assert stale.status == 1
     assert FrozenList(
         label
@@ -150,7 +150,7 @@ def test_a_rule_exception_needs_a_finding_at_the_file_threshold() -> None:
         f"exceptions.toml ({path}, {rule})",
     )
     assert FrozenList(found.rule for found in stale.findings) == (RULES, RULES)
-    assert run("", ("other.py",), exceptions).status == 0
+    assert banned_run("", ("other.py",), exceptions).status == 0
 
 
 STORE: Final = (
@@ -172,7 +172,7 @@ def test_a_named_exception_excuses_only_the_python_items_it_names() -> None:
     report = "".join(
         f"{finding('src/a.py', line, GUARD)}\n" for line in (2, 3, 6)
     )
-    outcome = run(report, ("src/a.py",), load(excepted), STORE)
+    outcome = banned_run(report, ("src/a.py",), load(excepted), STORE)
     assert outcome.lines == (
         f"src/a.py:7:5: {GUARD} {MESSAGE}",
         "Found 1 issues",
@@ -184,7 +184,7 @@ def test_a_named_python_item_without_a_finding_is_stale() -> None:
         entry("src/a.py", rule=GUARD) + 'names = ["Store.load", "Store.drop"]\n'
     )
     report = "".join(f"{finding('src/a.py', line, GUARD)}\n" for line in (2, 3))
-    outcome = run(report, ("src/a.py",), load(excepted), STORE)
+    outcome = banned_run(report, ("src/a.py",), load(excepted), STORE)
     assert outcome.lines == (
         (
             f"exceptions.toml (src/a.py, {GUARD}): names `Store.drop`, which"

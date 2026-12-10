@@ -1,3 +1,4 @@
+import re
 from dataclasses import field, replace
 from fnmatch import fnmatchcase
 from functools import partial
@@ -5,7 +6,6 @@ from hashlib import sha256
 from itertools import pairwise
 from json import dumps
 from pathlib import Path
-from re import compile as regex
 from re import fullmatch, search
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
@@ -240,7 +240,7 @@ KNIP_CONFIGS: Final = FrozenOrderedDict({
     "knip.json": "knip",
     "knip-tests.json": "knip-tests",
 })
-STRYKER_REPORT: Final = regex(r'jsonReporter: \{ fileName: "([^"]*)"')
+STRYKER_REPORT: Final = re.compile(r'jsonReporter: \{ fileName: "([^"]*)"')
 
 
 def after(argv: Sequence[str], flag: str) -> FrozenList[str]:

@@ -1,5 +1,5 @@
+import re
 from json import dumps
-from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping
 
@@ -53,7 +53,7 @@ from standards_typescript.rules.typescript_config import (
     rule_severity,
 )
 
-VITEST_MODE_RUNS: Final = regex(r"\b(\w+):\s*\{[^{}]*?\bruns:\s*(\d+)")
+VITEST_MODE_RUNS: Final = re.compile(r"\b(\w+):\s*\{[^{}]*?\bruns:\s*(\d+)")
 
 VITEST_CONFIGS_IN_ORDER_READ: Final = FrozenList((
     "vitest.config.ts",

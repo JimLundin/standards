@@ -1,8 +1,7 @@
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base import ast_grep
+from checks.base import ast_grep, stale
 from checks.base.exceptions import RULES, Exceptions
-from checks.base.stale import Finding as ExceptionFinding
 from standards_runtime.collections import FrozenList
 lazy from checks.base.values import Outcome
 
@@ -43,7 +42,7 @@ def run(
         *module_reaches(sources, standard=standard),
     ))
     evidence = FrozenList(
-        ExceptionFinding(path=path, rule=judged.key(), item=judged.item)
+        stale.Finding(path=path, rule=judged.key(), item=judged.item)
         for path, judged in found
     )
     return concluded(

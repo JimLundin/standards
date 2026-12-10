@@ -1,6 +1,6 @@
+import re
 from pathlib import PurePosixPath
 from re import DOTALL, Pattern
-from re import compile as regex
 from typing import Final, Protocol, TypedDict, Unpack, final
 lazy from collections.abc import Container, Sequence
 
@@ -31,11 +31,11 @@ from checks.base.package_json import MANIFEST
 from checks.base.sides import language_of
 from checks.base.values import matches
 
-WORKFLOWS: Final = regex(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
-DRIFT: Final = regex(r"drift:.*", DOTALL)
+WORKFLOWS: Final = re.compile(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
+DRIFT: Final = re.compile(r"drift:.*", DOTALL)
 UNPATHED: Final = FrozenOrderedSet(("drift", FLAKY))
 NAMING: Final = FrozenOrderedSet((RULES, UNUSED))
-KNIP_PATTERN: Final = regex(r"[*+\\(|{^$]")
+KNIP_PATTERN: Final = re.compile(r"[*+\\(|{^$]")
 
 
 @final

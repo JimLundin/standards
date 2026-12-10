@@ -1,3 +1,4 @@
+import re
 from ast import (
     AST,
     AnnAssign,
@@ -17,7 +18,6 @@ from ast import (
     stmt,
     walk,
 )
-from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -129,7 +129,7 @@ EFFECT_TYPES: Final = FrozenOrderedSet((
     "type",
 ))
 PORT_BASES: Final = FrozenOrderedSet(("ABC", "Protocol"))
-LAYER: Final = regex(r"[\w.]+")
+LAYER: Final = re.compile(r"[\w.]+")
 AWAIT_IN_THE_SHELL: Final = "make it a plain `def` and await in the shell"
 ONLY_DATA: Final = (
     "fix: take the plain values it would give, and keep it in the shell, or,"

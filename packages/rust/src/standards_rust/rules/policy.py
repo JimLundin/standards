@@ -1,4 +1,4 @@
-from re import compile as regex
+import re
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -33,8 +33,8 @@ from standards_rust.rules.sources import (
 from standards_rust.rules.use_paths import rust_imports
 lazy from standards_rust.rules.sources import SyntaxNode
 
-SAFETY: Final = regex(r"(?://|/\*)\s*SAFETY:")
-SUPPRESSING: Final = regex(r"\b(allow|expect|skip)\b")
+SAFETY: Final = re.compile(r"(?://|/\*)\s*SAFETY:")
+SUPPRESSING: Final = re.compile(r"\b(allow|expect|skip)\b")
 FORBIDDEN_ATTRIBUTES: Final = FrozenOrderedSet((
     "allow",
     "mutants::skip",

@@ -1,7 +1,7 @@
+import subprocess
 from pathlib import Path
 from shutil import rmtree, which
 from subprocess import PIPE, STDOUT, CompletedProcess
-from subprocess import run as run_process
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -20,7 +20,7 @@ def run(
     stdin: str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> ProcessResult:
-    return run_process(
+    return subprocess.run(
         arguments,
         input=stdin,
         capture_output=True,
@@ -32,13 +32,13 @@ def run(
 
 
 def pipe(payload: bytes, *arguments: str) -> int:
-    return run_process(arguments, input=payload, check=False).returncode
+    return subprocess.run(arguments, input=payload, check=False).returncode
 
 
 def started(invocation: Invocation) -> Finished:
     merged = invocation.merged
     try:
-        done = run_process(
+        done = subprocess.run(
             invocation.argv,
             input=invocation.stdin,
             stdout=PIPE,

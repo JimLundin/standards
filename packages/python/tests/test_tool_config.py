@@ -18,7 +18,7 @@ from standards_testkit.helpers import (
     ok,
 )
 
-from standards_python.rules import tool_config as python_tool_config
+from standards_python.rules import tool_config
 from standards_python.rules.pyproject import Ruff
 from standards_python.rules.tool_config import ruff_config, ruff_stale
 from tests.texts import basedpyright_config, ruff_run
@@ -144,7 +144,7 @@ def test_ruff_live_selectors_and_stale_entries_follow_checked_paths() -> None:
 
 
 def test_basedpyright_names_the_standard_it_cannot_read() -> None:
-    assert python_tool_config.basedpyright_config(
+    assert tool_config.basedpyright_config(
         "std.toml",
         pyproject=Err(error=Malformed(message="bad")),
         extra_paths=(),

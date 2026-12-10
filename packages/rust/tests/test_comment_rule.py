@@ -7,7 +7,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, lines
 
 from standards_rust.rules.drift import RUST
-from tests.texts import policy_run as run
+from tests.texts import policy_run
 
 STD: Final = "C:/standards"
 RESHAPE: Final = (
@@ -20,7 +20,9 @@ RESHAPE: Final = (
 def checked(texts: Mapping[str, str]) -> FrozenList[str]:
     files = FrozenList(path for path in texts if path != "exceptions.toml")
     return lines(
-        run(Policy(configuration=RUST, standards=STD, files=files), texts)
+        policy_run(
+            Policy(configuration=RUST, standards=STD, files=files), texts
+        )
     )
 
 

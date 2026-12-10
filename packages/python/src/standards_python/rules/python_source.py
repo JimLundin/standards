@@ -1,9 +1,11 @@
+import ast
 from ast import AST, Attribute, Call, Name, arg, expr, parse
-from ast import arguments as signature_arguments
 from dataclasses import replace
 from typing import final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
+import checks.base.stale
+from checks.base import values
 from checks.base.exceptions import (
     EXCEPTIONS,
     ExceptionEntry,
@@ -11,9 +13,7 @@ from checks.base.exceptions import (
     Issue,
     python_finding_key,
 )
-from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import issue_line, stale_exceptions
-from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, summarized
 from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
@@ -78,7 +78,7 @@ def stale_found(
     *,
     paths: Sequence[str],
     exceptions: Exceptions,
-    found: Sequence[ExceptionFinding],
+    found: Sequence[checks.base.stale.Finding],
     unchecked: Sequence[str] = (),
 ) -> FrozenList[Issue]:
     entries = stale_entries(family, paths=paths, exceptions=exceptions)
@@ -96,8 +96,10 @@ def stale_entries(
     )
 
 
-def stale_finding(family: str, *, issue: Issue) -> Reported:
-    return Reported(rule=family, message=issue_line(issue), path=EXCEPTIONS)
+def stale_finding(family: str, *, issue: Issue) -> values.Finding:
+    return values.Finding(
+        rule=family, message=issue_line(issue), path=EXCEPTIONS
+    )
 
 
 def concluded(
@@ -113,7 +115,7 @@ def concluded(
         outcome,
         findings=FrozenList((
             *(
-                Reported(
+                values.Finding(
                     rule=rule_of(finding),
                     message=finding.message,
                     path=path,
@@ -133,7 +135,7 @@ def completed(
     exceptions: Exceptions,
 ) -> Outcome:
     evidence = FrozenList(
-        ExceptionFinding(path=path, rule=finding.key(), item=finding.item)
+        checks.base.stale.Finding(path=path, rule=finding.key(), item=finding.item)
         for path, findings in found.items()
         for finding in findings
     )
@@ -153,7 +155,7 @@ def completed(
     )
 
 
-def parameters(arguments: signature_arguments) -> FrozenList[arg]:
+def parameters(arguments: ast.arguments) -> FrozenList[arg]:
     return FrozenList((
         *arguments.posonlyargs,
         *arguments.args,

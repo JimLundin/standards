@@ -1,5 +1,5 @@
+import re
 from dataclasses import replace
-from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -7,17 +7,17 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
 
+from checks.base import values
 from checks.base.items import UNNAMED
 from checks.base.schema import Malformed, Records, Schema, Wanted, decoded
 from checks.base.stale import Finding, issue_line, stale_exceptions
-from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, summarized
 from checks.rules.repository import run_steps, verify_only
 from checks.rules.repository.run_steps import STEP_FILE
 from checks.rules.repository.verify_only import StepFinding
 lazy from checks.base.exceptions import Exceptions, Issue
 
-SHELLCHECK_CODE: Final = regex(r"\bSC\d+\b")
+SHELLCHECK_CODE: Final = re.compile(r"\bSC\d+\b")
 
 
 @final
@@ -155,7 +155,7 @@ def run(
             summarized(lines),
             findings=FrozenList((
                 *(
-                    Reported(
+                    values.Finding(
                         rule=rule_of(error),
                         message=error.message,
                         path=error.filepath,
@@ -164,7 +164,7 @@ def run(
                     for error in kept
                 ),
                 *(
-                    Reported(
+                    values.Finding(
                         rule=step.rule,
                         message=step.line.removeprefix(f"{step.path}: "),
                         path=step.path,

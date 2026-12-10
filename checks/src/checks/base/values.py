@@ -1,7 +1,7 @@
+import re
 from dataclasses import field
 from functools import cache, reduce
 from pathlib import PurePosixPath
-from re import compile as regex
 from typing import Final, Literal, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -15,7 +15,7 @@ from standards_runtime.records import record
 
 from checks.base.schema import closed_record
 
-DRIVE: Final = regex(r"[A-Za-z]:/")
+DRIVE: Final = re.compile(r"[A-Za-z]:/")
 
 
 @final

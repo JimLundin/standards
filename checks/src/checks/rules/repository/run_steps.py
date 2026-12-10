@@ -1,7 +1,7 @@
+import re
 from collections.abc import Mapping, Sequence
 from itertools import takewhile
 from pathlib import PurePosixPath
-from re import compile as regex
 from typing import Final, TypedDict, final
 
 from standards_runtime.collections import (
@@ -18,11 +18,11 @@ COMPOSITE: Final = "composite"
 SHELL: Final = "bash"
 EXPRESSION: Final = "${{"
 REDIRECTS: Final = FrozenOrderedSet((">", ">>"))
-OPERATOR: Final = regex(r"[();<>|&]+")
+OPERATOR: Final = re.compile(r"[();<>|&]+")
 SINGLE: Final = r"'[^']*'"
 DOUBLE: Final = r'"(?:\\.|[^"\\])*"'
 WORD: Final = rf"""(?:{SINGLE}|{DOUBLE}|\\.|[^\s();<>|&'"\\])+"""
-TOKEN: Final = regex(rf"""[();<>|&]+|{WORD}|['"]""")
+TOKEN: Final = re.compile(rf"""[();<>|&]+|{WORD}|['"]""")
 QUOTES: Final = FrozenOrderedSet(("'", '"'))
 KEYWORDS: Final = FrozenOrderedSet((
     "if",
@@ -38,11 +38,11 @@ KEYWORDS: Final = FrozenOrderedSet((
     "source",
     ".",
 ))
-ASSIGNMENT: Final = regex(r"[A-Za-z_]\w*\+?=")
-SUBSTITUTION: Final = regex(r"`|\$\(")
-OPERATED: Final = regex(r"\$\{(?!\{|\w+\})")
+ASSIGNMENT: Final = re.compile(r"[A-Za-z_]\w*\+?=")
+SUBSTITUTION: Final = re.compile(r"`|\$\(")
+OPERATED: Final = re.compile(r"\$\{(?!\{|\w+\})")
 SHELLS: Final = "bash|sh|zsh|dash|ksh|pwsh"
-INTERPRETER: Final = regex(
+INTERPRETER: Final = re.compile(
     rf"(?:python|pypy|node|deno|bun|perl|ruby|php|{SHELLS})[\d.]*"
 )
 CODE_FLAGS: Final = FrozenOrderedSet(("-c", "-e", "-p", "--eval", "--print"))

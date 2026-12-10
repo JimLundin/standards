@@ -1,4 +1,4 @@
-from re import compile as regex
+import re
 from typing import Final, Unpack
 lazy from collections.abc import Iterator, Mapping
 
@@ -39,12 +39,13 @@ MARKERS: Final = FrozenOrderedDict({
     r"prettier-ignore": "oxfmt",
 })
 OPENING: Final = r"(?://|/\*)\s*"
-MARKER: Final = regex(rf"{OPENING}(?:{'|'.join(MARKERS)})")
+MARKER: Final = re.compile(rf"{OPENING}(?:{'|'.join(MARKERS)})")
 TOOLS: Final = FrozenOrderedDict({
-    regex(rf"{OPENING}(?:{pattern})"): tool for pattern, tool in MARKERS.items()
+    re.compile(rf"{OPENING}(?:{pattern})"): tool
+    for pattern, tool in MARKERS.items()
 })
-DIRECTIVE: Final = regex(r"///\s*<reference\b")
-KNIP_TAG: Final = regex(r"@(?:public|beta|alias|internal)(?![A-Za-z0-9_])")
+DIRECTIVE: Final = re.compile(r"///\s*<reference\b")
+KNIP_TAG: Final = re.compile(r"@(?:public|beta|alias|internal)(?![A-Za-z0-9_])")
 WRITES: Final = FrozenOrderedSet((
     "fs.writeFile",
     "fs.writeFileSync",

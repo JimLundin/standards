@@ -13,10 +13,10 @@ lazy from collections.abc import Callable, Sequence
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok, Result
 
+import checks.plan.parts
 from checks.base.schema import Malformed
 from checks.base.values import Passed, reason_of, status_name
 from checks.plan.parts import PartDocument, failures
-from checks.plan.parts import load as load_parts
 from checks.plan.selection import Selection, stages_of
 from checks.plan.suites import SUITES
 from checks.runtime.decoder import decode_toml, optional
@@ -33,8 +33,7 @@ from checks.runtime.pins import (
     unpinned,
 )
 from checks.runtime.process import SUBPROCESSES
-from checks.runtime.runner import Host, Remote, synced
-from checks.runtime.runner import run as run_part
+from checks.runtime.runner import Host, Remote, run, synced
 from checks.runtime.shell import Shell
 lazy from checks.base.pins import Pins
 lazy from checks.plan.parts import Part, Parts
@@ -154,9 +153,7 @@ def launched(
     started = started_run(
         found, part=part, selection=selection, shell=shell, pins=pins
     )
-    return run_part(
-        started, host=host(shell, pins=pins), unfetched=shell.unfetched
-    )
+    return run(started, host=host(shell, pins=pins), unfetched=shell.unfetched)
 
 
 def package_at(part: Part, *, shell: Shell) -> Package | None:
@@ -241,7 +238,7 @@ def fixed(shell: Shell, *, given: Sequence[str]) -> int:
 def read_parts(shell: Shell) -> Parts | None:
     path = Path(shell.folder, SUITES)
     text = path.read_text(encoding="utf-8") if path.is_file() else None
-    found = load_parts(
+    found = checks.plan.parts.load(
         optional(decode_toml, text=text, schema=PartDocument),
         languages=FrozenList(shell.languages),
     )

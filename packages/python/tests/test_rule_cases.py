@@ -7,7 +7,7 @@ from checks.base import ast_grep
 from checks.base.git_index import File, matching
 from checks.base.sides import language_of, side_of
 from checks.base.values import Outcome
-from checks.gates.judging import read as read_file
+from checks.gates.judging import read
 from checks.gates.shared import STEP_FILES, declared_coverage, policy_judged
 from checks.plan.suites import SUITES
 from checks.rules.repository import markdown, policy, script_mode, workflows
@@ -25,8 +25,7 @@ from standards_testkit.helpers import STANDARDS, excepted, ok
 from standards_testkit.recorded import overlaid
 lazy from standards_testkit.catalogued import Case
 
-from standards_python.gates import python as gate
-from standards_python.gates import unused
+from standards_python.gates import python, unused
 from standards_python.gates.sourced import PYPROJECT
 from standards_python.rules import (
     banned,
@@ -99,7 +98,7 @@ def guarded(_: Case, project: Project) -> Outcome:
         declared(project),
         sources=among(project, files(project)),
         exceptions=excepted(project),
-        standard=gate.STANDARD_MODULES,
+        standard=python.STANDARD_MODULES,
     )
 
 
@@ -116,13 +115,13 @@ def scanned(case: Case, project: Project) -> Outcome:
         if (found := case.recorded.get(name)) is not None
     )
     named = ast_grep.named(
-        report, items="", records=gate.known(ast_grep.wanted(report))
+        report, items="", records=python.known(ast_grep.wanted(report))
     )
     return banned.run(
         ok(named),
         sources=among(project, files(project)),
         exceptions=excepted(project),
-        standard=gate.STANDARD_MODULES,
+        standard=python.STANDARD_MODULES,
     )
 
 
@@ -133,7 +132,7 @@ def swept(_: Case, project: Project) -> Outcome:
     reach = unused.Reach(
         callers=FrozenList(),
         tests=python_files(project, "sources") if paired else None,
-        loaded=gate.loaded(declared(project), paths=paths),
+        loaded=python.loaded(declared(project), paths=paths),
     )
     return unused.swept(
         "sources", paths=paths, reach=reach, sources=project, excepted=found
@@ -154,13 +153,13 @@ def linted(case: Case, project: Project) -> Outcome:
 
 def shared_text(project: Project, path: str) -> str | None:
     if PurePosixPath(path).is_absolute():
-        return read_file("/", path=path)
+        return read("/", path=path)
     return project.get(path)
 
 
 def policed(_: Case, project: Project) -> Outcome:
     asked = policy.Policy(
-        configuration=gate.STANDARD_POLICY.configuration,
+        configuration=python.STANDARD_POLICY.configuration,
         standards=STANDARDS.as_posix(),
         files=FrozenList(project),
     )
@@ -171,7 +170,10 @@ def policed(_: Case, project: Project) -> Outcome:
     )
     return ok(
         policy_judged(
-            asked, standard=gate.STANDARD_POLICY, kinds=gate.KINDS, found=found
+            asked,
+            standard=python.STANDARD_POLICY,
+            kinds=python.KINDS,
+            found=found,
         )
     )
 

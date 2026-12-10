@@ -1,6 +1,6 @@
+import re
 from os import getpid
 from pathlib import Path
-from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterable, Mapping, Sequence
 
@@ -36,7 +36,7 @@ IDENTITY: Final = FrozenList((
     "-c",
     f"user.email={EMAIL}",
 ))
-OID: Final = regex(r"[0-9a-f]{40}")
+OID: Final = re.compile(r"[0-9a-f]{40}")
 FORCE: Final = True
 SWAP_ATTEMPTS: Final = 100
 PENDING: Final = "refs/notes/pending/"

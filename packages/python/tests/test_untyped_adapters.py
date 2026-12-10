@@ -7,7 +7,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry
 
 from standards_python.rules.drift import PYTHON
-from tests.texts import policy_run as run
+from tests.texts import policy_run
 
 PATH: Final = "src/settings.py"
 IMPORTS: Final = """\
@@ -28,7 +28,7 @@ def checked(source: str, exceptions: str | None = None) -> FrozenList[str]:
             else EMPTY_MAPPING
         ),
     })
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=PYTHON,
             standards="standards",
@@ -101,7 +101,7 @@ adapter = Adapter(type=dict[str, Wildcard])
 bare = Adapter(list)
 typed = Adapter(dict[str, list[int]])
 """
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=PYTHON,
             standards="standards",
@@ -128,7 +128,7 @@ class Settings(pd.BaseModel):
 
 adapter = pd.TypeAdapter(Settings)
 """
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=PYTHON,
             standards="standards",
@@ -149,7 +149,7 @@ bare = Reader()
 typed = codec.decode(data, type=Settings)
 reader = Reader(Settings)
 """
-    outcome = run(
+    outcome = policy_run(
         Policy(
             configuration=PYTHON,
             standards="standards",

@@ -6,15 +6,17 @@ from ast import (
     FunctionDef,
     Name,
     Store,
+    alias,
     arg,
     parse,
     walk,
 )
-from ast import alias as import_alias
 from dataclasses import replace
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
+import checks.base.stale
+from checks.base import values
 from checks.base.exceptions import (
     EXCEPTIONS,
     UNUSED,
@@ -25,9 +27,7 @@ from checks.base.exceptions import (
 )
 from checks.base.items import FindingItem, ItemName, item_at, listed
 from checks.base.sides import pytest_collects, side_of
-from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import issue_line, stale_exceptions
-from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, listing, matches, posix, text
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
@@ -148,7 +148,7 @@ def bound(node: AST) -> FrozenList[tuple[int, str]]:
             return FrozenList(((node.lineno, node.id),))
         case Attribute(ctx=Store()):
             return FrozenList(((node.lineno, node.attr),))
-        case import_alias():
+        case alias():
             name, _, _ = (node.asname or node.name).partition(".")
             return FrozenList(((node.lineno, name),))
         case arg():
@@ -261,7 +261,9 @@ def filter_vulture(
     stale_broad = stale_exceptions(
         broad,
         found=FrozenList(
-            ExceptionFinding(path=finding.file, rule=UNUSED, item=finding.item)
+            checks.base.stale.Finding(
+                path=finding.file, rule=UNUSED, item=finding.item
+            )
             for finding in complete
         ),
         unchecked=unchecked,
@@ -280,7 +282,7 @@ def filter_vulture(
         listing(FrozenList(finding.line for finding in kept) + unmatched),
         findings=FrozenList((
             *(
-                Reported(
+                values.Finding(
                     rule=UNUSED,
                     message=finding.message,
                     path=finding.file,
@@ -289,7 +291,7 @@ def filter_vulture(
                 for finding in kept
             ),
             *(
-                Reported(rule=UNUSED, message=line, path=EXCEPTIONS)
+                values.Finding(rule=UNUSED, message=line, path=EXCEPTIONS)
                 for line in unmatched
             ),
         )),

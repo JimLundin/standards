@@ -18,11 +18,11 @@ from ast import (
     Tuple,
     TypeAlias,
     TypeVar,
+    arguments,
     expr,
     parse,
     walk,
 )
-from ast import arguments as signature_arguments
 from itertools import compress
 from typing import Final
 lazy from collections.abc import Iterator, Mapping
@@ -221,8 +221,7 @@ def own_lookups(owner: ClassDef) -> Iterator[AST]:
     for method in owner.body:
         match method:
             case FunctionDef(
-                name="__getitem__",
-                args=signature_arguments(args=[receiver, *_]),
+                name="__getitem__", args=arguments(args=[receiver, *_])
             ):
                 yield from (
                     node

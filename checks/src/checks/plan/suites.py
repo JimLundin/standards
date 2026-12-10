@@ -1,8 +1,8 @@
+import re
 from dataclasses import field
 from functools import partial
 from itertools import chain
 from re import Match
-from re import compile as regex
 from shlex import join
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
@@ -29,8 +29,8 @@ SUITE_KEYS: Final = FrozenOrderedSet((
     "paths",
     "packages",
 ))
-NAME: Final = regex(r"[a-z][a-z0-9-]*")
-PIN: Final = regex(r"\$([A-Z][A-Z0-9_]*)")
+NAME: Final = re.compile(r"[a-z][a-z0-9-]*")
+PIN: Final = re.compile(r"\$([A-Z][A-Z0-9_]*)")
 SUITE: Final = "[[check]]"
 TABLES: Final = FrozenOrderedSet(("check", "part", "docs", "generated"))
 SUITE_KEY_NAMES: Final = ", ".join(f"`{key}`" for key in SUITE_KEYS)

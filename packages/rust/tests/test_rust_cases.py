@@ -2,9 +2,9 @@ from typing import Final, final
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
+import checks.runtime.git
 import pytest
 from checks.base.schema import EMPTY_MAPPING
-from checks.runtime.git import git as run_git
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_testkit.helpers import gated
@@ -351,7 +351,9 @@ CASES: Final = FrozenOrderedDict({
 
 
 def git(directory: Path, *arguments: str) -> None:
-    done = run_git(EMPTY_MAPPING, *arguments, directory=str(directory))
+    done = checks.runtime.git.git(
+        EMPTY_MAPPING, *arguments, directory=str(directory)
+    )
     assert done.returncode == 0, done.stderr
 
 

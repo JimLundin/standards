@@ -1,5 +1,5 @@
+import re
 from re import Pattern
-from re import compile as regex
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -8,7 +8,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from checks.base.exceptions import Issue
 lazy from checks.base.comments import Comment, Source
 
-REASON: Final = regex(r'reason\s*=\s*"(?:[^"\\]|\\.)*"')
+REASON: Final = re.compile(r'reason\s*=\s*"(?:[^"\\]|\\.)*"')
 
 
 def silences(tool: str) -> str:

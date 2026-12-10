@@ -1,12 +1,14 @@
-from re import compile as regex
+import re
 from typing import Final
 
 from checks.base.catalog import RULE_FAMILY, Family, Rule, catalog
 from checks.base.exceptions import UNUSED
 
 OXLINT_PLUGIN: Final = r"(?:@[\w-]+/[\w-]+|@[\w-]+|[\w-]+)"
-OXLINT: Final = regex(rf"lint/({OXLINT_PLUGIN}/[\w-]+)")
-TYPESCRIPT_PURITY: Final = regex(r"purity:((?:@[\w.-]+/)?[\w.-]+(?:/[\w.-]+)*)")
+OXLINT: Final = re.compile(rf"lint/({OXLINT_PLUGIN}/[\w-]+)")
+TYPESCRIPT_PURITY: Final = re.compile(
+    r"purity:((?:@[\w.-]+/)?[\w.-]+(?:/[\w.-]+)*)"
+)
 
 
 def oxlint_rule(rule: str) -> str:

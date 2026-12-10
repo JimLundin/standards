@@ -30,9 +30,6 @@ from standards_typescript.rules.tool_config import (
     oxlint_inspected,
     stryker_config,
 )
-from standards_typescript.rules.tool_config import (
-    OXLINT_CONFIG as OXLINT_CONFIG_PATH,
-)
 from tests.texts import (
     layer_maps,
     mutation_exclusions,
@@ -417,7 +414,7 @@ def layer_overrides(*, audit: bool) -> FrozenList[str]:
     )
     written = OXLINT_AUDIT_IMPORTS if audit else OXLINT_IMPORTS
     assert lines(outcome) == (
-        OXLINT_AUDIT if audit else OXLINT_CONFIG_PATH,
+        OXLINT_AUDIT if audit else tool_config.OXLINT_CONFIG,
         written,
     )
     head, _, overrides = outcome.writes.get(written, "").partition(

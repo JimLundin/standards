@@ -1,5 +1,5 @@
+import re
 from re import Match
-from re import compile as regex
 from typing import Final, NotRequired, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
@@ -8,7 +8,7 @@ from checks.base.values import Finding, Outcome, normalized
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok, Result
 
-COMPILED: Final = regex(
+COMPILED: Final = re.compile(
     r"(?:(?P<path>.+)\((?P<line>\d+),\d+\): )?error (?P<rule>TS\d+): (?P<message>.*)"
 )
 KNIP_KINDS: Final = FrozenOrderedDict({

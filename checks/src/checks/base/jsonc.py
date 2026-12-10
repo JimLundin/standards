@@ -1,10 +1,12 @@
+import re
 from re import DOTALL, Match, sub
-from re import compile as regex
 from typing import Final
 
 STRING: Final = r'"(?:\\.|[^"\\])*"'
-COMMENTS: Final = regex(rf"{STRING}|(?P<comment>//[^\r\n]*|/\*.*?\*/)", DOTALL)
-TRAILING: Final = regex(
+COMMENTS: Final = re.compile(
+    rf"{STRING}|(?P<comment>//[^\r\n]*|/\*.*?\*/)", DOTALL
+)
+TRAILING: Final = re.compile(
     rf"(?P<value>{STRING}|[\w}}\]])(?P<space>\s*),(?=\s*[}}\]])|{STRING}",
     DOTALL,
 )

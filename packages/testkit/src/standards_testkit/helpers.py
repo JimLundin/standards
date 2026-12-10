@@ -6,8 +6,8 @@ from sys import executable
 from typing import Final, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
+from checks.base import exceptions
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
-from checks.base.exceptions import load as load_exceptions
 from checks.base.items import ItemName
 from checks.base.package_json import PackageManifest
 from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed
@@ -98,7 +98,7 @@ def dotted(name: str) -> ItemName:
 
 
 def load(text: str | None) -> Exceptions:
-    return load_exceptions(
+    return exceptions.load(
         optional(decoder.decode_toml, text=text, schema=ExceptionDocument)
     )
 

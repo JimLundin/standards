@@ -1,6 +1,6 @@
+import hashlib
 from dataclasses import field, replace
 from functools import partial
-from hashlib import sha256 as hash_sha256
 from pathlib import Path, PurePosixPath
 from re import escape
 from typing import Final, Protocol, Unpack, final
@@ -41,8 +41,7 @@ from checks.gates.judging import (
     told,
 )
 from checks.plan.declaration import Command, Unit
-from checks.plan.parts import PartDocument, coverage
-from checks.plan.parts import load as load_parts
+from checks.plan.parts import PartDocument, coverage, load
 from checks.plan.suites import SUITES
 from checks.plan.tools import Tool
 from checks.plan.units import digest, fingerprint, read_by_globs
@@ -63,8 +62,8 @@ lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context, Fingerprint, Selected, Step
 lazy from checks.rules.docs.doc_links import Scope
+lazy from checks.rules.repository import drift
 lazy from checks.rules.repository.drift import Configuration
-lazy from checks.rules.repository.drift import Snapshot as Configured
 lazy from checks.rules.repository.policy import Policy
 lazy from checks.runtime.git import GitFailure
 lazy from checks.runtime.package import Readers
@@ -128,8 +127,8 @@ NO_READS: Final = ConfigReads()
 @record
 class Standard:
     configuration: Configuration
-    drift: Callable[[Configured], Result[FrozenList[Issue], Malformed]]
-    wanted: Callable[[Configured], FrozenList[Wanted]]
+    drift: Callable[[drift.Snapshot], Result[FrozenList[Issue], Malformed]]
+    wanted: Callable[[drift.Snapshot], FrozenList[Wanted]]
     readers: Readers
 
 
@@ -337,11 +336,11 @@ def workflow(context: Context) -> Unit:
 
 
 def sha256(data: bytes) -> str:
-    return hash_sha256(data).hexdigest()
+    return hashlib.sha256(data).hexdigest()
 
 
 def parts_of(folder: str) -> FrozenList[str]:
-    loaded = load_parts(
+    loaded = load(
         optional(
             decode_toml, text=read(folder, path=SUITES), schema=PartDocument
         ),
@@ -552,7 +551,7 @@ def parts_key(context: Context) -> str | None:
 def declared_coverage(
     paths: Sequence[str], *, declared: str | None, excepted: Exceptions
 ) -> Outcome:
-    loaded = load_parts(
+    loaded = load(
         optional(decode_toml, text=declared, schema=PartDocument),
         languages=FrozenList(LANGUAGES),
     )
