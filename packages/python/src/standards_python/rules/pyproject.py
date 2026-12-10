@@ -107,7 +107,6 @@ class Pyproject(BaseModel, frozen=True):
 
 
 COMPANION_RULES: Final = FrozenOrderedSet((
-    "FURB180",
     "IMM004",
     "IMM005",
     "IMM006",
