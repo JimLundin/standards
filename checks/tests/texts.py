@@ -2,8 +2,10 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.rules.repository import workflows
 from checks.runtime import schemas
+from standards_runtime.results import Result
+from standards_testkit.helpers import ok
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Records, Wanted
+lazy from checks.base.schema import Malformed, Records, Wanted
 lazy from checks.base.values import Outcome
 
 
@@ -15,9 +17,9 @@ def staged(want: schemas.Want) -> Records:
     return schemas.staged(schemas.KINDS, want=want)
 
 
-def workflows_run(
+def workflows_result(
     errors: str, exceptions: Exceptions, files: Mapping[str, str] | None = None
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
     given = files or {}
     return workflows.run(
         errors,
@@ -25,3 +27,9 @@ def workflows_run(
         exceptions=exceptions,
         records=known(workflows.wanted(errors, files=given)),
     )
+
+
+def workflows_run(
+    errors: str, exceptions: Exceptions, files: Mapping[str, str] | None = None
+) -> Outcome:
+    return ok(workflows_result(errors, exceptions, files))

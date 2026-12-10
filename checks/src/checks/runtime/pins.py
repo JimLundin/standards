@@ -5,7 +5,7 @@ lazy from collections.abc import Sequence
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
-from checks.base.schema import InvalidInputError
+from checks.base.schema import Malformed
 from checks.base.values import required
 from checks.plan.declaration import Finished, Invocation
 from checks.plan.tools import Tool, mismatch, probe
@@ -35,11 +35,11 @@ class Pins:
     versions: FrozenOrderedDict[str, str]
 
 
-def decode_pins(text: str) -> Pins:
+def decode_pins(text: str) -> Pins | Malformed:
     versions = pins_of(text)
     if PYTHON not in versions:
         message = "tools.env pins no PYTHON; fix: add a PYTHON=version line"
-        raise InvalidInputError(message)
+        return Malformed(message=message)
     return Pins(python=required(versions, key=PYTHON), versions=versions)
 
 
@@ -51,7 +51,7 @@ def standards() -> Path:
     )
 
 
-def read_pins(home: Path) -> Pins:
+def read_pins(home: Path) -> Pins | Malformed:
     return decode_pins((home / PINS).read_text(encoding="utf-8"))
 
 

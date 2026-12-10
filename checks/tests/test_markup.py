@@ -1,11 +1,10 @@
 from typing import Final
 
 import pytest
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-
 from checks.base.markup import XmlElement
-from checks.base.schema import InvalidInputError
+from checks.base.schema import Malformed
 from checks.runtime.markup import decode_xml
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 
 def test_xml_decodes_into_nested_elements_with_their_attributes() -> None:
@@ -47,8 +46,9 @@ EXPANDING_ENTITIES: Final = "".join((
 def test_xml_refuses_malformed_text_and_entities_it_would_resolve(
     text: str, error: str
 ) -> None:
-    with pytest.raises(InvalidInputError, match=error):
-        _ = decode_xml(text)
+    found = decode_xml(text)
+    assert isinstance(found, Malformed)
+    assert found.message.startswith(error)
 
 
 def test_an_absent_attribute_reads_as_empty() -> None:

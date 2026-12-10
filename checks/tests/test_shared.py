@@ -6,22 +6,9 @@ lazy from collections.abc import Mapping, Sequence
 
 import pygit2
 import pytest
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-    OrderedSet,
-)
-from standards_testkit.gates import PINS, context, faked, log, printed
-from standards_testkit.helpers import STANDARDS, entry, load_suites
-from standards_testkit.keyed import NO_SUITES, labelled
-from standards_testkit.planned import facts
-from standards_testkit.unit_keys import changed_keys
-from standards_testkit.verdicts import ran
-from standards_testkit.worktrees import repository, tracked, write
-
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import File, listed, project_ignored
+from checks.base.schema import Malformed
 from checks.base.values import Outcome, Verdict, required
 from checks.gates.shared import (
     accepted,
@@ -44,6 +31,20 @@ from checks.plan.selection import (
 from checks.plan.units import digest, read_by_globs
 from checks.plan.verdicts import FAILED, NOT_STARTED
 from checks.runtime.git import worktree
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
+from standards_runtime.results import Err, Ok
+from standards_testkit.gates import PINS, context, faked, log, printed
+from standards_testkit.helpers import STANDARDS, entry, load_suites
+from standards_testkit.keyed import NO_SUITES, labelled
+from standards_testkit.planned import facts
+from standards_testkit.unit_keys import changed_keys
+from standards_testkit.verdicts import ran
+from standards_testkit.worktrees import repository, tracked, write
 lazy from checks.plan.declaration import Unit
 lazy from checks.plan.suites import Suites
 
@@ -572,14 +573,32 @@ def test_accepted_passes_a_clean_outcome_and_tells_a_failed_one(
     clean = Outcome(
         lines=FrozenList(("ok",)), writes=FrozenOrderedDict({"o.txt": "x"})
     )
-    assert accepted(given, check="lint", judge=lambda: clean) == clean
+    assert accepted(given, check="lint", judge=lambda: Ok(value=clean)) == clean
     assert (tmp_path / "o.txt").read_text(encoding="utf-8") == "x"
     assert accepted(
         given,
         check="lint",
-        judge=lambda: Outcome(lines=FrozenList(("bad",)), status=1),
+        judge=lambda: Ok(value=Outcome(lines=FrozenList(("bad",)), status=1)),
     ) == Verdict(status="failed")
     assert log(given, check="lint") == "bad\n"
+
+
+def test_a_malformed_record_fails_the_check_with_its_message(
+    tmp_path: Path,
+) -> None:
+    given = Context(
+        project=str(tmp_path),
+        standards=str(STANDARDS),
+        pins=PINS,
+        snapshot=None,
+        logs=str(tmp_path),
+    )
+    assert accepted(
+        given,
+        check="lint",
+        judge=lambda: Err(error=Malformed(message="a.json: bad")),
+    ) == Verdict(status="failed")
+    assert log(given, check="lint") == "lint: a.json: bad\n"
 
 
 def test_mode_reports_a_shell_script_by_its_suffix_or_its_shebang(

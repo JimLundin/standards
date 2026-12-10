@@ -6,9 +6,10 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.results import Err, Result
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument, load
-from checks.base.schema import InvalidInputError
+from checks.base.schema import Malformed
 from checks.base.values import Outcome, Verdict
 from checks.plan.verdicts import verdict_of
 from checks.runtime.decoder import decode_toml, optional
@@ -16,7 +17,11 @@ from checks.runtime.runner import log_of
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.plan.declaration import Context
 
-type Judge = Callable[[], Outcome]
+type Judge = Callable[[], Result[Outcome, Malformed]]
+
+
+class UnreadableError(ValueError):
+    pass
 
 
 def read(root: str, *, path: str) -> str | None:
@@ -27,7 +32,7 @@ def read(root: str, *, path: str) -> str | None:
         return found.read_bytes().decode().replace("\r\n", "\n")
     except UnicodeDecodeError as error:
         message = f"{path} is not UTF-8: {error.reason} at byte {error.start}"
-        raise InvalidInputError(message) from None
+        raise UnreadableError(message) from None
 
 
 def texts(root: str, *, paths: Iterable[str]) -> FrozenOrderedDict[str, str]:
@@ -54,21 +59,35 @@ def told(context: Context, *, check: str, outcome: Outcome) -> Verdict:
     return verdict_of(outcome.status, findings=outcome.findings)
 
 
-def undecoded(
-    context: Context, *, check: str, error: InvalidInputError
-) -> Verdict:
+def undecoded(context: Context, *, check: str, error: Malformed) -> Verdict:
     return told(
         context,
         check=check,
-        outcome=Outcome(lines=FrozenList((f"{check}: {error}",)), status=1),
+        outcome=Outcome(
+            lines=FrozenList((f"{check}: {error.message}",)), status=1
+        ),
     )
 
 
-def applied(context: Context, *, check: str, judge: Judge) -> Outcome | Verdict:
+def guarded[T](produce: Callable[[], T]) -> T | Malformed:
     try:
-        outcome = judge()
-    except InvalidInputError as error:
-        return undecoded(context, check=check, error=error)
+        return produce()
+    except UnreadableError as error:
+        return Malformed(message=str(error))
+
+
+def guarded_result[T](
+    produce: Callable[[], Result[T, Malformed]],
+) -> Result[T, Malformed]:
+    found = guarded(produce)
+    return Err(error=found) if isinstance(found, Malformed) else found
+
+
+def applied(context: Context, *, check: str, judge: Judge) -> Outcome | Verdict:
+    found = guarded_result(judge)
+    if isinstance(found, Err):
+        return undecoded(context, check=check, error=found.error)
+    outcome = found.value
     for path, text in outcome.writes.items():
         target = Path(context.project, path)
         target.parent.mkdir(parents=True, exist_ok=True)

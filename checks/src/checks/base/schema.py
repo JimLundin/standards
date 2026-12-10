@@ -1,11 +1,12 @@
 from datetime import date, datetime, time
 from typing import Annotated, Final, TypeIs, final
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Iterable, Mapping, Sequence
 
 from pydantic import BeforeValidator, ConfigDict, Field, with_config
 from pydantic.alias_generators import to_camel
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 
 closed_record: Final = with_config(ConfigDict(extra="forbid"))
 camel_record: Final = with_config(ConfigDict(alias_generator=to_camel))
@@ -119,15 +120,54 @@ def refusal_message(
     )
 
 
-class InvalidInputError(ValueError):
-    def __init__(self, detail: str, origin: str = "") -> None:
-        super().__init__(f"{origin}: {detail}" if origin else detail)
-
-
-def valid[T](record: T | Malformed, *, origin: str = "") -> T:
+def valid[T](
+    record: T | Malformed, *, origin: str = ""
+) -> Result[T, Malformed]:
     if isinstance(record, Malformed):
-        raise InvalidInputError(record.message, origin)
-    return record
+        message = f"{origin}: {record.message}" if origin else record.message
+        return Err(error=Malformed(message=message))
+    return Ok(value=record)
+
+
+def all_valid[T](
+    results: Iterable[Result[T, Malformed]],
+) -> Result[FrozenList[T], Malformed]:
+    found = FrozenList(results)
+    failure = next(
+        (result for result in found if isinstance(result, Err)), None
+    )
+    if failure is not None:
+        return failure
+    return Ok(
+        value=FrozenList(
+            result.value for result in found if isinstance(result, Ok)
+        )
+    )
+
+
+def all_decoded[T](
+    found: Iterable[T | Malformed],
+) -> Result[FrozenList[T], Malformed]:
+    items = FrozenList(found)
+    failure = next(
+        (item for item in items if isinstance(item, Malformed)), None
+    )
+    if failure is not None:
+        return Err(error=failure)
+    return Ok(
+        value=FrozenList(
+            item for item in items if not isinstance(item, Malformed)
+        )
+    )
+
+
+def valid_entries[K, T](
+    found: Mapping[K, T | Malformed],
+) -> Result[FrozenOrderedDict[K, T], Malformed]:
+    checked = all_decoded(found.values())
+    if isinstance(checked, Err):
+        return checked
+    return Ok(value=FrozenOrderedDict(zip(found, checked.value, strict=True)))
 
 
 ABSENT: Final = object()
@@ -144,13 +184,13 @@ def decoded[T](
 ) -> T | Malformed:
     record = records.get(Wanted(schema=schema, text=source))
     if not is_record(record, records=records, schema=schema, source=source):
-        raise KeyError(schema.name)
+        return Malformed(message=f"{schema.name} was not staged")
     return record
 
 
 def accepted[T](
     records: Records, *, schema: Schema[T], source: str, origin: str = ""
-) -> T:
+) -> Result[T, Malformed]:
     return valid(decoded(records, schema=schema, source=source), origin=origin)
 
 

@@ -12,11 +12,12 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 
 from checks.base import ast_grep
 from checks.base.exceptions import EXCEPTIONS, RULES
 from checks.base.git_index import File, listed, project
-from checks.base.schema import InvalidInputError
+from checks.base.schema import Malformed, all_decoded
 from checks.base.sides import LANGUAGES, language_of
 from checks.base.values import Outcome, Verdict, required, summarized
 from checks.gates.judging import (
@@ -27,7 +28,6 @@ from checks.gates.judging import (
     ruled,
     texts,
     told,
-    undecoded,
 )
 from checks.plan.declaration import Command, Unit
 from checks.plan.parts import PartDocument, coverage
@@ -129,7 +129,7 @@ NO_READS: Final = ConfigReads()
 @record
 class Standard:
     configuration: Configuration
-    drift: Callable[[Configured], Iterator[Issue]]
+    drift: Callable[[Configured], Iterator[Issue | Malformed]]
     wanted: Callable[[Configured], FrozenList[Wanted]]
     readers: Readers
 
@@ -165,33 +165,35 @@ def standard_run(
     standard: Standard,
     found: Mapping[str, str],
     held: Records,
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
     snapshot = policy.snapshot_of(asked, texts=found, records=held)
-    drifted = FrozenList(standard.drift(snapshot))
+    drifted = all_decoded(standard.drift(snapshot))
+    if isinstance(drifted, Err):
+        return drifted
     readers = standard.readers
     parsed = sources_of(standard, texts=snapshot.project)
     exceptions = policy.exceptions_of(found, records=held)
     judged = policy.Judged(
-        drifted=drifted,
+        drifted=drifted.value,
         parsed=parsed,
         sourced=FrozenList(readers.findings(snapshot, parsed=parsed)),
         suppressed=FrozenList(
             readers.suppressions(parsed, exceptions=exceptions)
         ),
     )
-    return policy.run(asked, texts=found, records=held, judged=judged)
+    return Ok(value=policy.run(asked, texts=found, records=held, judged=judged))
 
 
 def policy_judged(
     asked: Policy, *, standard: Standard, kinds: Kinds, found: Mapping[str, str]
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
     held = staged(kinds, want=partial(standard_wanted, asked, standard, found))
     return standard_run(asked, standard=standard, found=found, held=held)
 
 
 def policy_outcome(
     root: str, asked: Policy, standard: Standard, kinds: Kinds
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
     found = texts(
         root, paths=policy.paths(asked, exceptions=exceptions_at(root))
     )
@@ -414,6 +416,12 @@ class ScopeJudge(Protocol):
     def __call__(root: str, /, *, scope: Scope) -> Outcome: ...
 
 
+def scope_judged(
+    judge: ScopeJudge, root: str, *, scope: Scope
+) -> Result[Outcome, Malformed]:
+    return Ok(value=judge(root, scope=scope))
+
+
 def documented(
     context: Context, *, check: str, judge: ScopeJudge, **_: Unpack[Selected]
 ) -> Verdict:
@@ -423,7 +431,7 @@ def documented(
     return ruled(
         context,
         check=check,
-        judge=partial(judge, taken.root, scope=scoped(taken)),
+        judge=partial(scope_judged, judge, taken.root, scope=scoped(taken)),
     )
 
 
@@ -470,14 +478,14 @@ def executable(context: Context, **_: Unpack[Selected]) -> Verdict:
     taken = context.snapshot
     if taken is None:
         return NO_WORKTREE
-    try:
-        excepted = exceptions_at(taken.root)
-    except InvalidInputError as error:
-        return undecoded(context, check="mode", error=error)
-    return told(
+    return ruled(
         context,
         check="mode",
-        outcome=script_mode.checked(modes_of(taken), exceptions=excepted),
+        judge=lambda: Ok(
+            value=script_mode.checked(
+                modes_of(taken), exceptions=exceptions_at(taken.root)
+            )
+        ),
     )
 
 
@@ -537,11 +545,11 @@ def covered(context: Context, **_: Unpack[Selected]) -> Verdict:
     taken = context.snapshot
     if taken is None:
         return NO_WORKTREE
-    try:
-        outcome = gated(context, taken=taken)
-    except InvalidInputError as error:
-        return undecoded(context, check="parts", error=error)
-    return told(context, check="parts", outcome=outcome)
+    return ruled(
+        context,
+        check="parts",
+        judge=lambda: Ok(value=gated(context, taken=taken)),
+    )
 
 
 def duplication_version(context: Context) -> str:

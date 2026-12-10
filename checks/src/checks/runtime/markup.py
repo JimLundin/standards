@@ -6,7 +6,7 @@ from defusedxml.ElementTree import ParseError, fromstring
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from checks.base.markup import XmlElement
-from checks.base.schema import InvalidInputError
+from checks.base.schema import Malformed
 
 
 class Element(Protocol):
@@ -27,14 +27,14 @@ def xml_element(element: Element) -> XmlElement:
     )
 
 
-def decode_xml(text: str) -> XmlElement:
+def decode_xml(text: str) -> XmlElement | Malformed:
     try:
         root = fromstring(text)
     except ParseError as error:
         line, column = error.position
         message = f"Invalid XML at line {line}, column {column + 1}"
-        raise InvalidInputError(message) from None
+        return Malformed(message=message)
     except DefusedXmlException as error:
         message = f"Refused XML: {error}"
-        raise InvalidInputError(message) from None
+        return Malformed(message=message)
     return xml_element(root)

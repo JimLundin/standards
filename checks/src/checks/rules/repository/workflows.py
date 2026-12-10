@@ -5,8 +5,17 @@ lazy from collections.abc import Mapping, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 
-from checks.base.schema import Records, Schema, Wanted, accepted, decoded
+from checks.base.schema import (
+    Malformed,
+    Records,
+    Schema,
+    Wanted,
+    accepted,
+    all_valid,
+    decoded,
+)
 from checks.base.stale import Finding, issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, summarized
@@ -114,11 +123,14 @@ def run(
     files: Mapping[str, str],
     exceptions: Exceptions,
     records: Records,
-) -> Outcome:
-    parsed = FrozenList(
+) -> Result[Outcome, Malformed]:
+    found = all_valid(
         accepted(records, schema=ACTIONLINT_ERROR, source=line)
         for line in reported_lines(errors)
     )
+    if isinstance(found, Err):
+        return found
+    parsed = found.value
     steps = step_findings(files, records=records)
     kept = FrozenList(
         error
@@ -135,25 +147,27 @@ def run(
         *(step.line for step in unexcepted),
         *map(issue_line, stale(exceptions, errors=parsed, steps=steps)),
     ))
-    return replace(
-        summarized(lines),
-        findings=FrozenList((
-            *(
-                Reported(
-                    rule=rule_of(error),
-                    message=error.message,
-                    path=error.filepath,
-                    line=error.line,
-                )
-                for error in kept
-            ),
-            *(
-                Reported(
-                    rule=step.rule,
-                    message=step.line.removeprefix(f"{step.path}: "),
-                    path=step.path,
-                )
-                for step in unexcepted
-            ),
-        )),
+    return Ok(
+        value=replace(
+            summarized(lines),
+            findings=FrozenList((
+                *(
+                    Reported(
+                        rule=rule_of(error),
+                        message=error.message,
+                        path=error.filepath,
+                        line=error.line,
+                    )
+                    for error in kept
+                ),
+                *(
+                    Reported(
+                        rule=step.rule,
+                        message=step.line.removeprefix(f"{step.path}: "),
+                        path=step.path,
+                    )
+                    for step in unexcepted
+                ),
+            )),
+        )
     )

@@ -2,13 +2,14 @@ from json import dumps
 from typing import Final
 
 import pytest
+from checks.base.values import Finding, Outcome
+from checks.rules.repository.workflows import actionlint_failed
 from standards_runtime.collections import FrozenList
+from standards_runtime.results import Err
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import entry, load
 
-from checks.base.schema import InvalidInputError
-from checks.base.values import Finding, Outcome
-from checks.rules.repository.workflows import actionlint_failed
+from tests.texts import workflows_result
 from tests.texts import workflows_run as run
 
 FINDING: Final = dumps({
@@ -106,8 +107,9 @@ def test_a_shellcheck_code_outside_a_shellcheck_finding_keeps_its_kind() -> (
 
 def test_actionlint_fields_are_validated_before_reporting() -> None:
     malformed = FINDING.replace('"line": 7', '"line": "7"')
-    with pytest.raises(InvalidInputError, match="ActionlintError in line"):
-        _ = run(malformed, load(None))
+    found = workflows_result(malformed, load(None))
+    assert isinstance(found, Err)
+    assert "ActionlintError in line" in found.error.message
 
 
 def test_clean_actionlint_output_reports_the_stale_workflow_exception() -> None:

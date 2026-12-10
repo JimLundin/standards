@@ -8,15 +8,7 @@ from typing import Final
 lazy from collections.abc import Callable
 
 import pytest
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.fixes import (
-    assert_lines_name_the_fix,
-    assert_names_the_fix,
-)
-from standards_testkit.gates import AT_PINS, faked, printed, shell
-from standards_testkit.helpers import STANDARDS, decode_json
-from standards_testkit.runner import FakeGate, packaged
-
+from checks.base.schema import Malformed
 from checks.base.values import Verdict, required
 from checks.cli import every, loaded
 from checks.plan.declaration import (
@@ -42,6 +34,14 @@ from checks.runtime.pins import (
     unpinned,
 )
 from checks.runtime.process import SUBPROCESSES
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_testkit.fixes import (
+    assert_lines_name_the_fix,
+    assert_names_the_fix,
+)
+from standards_testkit.gates import AT_PINS, faked, printed, shell
+from standards_testkit.helpers import STANDARDS, decode_json, present
+from standards_testkit.runner import FakeGate, packaged
 lazy from checks.base.sides import Language
 lazy from checks.plan.selection import Mode
 lazy from checks.runtime.package import Package
@@ -57,7 +57,7 @@ STRYKER: Final = (
 ABSENT: Final = FrozenList(("no-such-program-of-checks",))
 TOOLS: Final = faked(AT_PINS.run, *ABSENT)
 GIT: Final = FrozenOrderedDict({"PATH": defpath, "GIT_CONFIG_GLOBAL": devnull})
-type Known = FrozenOrderedDict[str, Callable[[], Package]]
+type Known = FrozenOrderedDict[str, Callable[[], Package | Malformed]]
 
 KNOWN: Final[Known] = FrozenOrderedDict(
     (
@@ -148,7 +148,7 @@ def test_the_gate_runs_the_units_of_its_gate_in_the_part(
     assert (lint.language, lint.unit, lint.status) == ("rust", "lint", "passed")
     assert lint.logged is not None
     assert Path(lint.logged.log).read_text(encoding="utf-8") == (
-        f"{(tmp_path / 'part').resolve()} {read_pins(STANDARDS).python}\n"
+        f"{(tmp_path / 'part').resolve()} {present(read_pins(STANDARDS)).python}\n"
     )
     assert decode_json(second, schema=UnitResult).status == "skipped"
     assert decode_json(closing, schema=RunResult) == RunResult(
@@ -270,7 +270,7 @@ def test_the_pinned_python_is_found_through_uv(tmp_path: Path) -> None:
         seen.append(invocation.argv)
         return Finished(status=0, stdout=f"{link}\n".encode())
 
-    pins = read_pins(STANDARDS)
+    pins = present(read_pins(STANDARDS))
     found = interpreter(shell(tmp_path, tools=faked(finding)), pins=pins)
     assert found == str(Path(executable).resolve().parent)
     assert seen == [("uv", "python", "find", "--no-project", pins.python)]
@@ -284,7 +284,9 @@ def test_a_pinned_python_uv_does_not_find_is_none(
     tmp_path: Path, tools: Tools
 ) -> None:
     assert (
-        interpreter(shell(tmp_path, tools=tools), pins=read_pins(STANDARDS))
+        interpreter(
+            shell(tmp_path, tools=tools), pins=present(read_pins(STANDARDS))
+        )
         is None
     )
 
@@ -295,7 +297,7 @@ OLD: Final = faked(printed("uv 0.0.1 (old)\nmore\n"))
 def test_a_version_mismatch_names_the_tool_the_pin_and_the_install_command(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    pin = required(read_pins(STANDARDS).versions, key="UV")
+    pin = required(present(read_pins(STANDARDS)).versions, key="UV")
     assert ran(tmp_path, "run", 'path = "."', tools=OLD) == 2
     told = (
         f".: uv 0.0.1 (old) is not UV={pin} from {STANDARDS / 'tools.env'};"
@@ -320,7 +322,7 @@ def pinned_python(invocation: Invocation) -> Finished:
 def test_the_probes_run_with_uv_python_at_the_pin(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    pins = read_pins(STANDARDS)
+    pins = present(read_pins(STANDARDS))
     tools = faked(pinned_python)
     assert ran(tmp_path, "run", 'path = "."', tools=tools) == 2
     assert capsys.readouterr().err.startswith(f".: {pins.python} is not UV=")
@@ -349,7 +351,7 @@ def test_tools_env_without_python_stops_the_gate(
 
 
 def test_the_standards_are_the_folder_holding_tools_env() -> None:
-    pins = read_pins(STANDARDS)
+    pins = present(read_pins(STANDARDS))
     assert standards() == STANDARDS
     assert pins.python == pins.versions.get("PYTHON")
 
@@ -384,7 +386,7 @@ def versioned(invocation: Invocation) -> Finished:
 def test_the_first_tool_missing_or_off_its_pin_is_reported(
     tmp_path: Path,
 ) -> None:
-    pins = decode_pins("PYTHON=3.15.2\nUV=0.13.8\nNODE=26.13.1\n")
+    pins = present(decode_pins("PYTHON=3.15.2\nUV=0.13.8\nNODE=26.13.1\n"))
     tools = FrozenList((
         Tool(pin="UV", version=ABSENT, install="install uv"),
         Tool(
@@ -411,7 +413,7 @@ def test_the_first_tool_missing_or_off_its_pin_is_reported(
 
 
 def test_a_probe_runs_with_the_pin_in_place_of_its_placeholder() -> None:
-    pins = decode_pins("PYTHON=3.15.2\nRUST=nightly-2026-11-25\n")
+    pins = present(decode_pins("PYTHON=3.15.2\nRUST=nightly-2026-11-25\n"))
     tool = Tool(
         pin="RUST",
         version=FrozenList(("rustup", "which", "{}")),
@@ -439,7 +441,7 @@ def test_a_revision_resolves_to_its_commit(tmp_path: Path) -> None:
 
 
 def test_every_runtime_tool_names_a_pin_of_tools_env() -> None:
-    versions = read_pins(STANDARDS).versions
+    versions = present(read_pins(STANDARDS)).versions
     assert all(tool.pin in versions for tool in RUNTIME)
     assert all(tool.version and tool.install for tool in RUNTIME)
 

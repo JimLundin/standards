@@ -10,8 +10,17 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 
-from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
+from checks.base.schema import (
+    JsonValue,
+    Malformed,
+    Records,
+    Schema,
+    Wanted,
+    accepted,
+    all_valid,
+)
 from checks.base.stale import Finding as Evidence
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding, Outcome, matches, posix, required
@@ -169,18 +178,21 @@ def wanted(report: str) -> FrozenList[Wanted]:
     )
 
 
-def parsed(report: str, *, records: Records) -> FrozenList[Match]:
-    return FrozenList(
-        parse_match(
-            accepted(
-                records,
-                schema=AST_GREP_RECORD,
-                source=line,
-                origin=f"ast-grep line {number}",
-            )
+def parsed(
+    report: str, *, records: Records
+) -> Result[FrozenList[Match], Malformed]:
+    found = all_valid(
+        accepted(
+            records,
+            schema=AST_GREP_RECORD,
+            source=line,
+            origin=f"ast-grep line {number}",
         )
         for number, line in numbered(report)
     )
+    if isinstance(found, Err):
+        return found
+    return Ok(value=FrozenList(map(parse_match, found.value)))
 
 
 def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:
@@ -202,8 +214,11 @@ def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:
 
 def run(
     scanned: Scanned, *, exceptions: Exceptions, records: Records
-) -> Outcome:
-    found = at_threshold(parsed(scanned.report, records=records))
+) -> Result[Outcome, Malformed]:
+    matched = parsed(scanned.report, records=records)
+    if isinstance(matched, Err):
+        return matched
+    found = at_threshold(matched.value)
     stale = stale_exceptions(
         FrozenList(
             entry
@@ -215,16 +230,18 @@ def run(
             Evidence(path=match.path, rule=match.rule) for match in found
         ),
     )
-    return reported(
-        FrozenList(
-            Finding(
-                rule=match.rule,
-                message=match.message,
-                path=match.path,
-                line=match.line,
-            )
-            for match in found
-            if not exceptions.covers(match.rule, path=match.path)
-        ),
-        stale=stale,
+    return Ok(
+        value=reported(
+            FrozenList(
+                Finding(
+                    rule=match.rule,
+                    message=match.message,
+                    path=match.path,
+                    line=match.line,
+                )
+                for match in found
+                if not exceptions.covers(match.rule, path=match.path)
+            ),
+            stale=stale,
+        )
     )

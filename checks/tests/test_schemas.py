@@ -1,40 +1,43 @@
 from typing import Final
 
-import pytest
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_testkit.declarations import declared_schemas
-from standards_testkit.helpers import entry
-
 import checks.base
 import checks.plan
 import checks.rules.repository
+import pytest
 from checks.base.exceptions import EXCEPTION_DOCUMENT
 from checks.base.package_json import PACKAGE_MANIFEST
 from checks.base.schema import (
     JSON_TABLE,
     JSONC_TABLE,
-    InvalidInputError,
     Malformed,
     Refusal,
     Wanted,
     accepted,
+    all_decoded,
+    all_valid,
     allows_untyped,
     decoded,
     recorded,
     refusal_message,
     sought,
     valid,
+    valid_entries,
 )
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, optional
 from checks.runtime.schemas import KINDS, decode
 from checks.runtime.schemas import decoded as decoded_records
-from tests.texts import known, staged
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.results import Err, Ok
+from standards_testkit.declarations import declared_schemas
+from standards_testkit.helpers import entry, ok
 lazy from checks.base.schema import Records
+
+from tests.texts import known, staged
 
 CORE: Final = (checks.base, checks.plan, checks.rules.repository)
 TABLE: Final = '{"a": 1}'
@@ -90,7 +93,7 @@ def nested(records: Records) -> FrozenList[Wanted]:
     outer = Wanted(schema=JSON_TABLE, text='{"inner": "{}"}')
     if outer not in records:
         return FrozenList((outer,))
-    table = accepted(records, schema=JSON_TABLE, source=outer.text)
+    table = ok(accepted(records, schema=JSON_TABLE, source=outer.text))
     return FrozenList((
         outer,
         Wanted(schema=JSON_TABLE, text=str(table.get("inner"))),
@@ -117,25 +120,36 @@ def test_a_text_that_was_not_read_is_not_decoded() -> None:
     assert recorded(records, schema=JSON_TABLE, source=TABLE) == {"a": 1}
 
 
-def test_a_record_the_shell_did_not_decode_is_a_fault_not_a_finding() -> None:
-    with pytest.raises(KeyError, match="dict"):
-        _ = decoded(FrozenOrderedDict(), schema=JSON_TABLE, source=TABLE)
+def test_a_record_the_shell_did_not_decode_is_malformed() -> None:
+    assert decoded(
+        FrozenOrderedDict(), schema=JSON_TABLE, source=TABLE
+    ) == Malformed(message="dict[str, JsonValue] was not staged")
 
 
 def test_a_malformed_record_is_refused_where_the_core_needs_it() -> None:
     records = known(sought(JSON_TABLE, COMMENTED, TABLE))
-    assert valid({"a": 1}) == {"a": 1}
+    assert valid({"a": 1}) == Ok(value={"a": 1})
     assert accepted(
         records, schema=JSON_TABLE, source=TABLE, origin="a.json"
-    ) == {"a": 1}
-    with pytest.raises(InvalidInputError) as plain:
-        _ = accepted(records, schema=JSON_TABLE, source=COMMENTED)
-    assert str(plain.value) == REFUSED.message
-    with pytest.raises(InvalidInputError) as named:
-        _ = accepted(
-            records, schema=JSON_TABLE, source=COMMENTED, origin="a.json"
-        )
-    assert str(named.value) == f"a.json: {REFUSED.message}"
+    ) == Ok(value={"a": 1})
+    assert accepted(records, schema=JSON_TABLE, source=COMMENTED) == Err(
+        error=REFUSED
+    )
+    assert accepted(
+        records, schema=JSON_TABLE, source=COMMENTED, origin="a.json"
+    ) == Err(error=Malformed(message=f"a.json: {REFUSED.message}"))
+
+
+def test_every_record_is_valid_or_the_first_refusal_stands() -> None:
+    first, second = Malformed(message="first"), Malformed(message="second")
+    assert all_valid((Ok(value=1), Ok(value=2))) == Ok(value=(1, 2))
+    assert all_valid((Ok(value=1), Err(error=first), Err(error=second))) == (
+        Err(error=first)
+    )
+    assert all_decoded((1, first, second)) == Err(error=first)
+    assert all_decoded((1, 2)) == Ok(value=(1, 2))
+    assert valid_entries({"a": 1, "b": second}) == Err(error=second)
+    assert valid_entries({"a": 1}) == Ok(value=FrozenOrderedDict({"a": 1}))
 
 
 @pytest.mark.parametrize(
@@ -185,9 +199,7 @@ def malformed() -> int | Malformed:
 
 
 def test_a_malformed_record_is_refused_with_no_origin_by_default() -> None:
-    with pytest.raises(InvalidInputError) as refused:
-        _ = valid(malformed())
-    assert str(refused.value) == "bad"
+    assert valid(malformed()) == Err(error=Malformed(message="bad"))
 
 
 def test_a_record_decoded_as_null_is_known() -> None:

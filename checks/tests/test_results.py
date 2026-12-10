@@ -4,10 +4,7 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
-from standards_runtime.collections import FrozenList
-from standards_testkit.helpers import decode_json
-
-from checks.base.schema import InvalidInputError
+from checks.base.schema import Malformed
 from checks.base.values import Finding
 from checks.plan.results import (
     Logged,
@@ -19,7 +16,10 @@ from checks.plan.results import (
     reason_of,
     run_status,
 )
+from checks.runtime import decoder
 from checks.runtime.stream import emit
+from standards_runtime.collections import FrozenList
+from standards_testkit.helpers import decode_json
 
 SKIPPED: Final = (
     '{"language":"rust","kind":"check","unit":"unused-dependencies",'
@@ -74,29 +74,35 @@ def test_a_finding_keeps_its_place_in_the_line() -> None:
 
 
 def test_a_field_the_record_does_not_declare_is_an_error() -> None:
-    with pytest.raises(InvalidInputError):
-        _ = decode_json(
+    assert isinstance(
+        decoder.decode_json(
             SKIPPED.replace("{", '{"extra":1,', 1), schema=UnitResult
-        )
+        ),
+        Malformed,
+    )
 
 
 def test_the_record_field_marks_a_unit_line() -> None:
-    with pytest.raises(InvalidInputError):
-        _ = decode_json(
+    assert isinstance(
+        decoder.decode_json(
             SKIPPED.replace('"record":"unit"', '"record":"run"'),
             schema=UnitResult,
-        )
+        ),
+        Malformed,
+    )
 
 
 def test_a_unit_that_ran_has_a_log_and_its_seconds() -> None:
     logged = Logged(log="/logs/lint.log", seconds=1.5)
     ran = replace(unit("passed"), logged=logged)
     assert compact(decode_json(compact(ran), schema=UnitResult)) == compact(ran)
-    with pytest.raises(InvalidInputError):
-        _ = decode_json(
+    assert isinstance(
+        decoder.decode_json(
             SKIPPED.replace('"logged":null', '"logged":{"log":"/logs/a.log"}'),
             schema=UnitResult,
-        )
+        ),
+        Malformed,
+    )
 
 
 def test_a_fix_stands_only_beside_a_reason() -> None:

@@ -13,8 +13,9 @@ lazy from collections.abc import Callable, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok
 
-from checks.base.schema import InvalidInputError, valid
+from checks.base.schema import Malformed, valid
 from checks.base.values import required
 from checks.plan.parts import PartDocument, failures
 from checks.plan.parts import load as load_parts
@@ -53,25 +54,25 @@ class EntryPoint(Protocol):
     def load(self) -> object: ...
 
 
-def declared(found: object, *, source: str) -> Package:
+def declared(found: object, *, source: str) -> Package | Malformed:
     if isinstance(found, Package):
         return found
     message = f"{source} is no language package; fix: register a Package under {LANGUAGES}"
-    raise InvalidInputError(message)
+    return Malformed(message=message)
 
 
-def loaded(point: EntryPoint) -> Package:
+def loaded(point: EntryPoint) -> Package | Malformed:
     return declared(point.load(), source=point.value)
 
 
-def languages() -> FrozenOrderedDict[str, Callable[[], Package]]:
+def languages() -> FrozenOrderedDict[str, Callable[[], Package | Malformed]]:
     points = sorted(entry_points(group=LANGUAGES), key=lambda found: found.name)
     return FrozenOrderedDict(
         (point.name, partial(loaded, point)) for point in points
     )
 
 
-def package_of(language: str) -> Package:
+def package_of(language: str) -> Package | Malformed:
     return required(languages(), key=language)()
 
 
@@ -148,10 +149,9 @@ def launched(
 def checked(
     part: Part, *, selection: Selection, shell: Shell, pins: Pins
 ) -> int:
-    try:
-        found = required(shell.languages, key=part.language)()
-    except InvalidInputError as error:
-        _ = shell.tell(f"{part.path}: {error}\n")
+    found = required(shell.languages, key=part.language)()
+    if isinstance(found, Malformed):
+        _ = shell.tell(f"{part.path}: {found.message}\n")
         return 2
     return launched(
         found, part=part, selection=selection, shell=shell, pins=pins
@@ -197,11 +197,11 @@ def declared_parts(
 
 
 def pinned(mode: Mode, *, shell: Shell) -> Pins | None:
-    try:
-        return read_pins(shell.home)
-    except InvalidInputError as error:
-        complain((f"checks {mode}: {error}",))
+    found = read_pins(shell.home)
+    if isinstance(found, Malformed):
+        complain((f"checks {mode}: {found.message}",))
         return None
+    return found
 
 
 def every(shell: Shell, *, mode: Mode, given: Sequence[str]) -> int:
@@ -337,8 +337,12 @@ class Commanded:
 
 def commanded(shell: Shell, *, given: Sequence[str]) -> int:
     parsed = vars(parser().parse_args(given))
-    command = valid(decode_json(dumps(parsed), schema=Commanded))
-    return every(shell, mode=command.command, given=command.parts)
+    match valid(decode_json(dumps(parsed), schema=Commanded)):
+        case Ok(value=command):
+            return every(shell, mode=command.command, given=command.parts)
+        case Err(error=error):
+            complain((f"checks: {error.message}",))
+            return 2
 
 
 def main() -> int:

@@ -1,12 +1,12 @@
 from typing import Final
 
 import pytest
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.fixes import assert_names_the_fix
-
-from checks.base.schema import InvalidInputError
+from checks.base.schema import Malformed
 from checks.plan.tools import Tool, at_pin, cache_parts, mismatch
 from checks.runtime.pins import Pins, decode_pins
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_testkit.fixes import assert_names_the_fix
+from standards_testkit.helpers import present
 
 PINS: Final = Pins(
     python="3.15.2",
@@ -20,7 +20,9 @@ NODE: Final = Tool(
 
 
 def test_tools_env_decodes_into_the_python_pin_and_every_version() -> None:
-    pins = decode_pins("# a comment\nUV=0.13.8\nPYTHON=3.15.2\nlower=1\n")
+    pins = present(
+        decode_pins("# a comment\nUV=0.13.8\nPYTHON=3.15.2\nlower=1\n")
+    )
     assert pins == Pins(
         python="3.15.2",
         versions=FrozenOrderedDict({"UV": "0.13.8", "PYTHON": "3.15.2"}),
@@ -28,9 +30,9 @@ def test_tools_env_decodes_into_the_python_pin_and_every_version() -> None:
 
 
 def test_tools_env_without_a_python_pin_is_invalid() -> None:
-    with pytest.raises(InvalidInputError) as raised:
-        _ = decode_pins("UV=0.13.8\n")
-    assert_names_the_fix(str(raised.value))
+    found = decode_pins("UV=0.13.8\n")
+    assert isinstance(found, Malformed)
+    assert_names_the_fix(found.message)
 
 
 @pytest.mark.parametrize(

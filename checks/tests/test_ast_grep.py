@@ -1,19 +1,20 @@
+import re
 from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from checks.base import ast_grep
+from checks.base.schema import Malformed
+from checks.base.values import Finding
+from checks.runtime.schemas import KINDS, known
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
-from standards_testkit.helpers import entry, load
-
-from checks.base import ast_grep
-from checks.base.schema import InvalidInputError
-from checks.base.values import Finding
-from checks.runtime.schemas import KINDS, known
+from standards_runtime.results import Err, Result
+from standards_testkit.helpers import entry, load, ok
 
 RULE: Final = "pub-field-private-struct"
 MESSAGE: Final = "a `pub` field on a private struct reaches no further"
@@ -41,25 +42,31 @@ def without(key: str) -> str:
     })
 
 
-def parsed(*lines: str) -> FrozenList[ast_grep.Match]:
+def parsed_result(*lines: str) -> Result[FrozenList[ast_grep.Match], Malformed]:
     report = "".join(f"{line}\n" for line in lines)
     return ast_grep.parsed(
         report, records=known(KINDS, wanted=ast_grep.wanted(report))
     )
 
 
+def parsed(*lines: str) -> FrozenList[ast_grep.Match]:
+    return ok(parsed_result(*lines))
+
+
 def judged(
     *lines: str, files: Sequence[str] = NO_FILES, exceptions: str | None = None
 ) -> FrozenList[Finding]:
     report = "".join(f"{line}\n" for line in lines)
-    return ast_grep.run(
-        ast_grep.Scanned(
-            report=report,
-            files=FrozenList(files),
-            rules=FrozenOrderedSet((RULE,)),
-        ),
-        exceptions=load(exceptions),
-        records=known(KINDS, wanted=ast_grep.wanted(report)),
+    return ok(
+        ast_grep.run(
+            ast_grep.Scanned(
+                report=report,
+                files=FrozenList(files),
+                rules=FrozenOrderedSet((RULE,)),
+            ),
+            exceptions=load(exceptions),
+            records=known(KINDS, wanted=ast_grep.wanted(report)),
+        )
     ).findings
 
 
@@ -173,8 +180,9 @@ def test_a_malformed_record_reports_its_line_and_field(
 ) -> None:
     location = f" in {field}" if field else ""
     message = f"^ast-grep line 2: Invalid JSON for AstGrepRecord{location} "
-    with pytest.raises(InvalidInputError, match=message):
-        _ = parsed(record(), line)
+    found = parsed_result(record(), line)
+    assert isinstance(found, Err)
+    assert re.match(message, found.error.message)
 
 
 def test_each_rule_reads_its_case_and_the_files_its_config_shares() -> None:
