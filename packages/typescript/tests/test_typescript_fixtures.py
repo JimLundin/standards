@@ -151,8 +151,8 @@ def finding_line(finding: Finding) -> str:
 
 def verdict_of(result: UnitResult) -> Verdict:
     log = (
-        Path(result.log).read_text(encoding="utf-8", errors="replace")
-        if result.log
+        Path(result.logged.log).read_text(encoding="utf-8", errors="replace")
+        if result.logged
         else ""
     )
     plain = ANSI.sub("", log)
@@ -162,7 +162,9 @@ def verdict_of(result: UnitResult) -> Verdict:
         if result.status == "recorded"
         else "no recorded pass"
         if result.status == "unproven"
-        else result.reason or last
+        else result.reason.text
+        if result.reason
+        else last
     )
     lines = "".join(
         f"{finding_line(found)}\n"

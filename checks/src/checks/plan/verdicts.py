@@ -11,40 +11,16 @@ NOT_STARTED: Final = 127
 FAILED: Final = Verdict(status="failed")
 
 
-class StoppedError(Exception):
-    verdict: Verdict
-
-    def __init__(self, verdict: Verdict) -> None:
-        super().__init__(verdict.reason)
-        self.verdict = verdict
-
-
-def settled[T](found: T | Verdict) -> T:
-    if isinstance(found, Verdict):
-        raise StoppedError(found)
-    return found
-
-
-def present[T](found: T | None, *, missing: Verdict) -> T:
-    if found is None:
-        raise StoppedError(missing)
-    return found
-
-
-def started(status: int, *, missing: Verdict) -> int:
-    if status == NOT_STARTED:
-        raise StoppedError(missing)
-    return status
-
-
-def succeeded(status: int, *, failure: Verdict) -> None:
-    if status:
-        raise StoppedError(failure)
-
-
-def ensured(failure: Verdict, *, condition: bool) -> None:
-    if not condition:
-        raise StoppedError(failure)
+def stopped(
+    status: int, *, missing: Verdict, failure: Verdict, tolerated: int = 0
+) -> Verdict | None:
+    match status:
+        case _ if status == NOT_STARTED:
+            return missing
+        case _ if status > tolerated:
+            return failure
+        case _:
+            return None
 
 
 def verdict_of(status: int, *, findings: Sequence[Finding] = ()) -> Verdict:
@@ -57,7 +33,9 @@ def verdict_of(status: int, *, findings: Sequence[Finding] = ()) -> Verdict:
 def exited(
     status: int, *, missing: Verdict, findings: Sequence[Finding] = ()
 ) -> Verdict:
-    return verdict_of(started(status, missing=missing), findings=findings)
+    if status == NOT_STARTED:
+        return missing
+    return verdict_of(status, findings=findings)
 
 
 def explained(verdict: Verdict, *, log: str) -> Verdict:

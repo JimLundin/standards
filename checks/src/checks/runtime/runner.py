@@ -18,9 +18,11 @@ from checks.plan.budget import CEILING, budget_of, lasted_after, over_budget
 from checks.plan.declaration import Command, program_path
 from checks.plan.results import (
     PASSING,
+    Logged,
     RunResult,
     UnitResult,
     exit_code,
+    reason_of,
     run_status,
 )
 from checks.plan.selection import (
@@ -125,8 +127,7 @@ class State:
 @record
 class Ran:
     verdict: Verdict
-    log: str | None = None
-    seconds: float | None = None
+    logged: Logged | None = None
 
 
 @final
@@ -169,8 +170,7 @@ def commanded(host: Host, context: Context, name: str, command: Command) -> Ran:
     verdict = verdict_of(status)
     return Ran(
         verdict=explained(verdict, log=logged(log)),
-        log=log,
-        seconds=host.clock() - started,
+        logged=Logged(log=log, seconds=host.clock() - started),
     )
 
 
@@ -190,8 +190,7 @@ def stepped(
         return Ran(verdict=verdict)
     return Ran(
         verdict=explained(verdict, log=logged(log)),
-        log=log,
-        seconds=host.clock() - started,
+        logged=Logged(log=log, seconds=host.clock() - started),
     )
 
 
@@ -250,15 +249,15 @@ def budgeted(
         told = over_budget(round(seconds), budget=budget, log=log)
         return Ran(
             verdict=Verdict(status="failed", reason=told),
-            log=log,
-            seconds=seconds,
+            logged=Logged(log=log, seconds=seconds),
         )
 
 
 def timed(
     session: Session, *, state: State, reached: Reached, ran: Ran
 ) -> State:
-    seconds, status = ran.seconds, ran.verdict.status
+    seconds = ran.logged.seconds if ran.logged is not None else None
+    status = ran.verdict.status
     lasted = lasted_after(
         state.lasted, name=reached.name, seconds=seconds, status=status
     )
@@ -279,10 +278,8 @@ def result(
         scope=scoped.scope,
         key=scoped.key,
         status=declared_status(verdict),
-        reason=verdict.reason,
-        fix=verdict.fix,
-        log=ran.log,
-        seconds=ran.seconds,
+        reason=reason_of(verdict.reason, fix=verdict.fix),
+        logged=ran.logged,
         findings=FrozenList(verdict.findings),
     )
 

@@ -19,21 +19,6 @@ class File:
         return mode
 
 
-def parse_record(record: str) -> File:
-    stat, _, path = record.partition("\t")
-    if not path:
-        message = "Git index record has no path"
-        raise ValueError(message)
-    mode, blob, _ = stat.split()
-    return File(path=path, blob=f"{mode} {blob}")
-
-
-def listing(text: str) -> FrozenList[File]:
-    return FrozenList(
-        parse_record(record) for record in text.split("\0") if record
-    )
-
-
 @final
 @record
 class Entry:
@@ -56,19 +41,6 @@ class Snapshot:
 
 def path_bytes(path: str) -> bytes:
     return path.encode(errors="surrogateescape")
-
-
-def records(entries: Sequence[Entry]) -> bytes:
-    return b"".join(
-        b"%s %s %d\t%s\0"
-        % (
-            entry.mode.encode(),
-            entry.blob.encode(),
-            entry.stage,
-            path_bytes(entry.path),
-        )
-        for entry in entries
-    )
 
 
 def project_ignored(taken: Snapshot) -> FrozenList[str]:
