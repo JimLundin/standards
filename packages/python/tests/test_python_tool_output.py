@@ -4,10 +4,7 @@ lazy from collections.abc import Mapping
 
 import pytest
 from checks.base.markup import XmlElement
-from checks.base.schema import InvalidInputError
 from checks.base.values import Finding, Outcome
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-
 from standards_python.rules.tool_output import (
     failed_case,
     failures,
@@ -18,6 +15,10 @@ from standards_python.rules.tool_output import (
     reported,
     ruff_finding,
 )
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err, Ok
+from standards_testkit.helpers import ok
+
 from tests.texts import ruff_findings, type_findings
 
 ROOT: Final = "/work"
@@ -78,10 +79,9 @@ def test_ruff_findings_decode_the_json_report() -> None:
             "location": {"row": 3},
         }
     ])
-    assert ruff_findings(report, ROOT) == (FOUND,)
-    assert ruff_findings("[]", ROOT) == ()
-    with pytest.raises(InvalidInputError):
-        _ = ruff_findings("{}", ROOT)
+    assert ruff_findings(report, ROOT) == Ok(value=(FOUND,))
+    assert ruff_findings("[]", ROOT) == Ok(value=())
+    assert isinstance(ruff_findings("{}", ROOT), Err)
 
 
 def test_a_finding_line_names_its_place_rule_and_message() -> None:
@@ -139,7 +139,7 @@ def test_type_findings_keep_errors_and_warnings_with_their_rule() -> None:
             diagnostic("information"),
         ]
     })
-    assert type_findings(report, ROOT) == (
+    assert ok(type_findings(report, ROOT)) == (
         Finding(
             rule="reportArgumentType",
             message="wrong type",
@@ -152,8 +152,7 @@ def test_type_findings_keep_errors_and_warnings_with_their_rule() -> None:
 
 @pytest.mark.parametrize("report", ["[]", "{}", '{"generalDiagnostics": {}}'])
 def test_type_findings_refuse_a_report_of_another_shape(report: str) -> None:
-    with pytest.raises(InvalidInputError):
-        _ = type_findings(report, ROOT)
+    assert isinstance(type_findings(report, ROOT), Err)
 
 
 FAILED: Final = element("failure", message="assert 1 == 2")

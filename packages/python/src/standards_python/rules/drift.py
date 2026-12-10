@@ -17,7 +17,7 @@ from ast import keyword as keyword_argument
 from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping
 
-from checks.base.schema import Wanted
+from checks.base.schema import Malformed, Wanted
 from checks.rules.repository.drift import (
     Configuration,
     Snapshot,
@@ -35,6 +35,7 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.results import Err, Ok
 lazy from checks.base.exceptions import Issue
 lazy from checks.base.schema import TomlValue
 
@@ -43,6 +44,7 @@ from standards_python.rules.pyproject import PYPROJECT, load_pyproject
 lazy from standards_python.rules.pyproject import (
     Basedpyright,
     ImportLinter,
+    PythonTools,
     Ruff,
 )
 
@@ -257,20 +259,36 @@ def unused_drift(
     )
 
 
-def python_drift(snapshot: Snapshot) -> Iterator[Issue]:
+def python_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
     path = "pyproject.toml"
     standard_path = PYTHON_STANDARD
-    standard = load_pyproject(
-        recorded(
-            snapshot,
-            schema=PYPROJECT,
-            source=snapshot.standards.get(standard_path),
+    match (
+        load_pyproject(
+            recorded(
+                snapshot,
+                schema=PYPROJECT,
+                source=snapshot.standards.get(standard_path),
+            ),
+            path=standard_path,
         ),
-        path=standard_path,
-    ).tool
-    project = load_pyproject(
-        recorded(snapshot, schema=PYPROJECT, source=snapshot.project.get(path))
-    ).tool
+        load_pyproject(
+            recorded(
+                snapshot, schema=PYPROJECT, source=snapshot.project.get(path)
+            )
+        ),
+    ):
+        case (Ok(value=standard), Ok(value=project)):
+            yield from pyproject_drift(
+                snapshot, standard=standard.tool, project=project.tool
+            )
+        case (Err(error=error), _) | (_, Err(error=error)):
+            yield error
+
+
+def pyproject_drift(
+    snapshot: Snapshot, *, standard: PythonTools, project: PythonTools
+) -> Iterator[Issue]:
+    path = "pyproject.toml"
     if project.ruff:
         yield from ruff_drift(standard.ruff, project=project.ruff)
     if project.basedpyright:

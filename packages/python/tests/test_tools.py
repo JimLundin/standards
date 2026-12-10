@@ -6,17 +6,16 @@ from checks.gates.shared import SCC
 from checks.plan.parts import Part
 from checks.plan.selection import Selection
 from checks.runtime.pins import read_pins
+from standards_python.gates import python
 from standards_runtime.collections import FrozenList
 from standards_testkit import gates
-from standards_testkit.helpers import STANDARDS
+from standards_testkit.helpers import STANDARDS, present
 from standards_testkit.worktrees import write
 lazy import pytest
 
-from standards_python.gates import python
-
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
-    versions = read_pins(STANDARDS).versions
+    versions = present(read_pins(STANDARDS)).versions
     declared = python.tools("home", project="home")
     assert all(tool.pin in versions for tool in declared)
     assert all(tool.version and tool.install for tool in declared)
@@ -40,7 +39,7 @@ def test_the_python_gate_reads_no_typescript_lock_pin(
         Part(language="python", path="."),
         selection=Selection(mode="verify"),
         shell=replace(shell, home=home),
-        pins=read_pins(home),
+        pins=present(read_pins(home)),
     )
     assert found == 2
     assert "KNIP" not in capsys.readouterr().err

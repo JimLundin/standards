@@ -15,27 +15,27 @@ from checks.rules.repository.script_mode import Modes
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.git import headed
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_testkit.cases import ran
-from standards_testkit.helpers import STANDARDS, excepted
-from standards_testkit.recorded import overlaid
-lazy from standards_testkit.catalogued import Case
-
 from standards_python.gates import python as gate
 from standards_python.gates import unused
-from standards_python.gates.sourced import PYPROJECT, Manifest
+from standards_python.gates.sourced import PYPROJECT
 from standards_python.rules import banned, immutability, purity, structure
-from standards_python.rules.pyproject import Pyproject
+from standards_python.rules.pyproject import Pyproject, load_pyproject
 from standards_python.rules.tool_output import (
     RuffFinding,
     lint_outcome,
     ruff_findings,
 )
 from standards_python.rules.vulture import pairs_tests
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_testkit.cases import ran
+from standards_testkit.helpers import STANDARDS, excepted, ok
+from standards_testkit.recorded import overlaid
+lazy from standards_testkit.catalogued import Case
+
 from tests.cases import CASES, EXAMPLE, SCANS
 
 type Project = Mapping[str, str]
@@ -64,8 +64,12 @@ def among(project: Project, paths: Sequence[str]) -> Project:
     )
 
 
-def declared(project: Project) -> Manifest:
-    return optional(decode_toml, text=project.get(PYPROJECT), schema=Pyproject)
+def declared(project: Project) -> Pyproject:
+    return ok(
+        load_pyproject(
+            optional(decode_toml, text=project.get(PYPROJECT), schema=Pyproject)
+        )
+    )
 
 
 def immutable(_: Case, project: Project) -> Outcome:
@@ -96,12 +100,14 @@ def scanned(case: Case, project: Project) -> Outcome:
         for name in SCANS
         if (found := case.recorded.get(name)) is not None
     )
-    return banned.run(
-        report,
-        sources=among(project, files(project)),
-        exceptions=excepted(project),
-        records=gate.known(ast_grep.wanted(report)),
-        standard=gate.STANDARD_MODULES,
+    return ok(
+        banned.run(
+            report,
+            sources=among(project, files(project)),
+            exceptions=excepted(project),
+            records=gate.known(ast_grep.wanted(report)),
+            standard=gate.STANDARD_MODULES,
+        )
     )
 
 
@@ -121,8 +127,10 @@ def swept(_: Case, project: Project) -> Outcome:
 
 def linted(case: Case, project: Project) -> Outcome:
     ruff = required(case.recorded, key="ruff.json")
-    found = ruff_findings(
-        decode_json(ruff.output, schema=list[RuffFinding]), root=ROOT
+    found = ok(
+        ruff_findings(
+            decode_json(ruff.output, schema=list[RuffFinding]), root=ROOT
+        )
     )
     assert not excepted(project).entries
     return lint_outcome(found, status=ruff.status, stale=Outcome())
@@ -145,8 +153,10 @@ def policed(_: Case, project: Project) -> Outcome:
         for path in policy.paths(asked, exceptions=excepted(project))
         if (text := shared_text(project, path)) is not None
     )
-    return policy_judged(
-        asked, standard=gate.STANDARD_POLICY, kinds=gate.KINDS, found=found
+    return ok(
+        policy_judged(
+            asked, standard=gate.STANDARD_POLICY, kinds=gate.KINDS, found=found
+        )
     )
 
 
@@ -179,13 +189,15 @@ def budgeted(_: Case, project: Project) -> Outcome:
 def actionlinted(case: Case, project: Project) -> Outcome:
     report = required(case.recorded, key="actionlint.jsonl").output
     steps = among(project, matching(FrozenList(project), globs=STEP_FILES))
-    return workflows.run(
-        report,
-        files=steps,
-        exceptions=excepted(project),
-        records=schemas.known(
-            schemas.KINDS, wanted=workflows.wanted(report, files=steps)
-        ),
+    return ok(
+        workflows.run(
+            report,
+            files=steps,
+            exceptions=excepted(project),
+            records=schemas.known(
+                schemas.KINDS, wanted=workflows.wanted(report, files=steps)
+            ),
+        )
     )
 
 

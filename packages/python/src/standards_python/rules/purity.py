@@ -32,14 +32,9 @@ from standards_runtime.collections import (
 )
 from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Outcome
 
-from standards_python.rules.pyproject import (
-    ImportContract,
-    Pyproject,
-    load_pyproject,
-)
+from standards_python.rules.pyproject import ImportContract, Pyproject
 from standards_python.rules.python_source import (
     Finding,
     completed,
@@ -151,10 +146,8 @@ ONLY_DATA: Final = (
 )
 
 
-def layer_contracts(
-    pyproject: Pyproject | Malformed | None,
-) -> FrozenList[ImportContract]:
-    contracts = load_pyproject(pyproject).tool.importlinter.contracts
+def layer_contracts(pyproject: Pyproject) -> FrozenList[ImportContract]:
+    contracts = pyproject.tool.importlinter.contracts
     return FrozenList(
         contract for contract in contracts if contract.type == "layers"
     )
@@ -172,7 +165,7 @@ def contract_cores(contract: ImportContract) -> FrozenList[str]:
     )
 
 
-def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
+def core_modules(pyproject: Pyproject) -> FrozenList[str]:
     return FrozenList(
         core
         for contract in layer_contracts(pyproject)
@@ -181,7 +174,7 @@ def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
 
 
 def shell_paths(
-    pyproject: Pyproject | Malformed | None, *, paths: Sequence[str]
+    pyproject: Pyproject, *, paths: Sequence[str]
 ) -> FrozenList[str]:
     cores = core_modules(pyproject)
     containers = FrozenList(
@@ -446,14 +439,14 @@ def in_core(path: str, *, cores: Sequence[str]) -> bool:
 
 
 def core_paths(
-    pyproject: Pyproject | Malformed | None, *, paths: Sequence[str]
+    pyproject: Pyproject, *, paths: Sequence[str]
 ) -> FrozenList[str]:
     cores = core_modules(pyproject)
     return FrozenList(path for path in paths if in_core(path, cores=cores))
 
 
 def run(
-    pyproject: Pyproject | Malformed | None,
+    pyproject: Pyproject,
     *,
     sources: Mapping[str, str],
     exceptions: Exceptions,
