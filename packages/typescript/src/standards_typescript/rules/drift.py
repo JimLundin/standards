@@ -328,6 +328,15 @@ def stryker_drift(
         ),
         standard=standard.mutate,
     )
+    if project.fields.get("inPlace", False):
+        yield refusal(
+            "stryker.config.json",
+            problem=(
+                "inPlace is true, so Stryker writes its mutants over the"
+                " part's sources in the worktree"
+            ),
+            fix="remove inPlace, so Stryker mutates a copy in its sandbox",
+        )
 
 
 TSCONFIG: Final[Schema[TsConfig]] = Schema(name="TsConfig", form="jsonc")

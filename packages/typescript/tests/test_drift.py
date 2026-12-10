@@ -603,6 +603,20 @@ def test_typescript_knip_json_is_checked() -> None:
     ))
 
 
+def test_a_stryker_config_that_mutates_in_place_is_refused() -> None:
+    project = FrozenOrderedDict({
+        "stryker.config.json": dumps(
+            FrozenOrderedDict({"inPlace": True}), default=dict
+        ),
+        "vitest.config.ts": KEPT_RUNS,
+    })
+    found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
+    assert ok(found) == refused((
+        "stryker.config.json",
+        "inPlace is true, so Stryker writes its mutants over the part's sources in the worktree; fix: remove inPlace, so Stryker mutates a copy in its sandbox",
+    ))
+
+
 @pytest.mark.parametrize(
     ("stage", "config", "setting"),
     FrozenList((

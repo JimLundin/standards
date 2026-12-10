@@ -170,6 +170,7 @@ def oxlint_config(
 class StrykerFields(TypedDict, total=False, extra_items=JsonValue):
     mutate: Sequence[str]
     vitest: Mapping[str, JsonValue]
+    inPlace: bool
 
 
 @final
@@ -236,7 +237,8 @@ STRYKER_AUDIT_CONFIG: Final = "node_modules/.cache/standards/stryker.audit.mjs"
 
 TEXT_MUTATORS: Final = FrozenList(("StringLiteral",))
 
-SCORED: Final = ", " + ", ".join((
+ENFORCED: Final = ", " + ", ".join((
+    "inPlace: false",
     "thresholds: { ...config?.thresholds, break: null }",
     (
         "mutator: { ...config?.mutator, excludedMutations:"
@@ -297,7 +299,7 @@ def stryker_wrapper(
         "const configured = config?.mutate;\n"
         "const mutate = configured === undefined ? schema.properties.mutate.default : configured;\n"
         'export default (config === null || typeof config === "object") && Array.isArray(mutate)\n'
-        f"  ? {{ ...config, mutate: [...mutate, ...{dumps(excluded)}]{vitest}{SCORED}{audit} }}\n"
+        f"  ? {{ ...config, mutate: [...mutate, ...{dumps(excluded)}]{vitest}{ENFORCED}{audit} }}\n"
         "  : config;\n"
     )
     return Outcome(

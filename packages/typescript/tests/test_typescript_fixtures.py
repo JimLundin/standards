@@ -5,7 +5,9 @@ from hashlib import sha256
 from os import defpath, getenv, link, pathsep
 from pathlib import Path
 from shutil import copyfile, copytree, ignore_patterns
+from signal import SIGKILL
 from tempfile import mkdtemp
+from time import monotonic, sleep
 from typing import Final, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -14,6 +16,7 @@ import pytest
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Finding
 from checks.runtime import process
+from checks.runtime.budget import family, killed
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -571,3 +574,44 @@ def test_an_untracked_file_fails_before_and_after_commit_without_a_recorded_pass
             assert verdict is not None
             assert verdict.outcome == "FAIL"
             assert broken in verdict.findings
+
+
+INSTRUMENTED: Final = "stryNS_9fa48"
+MUTATED_COPIES: Final = FrozenList((
+    "packages/*/src/*.ts",
+    ".stryker-tmp/*/packages/*/src/*.ts",
+))
+MUTATION_START_SECONDS: Final = 120
+POLL_SECONDS: Final = 0.1
+
+
+def instrumented(project: Path) -> bool:
+    return any(
+        INSTRUMENTED in path.read_text(encoding="utf-8")
+        for pattern in MUTATED_COPIES
+        for path in project.glob(pattern)
+    )
+
+
+def test_a_mutation_run_killed_partway_leaves_the_sources_unchanged(
+    fixtures: Fixtures,
+) -> None:
+    config = (TYPESCRIPT / "stryker.config.json").read_text(encoding="utf-8")
+    project = fixtures.project(
+        COMPLIANT,
+        FrozenOrderedDict({
+            "stryker.config.json": config.replace(
+                "{", '{\n  "inPlace": true,', 1
+            )
+        }),
+    )
+    deadline = monotonic() + MUTATION_START_SECONDS
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        running = pool.submit(fixtures.run_part, project, "mutation")
+        while not (instrumented(project) or running.done()):
+            assert monotonic() < deadline, "Stryker never wrote its mutants"
+            sleep(POLL_SECONDS)
+        killed(family())
+        stopped = running.result()
+    assert (stopped.status, instrumented(project)) == (-SIGKILL, True)
+    assert not git(project, "status", "--porcelain", "--untracked-files=no")
