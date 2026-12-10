@@ -2,7 +2,11 @@ from pathlib import PurePosixPath
 from typing import final
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_runtime.records import record
 
 from checks.base.exceptions import PARTS
@@ -58,5 +62,5 @@ def checked(
             for path, language in found.items()
             if not exceptions.covers(PARTS, path=path, item=UNNAMED)
         ),
-        stale=stale(exceptions, rule=PARTS, paths=FrozenList(found)),
+        stale=stale(exceptions, rule=PARTS, paths=FrozenOrderedSet(found)),
     )
