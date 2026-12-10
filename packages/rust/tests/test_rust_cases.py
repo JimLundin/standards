@@ -4,10 +4,9 @@ lazy from pathlib import Path
 
 import checks.runtime.git
 import pytest
-from checks.base.schema import EMPTY_MAPPING
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
-from standards_testkit.helpers import run_part
+from standards_testkit.helpers import GIT, run_part
 
 
 @final
@@ -351,9 +350,7 @@ CASES: Final = FrozenOrderedDict({
 
 
 def git(directory: Path, *arguments: str) -> None:
-    done = checks.runtime.git.git(
-        EMPTY_MAPPING, *arguments, directory=str(directory)
-    )
+    done = checks.runtime.git.git(GIT, *arguments, directory=str(directory))
     assert done.returncode == 0, done.stderr
 
 

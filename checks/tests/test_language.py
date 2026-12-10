@@ -1,7 +1,6 @@
 from dataclasses import replace
 from functools import partial
 from importlib.metadata import EntryPoint
-from os import defpath, devnull
 from pathlib import Path
 from sys import executable
 from typing import Final
@@ -19,7 +18,7 @@ from standards_testkit.fixes import (
     assert_lines_name_the_fix,
     assert_names_the_fix,
 )
-from standards_testkit.helpers import PINS, STANDARDS, decode_json, pinned
+from standards_testkit.helpers import GIT, PINS, STANDARDS, decode_json, pinned
 from standards_testkit.runner import FakeLanguage, loadable
 from standards_testkit.shells import AT_PINS, faked, printed, shell
 
@@ -63,7 +62,6 @@ STRYKER: Final = (
 )
 ABSENT: Final = FrozenList(("no-such-program-of-checks",))
 TOOLS: Final = faked(AT_PINS.run, *ABSENT)
-GIT: Final = FrozenOrderedDict({"PATH": defpath, "GIT_CONFIG_GLOBAL": devnull})
 type Known = FrozenOrderedDict[str, Callable[[], Result[Package, Malformed]]]
 
 KNOWN: Final[Known] = FrozenOrderedDict(

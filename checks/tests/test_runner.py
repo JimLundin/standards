@@ -1,5 +1,5 @@
 from dataclasses import replace
-from os import defpath, devnull, pathsep
+from os import pathsep
 from pathlib import Path
 from sys import executable
 from typing import Final, final
@@ -16,7 +16,7 @@ from standards_runtime.records import record
 from standards_runtime.results import Ok, Result
 from standards_testkit.fakes import ABSENT, PASS, Spy, Told, check
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import PINS, entry, ok
+from standards_testkit.helpers import GIT, PINS, entry, ok
 from standards_testkit.runner import (
     FakeLanguage,
     appended,
@@ -63,7 +63,6 @@ lazy from checks.plan.tools import Tool
 
 FAIL: Final = Command(argv=FrozenList(("fail",)))
 EDIT: Final = Command(argv=FrozenList(("edit", "app.py")))
-GIT: Final = FrozenOrderedDict({"PATH": defpath, "GIT_CONFIG_GLOBAL": devnull})
 COMMAND_CHECK: Final = """\
 [[check]]
 name = "scrub"
