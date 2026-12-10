@@ -96,6 +96,10 @@ def core_modules(text: str | None) -> FrozenList[str]:
     return purity.core_modules(pyproject(text))
 
 
+def core_paths(text: str | None, paths: Sequence[str]) -> FrozenList[str]:
+    return purity.core_paths(pyproject(text), paths=paths)
+
+
 def shell_paths(text: str | None, paths: Sequence[str]) -> FrozenList[str]:
     return purity.shell_paths(pyproject(text), paths=paths)
 

@@ -9,7 +9,7 @@ from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
 
-from tests.texts import core_modules, shell_paths
+from tests.texts import core_modules, core_paths, shell_paths
 from tests.texts import purity_run as run
 
 ONLY_DATA: Final = (
@@ -89,6 +89,19 @@ def test_core_modules(pyproject: str | None, expected: Sequence[str]) -> None:
 def test_shell_paths_are_the_layered_modules_outside_the_core() -> None:
     paths = ("src/app/shell.py", "src/app/core/m.py", "tests/test_m.py")
     assert shell_paths(PYPROJECT, paths) == ("src/app/shell.py",)
+
+
+def test_conftest_files_are_neither_core_nor_shell() -> None:
+    paths = ("src/app/conftest.py", "src/app/core/conftest.py")
+    assert shell_paths(PYPROJECT, paths) == ()
+    assert findings("import os\n", "src/app/core/conftest.py") == ()
+
+
+def test_a_test_support_part_is_neither_core_nor_shell() -> None:
+    support = f"{PYPROJECT}\n[tool.standards]\ntest-support = true\n"
+    paths = ("src/app/shell.py", "src/app/core/m.py")
+    assert shell_paths(support, paths) == ()
+    assert core_paths(support, paths) == ()
 
 
 @pytest.mark.parametrize(

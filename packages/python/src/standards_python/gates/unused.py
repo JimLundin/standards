@@ -115,14 +115,17 @@ def scanner() -> Scan | None:
     return scan if isinstance(scan, Scan) else None
 
 
+def whitelist(path: Path) -> bytes | None:
+    try:
+        return get_data("vulture", path.as_posix())
+    except OSError:
+        return None
+
+
 def whitelisted(scan: Scan) -> None:
     for name in FrozenOrderedSet(item.name for item in scan.defined_imports):
         path = Path("whitelists") / f"{name}_whitelist.py"
-        try:
-            data = get_data("vulture", path.as_posix())
-        except OSError:
-            continue
-        if data is not None:
+        if data := whitelist(path):
             scan.scan(data.decode("utf-8"), filename=path)
 
 

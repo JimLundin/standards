@@ -59,6 +59,8 @@ class ImportContract(BaseModel, frozen=True):
 
 
 class ImportLinter(BaseModel, frozen=True):
+    root_package: str = ""
+    root_packages: Sequence[str] = ()
     contracts: Sequence[ImportContract] = ()
 
 
@@ -75,6 +77,7 @@ class Uv(BaseModel, frozen=True):
 
 class Standards(BaseModel, frozen=True):
     companion: bool = False
+    test_support: bool = Field(default=False, alias="test-support")
 
 
 class PythonTools(BaseModel, frozen=True):

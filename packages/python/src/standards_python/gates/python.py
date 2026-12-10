@@ -92,8 +92,10 @@ from standards_python.rules import (
     policy,
     purity,
     pyproject,
+    vendor_calls,
 )
 from standards_python.rules import structure as structure_rule
+from standards_python.rules.catalog import GUARDED_VENDOR_CALLS
 from standards_python.rules.dependencies import (
     called_side,
     dependent_use,
@@ -728,10 +730,22 @@ def mutation(context: Context, *, sources: Sequence[str]) -> FrozenList[Unit]:
 
 STANDARD_MODULES: Final = FrozenList(sorted(stdlib_module_names))
 
+
+def guarded(context: Context, *, files: Sequence[str]) -> Outcome:
+    root = context.project
+    return vendor_calls.run(
+        pyproject_at(root),
+        sources=texts(root, paths=files),
+        exceptions=declared_exceptions(root),
+        standard=STANDARD_MODULES,
+    )
+
+
 RULES: Final[FrozenOrderedDict[str, Rule[SourceJudge]]] = FrozenOrderedDict({
     "immutability": Rule(judge=partial(sourced, judge=immutability.run)),
     "purity": Rule(judge=pure, inputs=purity_inputs),
     "structure": Rule(judge=partial(sourced, judge=structure_rule.run)),
+    GUARDED_VENDOR_CALLS: Rule(judge=guarded),
 })
 
 

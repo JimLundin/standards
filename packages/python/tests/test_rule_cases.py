@@ -28,7 +28,13 @@ lazy from standards_testkit.catalogued import Case
 from standards_python.gates import python as gate
 from standards_python.gates import unused
 from standards_python.gates.sourced import PYPROJECT, Manifest
-from standards_python.rules import banned, immutability, purity, structure
+from standards_python.rules import (
+    banned,
+    immutability,
+    purity,
+    structure,
+    vendor_calls,
+)
 from standards_python.rules.pyproject import Pyproject
 from standards_python.rules.tool_output import (
     RuffFinding,
@@ -81,6 +87,15 @@ def pure(_: Case, project: Project) -> Outcome:
         sources=found,
         exceptions=excepted(project),
         trusted=(),
+    )
+
+
+def guarded(_: Case, project: Project) -> Outcome:
+    return vendor_calls.run(
+        declared(project),
+        sources=among(project, files(project)),
+        exceptions=excepted(project),
+        standard=gate.STANDARD_MODULES,
     )
 
 
@@ -191,6 +206,7 @@ def actionlinted(case: Case, project: Project) -> Outcome:
 
 JUDGES: Final = FrozenOrderedDict[str, Judge]({
     "exceptions": policed,
+    "guarded-vendor-calls": guarded,
     "immutability": immutable,
     "lint": linted,
     "markdown": budgeted,

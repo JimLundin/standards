@@ -16,7 +16,7 @@ def example_files(example: Path) -> FrozenOrderedDict[str, str]:
     folder = example.resolve().relative_to(Path(repo.workdir).resolve())
     return FrozenOrderedDict(
         (path, (example / path).read_bytes().decode())
-        for path in within(folder.as_posix(), paths=listed(repo.workdir))
+        for path in within(folder.as_posix(), paths=listed(repo))
     )
 
 

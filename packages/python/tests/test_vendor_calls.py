@@ -1,0 +1,137 @@
+from typing import Final
+
+import pytest
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_testkit.helpers import entry, load
+
+from standards_python.gates.python import STANDARD_MODULES
+from standards_python.rules.vendor_calls import own_packages, run
+from tests.texts import pyproject
+
+PYPROJECT: Final = """
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+type = "layers"
+containers = ["app"]
+layers = ["shell", "core"]
+
+[tool.uv.sources]
+app-runtime = { path = "../runtime" }
+"""
+SHELL: Final = "src/app/shell/example.py"
+CORE: Final = "src/app/core/example.py"
+
+
+def reported(
+    code: str, *, path: str = SHELL, exceptions: str = ""
+) -> FrozenList[int | None]:
+    outcome = run(
+        pyproject(PYPROJECT),
+        sources=FrozenOrderedDict({path: code}),
+        exceptions=load(exceptions),
+        standard=STANDARD_MODULES,
+    )
+    return FrozenList(finding.line for finding in outcome.findings)
+
+
+def guarded(body: str) -> str:
+    return f"import vendor\ndef read():\n    {body}\n"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "return vendor.read()",
+        "try:\n        return vendor.read()\n    except ValueError:\n        log()",
+        "try:\n        return vendor.read()\n    finally:\n        cleanup()",
+        "try:\n        work()\n    except vendor.ReadError:\n        return vendor.read()",
+        (
+            "try:\n        work()\n    except vendor.ReadError:\n        return 0"
+            "\n    else:\n        return vendor.read()"
+        ),
+        (
+            "try:\n        def nested():\n            return vendor.read()"
+            "\n    except vendor.ReadError:\n        return 0"
+        ),
+    ],
+)
+def test_a_vendor_call_outside_a_concluding_handler_is_reported(
+    body: str,
+) -> None:
+    assert reported(guarded(body))
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        (
+            "try:\n        return vendor.read()\n    except vendor.ReadError:"
+            "\n        return 0"
+        ),
+        (
+            "try:\n        return vendor.read()\n    except ValueError as err:"
+            "\n        raise ReadError(cause=err) from err"
+        ),
+        (
+            "try:\n        def nested(value=vendor.read()):\n            return"
+            " value\n    except vendor.ReadError:\n        return 0"
+        ),
+    ],
+)
+def test_a_vendor_call_inside_a_concluding_handler_passes(body: str) -> None:
+    assert not reported(guarded(body))
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        'import vendor\nif __name__ == "__main__":\n    vendor.main()\n',
+        "import json\ndef read(text):\n    return json.loads(text)\n",
+        "from app.core import parsed\ndef read(text):\n    return parsed(text)\n",
+        "from app_runtime import Ok\ndef read(text):\n    return Ok(value=text)\n",
+        "from .core import parsed\ndef read(text):\n    return parsed(text)\n",
+    ],
+)
+def test_the_standard_library_own_packages_and_the_entry_point_pass(
+    code: str,
+) -> None:
+    assert not reported(code)
+
+
+def test_a_vendor_call_reached_by_an_imported_name_is_reported() -> None:
+    assert reported(
+        "from vendor.io import read as fetch\ndef read():\n    return fetch()\n"
+    ) == (3,)
+
+
+def test_a_vendor_call_in_the_core_is_left_to_purity() -> None:
+    assert not reported(guarded("return vendor.read()"), path=CORE)
+
+
+def test_a_vendor_call_in_test_support_is_left_to_the_tests() -> None:
+    assert not reported(
+        "from hypothesis import settings\nsettings.load_profile('fast')\n",
+        path="src/app/shell/conftest.py",
+    )
+
+
+def test_a_reviewed_boundary_is_excepted_by_its_path() -> None:
+    assert not reported(
+        guarded("return vendor.read()"),
+        exceptions=entry(SHELL, rule="guarded-vendor-calls"),
+    )
+
+
+def test_own_packages_come_from_the_import_contracts_and_the_uv_sources() -> (
+    None
+):
+    assert own_packages(pyproject(PYPROJECT)) == FrozenOrderedSet((
+        "app",
+        "app_runtime",
+    ))
