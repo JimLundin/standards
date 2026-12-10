@@ -122,9 +122,34 @@ def test_paths_name_the_definition_of_an_excepted_rule() -> None:
     policy = Policy(
         configuration=RUST, standards=STD, files=FrozenList(("src/a.rs",))
     )
-    *_, definition = paths(policy, exceptions=excepted)
-    assert definition == (
-        f"{STD}/packages/rust/config/rules/rules/pub-field-private-struct.yml"
+    *_, shared, core = paths(policy, exceptions=excepted)
+    assert (shared, core) == (
+        f"{STD}/packages/rust/config/rules/rules/pub-field-private-struct.yml",
+        f"{STD}/packages/rust/config/rules-core/rules/pub-field-private-struct.yml",
+    )
+
+
+def test_policy_validates_core_rules_against_their_definitions() -> None:
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("src/lib.rs", rule="core-no-async")
+        + entry("src/lib.rs", rule="core-no-such-rule"),
+        "Cargo.toml": "",
+        "src/lib.rs": "fn f() {}\n",
+        f"{STD}/packages/rust/config/rules-core/rules/core-no-async.yml": (
+            "id: core-no-async\nrule:\n  kind: x\n"
+        ),
+    })
+    outcome = run(
+        Policy(
+            configuration=RUST,
+            standards=STD,
+            files=FrozenList(("Cargo.toml", "src/lib.rs")),
+        ),
+        texts,
+    )
+    assert lines(outcome) == (
+        f"exceptions.toml (src/lib.rs, core-no-such-rule): {UNKNOWN}",
+        "Found 1 issues",
     )
 
 

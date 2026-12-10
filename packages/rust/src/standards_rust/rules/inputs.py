@@ -1,7 +1,7 @@
 from typing import Final, final
 lazy from collections.abc import Container, Mapping, Sequence
 
-from checks.base.exceptions import EXCEPTIONS, named
+from checks.base.exceptions import EXCEPTIONS, unused_by_name
 from checks.base.values import any_match
 from checks.plan import units
 from checks.plan.suites import SUITES, owned_by_suites
@@ -132,7 +132,9 @@ def workspace_files(
     loaded: Suites,
     exceptions: Exceptions,
 ) -> ProjectFiles:
-    shared = FrozenList(entry.path for entry in named(exceptions.entries))
+    shared = FrozenList(
+        entry.path for entry in unused_by_name(exceptions.entries)
+    )
     exclusive = suite_files(
         files,
         metadata=metadata,

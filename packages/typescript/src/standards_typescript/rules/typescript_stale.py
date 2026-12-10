@@ -195,7 +195,9 @@ def audited_entries(
             or layer_entry(entry)
         )
     return FrozenList(
-        entry for entry in entries if entry.rule == family and not entry.names
+        entry
+        for entry in entries
+        if entry.rule == family and entry.whole_path()
     )
 
 

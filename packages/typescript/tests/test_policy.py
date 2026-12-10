@@ -341,9 +341,10 @@ def test_a_named_unused_exception_on_a_typescript_path_fails_exceptions() -> (
 MANIFESTS: Final = ("package.json", "packages/web/package.json")
 
 
-def named_findings(path: str, names: str) -> FrozenList[str]:
+def listed_findings(path: str, binaries: str) -> FrozenList[str]:
     texts = FrozenOrderedDict({
-        "exceptions.toml": entry(path, rule="unused") + f"names = {names}\n"
+        "exceptions.toml": entry(path, rule="unused")
+        + f"binaries = {binaries}\n"
     })
     return lines(
         run(
@@ -357,30 +358,48 @@ def named_findings(path: str, names: str) -> FrozenList[str]:
     )
 
 
-def test_a_named_unused_exception_on_one_package_json_passes_exceptions() -> (
-    None
-):
-    found = named_findings("packages/web/package.json", '["wasm-pack"]')
+def test_binaries_on_one_package_json_pass_exceptions() -> None:
+    found = listed_findings("packages/web/package.json", '["wasm-pack"]')
     assert found == ("All checks passed",)
 
 
-def test_a_named_unused_exception_on_a_package_json_pattern_fails() -> None:
-    found = named_findings("**/package.json", '["wasm-pack"]')
+def test_binaries_on_a_package_json_pattern_fail() -> None:
+    found = listed_findings("**/package.json", '["wasm-pack"]')
     first, *_ = found
     assert first == (
-        "exceptions.toml (**/package.json, unused): names a package.json's"
+        "exceptions.toml (**/package.json, unused): lists a package.json's"
         " binaries and dependencies, which knip ignores in one workspace,"
         " and its path covers `package.json`, `packages/web/package.json`;"
         " fix: point the path at one package.json"
     )
 
 
-def test_a_name_knip_would_read_as_a_pattern_fails_exceptions() -> None:
-    found = named_findings("package.json", '["wasm-*"]')
+def test_a_binary_knip_would_read_as_a_pattern_fails_exceptions() -> None:
+    found = listed_findings("package.json", '["wasm-*"]')
     first, *_ = found
     assert first == (
-        "exceptions.toml (package.json, unused): names `wasm-*`, which knip"
+        "exceptions.toml (package.json, unused): lists `wasm-*`, which knip"
         " reads as a pattern; fix: name the binary or dependency exactly"
+    )
+
+
+def test_names_on_a_package_json_fail_exceptions() -> None:
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("package.json", rule="unused")
+        + 'names = ["cargo"]\n'
+    })
+    first, *_ = lines(
+        run(
+            Policy(
+                configuration=TYPESCRIPT,
+                standards=STD,
+                files=FrozenList(MANIFESTS),
+            ),
+            texts,
+        )
+    )
+    assert first.startswith(
+        "exceptions.toml (package.json, unused): names items"
     )
 
 

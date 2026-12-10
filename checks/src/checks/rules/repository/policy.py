@@ -118,16 +118,19 @@ def snapshot_of(
 
 def definition_files(
     policy: Policy, *, exceptions: Exceptions
-) -> FrozenOrderedDict[RuleKey, str]:
-    rules = policy.configuration.rule_folder
-    if not rules:
-        return FrozenOrderedDict()
+) -> FrozenOrderedDict[str, RuleKey]:
     banned = FrozenList(
         entry.rule
         for entry in exceptions.entries
         if policy.configuration.rules.kind(entry.rule) == RULES
     )
-    return rule_files(shared_path(policy, path=rules), banned=banned)
+    return rule_files(
+        FrozenList(
+            shared_path(policy, path=folder)
+            for folder in policy.configuration.rule_folders
+        ),
+        banned=banned,
+    )
 
 
 def paths(policy: Policy, *, exceptions: Exceptions) -> FrozenList[str]:
@@ -139,7 +142,7 @@ def paths(policy: Policy, *, exceptions: Exceptions) -> FrozenList[str]:
         *project_paths(policy.configuration, files=policy.files),
         *shared,
         *policy.resolved.values(),
-        *definition_files(policy, exceptions=exceptions).values(),
+        *definition_files(policy, exceptions=exceptions),
     ))
 
 

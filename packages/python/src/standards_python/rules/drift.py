@@ -233,7 +233,10 @@ CONFIG: Final = "config"
 PYTHON_STANDARD: Final = f"{CONFIG}/pyproject.toml"
 CONFTEST_STANDARD: Final = f"{CONFIG}/conftest.py"
 RULES_CONFIG: Final = f"{CONFIG}/rules/sgconfig.yml"
-RULES_FOLDER: Final = f"{CONFIG}/rules/rules"
+RULE_FOLDERS: Final = FrozenList((
+    f"{CONFIG}/rules/rules",
+    f"{CONFIG}/rules-core/rules",
+))
 RULES_CORE_CONFIG: Final = f"{CONFIG}/rules-core/sgconfig.yml"
 
 
@@ -373,5 +376,5 @@ PYTHON: Final = Configuration(
     project=FrozenList(("pyproject.toml",)),
     standards=FrozenList((PYTHON_STANDARD, CONFTEST_STANDARD)),
     rules=PYTHON_RULES,
-    rule_folder=RULES_FOLDER,
+    rule_folders=RULE_FOLDERS,
 )

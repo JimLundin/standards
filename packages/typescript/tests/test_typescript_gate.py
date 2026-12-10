@@ -201,11 +201,6 @@ HINTS: Final = dumps(
             "identifier": "cargo",
             "workspace": ".",
         }),
-        FrozenOrderedDict({
-            "type": "ignoreDependencies",
-            "identifier": "cargo",
-            "workspace": ".",
-        }),
     )),
     default=dict,
 )
@@ -1005,7 +1000,7 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
             "exceptions.toml": entry(
                 "package.json", rule="unused", reason="a Rust tool"
             )
-            + 'names = ["cargo"]\n',
+            + 'binaries = ["cargo"]\n',
         }),
     )
     node = Node(
@@ -1020,7 +1015,7 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
         rule="stale-exception",
         message=(
             "(package.json) unused name `cargo` matches no finding; fix:"
-            " remove it from `names`"
+            " remove it from `binaries`"
         ),
         path="exceptions.toml",
     )
@@ -1039,7 +1034,7 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
     assert config.get("workspaces") == FrozenOrderedDict({
         ".": FrozenOrderedDict({
             "ignoreBinaries": ["cargo"],
-            "ignoreDependencies": ["cargo"],
+            "ignoreDependencies": [],
         })
     })
     log = (tools.parent / "logs/unused-tests.log").read_text(encoding="utf-8")
@@ -1119,7 +1114,7 @@ def test_unused_tests_fails_on_a_name_matching_no_finding_alone(
             "exceptions.toml": entry(
                 "package.json", rule="unused", reason="a Rust tool"
             )
-            + 'names = ["cargo"]\n',
+            + 'binaries = ["cargo"]\n',
         }),
     )
     node = Node(texts=FrozenOrderedDict({"knip-hints": HINTS}))

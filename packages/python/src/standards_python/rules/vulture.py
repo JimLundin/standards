@@ -21,7 +21,7 @@ from checks.base.exceptions import (
     ExceptionEntry,
     Exceptions,
     mixed_unused,
-    named,
+    unused_by_name,
 )
 from checks.base.sides import pytest_collects, side_of
 from checks.base.stale import Finding as ExceptionFinding
@@ -242,7 +242,7 @@ def vulture_findings(
 def broad_entry(entry: ExceptionEntry, *, checked: Sequence[str]) -> bool:
     return (
         entry.rule == UNUSED
-        and not entry.names
+        and entry.whole_path()
         and any(matches(path, glob=entry.path) for path in checked)
     )
 
@@ -280,7 +280,7 @@ def filter_vulture(
         *map(issue_line, stale_broad),
         *(
             line
-            for entry in named(entries)
+            for entry in unused_by_name(entries)
             for line in stale(
                 entry, findings=findings, swept=swept, texts=texts
             )
@@ -327,7 +327,7 @@ def swept_outcome(
 def vulture_paths(
     paths: Sequence[str], *, exceptions: Exceptions
 ) -> FrozenList[str]:
-    entries = named(exceptions.entries)
+    entries = unused_by_name(exceptions.entries)
     return FrozenList(
         file
         for file in paths

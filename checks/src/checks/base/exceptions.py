@@ -27,6 +27,9 @@ from checks.base.values import matches, within
 EXCEPTIONS: Final = "exceptions.toml"
 FIELDS: Final = FrozenOrderedSet(("path", "rule", "reason"))
 NAMES: Final = "names"
+BINARIES: Final = "binaries"
+DEPENDENCIES: Final = "dependencies"
+LISTS: Final = FrozenOrderedSet((NAMES, BINARIES, DEPENDENCIES))
 UNNAMED: Final = ""
 FLAKY: Final = "flaky"
 MUTATION: Final = "mutation"
@@ -153,12 +156,17 @@ class ExceptionEntry:
     rule: str
     reason: str
     names: FrozenList[str] = field(default_factory=FrozenList)
+    binaries: FrozenList[str] = field(default_factory=FrozenList)
+    dependencies: FrozenList[str] = field(default_factory=FrozenList)
+
+    def whole_path(self) -> bool:
+        return not (self.names or self.binaries or self.dependencies)
 
     def covers(self, rule: ExceptionKey, *, path: str, name: str) -> bool:
         return (
             rule_covers(self.rule, found=rule)
             and matches(path, glob=self.path)
-            and (not self.names or name in self.names)
+            and (self.whole_path() or name in self.names)
         )
 
 
@@ -197,22 +205,48 @@ class Excepted(TypedDict, closed=True):
     exceptions: Exceptions
 
 
+def item_path(name: str) -> bool:
+    return all(part.isidentifier() for part in name.split("."))
+
+
 def parse_names(
     where: str, *, names: Sequence[str] | None
 ) -> Result[FrozenList[str], Issue]:
     texts = FrozenList(item.strip() for item in names or ())
+    if texts and all(map(item_path, texts)):
+        return Ok(value=texts)
+    return Err(
+        error=Issue(
+            path=EXCEPTIONS,
+            message=(
+                f"{where} needs `names` as a list of dotted item paths such as"
+                " `Class.method` or `Type.Trait`; fix: give each name as an"
+                " item path, or remove `names`"
+            ),
+        )
+    )
+
+
+def parse_manifest_names(
+    where: str, *, key: str, values: Sequence[str] | None
+) -> Result[FrozenList[str], Issue]:
+    texts = FrozenList(item.strip() for item in values or ())
     if texts and all(texts):
         return Ok(value=texts)
     return Err(
         error=Issue(
             path=EXCEPTIONS,
             message=(
-                f"{where} needs `names` as a list of item names such as"
-                " `Class.method`; fix: give each name as a non-empty string,"
-                " or remove `names`"
+                f"{where} needs `{key}` as a list of the package.json's {key}"
+                f" such as `wasm-pack`; fix: give each as a non-empty string,"
+                f" or remove `{key}`"
             ),
         )
     )
+
+
+def unlisted() -> Result[FrozenList[str], Issue]:
+    return Ok(value=FrozenList())
 
 
 def trimmed_field(value: str | None) -> str:
@@ -225,7 +259,7 @@ def parse_entry(
     fields = entry or ExceptionFields()
     where = f"exception {index + 1}"
     if unknown := sorted(
-        key for key in fields if key not in FIELDS and key != NAMES
+        key for key in fields if key not in FIELDS and key not in LISTS
     ):
         keys = ", ".join(unknown)
         return Err(
@@ -233,7 +267,8 @@ def parse_entry(
                 path=EXCEPTIONS,
                 message=(
                     f"{where} has unknown keys: {keys}; fix: remove them,"
-                    " leaving only path, rule, reason and names"
+                    " leaving only path, rule, reason, names, binaries and"
+                    " dependencies"
                 ),
             )
         )
@@ -250,19 +285,43 @@ def parse_entry(
                 ),
             )
         )
-    if NAMES not in fields:
-        return Ok(value=ExceptionEntry(path=path, rule=rule, reason=reason))
-    match named := parse_names(where, names=fields.get("names")):
-        case Ok(value=names):
+    names = (
+        parse_names(where, names=fields.get("names"))
+        if NAMES in fields
+        else unlisted()
+    )
+    binaries = (
+        parse_manifest_names(where, key=BINARIES, values=fields.get("binaries"))
+        if BINARIES in fields
+        else unlisted()
+    )
+    dependencies = (
+        parse_manifest_names(
+            where, key=DEPENDENCIES, values=fields.get("dependencies")
+        )
+        if DEPENDENCIES in fields
+        else unlisted()
+    )
+    match names, binaries, dependencies:
+        case Ok(value=named), Ok(value=binary), Ok(value=dependency):
             return Ok(
                 value=ExceptionEntry(
-                    path=path, rule=rule, reason=reason, names=names
+                    path=path,
+                    rule=rule,
+                    reason=reason,
+                    names=named,
+                    binaries=binary,
+                    dependencies=dependency,
                 )
             )
-        case Err():
-            return named
+        case Err(), _, _:
+            return names
+        case _, Err(), _:
+            return binaries
+        case _, _, Err():
+            return dependencies
         case _:
-            assert_never(named)
+            assert_never((names, binaries, dependencies))
 
 
 class ExceptionFields(TypedDict, total=False, extra_items=TomlValue):
@@ -270,6 +329,8 @@ class ExceptionFields(TypedDict, total=False, extra_items=TomlValue):
     rule: Recoverable[str]
     reason: Recoverable[str]
     names: Recoverable[Sequence[str]]
+    binaries: Recoverable[Sequence[str]]
+    dependencies: Recoverable[Sequence[str]]
 
 
 class ExceptionDocument(TypedDict, total=False, extra_items=TomlValue):
@@ -325,9 +386,13 @@ def repeated(entries: Sequence[ExceptionEntry]) -> FrozenList[Issue]:
     )
 
 
-def named(entries: Sequence[ExceptionEntry]) -> FrozenList[ExceptionEntry]:
+def unused_by_name(
+    entries: Sequence[ExceptionEntry],
+) -> FrozenList[ExceptionEntry]:
     return FrozenList(
-        entry for entry in entries if entry.names and entry.rule == UNUSED
+        entry
+        for entry in entries
+        if not entry.whole_path() and entry.rule == UNUSED
     )
 
 
@@ -345,20 +410,17 @@ def mixed_unused(
         )
         == len(SIDES)
         for entry in entries
-        if entry.rule == UNUSED and not entry.names
+        if entry.rule == UNUSED and entry.whole_path()
     )
 
 
-def rule_file(rules: str, *, key: RuleKey) -> str:
-    return f"{rules}/{key.rule_id}.yml"
-
-
 def rule_files(
-    rules: str, *, banned: Sequence[str]
-) -> FrozenOrderedDict[RuleKey, str]:
+    folders: Sequence[str], *, banned: Sequence[str]
+) -> FrozenOrderedDict[str, RuleKey]:
     return FrozenOrderedDict(
-        (RuleKey(rule_id=rule), rule_file(rules, key=RuleKey(rule_id=rule)))
+        (f"{folder}/{rule}.yml", RuleKey(rule_id=rule))
         for rule in banned
+        for folder in folders
     )
 
 
@@ -379,11 +441,11 @@ RULE_DEFINITION: Final[Schema[RuleDefinition]] = Schema(
 
 
 def rule_wanted(
-    files: Mapping[RuleKey, str], *, texts: Mapping[str, str]
+    files: Mapping[str, RuleKey], *, texts: Mapping[str, str]
 ) -> FrozenList[Wanted]:
     return FrozenList(
         Wanted(schema=RULE_DEFINITION, text=source)
-        for path in files.values()
+        for path in files
         if (source := texts.get(path)) is not None
     )
 
@@ -397,11 +459,11 @@ def defines_rule(
 
 
 def rule_definitions(
-    files: Mapping[RuleKey, str], *, texts: Mapping[str, str], records: Records
+    files: Mapping[str, RuleKey], *, texts: Mapping[str, str], records: Records
 ) -> FrozenOrderedSet[RuleKey]:
     return FrozenOrderedSet(
         key
-        for key, path in files.items()
+        for path, key in files.items()
         if (source := texts.get(path)) is not None
         and defines_rule(
             decoded(records, schema=RULE_DEFINITION, source=source), key=key

@@ -151,7 +151,7 @@ FAKE: Final = Configuration(
     project=FrozenList(("tool.cfg",)),
     standards=FrozenList(("tool.cfg",)),
     rules=RULES,
-    rule_folder="rules",
+    rule_folders=FrozenList(("rules",)),
 )
 STANDARD: Final = Standard(
     configuration=FAKE,
@@ -215,7 +215,8 @@ def test_paths_list_the_project_then_the_shared_resolved_and_definition_files() 
         f"{STD}/rules/tidy.yml",
     )
     at_home = replace(
-        policy, configuration=replace(FAKE, home="/home", rule_folder="")
+        policy,
+        configuration=replace(FAKE, home="/home", rule_folders=FrozenList()),
     )
     assert paths(at_home, exceptions=excepted)[3:] == (
         "/home/tool.cfg",
