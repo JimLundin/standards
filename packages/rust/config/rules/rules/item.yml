@@ -24,14 +24,9 @@ utils:
   trait-name:
     inside: { kind: impl_item, field: trait }
     any:
-      - { kind: type_identifier, pattern: $NAME }
-      - { kind: scoped_type_identifier, has: { field: name, pattern: $NAME } }
-      - kind: generic_type
-        has:
-          field: type
-          any:
-            - { kind: type_identifier, pattern: $NAME }
-            - { kind: scoped_type_identifier, has: { field: name, pattern: $NAME } }
+      - { matches: impl-trait-name, pattern: $NAME }
+      - any: [{ kind: scoped_type_identifier }, { kind: generic_type }]
+        has: { stopBy: end, matches: impl-trait-name, pattern: $NAME }
 rule:
   any:
     - matches: named-item
