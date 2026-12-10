@@ -187,7 +187,7 @@ def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
             ' ...(config?.testRunner === "vitest"'
             ' ? { vitest: { ...config.vitest, configFile: "v.ts",'
             " related: false } } : {}),"
-            f"{SCORED}"
+            f"{ENFORCED}"
             " reporters: [...new Set([...(config?.reporters ??"
             ' schema.properties.reporters.default), "json"])],'
             ' jsonReporter: { fileName: "logs/stryker.json" } }\n'
@@ -196,7 +196,8 @@ def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
     })
 
 
-SCORED: Final = (
+ENFORCED: Final = (
+    " inPlace: false,"
     " thresholds: { ...config?.thresholds, break: null },"
     " mutator: { ...config?.mutator, excludedMutations:"
     ' [...(config?.mutator?.excludedMutations ?? []), ...["StringLiteral"]] },'
@@ -230,7 +231,7 @@ def test_stryker_audit_keeps_excepted_files() -> None:
             'import config from "file:///w/stryker.config.mjs";\n'
             f"{STRYKER_PREAMBLE}"
             "  ? { ...config, mutate: [...mutate, ...[]],"
-            f"{SCORED}"
+            f"{ENFORCED}"
             ' reporters: ["json", "standards-mutation-scope"],'
             " appendPlugins: [...(config?.appendPlugins ?? []),"
             ' "./node_modules/.cache/standards/stryker-scope.config.mjs"],'
