@@ -2,7 +2,7 @@ from importlib import import_module
 from pathlib import Path
 from pkgutil import get_data
 from typing import Final, Protocol, final, runtime_checkable
-lazy from collections.abc import Container, Mapping, Sequence
+lazy from collections.abc import Callable, Container, Mapping, Sequence
 
 from checks.base.sides import side_of
 from checks.base.values import Outcome, normalized, posix
@@ -63,7 +63,7 @@ def private(name: str) -> bool:
     return name.startswith("_") and not name.startswith("__") and name != "_"
 
 
-def ignored_variable(filename: Path, name: str) -> bool:
+def ignored_variable(name: str, *, filename: Path) -> bool:
 
     return (
         callable(IGNORED)
@@ -147,6 +147,11 @@ def read_from(
     )
 
 
+def hooked(*, ignore_variable: Callable[[Path, str], bool]) -> None:
+    CORE.update(_is_test_file=no_test_file, _ignore_variable=ignore_variable)
+    NOQA.update(ignore_line=no_noqa)
+
+
 def findings(
     side: Side,
     *,
@@ -155,8 +160,11 @@ def findings(
     callers: Sequence[str] = (),
     loaded: Sequence[tuple[str, str]] = (),
 ) -> FrozenList[str] | None:
-    CORE.update(_is_test_file=no_test_file, _ignore_variable=ignored_variable)
-    NOQA.update(ignore_line=no_noqa)
+    hooked(
+        ignore_variable=lambda filename, name: ignored_variable(
+            name, filename=filename
+        )
+    )
     scan = scanner()
     if scan is None:
         return None

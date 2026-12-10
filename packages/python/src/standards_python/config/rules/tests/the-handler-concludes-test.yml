@@ -31,6 +31,20 @@ valid:
             await checkpoint()
         except* CancelledError:
             raise
+  - |
+    def add_worktree(repo, index):
+        try:
+            index.add_all()
+        except GitError:
+            add_links(repo, index=index)
+            index.add_all()
+  - |
+    class Session:
+        def close(self):
+            try:
+                self.port.close()
+            except OSError:
+                log("already closed")
 invalid:
   - |
     def parsed(raw):
@@ -138,10 +152,11 @@ invalid:
 
     def main(raw):
         try:
-            return int(raw)
+            print(int(raw))
         except ValueError:
             print("bad")
             sys.exit(1)
+        print("done")
   - |
     try:
         import brotli
@@ -155,3 +170,17 @@ invalid:
             if isinstance(error, CancelledError):
                 raise
             log(error)
+  - |
+    def add_worktree(repo, index):
+        try:
+            index.add_all()
+        except GitError:
+            if repo.bare:
+                add_links(repo, index=index)
+  - |
+    def add_worktree(repo, index):
+        for _ in range(2):
+            try:
+                index.add_all()
+            except GitError:
+                add_links(repo, index=index)

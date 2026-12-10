@@ -48,25 +48,14 @@ utils:
           has:
             stopBy: end
             any:
+              - pattern: reduce(partial($STEP, $$$), $$$)
+              - pattern: functools.reduce(partial($STEP, $$$), $$$)
               - pattern: reduce($STEP, $$$)
               - pattern: functools.reduce($STEP, $$$)
               - pattern: accumulate($VALUES, $STEP)
               - pattern: accumulate($VALUES, $STEP, $$$)
               - pattern: itertools.accumulate($VALUES, $STEP)
               - pattern: itertools.accumulate($VALUES, $STEP, $$$)
-  callback:
-    all:
-      - has: { field: name, pattern: $CALLBACK }
-      - inside:
-          kind: module
-          stopBy: end
-          has:
-            stopBy: end
-            any:
-              - kind: keyword_argument
-                has: { field: value, pattern: $CALLBACK }
-              - pattern: partial($CALLBACK, $$$)
-              - pattern: functools.partial($CALLBACK, $$$)
 rule:
   kind: function_definition
   has: { field: parameters, has: { matches: second } }
@@ -74,4 +63,3 @@ rule:
     any:
       - matches: borrowed-signature
       - matches: fold-step
-      - matches: callback

@@ -35,11 +35,6 @@ utils:
           stopBy: end
           kind: identifier
           pattern: $NAME
-  hash-protocol:
-    inside:
-      stopBy: end
-      kind: function_definition
-      has: { field: name, regex: "^__hash__$" }
   comprehended:
     inside:
       stopBy: end
@@ -63,7 +58,3 @@ rule:
     - not: { matches: bound-here }
     - not: { matches: shadowed }
     - not: { matches: comprehended }
-    - not:
-        all:
-          - regex: "^hash$"
-          - matches: hash-protocol

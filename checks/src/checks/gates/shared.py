@@ -147,6 +147,7 @@ def sources_of(
 
 def standard_wanted(
     asked: Policy,
+    *,
     standard: Standard,
     found: Mapping[str, str],
     records: Records,
@@ -188,12 +189,15 @@ def standard_run(
 def policy_judged(
     asked: Policy, *, standard: Standard, kinds: Kinds, found: Mapping[str, str]
 ) -> Result[Outcome, Malformed]:
-    held = staged(kinds, want=partial(standard_wanted, asked, standard, found))
+    held = staged(
+        kinds,
+        want=partial(standard_wanted, asked, standard=standard, found=found),
+    )
     return standard_run(asked, standard=standard, found=found, held=held)
 
 
 def policy_outcome(
-    root: str, asked: Policy, standard: Standard, kinds: Kinds
+    root: str, *, asked: Policy, standard: Standard, kinds: Kinds
 ) -> Result[Outcome, Malformed]:
     found = texts(
         root, paths=policy.paths(asked, exceptions=exceptions_at(root))
@@ -219,7 +223,13 @@ def checked_policy(
     return ruled(
         context,
         check="exceptions",
-        judge=partial(policy_outcome, context.project, asked, standard, kinds),
+        judge=partial(
+            policy_outcome,
+            context.project,
+            asked=asked,
+            standard=standard,
+            kinds=kinds,
+        ),
     )
 
 
@@ -362,7 +372,7 @@ def link_texts(root: str, *, scope: Scope) -> FrozenOrderedDict[str, str]:
 
 
 def owned_key(
-    reads: Callable[[Scope], Sequence[str]], context: Context
+    context: Context, *, reads: Callable[[Scope], Sequence[str]]
 ) -> str | None:
     taken = context.snapshot
     if taken is None:
@@ -382,7 +392,7 @@ def links_key(context: Context) -> str | None:
         return None
     scope = scoped(taken)
     return digest((
-        owned_key(markdown_files, context) or "",
+        owned_key(context, reads=markdown_files) or "",
         *doc_links.findings(scope, texts=link_texts(taken.root, scope=scope)),
     ))
 
@@ -418,7 +428,7 @@ class ScopeJudge(Protocol):
 
 
 def scope_judged(
-    judge: ScopeJudge, root: str, *, scope: Scope
+    judge: ScopeJudge, *, root: str, scope: Scope
 ) -> Result[Outcome, Malformed]:
     return Ok(value=judge(root, scope=scope))
 
@@ -432,7 +442,9 @@ def documented(
     return ruled(
         context,
         check=check,
-        judge=partial(scope_judged, judge, taken.root, scope=scoped(taken)),
+        judge=partial(
+            scope_judged, judge, root=taken.root, scope=scoped(taken)
+        ),
     )
 
 
@@ -846,11 +858,11 @@ def repository_units(
         ),
         "glossary": (
             partial(documented, check="glossary", judge=defined),
-            partial(owned_key, glossary.documents),
+            partial(owned_key, reads=glossary.documents),
         ),
         "markdown": (
             partial(documented, check="markdown", judge=budgeted),
-            partial(owned_key, markdown_files),
+            partial(owned_key, reads=markdown_files),
         ),
         "mode": (executable, mode_key),
         "parts": (covered, parts_key),

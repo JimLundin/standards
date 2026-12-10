@@ -6,6 +6,7 @@ from checks.base.stale import Finding as ExceptionFinding
 from standards_runtime.collections import FrozenList
 lazy from checks.base.values import Outcome
 
+from standards_python.rules.hook_bases import from_own_package
 from standards_python.rules.module_reach import module_reaches
 from standards_python.rules.python_source import (
     Finding,
@@ -35,7 +36,10 @@ def run(
 ) -> Outcome:
     files = FrozenList(sources)
     found = FrozenList((
-        *((match.path, finding(match)) for match in matched),
+        *(
+            (match.path, finding(match))
+            for match in from_own_package(matched, sources=sources)
+        ),
         *module_reaches(sources, standard=standard),
     ))
     evidence = FrozenList(

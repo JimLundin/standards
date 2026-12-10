@@ -249,7 +249,7 @@ def line(suite: Suite) -> str:
     return join(suite.command)
 
 
-def pin(suite: Suite, pins: Pins, found: Match[str]) -> str:
+def pin(found: Match[str], *, suite: Suite, pins: Pins) -> str:
     name = found.group(1)
     if is_pin(name) and name in suite.tools:
         return version_of(pins, pin=name)
@@ -258,7 +258,8 @@ def pin(suite: Suite, pins: Pins, found: Match[str]) -> str:
 
 def argv(suite: Suite, *, pins: Pins) -> FrozenList[str]:
     return FrozenList(
-        PIN.sub(partial(pin, suite, pins), word) for word in suite.command
+        PIN.sub(partial(pin, suite=suite, pins=pins), word)
+        for word in suite.command
     )
 
 

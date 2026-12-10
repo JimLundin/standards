@@ -28,19 +28,29 @@ utils:
         has:
           field: left
           matches: written-in-place
+  function-tail:
+    kind: try_statement
+    nthChild: { position: 1, reverse: true }
+    inside:
+      kind: block
+      inside: { kind: function_definition, field: body }
 rule:
   kind: except_clause
-  has:
-    kind: block
-    any:
-      - not:
-          has:
-            nthChild:
-              position: 1
-              reverse: true
-            any:
-              - kind: return_statement
-              - kind: raise_statement
-      - has:
+  any:
+    - all:
+        - has:
+            kind: block
+            not:
+              has:
+                nthChild:
+                  position: 1
+                  reverse: true
+                any:
+                  - kind: return_statement
+                  - kind: raise_statement
+        - not: { inside: { matches: function-tail } }
+    - has:
+        kind: block
+        has:
           stopBy: end
           matches: branching

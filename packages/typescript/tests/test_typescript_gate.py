@@ -303,7 +303,7 @@ class Node:
 
     def run(self, folder: Path, invocation: Invocation) -> Finished:
         program, *argv = invocation.argv
-        appended(folder / CALLS, f"{' '.join(invocation.argv)}\n")
+        appended(f"{' '.join(invocation.argv)}\n", path=folder / CALLS)
         joined = " ".join(argv)
         if program == "npx":
             return self.npx(invocation.cwd, argv)
@@ -315,7 +315,7 @@ class Node:
         )
         if key == "oxlint":
             linted = invocation.env.get(TSGOLINT_PATH, "")
-            appended(folder / "linted", f"{linted}\n")
+            appended(f"{linted}\n", path=folder / "linted")
         return self.said(key)
 
 

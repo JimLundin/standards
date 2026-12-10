@@ -1,0 +1,39 @@
+id: hook-class
+language: python
+utils:
+  final-decorator:
+    kind: decorator
+    has:
+      any: [{ kind: identifier }, { kind: attribute }]
+      regex: "^(typing[.])?final$"
+  override-method:
+    kind: decorated_definition
+    all:
+      - has:
+          kind: decorator
+          has:
+            any: [{ kind: identifier }, { kind: attribute }]
+            regex: "^(typing[.])?override$"
+      - has:
+          field: definition
+          kind: function_definition
+          not: { has: { field: name, regex: "^__init__$" } }
+  attribute-write:
+    any:
+      - kind: assignment
+      - kind: augmented_assignment
+    has:
+      field: left
+      any:
+        - kind: attribute
+        - has: { kind: attribute, stopBy: end }
+rule:
+  kind: class_definition
+  inside:
+    kind: decorated_definition
+    has: { matches: final-decorator }
+  has:
+    field: body
+    all:
+      - not: { has: { not: { any: [{ matches: override-method }, { kind: comment }] } } }
+      - not: { has: { matches: attribute-write, stopBy: end } }

@@ -4,21 +4,44 @@ severity: error
 message: "@record with `kind: str` + multiple Optional fields - model as distinct types or a Literal discriminator"
 metadata:
   category: banned
+utils:
+  optional-type:
+    kind: type
+    has:
+      any:
+        - kind: generic_type
+          has: { kind: identifier, regex: "^Optional$" }
+        - kind: subscript
+          has: { field: value, regex: "^(typing[.])?Optional$" }
+        - kind: binary_operator
+          has: { field: operator, regex: "^[|]$" }
+          any:
+            - has: { field: left, kind: none }
+            - has: { field: right, kind: none }
+  optional-field:
+    kind: expression_statement
+    has:
+      kind: assignment
+      has: { field: type, matches: optional-type }
+  discriminator:
+    kind: expression_statement
+    has:
+      kind: assignment
+      all:
+        - has: { field: left, regex: "^(kind|type|tag)$" }
+        - has: { field: type, regex: "^str$" }
+        - not: { has: { field: right, regex: "." } }
 rule:
-  any:
-  - pattern: |
-      @record
-      class $C:
-          $K: str
-          $N1: Optional[$$$T1] = $$$D1
-          $N2: Optional[$$$T2] = $$$D2
-  - pattern: |
-      @record
-      class $C:
-          $K: str
-          $N1: Optional[$$$T1] = $$$D1
-          $N2: Optional[$$$T2] = $$$D2
-          $$$REST
-constraints:
-  K:
-    regex: "^(kind|type|tag)$"
+  kind: class_definition
+  inside:
+    kind: decorated_definition
+    has:
+      kind: decorator
+      regex: "^@record$"
+  has:
+    field: body
+    all:
+      - has: { matches: discriminator }
+      - has:
+          matches: optional-field
+          follows: { matches: optional-field, stopBy: end }

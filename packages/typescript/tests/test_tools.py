@@ -29,7 +29,7 @@ def pins_checked(language: Language) -> FrozenList[str]:
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
     versions = PINS
-    declared = typescript.tools("home", FIXTURE)
+    declared = typescript.tools("home", project=FIXTURE)
     assert all(tool.pin in versions for tool in declared)
     assert all(tool.version and tool.install for tool in declared)
 
@@ -55,7 +55,7 @@ def required_version(invocation: Invocation) -> Finished:
 def probed(project: Path, pin: str) -> str:
     probes = FrozenList(
         tool
-        for tool in typescript.tools(STANDARDS.as_posix(), str(project))
+        for tool in typescript.tools(STANDARDS.as_posix(), project=str(project))
         if tool.pin == pin
     )
     shell = gates.shell(project, tools=gates.faked(required_version))
@@ -82,7 +82,7 @@ def test_the_run_checks_the_pins_of_every_tool() -> None:
 
 def test_the_gate_names_the_command_that_installs_each_tool() -> None:
     assert FrozenList(
-        tool.install for tool in typescript.tools("/s", FIXTURE)
+        tool.install for tool in typescript.tools("/s", project=FIXTURE)
     ) == (
         "nvm install {}, or another way to put Node {} on PATH",
         "npm install -D vitest@{} @vitest/coverage-v8@{}",
@@ -99,7 +99,7 @@ def test_the_gate_probes_each_tool_for_its_version() -> None:
     bridge = "require('./node_modules/@effect/vitest/package.json')"
     stryker = "require('./node_modules/@stryker-mutator/core/package.json')"
     assert FrozenList(
-        tool.version for tool in typescript.tools("/s", FIXTURE)
+        tool.version for tool in typescript.tools("/s", project=FIXTURE)
     ) == (
         ("node", "--version"),
         ("node", "-p", f"{vitest}.version"),

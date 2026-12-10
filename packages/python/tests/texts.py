@@ -136,5 +136,7 @@ def ruff_run(files: str, report: str, cwd: str) -> python_tool_config.RuffRun:
 
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
     standard = python_gate.STANDARD_POLICY
-    held = python_gate.staged(partial(standard_wanted, asked, standard, texts))
+    held = python_gate.staged(
+        partial(standard_wanted, asked, standard=standard, found=texts)
+    )
     return ok(standard_run(asked, standard=standard, found=texts, held=held))

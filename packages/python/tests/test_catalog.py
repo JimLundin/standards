@@ -24,7 +24,7 @@ RULES: Final = (RuleKey(rule_id="bare-except"),)
 def test_a_python_rule_is_known_by_its_code_or_its_rule_rule(
     rule: str, *, expected: bool
 ) -> None:
-    assert python_rule_is_known(rule, RULES) is expected
+    assert python_rule_is_known(rule, defined=RULES) is expected
 
 
 @pytest.mark.parametrize(

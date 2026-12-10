@@ -7,6 +7,24 @@ valid:
     @record
     class Circle:
         radius: float
+  - |
+    from standards_runtime.records import record
+
+
+    @record
+    class Shape:
+        kind: str
+        radius: float | None = None
+        side: float = 0.0
+  - |
+    from standards_runtime.records import record
+
+
+    @record
+    class Shape:
+        name: str
+        radius: float | None = None
+        side: float | None = None
 invalid:
   - |
     from typing import Optional
@@ -18,4 +36,25 @@ invalid:
     class Shape:
         kind: str
         radius: Optional[float] = None
+        side: Optional[float] = None
+  - |
+    from standards_runtime.records import record
+
+
+    @record
+    class Shape:
+        kind: str
+        radius: float | None = None
+        side: None | float = None
+  - |
+    from typing import Optional
+
+    from standards_runtime.records import record
+
+
+    @record
+    class Shape:
+        kind: str
+        name: str
+        radius: float | None
         side: Optional[float] = None

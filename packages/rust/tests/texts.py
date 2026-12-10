@@ -77,7 +77,9 @@ def cargo_known(text: str) -> Records:
 
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
     standard = rust_gate.STANDARD_POLICY
-    held = staged(partial(standard_wanted, asked, standard, texts))
+    held = staged(
+        partial(standard_wanted, asked, standard=standard, found=texts)
+    )
     return ok(standard_run(asked, standard=standard, found=texts, held=held))
 
 

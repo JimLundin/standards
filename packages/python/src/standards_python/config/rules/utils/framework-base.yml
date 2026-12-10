@@ -1,0 +1,18 @@
+id: framework-base
+language: python
+utils:
+  value-base:
+    regex: "(^|[.])(object|type|bool|int|float|complex|str|bytes|bytearray|memoryview|array|list|tuple|dict|set|frozenset|range|slice|deque|defaultdict|OrderedDict|Counter|ChainMap|UserDict|UserList|UserString|Queue|SimpleQueue|LifoQueue|PriorityQueue|WeakSet|WeakKeyDictionary|WeakValueDictionary|SimpleNamespace|MappingProxyType|FrozenList|FrozenOrderedDict|FrozenOrderedSet|FrozenDict|FrozenSet)$"
+rule:
+  any: [{ kind: identifier }, { kind: attribute }]
+  pattern: $BASE
+  not:
+    any:
+      - matches: value-base
+      - inside:
+          kind: module
+          stopBy: end
+          has:
+            kind: class_definition
+            stopBy: end
+            has: { field: name, pattern: $BASE }

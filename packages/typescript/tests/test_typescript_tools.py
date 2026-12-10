@@ -59,7 +59,7 @@ class Npm:
 
     def run(self, record: Path, invocation: Invocation) -> Finished:
         _, *argv = invocation.argv
-        appended(record, f"{' '.join(argv)}\n")
+        appended(f"{' '.join(argv)}\n", path=record)
         _, _, prefix, *_ = argv
         for folder in (Path(prefix), *filter(None, (self.raced,))):
             (folder / "node_modules").mkdir(parents=True, exist_ok=True)

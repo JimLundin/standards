@@ -270,7 +270,7 @@ def add_worktree(repo: Repository, *, index: pygit2.Index) -> None:
         index.add_all()
     except pygit2.GitError:
         add_links(repo, index=index)
-        return index.add_all()
+        index.add_all()
 
 
 def prefix_of(root: str, *, directory: str) -> str:

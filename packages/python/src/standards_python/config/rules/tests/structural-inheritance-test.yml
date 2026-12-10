@@ -195,3 +195,21 @@ invalid:
 
     class ExporterMeta(ABCMeta):
         pass
+  - |
+    import array
+    from typing import final, override
+
+    @final
+    class Samples(array.array):
+        @override
+        def __repr__(self) -> str:
+            return "samples"
+  - |
+    from queue import Queue
+    from typing import final, override
+
+    @final
+    class Jobs(Queue):
+        @override
+        def _put(self, item) -> None:
+            super()._put(item)

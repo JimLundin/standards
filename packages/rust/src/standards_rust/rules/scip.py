@@ -1,8 +1,8 @@
 from itertools import dropwhile
 from re import Match
 from re import compile as regex
-from typing import Final, assert_never, final
-lazy from collections.abc import Callable, Iterator, Sequence
+from typing import Final, Protocol, assert_never, final
+lazy from collections.abc import Iterator, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
@@ -75,7 +75,12 @@ class MalformedIndex:
 
 
 type Parsed[T] = Result[T, MalformedIndex]
-type Reader[T] = Callable[[bytes, int], Parsed[tuple[T, int]]]
+
+
+class Reader[T](Protocol):
+    @staticmethod
+    def __call__(data: bytes, /, *, start: int) -> Parsed[tuple[T, int]]: ...
+
 
 VARINT_END: Final = MalformedIndex(problem="ends inside a varint")
 FIELD_END: Final = MalformedIndex(problem="ends inside a field")
@@ -138,9 +143,9 @@ def spanned(
     return Ok(value=(found, at + size))
 
 
-def field_at(data: bytes, at: int) -> Parsed[tuple[Field, int]]:
+def field_at(data: bytes, *, start: int) -> Parsed[tuple[Field, int]]:
     return bound(
-        varint(data, start=at), then=lambda step: keyed(data, step=step)
+        varint(data, start=start), then=lambda step: keyed(data, step=step)
     )
 
 
@@ -149,16 +154,12 @@ def keyed(data: bytes, *, step: tuple[int, int]) -> Parsed[tuple[Field, int]]:
     return payload(data, number=key >> 3, wire=key & 7, at=at)
 
 
-def varint_at(data: bytes, at: int) -> Parsed[tuple[int, int]]:
-    return varint(data, start=at)
-
-
 def steps[T](data: bytes, *, read: Reader[T]) -> Iterator[Parsed[T]]:
     at = 0
     for _ in data:
         if at >= len(data):
             return
-        match step := read(data, at):
+        match step := read(data, start=at):
             case Ok(value=(found, at)):
                 yield Ok(value=found)
             case Err():
@@ -175,9 +176,7 @@ def fields(data: bytes) -> Parsed[FrozenList[Field]]:
 def positions(found: Field) -> Parsed[FrozenList[int]]:
     if found.wire == VARINT:
         return Ok(value=FrozenList((found.value,)))
-    return mapped(
-        collected(steps(found.data, read=varint_at)), change=FrozenList
-    )
+    return mapped(collected(steps(found.data, read=varint)), change=FrozenList)
 
 
 def occurrence_of(found: Sequence[Field]) -> Parsed[Occurrence]:

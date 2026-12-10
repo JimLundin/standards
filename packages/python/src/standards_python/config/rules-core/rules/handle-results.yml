@@ -9,4 +9,8 @@ rule:
   kind: assignment
   all:
     - has: { field: left, kind: identifier, regex: "^_$" }
-    - has: { field: right, kind: call }
+    - has:
+        field: right
+        any:
+          - kind: call
+          - { kind: await, has: { kind: call } }

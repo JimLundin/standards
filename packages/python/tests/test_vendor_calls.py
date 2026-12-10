@@ -48,7 +48,6 @@ def guarded(body: str) -> str:
     "body",
     FrozenList((
         "return vendor.read()",
-        "try:\n        return vendor.read()\n    except ValueError:\n        log()",
         "try:\n        return vendor.read()\n    finally:\n        cleanup()",
         "try:\n        work()\n    except vendor.ReadError:\n        return vendor.read()",
         (
@@ -61,15 +60,14 @@ def guarded(body: str) -> str:
         ),
     )),
 )
-def test_a_vendor_call_outside_a_concluding_handler_is_reported(
-    body: str,
-) -> None:
+def test_a_vendor_call_outside_a_handled_try_is_reported(body: str) -> None:
     assert reported(guarded(body))
 
 
 @pytest.mark.parametrize(
     "body",
     FrozenList((
+        "try:\n        return vendor.read()\n    except ValueError:\n        log()",
         (
             "try:\n        return vendor.read()\n    except vendor.ReadError:"
             "\n        return 0"
@@ -84,7 +82,7 @@ def test_a_vendor_call_outside_a_concluding_handler_is_reported(
         ),
     )),
 )
-def test_a_vendor_call_inside_a_concluding_handler_passes(body: str) -> None:
+def test_a_vendor_call_inside_a_handled_try_passes(body: str) -> None:
     assert not reported(guarded(body))
 
 

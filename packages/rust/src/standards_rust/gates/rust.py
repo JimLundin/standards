@@ -651,7 +651,11 @@ def cored(
         context,
         check="core",
         judge=partial(
-            core_outcome, context, messages, tracked, completed=not status
+            core_outcome,
+            context,
+            messages=messages,
+            tracked=tracked,
+            completed=not status,
         ),
     )
     return outcome_of(
@@ -664,7 +668,7 @@ def cored(
 
 
 def core_outcome(
-    context: Context, messages: Path, tracked: Sequence[str], *, completed: bool
+    context: Context, *, messages: Path, tracked: Sequence[str], completed: bool
 ) -> Result[Outcome, Malformed]:
     root = context.project
     metadata = metadata_of(context)
@@ -696,7 +700,7 @@ def core_outcome(
 
 
 def api_of(
-    context: Context, built: Sequence[str], *, completed: bool
+    context: Context, *, built: Sequence[str], completed: bool
 ) -> Result[Outcome, Malformed]:
     root = context.project
     metadata = metadata_of(context)
@@ -770,7 +774,7 @@ def apis(
     checked = ruled(
         context,
         check="api",
-        judge=partial(api_of, context, built, completed=completed),
+        judge=partial(api_of, context, built=built, completed=completed),
     )
     return api_outcome(
         context,
@@ -848,7 +852,9 @@ def listed_flaky(
         ):
             return Verdict(status="failed")
     return ruled(
-        context, check=check, judge=partial(flaked, context, junit, reports)
+        context,
+        check=check,
+        judge=partial(flaked, context, junit=junit, reports=reports),
     )
 
 
@@ -863,7 +869,7 @@ def flaky_checked(
 
 
 def flaked(
-    context: Context, junit: Path, reports: Sequence[tuple[str, Path]]
+    context: Context, *, junit: Path, reports: Sequence[tuple[str, Path]]
 ) -> Result[Outcome, Malformed]:
     root = context.project
     listings = FrozenOrderedDict(
@@ -1031,7 +1037,7 @@ def mutation_options(context: Context) -> FrozenList[str]:
 
 
 def mutation_outcome(
-    context: Context, report: Path, eligible: Path
+    context: Context, *, report: Path, eligible: Path
 ) -> Result[Outcome, Malformed]:
     root = context.project
     return mutation_run(
@@ -1100,7 +1106,9 @@ def mutants_run(
     checked = ruled(
         context,
         check="mutation",
-        judge=partial(mutation_outcome, context, report, eligible),
+        judge=partial(
+            mutation_outcome, context, report=report, eligible=eligible
+        ),
     )
     return outcome_of(
         context,
@@ -1211,9 +1219,9 @@ def scip_index(context: Context) -> FrozenList[scip.Document] | Malformed:
 
 def public_of(
     context: Context,
+    *,
     metadata: CargoMetadata,
     built: Sequence[str],
-    *,
     completed: bool,
 ) -> Result[Outcome, Malformed]:
     root = context.project
@@ -1291,8 +1299,8 @@ def unused_public_items(context: Context, **_: Unpack[Selected]) -> Verdict:
         judge=partial(
             public_of,
             context,
-            metadata,
-            built,
+            metadata=metadata,
+            built=built,
             completed=len(built) == len(libraries),
         ),
     )

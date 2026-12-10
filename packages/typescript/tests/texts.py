@@ -160,5 +160,7 @@ def stale_knip(
 
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
     standard = typescript_gate.STANDARD_POLICY
-    held = staged(partial(standard_wanted, asked, standard, texts))
+    held = staged(
+        partial(standard_wanted, asked, standard=standard, found=texts)
+    )
     return ok(standard_run(asked, standard=standard, found=texts, held=held))

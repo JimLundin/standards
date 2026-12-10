@@ -72,6 +72,27 @@ valid:
     def render(doc: str, minify: bool) -> str: ...
   - |
     join = lambda left, right: left + right
+  - |
+    from functools import partial
+
+
+    def judged(context: object, *, scope: str) -> str:
+        return scope
+
+
+    def run(context: object) -> object:
+        return partial(judged, context, scope="all")
+  - |
+    from collections.abc import Sequence
+    from functools import partial, reduce
+
+
+    def _added(carried: int, row: int, *, scale: int) -> int:
+        return carried + row * scale
+
+
+    def totalled(rows: Sequence[int]) -> int:
+        return reduce(partial(_added, scale=2), rows, 0)
 invalid:
   - |
     Document = str
@@ -102,3 +123,20 @@ invalid:
   - |
     def spanned(start: int, /, stop: int) -> int:
         return stop - start
+  - |
+    from functools import partial
+
+
+    def judged(context: object, scope: str) -> str:
+        return scope
+
+
+    def run(context: object) -> object:
+        return partial(judged, context)
+  - |
+    def judged(context: object, scope: str) -> str:
+        return scope
+
+
+    def run(scopes: list[str]) -> object:
+        return Runner(judge=judged)
