@@ -111,6 +111,8 @@ from standards_rust.rules.policy import suppressions
 from standards_rust.rules.public_items import (
     PUBLIC_DOCUMENT,
     PublicDocument,
+    PublicItem,
+    UnreadDocument,
     public_wanted,
     read_public,
 )
@@ -1210,6 +1212,26 @@ def scip_index(
             assert_never(parsed)
 
 
+def rooted_libraries(
+    found: Sequence[tuple[str, FrozenList[PublicItem] | UnreadDocument]],
+    *,
+    roots: Mapping[str, str],
+) -> Result[FrozenList[unused_public.Library], Malformed]:
+    if unrooted := FrozenList(name for name, _ in found if name not in roots):
+        return Err(
+            error=Malformed(
+                message=f"cargo metadata gives no source root for {', '.join(unrooted)}"
+            )
+        )
+    return Ok(
+        value=FrozenList(
+            unused_public.Library(package=name, root=root, items=items)
+            for name, items in found
+            if (root := roots.get(name)) is not None
+        )
+    )
+
+
 def public_of(
     context: Context,
     *,
@@ -1246,15 +1268,10 @@ def public_of(
     match rooted := package_roots(metadata):
         case Err(error=incomplete):
             return Err(error=Malformed(message=incomplete.message))
-        case Ok(value=roots) if unrooted := FrozenList(
-            name for name, _ in libraries.value if name not in roots
-        ):
-            return Err(
-                error=Malformed(
-                    message=f"cargo metadata gives no source root for {', '.join(unrooted)}"
-                )
-            )
         case Ok(value=roots):
+            placed = rooted_libraries(libraries.value, roots=roots)
+            if isinstance(placed, Err):
+                return placed
             return Ok(
                 value=unused_public.run(
                     unused_public.workspace(
@@ -1265,12 +1282,7 @@ def public_of(
                             paths=(document.path for document in index.value),
                         ),
                     ),
-                    libraries=FrozenList(
-                        unused_public.Library(
-                            package=name, root=roots[name], items=items
-                        )
-                        for name, items in libraries.value
-                    ),
+                    libraries=placed.value,
                     exceptions=exceptions_at(root),
                     completed=completed,
                 )

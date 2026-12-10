@@ -76,14 +76,16 @@ def portable(text: str, *, places: Mapping[str, str]) -> str:
 def output_of(
     name: str, *, text: str, statuses: Mapping[str, int]
 ) -> Result[tuple[str, Output], Malformed]:
-    if name not in statuses:
-        fix = "print it to stdout or name it in the arguments of the command that writes it"
-        return Err(
-            error=Malformed(
-                message=f"{name}: no command the gate ran wrote it, so its status is unknown; fix: {fix}"
+    match statuses.get(name):
+        case None:
+            fix = "print it to stdout or name it in the arguments of the command that writes it"
+            return Err(
+                error=Malformed(
+                    message=f"{name}: no command the gate ran wrote it, so its status is unknown; fix: {fix}"
+                )
             )
-        )
-    return Ok(value=(name, Output(status=statuses[name], text=text)))
+        case status:
+            return Ok(value=(name, Output(status=status, text=text)))
 
 
 def recording_of(

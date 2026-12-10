@@ -571,8 +571,9 @@ def test_an_adopter_cannot_declare_itself_the_companion(root: Path) -> None:
         root,
         files=FrozenOrderedDict({
             "src/a.py": "x = {1}\n",
-            "pyproject.toml": '[project]\nname = "app"\n'
-            "[tool.standards]\ncompanion = true\n",
+            "pyproject.toml": (
+                '[project]\nname = "app"\n[tool.standards]\ncompanion = true\n'
+            ),
         }),
     )
     (found,) = ran(context(root), "immutability").findings

@@ -1,6 +1,5 @@
-from annotationlib import Format
-from dataclasses import asdict
-from typing import Final, Literal, TypeIs, final, get_args
+from dataclasses import fields
+from typing import Final, Literal, TypeIs, final
 
 from standards_runtime.collections import FrozenOrderedDict, FrozenOrderedSet
 from standards_runtime.records import record
@@ -38,14 +37,6 @@ type PinName = Literal[
     "SHELLCHECK",
 ]
 
-PIN_NAMES: Final[FrozenOrderedSet[PinName]] = FrozenOrderedSet(
-    get_args(PinName.evaluate_value(Format.VALUE))
-)
-
-
-def is_pin(name: str) -> TypeIs[PinName]:
-    return name in PIN_NAMES
-
 
 @final
 @closed_record
@@ -81,8 +72,45 @@ class Pins:
     SHELLCHECK: str
 
     def versions(self) -> FrozenOrderedDict[PinName, str]:
-        found = asdict(self)
-        return FrozenOrderedDict({pin: found[pin] for pin in PIN_NAMES})
+        return FrozenOrderedDict[PinName, str]({
+            "UV": self.UV,
+            "PYTHON": self.PYTHON,
+            "NODE": self.NODE,
+            "RUST": self.RUST,
+            "NEXTEST": self.NEXTEST,
+            "SCCACHE": self.SCCACHE,
+            "DX": self.DX,
+            "CARGO_MUTANTS": self.CARGO_MUTANTS,
+            "CARGO_MACHETE": self.CARGO_MACHETE,
+            "SCC": self.SCC,
+            "RUFF": self.RUFF,
+            "BASEDPYRIGHT": self.BASEDPYRIGHT,
+            "VULTURE": self.VULTURE,
+            "IMPORT_LINTER": self.IMPORT_LINTER,
+            "AST_GREP": self.AST_GREP,
+            "OXLINT": self.OXLINT,
+            "OXFMT": self.OXFMT,
+            "OXLINT_TSGOLINT": self.OXLINT_TSGOLINT,
+            "CLOUDFLARE_OXLINT_CONFIG": self.CLOUDFLARE_OXLINT_CONFIG,
+            "TYPESCRIPT": self.TYPESCRIPT,
+            "EFFECT_TSGO": self.EFFECT_TSGO,
+            "KNIP": self.KNIP,
+            "STRYKER": self.STRYKER,
+            "VITEST": self.VITEST,
+            "EFFECT": self.EFFECT,
+            "JSCPD": self.JSCPD,
+            "ACTIONLINT": self.ACTIONLINT,
+            "SHELLCHECK": self.SHELLCHECK,
+        })
 
     def version(self, pin: PinName) -> str:
-        return self.versions()[pin]
+        return next(
+            version for name, version in self.versions().items() if name == pin
+        )
+
+
+PIN_NAMES: Final = FrozenOrderedSet(field.name for field in fields(Pins))
+
+
+def is_pin(name: str) -> TypeIs[PinName]:
+    return name in PIN_NAMES

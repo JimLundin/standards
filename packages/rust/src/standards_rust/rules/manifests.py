@@ -236,8 +236,8 @@ def dependency_paths(
     inherited = not isinstance(spec, str) and spec.get("workspace", False)
     if not inherited:
         yield from located(folder, spec=spec)
-    elif name in shared:
-        yield from located(root, spec=shared[name])
+    elif (workspace_spec := shared.get(name)) is not None:
+        yield from located(root, spec=workspace_spec)
 
 
 def dependencies(

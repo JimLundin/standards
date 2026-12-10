@@ -65,8 +65,17 @@ CORE: Final = namespace("vulture.core")
 NOQA: Final = namespace("vulture.noqa")
 
 
-IGNORED: Final = CORE["_ignore_variable"]
-VULTURE: Final = CORE["Vulture"]
+def hook(name: str) -> object:
+    match CORE.get(name):
+        case None:
+            message = f"vulture.core has no {name}"
+            raise ImportError(message)
+        case found:
+            return found
+
+
+IGNORED: Final = hook("_ignore_variable")
+VULTURE: Final = hook("Vulture")
 ARGUMENT_CONFIDENCE: Final = 100
 
 

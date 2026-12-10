@@ -1,9 +1,14 @@
+from functools import partial
 from itertools import groupby, takewhile
 from re import compile as regex
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 
 from checks.base.exceptions import COMMENT, Issue
 lazy from checks.base.comments import Comment, Source
@@ -41,6 +46,14 @@ def is_whole_line(comment: Comment, *, line: str) -> bool:
     return line.strip() == first
 
 
+def whole_line(comment: Comment, *, numbered: Mapping[int, str]) -> bool:
+    match numbered.get(comment.line):
+        case None:
+            return False
+        case line:
+            return is_whole_line(comment, line=line)
+
+
 def licence(text: str, *, found: Sequence[Comment]) -> FrozenList[Comment]:
     lines = FrozenList(text.splitlines())
     if not found:
@@ -48,13 +61,9 @@ def licence(text: str, *, found: Sequence[Comment]) -> FrozenList[Comment]:
     first = next(blocks(found))
     if not opens_file(lines, block=first):
         return FrozenList()
+    numbered = FrozenOrderedDict(enumerate(lines, 1))
     header = FrozenList(
-        takewhile(
-            lambda comment: is_whole_line(
-                comment, line=lines[comment.line - 1]
-            ),
-            first,
-        )
+        takewhile(partial(whole_line, numbered=numbered), first)
     )
     named = any(LICENCE.search(comment.text) for comment in header)
     return header if named else FrozenList()
