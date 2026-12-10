@@ -1,0 +1,6 @@
+id: in-foreign-block
+language: rust
+rule:
+  inside:
+    kind: declaration_list
+    inside: { kind: foreign_mod_item }

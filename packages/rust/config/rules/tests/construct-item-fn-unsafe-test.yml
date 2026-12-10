@@ -1,0 +1,7 @@
+id: construct-item-fn-unsafe
+valid:
+  - "const fn code(mode: Mode) -> Code { Code::new(mode) }"
+  - "async fn fetch(url: Url) -> Body { get(url).await }"
+invalid:
+  - "const unsafe fn unsafe_function(value: u8) -> u8 { value }"
+  - "pub unsafe fn raw(value: u8) -> u8 { value }"

@@ -18,4 +18,4 @@ rule:
           stopBy: end
           has:
             field: parameters
-            has: { kind: self_parameter, regex: ^&\s*('\w+\s+)?mut\b }
+            has: { kind: self_parameter, regex: '^&\s*(''\w+\s+)?mut\b' }

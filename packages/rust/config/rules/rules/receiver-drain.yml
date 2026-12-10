@@ -11,7 +11,7 @@ utils:
     inside:
       kind: source_file
       stopBy: end
-      has: { kind: mod_item, stopBy: end, has: { field: name, regex: ^(r#)?std$ } }
+      has: { kind: mod_item, stopBy: end, has: { field: name, regex: '^(r#)?std$' } }
   drain:
     regex: ^\(*\s*(::)?((r#)?std::)?(r#)?iter::(r#)?from_fn\s*\)*\(\(*\s*(move\s+)?\|\|\s*\(*\s*[\w#]+(\.[\w#]+)*\.try_recv\(\)\.ok\(\)\s*\)*\s*\)$
     inside:

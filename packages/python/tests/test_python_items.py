@@ -1,0 +1,27 @@
+from typing import Final
+lazy from pathlib import Path
+
+from standards_testkit.gates import unnamed
+from standards_testkit.helpers import entry
+
+TESTS: Final = """\
+import pytest
+
+
+class TestSizes:
+    @pytest.mark.parametrize("size", list(map(int, "12")))
+    def test_size(self, size: int) -> None:
+        assert size
+"""
+NAMED: Final = (
+    entry("tests/test_sizes.py", "list-map-filter")
+    + 'names = ["TestSizes.test_size"]\n'
+)
+
+
+def test_a_decorator_s_finding_is_named_by_the_function_it_decorates(
+    tmp_path: Path,
+) -> None:
+    files = {"tests/test_sizes.py": TESTS, "exceptions.toml": NAMED}
+    rules = ("list-map-filter",)
+    assert unnamed("python", tmp_path / "project", files, rules) == ()

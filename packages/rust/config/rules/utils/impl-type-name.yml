@@ -1,0 +1,13 @@
+id: impl-type-name
+language: rust
+rule:
+  kind: type_identifier
+  any:
+    - inside: { kind: impl_item, field: type }
+    - inside: { kind: generic_type, field: type, inside: { kind: impl_item, field: type } }
+    - inside:
+        kind: scoped_type_identifier
+        field: name
+        any:
+          - inside: { kind: impl_item, field: type }
+          - inside: { kind: generic_type, field: type, inside: { kind: impl_item, field: type } }

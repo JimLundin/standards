@@ -1,0 +1,7 @@
+id: construct-item-type
+valid:
+  - "struct Ports(Vec<u16>);"
+  - "impl Iterator for Ports { type Item = u16; fn next(&mut self) -> Option<u16> { self.inner.next() } }"
+invalid:
+  - "type Ports = Vec<u16>;"
+  - "pub type Result<T> = std::result::Result<T, Error>;"

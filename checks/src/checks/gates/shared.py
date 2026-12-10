@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial, wraps
 from hashlib import sha256 as hash_sha256
 from pathlib import Path, PurePosixPath
@@ -537,6 +537,7 @@ def logged_text(path: str) -> str:
 class Scan:
     config: str
     files: FrozenList[str]
+    names_items: bool
 
 
 type Scans = Callable[[Context], Sequence[Scan]]
@@ -563,8 +564,10 @@ def ast_grep_cli(context: Context) -> FrozenList[str]:
     ))
 
 
-def scan_report(context: Context, number: int, scan: Scan) -> str:
-    output = Path(context.logs, f"ast-grep-{number}.jsonl")
+def scan_report(
+    context: Context, report_suffix: str, scan: Scan, selected: Sequence[str]
+) -> str:
+    output = Path(context.logs, f"ast-grep-{report_suffix}.jsonl")
     status = captured(
         context,
         (
@@ -572,6 +575,7 @@ def scan_report(context: Context, number: int, scan: Scan) -> str:
             "scan",
             "--config",
             scan.config,
+            *selected,
             "--json=stream",
             "--include-metadata",
             "--",
@@ -586,8 +590,22 @@ def scan_report(context: Context, number: int, scan: Scan) -> str:
 
 def ast_grep_report(context: Context, scans: Sequence[Scan]) -> str:
     return "".join(
-        scan_report(context, number, scan)
+        scan_report(context, str(number), scan, ast_grep.WITHOUT_ITEMS)
         for number, scan in enumerate(scans)
+        if scan.files
+    )
+
+
+def item_report(context: Context, scans: Sequence[Scan]) -> str:
+    exceptions = exceptions_at(context.project)
+    named = FrozenList(
+        replace(scan, files=ast_grep.named_files(scan.files, exceptions))
+        for scan in scans
+        if scan.names_items
+    )
+    return "".join(
+        scan_report(context, f"items-{number}", scan, ast_grep.ONLY_ITEMS)
+        for number, scan in enumerate(named)
         if scan.files
     )
 
@@ -596,14 +614,16 @@ def ast_grep_report(context: Context, scans: Sequence[Scan]) -> str:
 def scanned(scans: Scans, context: Context, _: Sequence[str]) -> Verdict:
     found = scans(context)
     report = ast_grep_report(context, found)
+    files = FrozenList(path for scan in found for path in scan.files)
     judged = ast_grep.Scanned(
         report,
-        FrozenList(path for scan in found for path in scan.files),
+        files,
         FrozenOrderedSet(
             rule.stem
             for scan in found
             for rule in Path(scan.config).parent.glob("rules/*.yml")
         ),
+        item_report(context, found),
     )
     return ruled(
         context,
@@ -611,7 +631,7 @@ def scanned(scans: Scans, context: Context, _: Sequence[str]) -> Verdict:
         lambda: ast_grep.run(
             judged,
             exceptions_at(context.project),
-            known(KINDS, ast_grep.wanted(report)),
+            known(KINDS, ast_grep.wanted(report, judged.items)),
         ),
     )
 

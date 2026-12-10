@@ -1,0 +1,5 @@
+id: construct-expr-continue
+valid:
+  - "fn bind(sockets: &Sockets, first: u16, last: u16) { for port in RangeInclusive::new(first, last) { sockets.bind(port); } }"
+invalid:
+  - "fn bind(sockets: &Sockets, ports: Vec<u16>) { for port in ports { if port == 0 { continue; } sockets.bind(port); } }"

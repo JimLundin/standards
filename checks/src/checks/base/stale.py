@@ -26,7 +26,9 @@ class Finding:
 
 def unmatched(entry: ExceptionEntry, found: Sequence[Finding]) -> Iterator[str]:
     covered = FrozenList(
-        finding for finding in found if entry.covers(finding.rule, finding.path)
+        finding
+        for finding in found
+        if entry.covers(finding.rule, finding.path, finding.name)
     )
     if entry.names:
         names = FrozenOrderedSet(finding.name for finding in covered)

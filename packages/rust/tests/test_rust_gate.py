@@ -13,9 +13,10 @@ from checks.cli import languages, package_of
 from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.process import SUBPROCESSES, run
-from ordered.types import FrozenList, FrozenOrderedDict
+from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from standards_testkit.gates import CALLS, PINS, calls, context, faked, log
 from standards_testkit.helpers import STANDARDS, entry
+from standards_testkit.planned import config_keys
 from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Unit
 
@@ -505,7 +506,7 @@ def test_lints_come_from_the_fragment_unless_the_manifest_declares_them(
 ) -> None:
     given = context(root)
     found = lints(given)
-    assert found[:8] == (
+    assert found[:10] == (
         "-D",
         "warnings",
         "-D",
@@ -513,13 +514,15 @@ def test_lints_come_from_the_fragment_unless_the_manifest_declares_them(
         "-D",
         "unreachable_pub",
         "-D",
+        "unused_results",
+        "-D",
         "clippy::all",
     )
     assert found[-4:] == (
         "-A",
-        "clippy::missing_errors_doc",
-        "-A",
         "clippy::missing_panics_doc",
+        "-A",
+        "clippy::must_use_candidate",
     )
     assert len(found) % 2 == 0
     write(root, {"Cargo.toml": "[workspace.lints.clippy]\nall = 'deny'\n"})
@@ -1197,7 +1200,6 @@ categories = ["development-tools"]
 publish = false
 """
 RUST_LIBRARY: Final = """\
-#[must_use]
 pub const fn answer() -> i32 {
     7
 }
@@ -1390,25 +1392,90 @@ def test_unused_public_reports_the_planted_items_of_a_real_workspace(
 def test_rules_reports_each_match_with_its_rules_note(cargo: Cargo) -> None:
     match = {
         "file": "core/src/lib.rs",
-        "range": {"start": {"line": 0, "column": 0}},
+        "range": {
+            "start": {"line": 0, "column": 0},
+            "end": {"line": 0, "column": 5},
+        },
         "ruleId": "pub-field-private-struct",
         "message": "reaches no further",
         "note": "drop the `pub`",
     }
     probed = replace(cargo, probe=1, probed=f"{dumps(match)}\n")
     verdict = probed.ran("rules")
-    assert verdict.findings == (
-        Finding(
-            "pub-field-private-struct",
-            "reaches no further; fix: drop the `pub`",
-            "core/src/lib.rs",
-            1,
-        ),
+    reported = Finding(
+        "pub-field-private-struct",
+        "reaches no further; fix: drop the `pub`",
+        "core/src/lib.rs",
+        1,
     )
-    (call,) = probed.called("uvx")
+    assert FrozenOrderedSet(verdict.findings) == FrozenOrderedSet((reported,))
+    every, core = probed.called("uvx")
     config = STANDARDS / "packages/rust/config/rules/sgconfig.yml"
-    assert f"--config {config.as_posix()} " in call
-    assert call.endswith("-- app/src/main.rs core/src/lib.rs")
+    assert f"--config {config.as_posix()} " in every
+    assert every.endswith("-- app/src/main.rs core/src/lib.rs")
+    core_config = STANDARDS / "packages/rust/config/rules-core/sgconfig.yml"
+    assert f"--config {core_config.as_posix()} " in core
+    assert core.endswith("-- core/src/lib.rs")
+
+
+ASYNC_FORMS: Final = (
+    "pub async fn load(key: u8) -> u8 {\n"
+    "    let pending = async move { key };\n"
+    "    let task = async |seed: u8| seed;\n"
+    "    pending.await + task(key).await\n"
+    "}\n"
+)
+
+
+def test_the_core_rules_report_async_in_a_core_file_only(root: Path) -> None:
+    write(
+        root, {"core/src/lib.rs": ASYNC_FORMS, "app/src/main.rs": ASYNC_FORMS}
+    )
+    verdict = ran(real(root), "rules")
+    assert [
+        (found.path, found.line)
+        for found in verdict.findings
+        if found.rule == "core-no-async"
+    ] == [
+        ("core/src/lib.rs", 1),
+        ("core/src/lib.rs", 2),
+        ("core/src/lib.rs", 3),
+        ("core/src/lib.rs", 4),
+        ("core/src/lib.rs", 4),
+    ]
+
+
+def rules_key(given: Context) -> str:
+    return required(config_keys(LANGUAGE, given, {}), "rules .")
+
+
+def core_async(given: Context) -> FrozenList[str | None]:
+    return FrozenList(
+        found.path
+        for found in ran(given, "rules").findings
+        if found.rule == "core-no-async"
+    )
+
+
+def test_a_crate_moved_from_shell_to_core_is_scanned_as_core(
+    root: Path,
+) -> None:
+    write(root, {"core/src/lib.rs": "pub async fn load() {}\n"})
+    manifests(root, layered="core")
+    shelled = real(root)
+    assert core_async(shelled) == ()
+    manifests(root)
+    cored = real(root)
+    assert rules_key(cored) != rules_key(shelled)
+    assert core_async(cored) == ("core/src/lib.rs",)
+
+
+def test_rules_fails_naming_a_manifest_it_cannot_read(cargo: Cargo) -> None:
+    write(cargo.root, {"Cargo.toml": "[workspace\n"})
+    verdict = cargo.ran("rules")
+    assert verdict.status == "failed"
+    assert cargo.log("rules").startswith("rules: ")
+    assert cargo.called("uvx") == ()
 
 
 def test_rules_fails_when_ast_grep_errs(cargo: Cargo) -> None:

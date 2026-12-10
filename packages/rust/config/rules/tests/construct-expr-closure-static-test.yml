@@ -1,0 +1,5 @@
+id: construct-expr-closure-static
+valid:
+  - "fn names(hosts: &[Host]) -> Vec<Name> { hosts.iter().map(|host| host.name()).collect() }"
+invalid:
+  - "fn counter() -> Counter { Counter::from(static || { yield 1; }) }"

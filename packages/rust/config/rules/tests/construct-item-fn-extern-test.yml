@@ -1,0 +1,6 @@
+id: construct-item-fn-extern
+valid:
+  - "fn plain(value: u8) -> u8 { value }"
+invalid:
+  - 'extern "C" fn callback(value: u8) -> u8 { value }'
+  - 'pub unsafe extern "C" fn exported(value: u8) -> u8 { value }'

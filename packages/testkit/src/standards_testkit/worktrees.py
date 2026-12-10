@@ -24,3 +24,10 @@ def repository(tmp_path: Path) -> Path:
 
 def held(path: Path) -> str:
     return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def tracked_project(root: Path, files: Mapping[str, str]) -> Path:
+    _ = pygit2.init_repository(str(root))
+    write(root, files)
+    tracked(root)
+    return root

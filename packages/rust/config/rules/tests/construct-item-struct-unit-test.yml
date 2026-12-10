@@ -1,0 +1,7 @@
+id: construct-item-struct-unit
+valid:
+  - "pub(crate) struct Add {}"
+  - "struct Code(u8);"
+invalid:
+  - "struct Marker;"
+  - "pub(crate) struct Done;"

@@ -229,6 +229,7 @@ MACHETE: Final = "cargo-machete"
 TESTER: Final = f"cargo-{NEXTEST}"
 PASSED: Final = Verdict("passed")
 RULES_CONFIG: Final = f"{CONFIG}/rules/sgconfig.yml"
+RULES_CORE_CONFIG: Final = f"{CONFIG}/rules-core/sgconfig.yml"
 
 
 def cargo(pin: str, command: str) -> Tool:
@@ -1129,12 +1130,27 @@ def libraries_units(layered: Layers | Verdict) -> FrozenList[Unit]:
     )
 
 
+def core_scan(context: Context, files: Sequence[str]) -> Scan:
+    try:
+        found = rust_core.libraries(metadata_of(context))
+    except InvalidInputError as error:
+        raise StoppedError(undecoded(context, "rules", error)) from error
+    return Scan(
+        Path(context.standards, RULES_CORE_CONFIG).as_posix(),
+        rust_core.core_files(found, files),
+        names_items=False,
+    )
+
+
 def rule_scans(context: Context) -> FrozenList[Scan]:
+    files = written_in(context, "rust")
     return FrozenList((
         Scan(
             Path(context.standards, RULES_CONFIG).as_posix(),
-            written_in(context, "rust"),
+            files,
+            names_items=True,
         ),
+        core_scan(context, files),
     ))
 
 
@@ -1144,7 +1160,7 @@ def units(context: Context) -> FrozenList[Unit]:
             context,
             partial(policed, STANDARD_POLICY, KINDS),
             partial(scanned, rule_scans),
-            required(LANGUAGES, "rust").files,
+            (*required(LANGUAGES, "rust").files, f"**/{MANIFEST}"),
             READS,
         ),
         Unit(
@@ -1170,7 +1186,7 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 
 READS: Final = ConfigReads(
     FrozenList((f"{CONFIG}/rules/rules/**",)),
-    FrozenList((f"{CONFIG}/rules/**",)),
+    FrozenList((f"{CONFIG}/rules/**", f"{CONFIG}/rules-core/**")),
 )
 LANGUAGE: Final = Package(
     "rust",

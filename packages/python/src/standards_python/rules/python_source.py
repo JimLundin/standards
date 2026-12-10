@@ -37,6 +37,7 @@ class Finding:
     code: str
     message: str
     scope: str = ""
+    item: str = ""
 
     def key(self) -> ExceptionKey:
         return python_finding_key(self.code, self.scope)
@@ -58,7 +59,7 @@ def describe(path: str, finding: Finding) -> str:
 
 
 def excepted(path: str, finding: Finding, exceptions: Exceptions) -> bool:
-    return exceptions.covers(finding.key(), path)
+    return exceptions.covers(finding.key(), path, finding.item)
 
 
 def kept(

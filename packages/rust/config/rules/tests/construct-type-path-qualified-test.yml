@@ -1,0 +1,5 @@
+id: construct-type-path-qualified
+valid:
+  - "fn first(ports: Ports) -> Option<u16> { ports.into_iter().next() }"
+invalid:
+  - "fn first(ports: Ports) -> Option<<Ports as IntoIterator>::Item> { ports.into_iter().next() }"

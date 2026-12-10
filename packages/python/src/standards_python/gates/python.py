@@ -32,6 +32,7 @@ from checks.gates.shared import (
     ast_grep_report,
     duplication,
     into,
+    item_report,
     policed,
     repository_units,
     stopping,
@@ -696,10 +697,15 @@ def rule_unit(check: str, row: Rule[SourceJudge], found: Sides) -> Unit:
 
 def rule_scans(files: Sequence[str], context: Context) -> FrozenList[Scan]:
     return FrozenList((
-        Scan(Path(HOME, RULES_CONFIG).as_posix(), FrozenList(files)),
+        Scan(
+            Path(HOME, RULES_CONFIG).as_posix(),
+            FrozenList(files),
+            names_items=True,
+        ),
         Scan(
             Path(HOME, RULES_CORE_CONFIG).as_posix(),
             purity.core_paths(pyproject_at(context.project), files),
+            names_items=False,
         ),
     ))
 
@@ -708,15 +714,18 @@ def rule_scans(files: Sequence[str], context: Context) -> FrozenList[Scan]:
 def scanned(
     files: Sequence[str], context: Context, _: Sequence[str]
 ) -> Verdict:
-    report = ast_grep_report(context, rule_scans(files, context))
+    scans = rule_scans(files, context)
+    report = ast_grep_report(context, scans)
+    items = item_report(context, scans)
     return ruled(
         context,
         "rules",
         lambda: banned.run(
-            report,
+            ast_grep.named(
+                report, items, known(ast_grep.wanted(report, items))
+            ),
             texts(context.project, files),
             exceptions_at(context.project),
-            known(ast_grep.wanted(report)),
             STANDARD_MODULES,
         ),
     )

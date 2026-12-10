@@ -22,6 +22,7 @@ from checks.base.values import matches, within
 EXCEPTIONS: Final = "exceptions.toml"
 FIELDS: Final = FrozenOrderedSet(("path", "rule", "reason"))
 NAMES: Final = "names"
+UNNAMED: Final = ""
 FLAKY: Final = "flaky"
 MUTATION: Final = "mutation"
 COMMENT: Final = "comment"
@@ -148,8 +149,12 @@ class ExceptionEntry:
     reason: str
     names: FrozenList[str] = field(default_factory=FrozenList)
 
-    def covers(self, rule: ExceptionKey, path: str) -> bool:
-        return rule_covers(self.rule, rule) and matches(path, self.path)
+    def covers(self, rule: ExceptionKey, path: str, name: str) -> bool:
+        return (
+            rule_covers(self.rule, rule)
+            and matches(path, self.path)
+            and (not self.names or name in self.names)
+        )
 
 
 @final
@@ -167,8 +172,8 @@ class Exceptions:
     entries: FrozenList[ExceptionEntry]
     problems: FrozenList[Issue]
 
-    def covers(self, rule: ExceptionKey, path: str) -> bool:
-        return any(entry.covers(rule, path) for entry in self.entries)
+    def covers(self, rule: ExceptionKey, path: str, name: str) -> bool:
+        return any(entry.covers(rule, path, name) for entry in self.entries)
 
     def paths(self, rule: str) -> FrozenList[str]:
         return FrozenList(
@@ -179,16 +184,8 @@ class Exceptions:
 
 
 def parse_names(
-    where: str, rule: str, names: Sequence[str] | None
+    where: str, names: Sequence[str] | None
 ) -> FrozenList[str] | Issue:
-    if rule != UNUSED:
-        return Issue(
-            EXCEPTIONS,
-            (
-                f"{where} names items, which only rule `unused` takes; fix:"
-                " remove `names`"
-            ),
-        )
     texts = FrozenList(item.strip() for item in names or ())
     if texts and all(texts):
         return texts
@@ -235,7 +232,7 @@ def parse_entry(
         )
     if NAMES not in fields:
         return ExceptionEntry(path, rule, reason)
-    names = parse_names(where, rule, fields.get("names"))
+    names = parse_names(where, fields.get("names"))
     if isinstance(names, Issue):
         return names
     return ExceptionEntry(path, rule, reason, names)
@@ -334,8 +331,15 @@ def rule_files(
     )
 
 
+class RuleMatcher(TypedDict, total=False, extra_items=JsonValue):
+    kind: str
+    any: Sequence[RuleMatcher]
+    all: Sequence[RuleMatcher]
+
+
 class RuleDefinition(TypedDict, extra_items=JsonValue):
     id: str
+    rule: RuleMatcher
 
 
 RULE_DEFINITION: Final[Schema[RuleDefinition]] = Schema(

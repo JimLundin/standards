@@ -44,13 +44,12 @@ def type_findings(report: str, root: str) -> FrozenList[Finding]:
 
 
 def banned_run(
-    report: str, files: Sequence[str], exceptions: Exceptions
+    report: str, files: Sequence[str], exceptions: Exceptions, items: str = ""
 ) -> Outcome:
     return banned.run(
-        report,
+        ast_grep.named(report, items, known(ast_grep.wanted(report, items))),
         FrozenOrderedDict((path, "") for path in files),
         exceptions,
-        known(ast_grep.wanted(report)),
         python_gate.STANDARD_MODULES,
     )
 

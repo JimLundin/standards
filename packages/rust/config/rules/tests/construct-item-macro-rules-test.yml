@@ -1,0 +1,5 @@
+id: construct-item-macro-rules
+valid:
+  - "fn double(value: u8) -> Option<u8> { value.checked_mul(2) }"
+invalid:
+  - "macro_rules! double { ($x:expr) => { $x * 2 }; }"

@@ -1,0 +1,8 @@
+id: construct-item-fn-receiver-typed
+valid:
+  - "impl Code { const fn value(&self) -> u8 { self.0 } }"
+  - "impl Counter { fn bump(&mut self) { self.count = self.count.saturating_add(1); } }"
+  - "impl Code { fn into_inner(self) -> u8 { self.0 } }"
+invalid:
+  - "impl Task { fn run(self: Box<Self>) -> Done { Done::from(self) } }"
+  - "impl Code { fn value(self: &Self) -> u8 { self.0 } }"

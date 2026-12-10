@@ -1,0 +1,15 @@
+id: item
+language: python
+severity: hint
+message: "an item an exception's `names` can list"
+note: "name a finding by the dotted path of the items around it, outermost first, such as `Listener.socket`"
+utils:
+  named:
+    any: [{ kind: function_definition }, { kind: class_definition }]
+    has: { field: name, pattern: $NAME }
+rule:
+  any:
+    - kind: decorated_definition
+      has: { field: definition, matches: named }
+    - matches: named
+      not: { inside: { kind: decorated_definition } }

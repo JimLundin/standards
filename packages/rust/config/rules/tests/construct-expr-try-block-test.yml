@@ -1,0 +1,5 @@
+id: construct-expr-try-block
+valid:
+  - "fn parse(text: &str) -> Result<Port, Bad> { let port = text.parse()?; Ok(Port(port)) }"
+invalid:
+  - "fn parse(text: &str) -> Result<Port, Bad> { let parsed: Result<u16, Bad> = try { text.parse()? }; parsed.map(Port) }"

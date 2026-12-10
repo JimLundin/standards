@@ -1,0 +1,5 @@
+id: construct-expr-unsafe
+valid:
+  - "const fn code(mode: Mode) -> Code { match mode { Mode::Active => Code::new(7), Mode::Idle => Code::new(0) } }"
+invalid:
+  - "const fn unsafe_body(value: u8) -> u8 { unsafe { unsafe_function(value) } }"

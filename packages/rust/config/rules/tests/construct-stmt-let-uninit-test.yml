@@ -1,0 +1,7 @@
+id: construct-stmt-let-uninit
+valid:
+  - "fn code(value: u8) -> Code { let code = Code(value); code }"
+  - "fn count(n: u64) -> Option<u64> { let mut total = n; total.checked_add(1) }"
+invalid:
+  - "fn code(value: u8) -> Code { let code; code = Code(value); code }"
+  - "fn code(value: u8) -> Code { let code: Code; code = Code(value); code }"
