@@ -3,6 +3,7 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.languages.shared import standard_run, standard_wanted
+from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, optional
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Result
@@ -40,8 +41,6 @@ from standards_typescript.rules.tool_config import (
 from standards_typescript.rules.tool_output import KnipJson, OxlintReport
 
 KINDS: Final = typescript.KINDS
-known: Final = typescript.known
-staged: Final = typescript.staged
 
 
 def refusal[T](found: Result[T, Malformed]) -> str:
@@ -93,8 +92,8 @@ def oxlint(text: str, status: int) -> Result[Outcome, Malformed]:
     )
 
 
-def knip(text: str) -> Result[FrozenList[Finding], Malformed]:
-    return tool_output.knip(decode_json(text, schema=KnipJson))
+def knip(text: str, status: int = 0) -> Result[Outcome, Malformed]:
+    return tool_output.knip(decode_json(text, schema=KnipJson), status=status)
 
 
 def vitest_report(
@@ -118,7 +117,7 @@ def knip_run(
         setup,
         texts=texts,
         exceptions=exceptions,
-        records=staged(partial(wanted, texts)),
+        records=schemas.staged(KINDS, want=partial(wanted, texts)),
     )
 
 
@@ -160,7 +159,8 @@ def stale_knip(
 
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
     standard = typescript.STANDARD_POLICY
-    held = staged(
-        partial(standard_wanted, asked, standard=standard, found=texts)
+    held = schemas.staged(
+        KINDS,
+        want=partial(standard_wanted, asked, standard=standard, found=texts),
     )
     return ok(standard_run(asked, standard=standard, found=texts, held=held))
