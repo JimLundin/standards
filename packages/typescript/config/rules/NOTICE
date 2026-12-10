@@ -1,0 +1,94 @@
+The rules below are ported to TypeScript from the Python rules that
+packages/python copies from scb-check 0.2.0
+(https://github.com/gabeorlanski/scb-check, tag v0.2.0, commit
+f808b0fb214501092ae3c7d914dfe98fe2a312af). Each keeps its scb-check id. The
+patterns, messages, notes and cases are the standards' own, written for
+TypeScript and the advice its standard allows.
+
+Ported: chained-dict-get, comprehension-used-but-ignored-result,
+deep-dict-access, defensive-function-isinstance-heavy,
+defensive-function-nullable-heavy, defensive-if-return-same,
+defensive-isinstance-return, dict-get-empty-string-default,
+dispatch-by-string-equality, duplicate-regex-return,
+except-return-static-sentinel, go-style-err-tuple-return, guard-return-none,
+init-populate-iterate-dict, isinstance-guard-raise, isinstance-return-ladder,
+lbyl-isfile-before-open, len-arity-raise, long-tuple-unpacking,
+manual-bool-str-parse, manual-dict-counter-if-else, manual-find-return-none,
+manual-float-dot-check, manual-line-continuation-join,
+manual-removeprefix-replace, manual-set-union-loop,
+materialize-then-sort-return, multi-none-or-chain, mutual-isinstance-or-and,
+oswalk-relpath-sep-replace, parse-and-fallback-exception, raise-guard-ladder,
+redundant-bool-in-condition, redundant-coerce-to-str,
+redundant-guard-same-return, repeated-dict-key-assignment,
+repeated-function-or-chain, repeated-if-return-error,
+repeated-validation-calls, repetitive-list-append-elif,
+return-none-guard-ladder, sorted-key-indexed-dict-comprehension,
+stdout-or-if-stdout, tail-predicate-chain, tokenizer-char-append-branch,
+triple-attr-none-default-chain, tuple-value-err-caller-unpack,
+type-probe-ladder, unnecessary-list-call, update-if-present-dict,
+verbose-and-return, verbose-dict-elif-updates, verbose-dict-key-access,
+verbose-dict-update, verbose-or-return, verbose-string-concat-str,
+verbose-type-conversion-chain and wrapper-isvalid-oneliner.
+
+Already held by a rule that is on:
+
+- conditional-same-target-subscript-assign: oxlint unicorn/prefer-ternary
+- defensive-except-exception-heavy, defensive-try-soup-function,
+  dict-get-default-inside-keyerror-try, sentinel-fallback-function:
+  ast-grep try-catch
+- defensive-fstring-raise-heavy, defensive-isinstance-raise-heavy,
+  defensive-validator-function, double-guard-same-value,
+  function-with-many-type-guards, lambda-generator-throw,
+  repeated-isinstance-validation: ast-grep throw
+- defensive-none-return-heavy: ast-grep defensive-function-nullable-heavy
+- defensive-validator-returnmix: ast-grep defensive-isinstance-return
+- duplicated-if-condition: oxlint no-dupe-else-if
+- empty-exception-subclass: ast-grep plain-class; an empty Data.TaggedError
+  is the Effect idiom, one tag per failure
+- empty-init: oxlint no-useless-constructor
+- for-range-len: oxlint typescript/prefer-for-of
+- generic-with-any: oxlint typescript/no-explicit-any
+- if-pass-else-action: oxlint no-empty
+- isinstance-return-constructor: oxlint @nkzw/no-instanceof and ast-grep
+  plain-class
+- isinstance-then-bound-check: ast-grep isinstance-guard-raise
+- list-dict-keys, list-map-filter: oxlint unicorn/prefer-spread and
+  unicorn/no-useless-spread
+- none-continue-in-loop, redundant-blank-check, redundant-continue,
+  repeated-if-continue: oxlint no-continue
+- optional-param-self-getter-fallback: oxlint no-param-reassign and ast-grep
+  plain-class
+- per-method-assert-not-none: oxlint typescript/no-non-null-assertion and
+  ast-grep plain-class
+- pointless-bool-cast: oxlint no-extra-boolean-cast
+- returncode-int-cast: oxlint typescript/no-unnecessary-type-conversion
+- verbose-none-default: oxlint typescript/prefer-nullish-coalescing
+- verbose-string-literal-plus-str: oxlint prefer-template
+
+No TypeScript counterpart:
+
+- bool-numeric-triple-guard: a boolean is not a number, so typeof guards
+  never overlap
+- consecutive-if-same-variable: the elif advice is what oxlint no-else-return
+  forbids; string dispatch is dispatch-by-string-equality
+- double-conversion-int-float: TypeScript has one number type
+- fetchone-none-check: there is no DB-API cursor; rows decode through Schema
+- fixed-chunk-file-hash: files are read through streams, not a read(N) loop
+- get-then-none-check: Map.has doesn't narrow a later get, so get then
+  === undefined is the idiom
+- join-list-comprehension: join takes an array, so map then join is direct
+- len-as-condition, len-comparison: arrays are truthy, and oxlint
+  unicorn/explicit-length-check requires the explicit length test
+- manual-quote-strip: there is no strip-characters method
+- redundant-none-empty-check: typescript/strict-boolean-expressions rejects
+  the truthiness test the advice asks for
+- slice-assign-listcomp-self: there is no slice assignment, and splice is a
+  mutation the standard bans
+- sorted-dict-keys-wrap: Object.keys(d).toSorted() is already the idiom
+- sorted-list-comprehension-wrap: there is no generator form; a sort needs
+  an array
+- suffix-slice-removesuffix: there is no removeSuffix; slice is the idiom
+- ternary-none-comparison: the advice contradicts oxlint
+  no-negated-condition; the undefined case is held by
+  typescript/prefer-nullish-coalescing
+- verbose-missing-remove-loop: arrays have no remove; filter is the idiom
