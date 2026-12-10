@@ -165,7 +165,7 @@ def load(
 
 
 def coverage(
-    loaded: Parts, *, paths: Sequence[str], exceptions: Exceptions
+    loaded: Parts, *, paths: Mapping[str, str], exceptions: Exceptions
 ) -> Outcome:
     if loaded.problems:
         return summarized(loaded.problems)

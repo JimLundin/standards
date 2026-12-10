@@ -23,7 +23,6 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import Source, imported, source
 from checks.base.items import UNNAMED
-from checks.base.sides import side_of
 from checks.base.values import within
 from standards_runtime.collections import (
     FrozenList,
@@ -35,6 +34,7 @@ from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 
+from standards_python.rules.catalog import PYTHON_CODE
 from standards_python.rules.pyproject import (
     TEST_SUPPORT,
     ImportContract,
@@ -170,7 +170,9 @@ def product_paths(
 ) -> FrozenList[str]:
     if pyproject.project.name == TEST_SUPPORT:
         return FrozenList()
-    return FrozenList(path for path in paths if side_of(path) == "sources")
+    return FrozenList(
+        path for path in paths if PYTHON_CODE.side(path) == "sources"
+    )
 
 
 def shell_paths(

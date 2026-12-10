@@ -7,6 +7,7 @@ from typing import Unpack, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
+from checks.base.sides import Files
 from checks.plan.declaration import Check, Finished, Invocation, Step, Tools
 from checks.plan.results import CheckLine, RunResult
 from checks.runtime import notes
@@ -125,6 +126,7 @@ def checkout(tmp_path: Path) -> Path:
 def packaged(fake: FakeLanguage) -> Package:
     return Package(
         language=fake.language,
+        files=Files(files=FrozenList(("**/*.py",)), tests=FrozenList()),
         tools=fake.tools,
         checks=fake.checks,
         toolchain=fake.toolchain,
@@ -158,6 +160,7 @@ def started(
             "XDG_CACHE_HOME": str(work / "cache"),
             **environment,
         }),
+        languages=FrozenOrderedDict({fake.language: packaged(fake).files}),
     )
 
 

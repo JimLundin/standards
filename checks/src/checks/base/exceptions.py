@@ -1,7 +1,7 @@
 import re
 from dataclasses import field
 from typing import Final, TypedDict, final
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Callable, Mapping, Sequence
 
 from standards_runtime.collections import (
     FrozenList,
@@ -22,9 +22,10 @@ from checks.base.schema import (
     Wanted,
     decoded,
 )
-from checks.base.sides import SIDES, language_of, side_of
+from checks.base.sides import SIDES
 from checks.base.values import matches, within
 lazy from checks.base.items import FindingItem
+lazy from checks.base.sides import Side
 
 EXCEPTIONS: Final = "exceptions.toml"
 FIELDS: Final = FrozenOrderedSet(("path", "rule", "reason"))
@@ -396,15 +397,16 @@ def unused_by_name(
 
 
 def mixed_unused(
-    entries: Sequence[ExceptionEntry], *, paths: Sequence[str]
+    entries: Sequence[ExceptionEntry],
+    *,
+    paths: Sequence[str],
+    sides: Callable[[str], Side | None],
 ) -> bool:
-    python = FrozenList(
-        (path, side_of(path)) for path in paths if language_of(path) == "python"
-    )
+    sided = FrozenList((path, side) for path in paths if (side := sides(path)))
     return any(
         len(
             FrozenOrderedSet(
-                side for path, side in python if matches(path, glob=entry.path)
+                side for path, side in sided if matches(path, glob=entry.path)
             )
         )
         == len(SIDES)

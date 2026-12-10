@@ -6,7 +6,6 @@ from checks.base import values
 from checks.base.exceptions import MUTATION, Exceptions
 from checks.base.items import UNNAMED
 from checks.base.schema import Malformed
-from checks.base.sides import side_of
 from checks.base.stale import Finding, stale_exceptions
 from checks.base.values import Failed, Outcome, Verdict, matches, normalized
 from standards_runtime.collections import (
@@ -18,6 +17,7 @@ from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.mutation import Tally
 
+from standards_typescript.rules.catalog import TYPESCRIPT_CODE
 from standards_typescript.rules.layering import Layer, Mapped, alternatives
 from standards_typescript.rules.reports import stryker_tally
 from standards_typescript.rules.staleness import audited_entries, result
@@ -132,7 +132,8 @@ def mutable(scripts: Sequence[str], *, globs: Sequence[str]) -> FrozenList[str]:
     return FrozenList(
         path
         for path in scripts
-        if side_of(path) == "sources" and mutated_by(path, globs=globs)
+        if TYPESCRIPT_CODE.side(path) == "sources"
+        and mutated_by(path, globs=globs)
     )
 
 

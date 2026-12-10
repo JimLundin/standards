@@ -1,12 +1,13 @@
-from typing import Final, Literal, assert_never, final
+from typing import Final, Literal, final
+lazy from collections.abc import Mapping
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
-from checks.base.values import matches
+from checks.base.values import any_match
 
 type Side = Literal["sources", "tests"]
-type Language = Literal["python", "rust", "typescript"]
+type Language = str
 
 SIDES: Final[FrozenOrderedDict[str, Side]] = FrozenOrderedDict({
     "sources": "sources",
@@ -16,22 +17,11 @@ OTHER: Final[FrozenOrderedDict[Side, Side]] = FrozenOrderedDict({
     "sources": "tests",
     "tests": "sources",
 })
-TYPESCRIPT_EXTENSIONS: Final = FrozenList((
-    "js",
-    "mjs",
-    "cjs",
-    "jsx",
-    "ts",
-    "tsx",
-    "mts",
-    "cts",
-))
 TEST_FOLDERS: Final = FrozenList((
     "**/test/**",
     "**/tests/**",
     "**/__tests__/**",
 ))
-PYTEST_MODULES: Final = FrozenList(("**/test_*.py",))
 
 
 @final
@@ -40,62 +30,30 @@ class Files:
     files: FrozenList[str]
     tests: FrozenList[str]
 
+    def holds(self, path: str) -> bool:
+        return any_match(path, globs=self.files)
 
-LANGUAGES: Final[FrozenList[Language]] = FrozenList((
-    "python",
-    "rust",
-    "typescript",
-))
-
-
-def files_of(language: Language) -> Files:
-    match language:
-        case "python":
-            return Files(
-                files=FrozenList(("**/*.py", "**/*.pyw")),
-                tests=PYTEST_MODULES + FrozenList(("**/conftest.py",)),
-            )
-        case "rust":
-            return Files(
-                files=FrozenList(("**/*.rs",)),
-                tests=FrozenList(("**/tests.rs", "**/*_tests.rs")),
-            )
-        case "typescript":
-            return Files(
-                files=FrozenList(
-                    f"**/*.{extension}" for extension in TYPESCRIPT_EXTENSIONS
-                ),
-                tests=FrozenList(("**/*.test.*", "**/*.spec.*")),
-            )
-        case _:
-            assert_never(language)
+    def side(self, path: str) -> Side | None:
+        if not self.holds(path):
+            return None
+        return "tests" if any_match(path, globs=tests_of(self)) else "sources"
 
 
-def tests_of(language: Language) -> FrozenList[str]:
-    return TEST_FOLDERS + files_of(language).tests
+type Languages = Mapping[Language, Files]
 
 
-def pytest_collects(path: str) -> bool:
-    return any(matches(path, glob=glob) for glob in PYTEST_MODULES)
+def tests_of(files: Files) -> FrozenList[str]:
+    return TEST_FOLDERS + files.tests
 
 
-def language_of(path: str) -> Language | None:
+def language_of(path: str, *, languages: Languages) -> Language | None:
     return next(
-        (
-            language
-            for language in LANGUAGES
-            if any(
-                matches(path, glob=glob) for glob in files_of(language).files
-            )
-        ),
-        None,
+        (name for name, files in languages.items() if files.holds(path)), None
     )
 
 
-def side_of(path: str) -> Side | None:
-    language = language_of(path)
+def side_of(path: str, *, languages: Languages) -> Side | None:
+    language = language_of(path, languages=languages)
     if language is None:
         return None
-    if any(matches(path, glob=glob) for glob in tests_of(language)):
-        return "tests"
-    return "sources"
+    return languages[language].side(path)

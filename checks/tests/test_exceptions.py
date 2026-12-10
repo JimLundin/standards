@@ -436,7 +436,9 @@ def test_an_entry_naming_a_rule_no_exception_covers_is_refused() -> None:
 
 
 UNUSED_RULES: Final = catalog(
-    "fake", entries=(Rule(kind="unused", statement="Every item is used."),)
+    "fake",
+    entries=(Rule(kind="unused", statement="Every item is used."),),
+    named=("**/*.py",),
 )
 
 
@@ -455,9 +457,9 @@ def test_names_over_a_file_vulture_does_not_read_are_refused(
         Issue(
             path="exceptions.toml (src/*, unused)",
             message=(
-                "names items, which `unused` reads only in Python files, and"
-                f" its path covers `{other}`; fix: narrow the path to Python"
-                " files, or remove `names`"
+                f"names items, but `unused` names no item in `{other}`; fix:"
+                " narrow the path to files whose `unused` findings name an"
+                " item, or remove `names`"
             ),
         ),
     )

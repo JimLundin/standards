@@ -12,12 +12,12 @@ from standards_runtime.collections import (
 )
 from standards_runtime.records import record
 
-from checks.base.sides import language_of
 from checks.base.values import posix
 
 DYNAMIC: Final = FrozenOrderedSet(("importlib", "runpy", "subprocess"))
 DUNDER_IMPORT: Final = "__import__"
 MODULE_FLAG: Final = "-m"
+MODULE_SUFFIXES: Final = FrozenOrderedSet((".py", ".pyw"))
 
 
 @final
@@ -50,7 +50,7 @@ class Scan:
 
 
 def importable(path: str) -> bool:
-    return language_of(path) == "python"
+    return PurePosixPath(path).suffix in MODULE_SUFFIXES
 
 
 def source(path: str) -> Source:

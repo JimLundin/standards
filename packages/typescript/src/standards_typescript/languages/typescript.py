@@ -21,7 +21,6 @@ from checks.base.package_json import (
 )
 from checks.base.pins import PinName, Pins
 from checks.base.schema import EMPTY_MAPPING, Malformed, Records
-from checks.base.sides import files_of, side_of
 from checks.base.values import Failed, Outcome, Passed, Reason, Skipped, Verdict
 from checks.languages.judging import (
     applied,
@@ -84,6 +83,7 @@ from standards_typescript.rules import (
     staleness,
     tool_output,
 )
+from standards_typescript.rules.catalog import TYPESCRIPT_CODE
 from standards_typescript.rules.config import (
     OXLINT_INSPECTION,
     OXLINT_SETTINGS,
@@ -1816,7 +1816,9 @@ def mutation_reach(
         texts(context.project, paths=scripts),
         manifests=read_manifests.value,
         sources=sources,
-        tests=FrozenList(path for path in scripts if side_of(path) == "tests"),
+        tests=FrozenList(
+            path for path in scripts if TYPESCRIPT_CODE.side(path) == "tests"
+        ),
     )
     return found.value if isinstance(found, Ok) else None
 
@@ -1916,7 +1918,7 @@ def checks(context: Context) -> FrozenList[Check]:
             context,
             policy=excepted,
             scan=partial(scanned, scans=rule_scans),
-            rules=files_of("typescript").files,
+            rules=TYPESCRIPT_CODE.files,
             reads=READS,
         ),
         format_check(context),
@@ -1936,6 +1938,7 @@ READS: Final = ConfigReads(
 )
 LANGUAGE: Final = Package(
     language="typescript",
+    files=TYPESCRIPT_CODE,
     tools=tools,
     checks=checks,
     toolchain=toolchain,

@@ -4,15 +4,13 @@ from typing import Final, Unpack
 lazy from collections.abc import Callable, Container, Mapping
 
 from checks.base.exceptions import EXCEPTIONS
-from checks.cli import languages
+from checks.cli import files_of, languages
 from checks.plan.declaration import NO_TOOLS, Context, Finished, Locate, Tools
 from checks.runtime.git import worktree
 from checks.runtime.shell import Shell
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Result
-lazy from checks.base.schema import Malformed
 lazy from checks.plan.declaration import Environment, Invocation
-lazy from checks.runtime.package import Package
+lazy from checks.runtime.package import Loader
 
 from standards_testkit.contexts import logs_of
 from standards_testkit.helpers import NO_ENVIRONMENT, PINS, STANDARDS, run_part
@@ -39,6 +37,7 @@ def printed(text: str = "", *, status: int = 0) -> Faked:
 
 
 AT_PINS: Final = faked(printed(" ".join(PINS.versions().values())))
+LANGUAGES: Final = files_of(languages())
 
 
 def context(
@@ -59,6 +58,7 @@ def context(
         logs=str(kept),
         tools=tools,
         environment=FrozenOrderedDict(environment),
+        languages=LANGUAGES,
     )
 
 
@@ -66,7 +66,7 @@ def shell(
     folder: Path,
     *,
     tools: Tools = AT_PINS,
-    known: Mapping[str, Callable[[], Result[Package, Malformed]]] | None = None,
+    known: Mapping[str, Loader] | None = None,
     environment: Mapping[str, str] = NO_ENVIRONMENT,
 ) -> Shell:
     return Shell(

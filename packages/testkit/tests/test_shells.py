@@ -18,6 +18,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.helpers import NO_ENVIRONMENT, PINS, STANDARDS
 from standards_testkit.shells import (
+    LANGUAGES,
     calls,
     context,
     faked,
@@ -53,6 +54,7 @@ def test_a_context_keeps_its_logs_beside_the_project_or_above_it(
         pins=PINS,
         snapshot=worktree(str(work)),
         logs=str(tmp_path / "logs"),
+        languages=LANGUAGES,
     )
     (work / "part").mkdir()
     assert context(work / "part").logs == str(tmp_path / "logs")

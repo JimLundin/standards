@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import mkdtemp
 from time import monotonic
 from typing import Final, Literal, Protocol, final
-lazy from collections.abc import Callable, Sequence
+lazy from collections.abc import Mapping, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok, Result
@@ -23,7 +23,7 @@ from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.fixing import fixes
 from checks.runtime.forks import UNFINISHED, concurrently
 from checks.runtime.keying import warmed
-from checks.runtime.package import Package, Run
+from checks.runtime.package import Loader, Package, Run
 from checks.runtime.pins import (
     RUNTIME,
     interpreter,
@@ -36,6 +36,7 @@ from checks.runtime.process import SUBPROCESSES
 from checks.runtime.runner import Host, Remote, run, synced
 from checks.runtime.shell import Shell
 lazy from checks.base.pins import Pins
+lazy from checks.base.sides import Files
 lazy from checks.plan.parts import Part, Parts
 lazy from checks.plan.selection import Mode, Stage
 lazy from checks.runtime.fixing import Fixed
@@ -66,9 +67,7 @@ def loaded(point: EntryPoint) -> Result[Package, Malformed]:
     return declared(point.load(), source=point.value)
 
 
-def languages() -> FrozenOrderedDict[
-    str, Callable[[], Result[Package, Malformed]]
-]:
+def languages() -> FrozenOrderedDict[str, Loader]:
     points = sorted(entry_points(group=LANGUAGES), key=lambda found: found.name)
     return FrozenOrderedDict(
         (point.name, partial(loaded, point)) for point in points
@@ -120,6 +119,14 @@ def blocked(
     return message is not None
 
 
+def files_of(loaders: Mapping[str, Loader]) -> FrozenOrderedDict[str, Files]:
+    return FrozenOrderedDict(
+        (name, found.value.files)
+        for name, load in loaders.items()
+        if isinstance(found := load(), Ok)
+    )
+
+
 def started_run(
     found: Package,
     *,
@@ -137,6 +144,7 @@ def started_run(
         logs=mkdtemp(),
         tools=shell.tools,
         environment=shell.environment,
+        languages=files_of(shell.languages),
     )
 
 

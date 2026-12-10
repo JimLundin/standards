@@ -20,7 +20,7 @@ from checks.base.git_index import File, listed, project
 from checks.base.items import UNNAMED
 from checks.base.pins import PinName
 from checks.base.schema import Malformed
-from checks.base.sides import LANGUAGES, language_of
+from checks.base.sides import language_of
 from checks.base.values import (
     Failed,
     Outcome,
@@ -335,24 +335,25 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def parts_of(folder: str) -> FrozenList[str]:
+def parts_of(context: Context, *, folder: str) -> FrozenList[str]:
     loaded = load(
         optional(
             decode_toml,
             text=read(folder, path=CHECKS_TOML),
             schema=PartDocument,
         ),
-        languages=FrozenList(LANGUAGES),
+        languages=FrozenList(context.languages),
     )
     return FrozenList(part.path for part in loaded.entries)
 
 
-def scoped(taken: Snapshot) -> Scope:
+def scoped(context: Context, *, taken: Snapshot) -> Scope:
     return scope_of(
         FrozenList(entry.path for entry in taken.worktree),
         prefix=taken.prefix,
         parts=FrozenList(
-            "" if path == "." else f"{path}/" for path in parts_of(taken.root)
+            "" if path == "." else f"{path}/"
+            for path in parts_of(context, folder=taken.root)
         ),
     )
 
@@ -389,7 +390,7 @@ def owned_key(
     if isinstance(snapshot, Err):
         return None
     taken = snapshot.value
-    scope = scoped(taken)
+    scope = scoped(context, taken=taken)
     paths = FrozenOrderedSet(reads(scope))
     return fingerprint(
         files(
@@ -403,7 +404,7 @@ def links_key(context: Context) -> str | None:
     if isinstance(snapshot, Err):
         return None
     taken = snapshot.value
-    scope = scoped(taken)
+    scope = scoped(context, taken=taken)
     return digest((
         owned_key(context, reads=markdown_files) or "",
         *doc_links.findings(scope, texts=link_texts(taken.root, scope=scope)),
@@ -457,7 +458,10 @@ def documented(
         context,
         check=check,
         judge=partial(
-            scope_judged, judge, root=taken.root, scope=scoped(taken)
+            scope_judged,
+            judge,
+            root=taken.root,
+            scope=scoped(context, taken=taken),
         ),
     )
 
@@ -466,8 +470,8 @@ def tracked(taken: Snapshot) -> FrozenList[Entry]:
     return taken.worktree if tracks_modes(taken.root) else FrozenList()
 
 
-def modes_of(taken: Snapshot) -> Result[Modes, GitFailure]:
-    scope = scoped(taken)
+def modes_of(context: Context, *, taken: Snapshot) -> Result[Modes, GitFailure]:
+    scope = scoped(context, taken=taken)
     index = owned(scope, entries=taken.index)
     worktree = owned(scope, entries=tracked(taken))
     staged = shebangs(taken.root, among=index)
@@ -492,7 +496,7 @@ def mode_key(context: Context) -> str | None:
     if isinstance(snapshot, Err):
         return None
     taken = snapshot.value
-    modes = modes_of(taken)
+    modes = modes_of(context, taken=taken)
     if isinstance(modes, Err):
         return None
     found = script_mode.flagged(modes.value)
@@ -517,7 +521,7 @@ def executable(context: Context, **_: Unpack[Selected]) -> Verdict:
     if isinstance(snapshot, Err):
         return unworked(snapshot.error)
     taken = snapshot.value
-    modes = modes_of(taken)
+    modes = modes_of(context, taken=taken)
     if isinstance(modes, Err):
         return Verdict(status=Failed(reason=Reason(text=modes.error.message)))
     return ruled(
@@ -531,11 +535,13 @@ def executable(context: Context, **_: Unpack[Selected]) -> Verdict:
     )
 
 
-def project_paths(taken: Snapshot) -> FrozenList[str]:
-    return FrozenList(
-        entry.path
+def project_paths(
+    context: Context, *, taken: Snapshot
+) -> FrozenOrderedDict[str, Language]:
+    return FrozenOrderedDict(
+        (entry.path, language)
         for entry in project(taken)
-        if language_of(entry.path) is not None
+        if (language := language_of(entry.path, languages=context.languages))
     )
 
 
@@ -556,31 +562,36 @@ def parts_key(context: Context) -> str | None:
     if isinstance(snapshot, Err):
         return None
     taken = snapshot.value
-    folders = parts_of(context.project)
+    folders = parts_of(context, folder=context.project)
     return digest((
         read_by_globs(files(project(taken)), globs=(EXCEPTIONS, CHECKS_TOML)),
         *FrozenOrderedSet(
-            f"{language_of(path)} {holder(folders, path=path)}"
-            for path in project_paths(taken)
+            f"{language} {holder(folders, path=path)}"
+            for path, language in project_paths(context, taken=taken).items()
         ),
     ))
 
 
 def declared_coverage(
-    paths: Sequence[str], *, declared: str | None, excepted: Exceptions
+    paths: Mapping[str, Language],
+    *,
+    declared: str | None,
+    excepted: Exceptions,
+    languages: Sequence[Language],
 ) -> Outcome:
     loaded = load(
         optional(decode_toml, text=declared, schema=PartDocument),
-        languages=FrozenList(LANGUAGES),
+        languages=languages,
     )
     return coverage(loaded, paths=paths, exceptions=excepted)
 
 
 def coverage_outcome(context: Context, *, taken: Snapshot) -> Outcome:
     return declared_coverage(
-        project_paths(taken),
+        project_paths(context, taken=taken),
         declared=read(context.project, path=CHECKS_TOML),
         excepted=exceptions_at(context.project),
+        languages=FrozenList(context.languages),
     )
 
 
@@ -666,7 +677,7 @@ def written_in(context: Context, *, language: Language) -> FrozenList[str]:
     return FrozenList(
         entry.path
         for entry in project(taken)
-        if language_of(entry.path) == language
+        if language_of(entry.path, languages=context.languages) == language
     )
 
 
@@ -848,7 +859,7 @@ def ruled_files(context: Context) -> ast_grep.Rules:
     if isinstance(snapshot, Err):
         return ast_grep.rules(())
     taken = snapshot.value
-    scope = scoped(taken)
+    scope = scoped(context, taken=taken)
     return ast_grep.rules(
         FrozenList(
             entry.path.removeprefix(taken.prefix)

@@ -51,6 +51,7 @@ def labelled(
         pins=given.pins,
         snapshot=Ok(value=snapshot(files)),
         logs="/logs",
+        languages=keyed.LANGUAGES,
     )
     return keyed.labelled(
         keys(facts, context=context, declared=declared, command_checks=loaded)

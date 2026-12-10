@@ -10,7 +10,6 @@ from checks.base.exceptions import FLAKY
 from checks.base.git_index import listed, project
 from checks.base.pins import PinName
 from checks.base.schema import EMPTY_MAPPING, Malformed, Records
-from checks.base.sides import files_of
 from checks.base.values import Failed, Outcome, Passed, Reason, Skipped, Verdict
 from checks.languages.judging import (
     exceptions_at,
@@ -36,7 +35,7 @@ from checks.languages.shared import (
 )
 from checks.plan.command_checks import CHECKS_TOML, ChecksDocument, load
 from checks.plan.declaration import Check, Command
-from checks.plan.digests import project_inputs
+from checks.plan.digests import fingerprint
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
 from checks.runtime import schemas
@@ -97,7 +96,7 @@ from standards_rust.rules.cargo_commands import (
     sources_below,
     wraps_sccache,
 )
-from standards_rust.rules.catalog import UNUSED_PUBLIC
+from standards_rust.rules.catalog import RUST_CODE, UNUSED_PUBLIC
 from standards_rust.rules.clippy import (
     CLIPPY,
     ClippyPayload,
@@ -374,11 +373,7 @@ def project_files(context: Context) -> ProjectFiles | None:
 
 def command_check_scoped_inputs(context: Context) -> str | None:
     found = project_files(context)
-    return (
-        project_inputs(found.rust_inputs, side=None, shared=found.shared)
-        if found
-        else None
-    )
+    return fingerprint(found.rust_inputs) if found else None
 
 
 def rustfmt(context: Context, *, flags: Sequence[str] = ()) -> Command:
@@ -1359,7 +1354,7 @@ def checks(context: Context) -> FrozenList[Check]:
             context,
             policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
             scan=partial(scanned, scans=rule_scans),
-            rules=(*files_of("rust").files, f"**/{MANIFEST}"),
+            rules=(*RUST_CODE.files, f"**/{MANIFEST}"),
             reads=READS,
         ),
         Check(
@@ -1389,6 +1384,7 @@ READS: Final = ConfigReads(
 )
 LANGUAGE: Final = Package(
     language="rust",
+    files=RUST_CODE,
     tools=tools,
     checks=checks,
     toolchain=toolchain,

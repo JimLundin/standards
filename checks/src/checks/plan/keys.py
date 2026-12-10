@@ -14,6 +14,7 @@ from standards_runtime.results import Err, Result
 from checks.base import ast_grep
 from checks.base.exceptions import UNUSED, load, mixed_unused, unused_by_name
 from checks.base.git_index import File, project, project_entries
+from checks.base.sides import side_of
 from checks.base.values import Verdict
 from checks.plan import digests
 from checks.plan.command_checks import line
@@ -22,7 +23,7 @@ from checks.plan.selection import COMMAND_CHECK
 lazy from checks.base.exceptions import ExceptionDocument
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Malformed
-lazy from checks.base.sides import Side
+lazy from checks.base.sides import Languages, Side
 lazy from checks.plan.command_checks import CommandChecks
 lazy from checks.plan.declaration import Check, Context
 
@@ -83,7 +84,7 @@ def claimed(context: Context) -> FrozenOrderedSet[str]:
     )
 
 
-def listed(facts: Facts, *, snapshot: Snapshot) -> Listed:
+def listed(facts: Facts, *, snapshot: Snapshot, languages: Languages) -> Listed:
     files = filed(project(snapshot))
     entries = load(facts.exceptions).entries
     return Listed(
@@ -94,7 +95,9 @@ def listed(facts: Facts, *, snapshot: Snapshot) -> Listed:
         repository=filed(snapshot.worktree),
         shared=FrozenList(entry.path for entry in unused_by_name(entries)),
         paired_unused=mixed_unused(
-            entries, paths=FrozenList(file.path for file in files)
+            entries,
+            paths=FrozenList(file.path for file in files),
+            sides=partial(side_of, languages=languages),
         ),
     )
 
@@ -105,7 +108,7 @@ def tool_of(context: Context, *, check: Check) -> str | None:
     return ",".join(context.pins.version(pin) for pin in check.tools)
 
 
-def side_of(check: Check, *, found: Listed) -> Side | None:
+def check_side(check: Check, *, found: Listed) -> Side | None:
     return None if check.name == UNUSED and found.paired_unused else check.side
 
 
@@ -115,7 +118,10 @@ def inputs_of(context: Context, *, check: Check, found: Listed) -> str | None:
     if check.paths:
         return digests.read_by_globs(found.files, globs=check.paths)
     return digests.project_inputs(
-        found.read, side=side_of(check, found=found), shared=found.shared
+        found.read,
+        side=check_side(check, found=found),
+        shared=found.shared,
+        languages=context.languages,
     )
 
 
@@ -386,7 +392,7 @@ def keys(
     snapshot = context.snapshot
     if isinstance(snapshot, Err):
         return Keys(errors=FrozenList((snapshot.error.message,)))
-    found = listed(facts, snapshot=snapshot.value)
+    found = listed(facts, snapshot=snapshot.value, languages=context.languages)
     taken = FrozenList(
         (check, check_keys(facts, context=context, check=check, found=found))
         for check in declared

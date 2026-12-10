@@ -4,7 +4,6 @@ lazy from collections.abc import Sequence
 
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import project_entries
-from checks.base.sides import language_of
 from checks.languages.judging import texts
 from checks.plan.digests import digest, fingerprint
 from checks.plan.keys import filed
@@ -21,6 +20,7 @@ from standards_python.languages.sourced import (
     pyproject_loaded,
 )
 from standards_python.rules import purity
+from standards_python.rules.catalog import PYTHON_CODE
 from standards_python.rules.dependencies import (
     dependency_roots,
     workspace_sourced,
@@ -95,7 +95,7 @@ def python_inputs(context: Context) -> str:
             FrozenList(
                 entry
                 for entry in project_entries(context.snapshot)
-                if language_of(entry.path) == "python"
+                if PYTHON_CODE.holds(entry.path)
                 or entry.path in {PYPROJECT, EXCEPTIONS}
             )
         )

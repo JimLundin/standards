@@ -11,6 +11,8 @@ from checks.base.exceptions import (
     StructureKey,
     read_python_key,
 )
+from checks.base.sides import Files
+from standards_runtime.collections import FrozenList
 
 GUARDED_VENDOR_CALLS: Final = "guarded-vendor-calls"
 IMMUTABILITY: Final = re.compile(r"IMM\d{3}")
@@ -19,6 +21,11 @@ STRUCTURE: Final = re.compile(
     rf"STR\d{{3}}(?::{IDENTIFIER}(?:\.{IDENTIFIER})*)?"
 )
 RUFF: Final = re.compile(r"(?!STR)[A-Z]+[0-9]*")
+PYTEST_MODULES: Final = FrozenList(("**/test_*.py",))
+PYTHON_CODE: Final = Files(
+    files=FrozenList(("**/*.py", "**/*.pyw")),
+    tests=PYTEST_MODULES + FrozenList(("**/conftest.py",)),
+)
 
 
 def python_rule_is_known(rule: str, *, defined: Container[RuleKey]) -> bool:
@@ -64,4 +71,5 @@ PYTHON_RULES: Final = catalog(
         ),
     ),
     known=python_rule_is_known,
+    named=PYTHON_CODE.files,
 )

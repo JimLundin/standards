@@ -15,6 +15,7 @@ from standards_testkit.check_keys import changed_keys
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import NO_REPOSITORY, PINS, load_command_checks
 from standards_testkit.keyed import (
+    LANGUAGES,
     NO_COMMAND_CHECKS,
     TRUE,
     check,
@@ -78,13 +79,18 @@ def python_keys(
             "python",
             check="unused",
             inputs=digests.project_inputs(
-                listed, side=None if paired else "sources", shared=shared
+                listed,
+                side=None if paired else "sources",
+                shared=shared,
+                languages=LANGUAGES,
             ),
         ),
         "unused-tests .": derived(
             "python",
             check="unused-tests",
-            inputs=digests.project_inputs(listed, side="tests", shared=shared),
+            inputs=digests.project_inputs(
+                listed, side="tests", shared=shared, languages=LANGUAGES
+            ),
         ),
         "workflows .": derived(
             "python",
