@@ -20,3 +20,13 @@ rule:
         stopBy: end
         has:
           kind: function_definition
+  - not:
+      has:
+        kind: block
+        has:
+          kind: expression_statement
+          has:
+            kind: assignment
+            has:
+              field: type
+              kind: type

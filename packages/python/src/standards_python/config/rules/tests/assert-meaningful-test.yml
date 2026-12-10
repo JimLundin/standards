@@ -1,0 +1,35 @@
+id: assert-meaningful
+valid:
+  - |
+    def test_compute(value: int) -> None:
+        assert value == value, "integer subclass equality"
+  - |
+    def test_compute(value: int) -> None:
+        assert value > 0, "positive invariant"
+  - |
+    def test_unreachable() -> None:
+        assert False, "the caller checked"
+  - |
+    def test_empty() -> None:
+        assert 0
+        assert ""
+        assert ()
+invalid:
+  - |
+    def test_compute(value: int) -> None:
+        assert True, "constant"
+  - |
+    def test_compute() -> None:
+        assert 1
+  - |
+    def test_compute() -> None:
+        assert -2.5
+  - |
+    def test_compute() -> None:
+        assert "constant"
+  - |
+    def test_compute() -> None:
+        assert (1, 2)
+  - |
+    def test_compute() -> None:
+        assert ("constant", "message")

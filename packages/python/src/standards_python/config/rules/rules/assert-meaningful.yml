@@ -1,0 +1,44 @@
+id: assert-meaningful
+language: python
+severity: error
+message: "this `assert` tests a literal that is always true, so it can never fail"
+note: "assert on the value the code under test returns, such as `assert parsed(raw) == expected`"
+metadata:
+  category: banned
+files:
+  - "**/tests/**"
+  - "tests/**"
+  - "**/test_*.py"
+  - "test_*.py"
+  - "**/*_test.py"
+  - "**/conftest.py"
+  - "conftest.py"
+utils:
+  truthy-literal:
+    any:
+      - kind: "true"
+      - kind: integer
+        not:
+          regex: "^0+$|^0[xXoObB]0+$"
+      - kind: float
+        not:
+          regex: "^0*[.]?0*([eE][-+]?[0-9]+)?$"
+      - kind: unary_operator
+        has:
+          field: argument
+          matches: truthy-literal
+      - kind: string
+        not:
+          regex: "^[a-zA-Z]*(''|\"\"|''''''|\"\"\"\"\"\")$"
+      - kind: concatenated_string
+      - kind: tuple
+        has:
+          regex: "."
+          not:
+            any:
+              - regex: "^[(),]$"
+rule:
+  kind: assert_statement
+  has:
+    nthChild: 1
+    matches: truthy-literal

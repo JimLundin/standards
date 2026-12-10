@@ -213,6 +213,32 @@ from tally.core import report
 def main() -> None:
     _ = sys.stdout.write(report(sys.stdin.read()))
 """
+VENDOR_CALL: Final = """\
+import sys
+
+import yaml
+
+from tally.core import report
+
+
+def main() -> None:
+    _ = sys.stdout.write(report(yaml.safe_load(sys.stdin)))
+"""
+VENDOR_GUARDED: Final = """\
+import sys
+
+import yaml
+
+from tally.core import report
+
+
+def main() -> None:
+    try:
+        text = yaml.safe_load(sys.stdin)
+    except yaml.YAMLError as error:
+        raise SystemExit(str(error)) from error
+    _ = sys.stdout.write(report(text))
+"""
 CONFTEST: Final = """\
 from hypothesis import settings
 
@@ -343,6 +369,15 @@ CASES: Final = FrozenList((
         record="clock-read",
     ),
     case("clock-read", "rules", {SHELL: CLOCK}, record="clock-read-shell"),
+    case(
+        "guarded-vendor-calls",
+        "guarded-vendor-calls",
+        {SHELL: VENDOR_CALL},
+        Found(rule="guarded-vendor-calls", path=SHELL, line=9),
+    ),
+    case(
+        "guarded-vendor-calls", "guarded-vendor-calls", {SHELL: VENDOR_GUARDED}
+    ),
     case(
         "unused",
         "unused",

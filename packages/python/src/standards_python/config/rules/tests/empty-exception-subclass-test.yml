@@ -4,6 +4,11 @@ valid:
     class ParseError(Exception):
         def __init__(self, line: int) -> None:
             super().__init__(line)
+  - |
+    @final
+    @error
+    class ParseError(Exception):
+        line: int
 invalid:
   - |
     class ParseError(Exception):

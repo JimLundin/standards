@@ -1,7 +1,7 @@
 from os import getpid
 from pathlib import Path
 from re import compile as regex
-from typing import Final
+from typing import Final, assert_never, final
 lazy from collections.abc import Iterable, Mapping, Sequence
 
 import pygit2
@@ -10,6 +10,8 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.records import error
+from standards_runtime.results import Err, Ok, Result
 lazy from pygit2.enums import FileMode, FileStatus, RepositoryOpenFlag
 
 from checks.base.git_index import Entry, Snapshot, path_bytes
@@ -18,6 +20,13 @@ lazy from checks.runtime.process import ProcessResult
 
 type Repository = pygit2.Repository
 type Sides = Sequence[pygit2.IndexEntry | None]
+
+
+@final
+@error
+class UnwritableNotesError(Exception):
+    ref: str
+
 
 NAME: Final = "standards"
 EMAIL: Final = "checks@standards.invalid"
@@ -28,7 +37,6 @@ IDENTITY: Final = FrozenList((
     f"user.email={EMAIL}",
 ))
 OID: Final = regex(r"[0-9a-f]{40}")
-UNWRITABLE: Final = (pygit2.GitError, OSError)
 FORCE: Final = True
 SWAP_ATTEMPTS: Final = 100
 PENDING: Final = "refs/notes/pending/"
@@ -43,8 +51,11 @@ def git(
 
 
 def repository(directory: str) -> Repository | None:
-    found = pygit2.discover_repository(directory)
-    return pygit2.Repository(found) if found else None
+    try:
+        found = pygit2.discover_repository(directory)
+        return pygit2.Repository(found) if found else None
+    except pygit2.GitError:
+        return None
 
 
 def resolved(directory: str, *, revision: str) -> str | None:
@@ -62,8 +73,8 @@ def index_paths(index: Iterable[pygit2.IndexEntry]) -> FrozenList[str]:
     return FrozenList(FrozenOrderedSet(str(entry.path) for entry in index))
 
 
-def listed(root: str) -> FrozenList[str]:
-    return index_paths(pygit2.Repository(root).index)
+def listed(repo: Repository) -> FrozenList[str]:
+    return index_paths(repo.index)
 
 
 def top(repo: Repository) -> str:
@@ -102,9 +113,13 @@ def annotated(repo: Repository, *, ref: str) -> FrozenList[str] | None:
 
 
 def noted(
-    repo: Repository, *, old: pygit2.Reference | None, key: str, message: str
+    repo: Repository,
+    *,
+    who: pygit2.Signature,
+    old: pygit2.Reference | None,
+    key: str,
+    message: str,
 ) -> pygit2.Oid:
-    who = pygit2.Signature(NAME, EMAIL)
     pending = f"{PENDING}{getpid()}"
     if old is not None:
         _ = repo.references.create(pending, old.target)
@@ -114,14 +129,27 @@ def noted(
     return new
 
 
-def swap(repo: Repository, *, ref: str, key: str, message: str) -> None:
+def swap(
+    repo: Repository, *, who: pygit2.Signature, ref: str, key: str, message: str
+) -> None:
     old = repo.references.get(ref)
-    new = noted(repo, old=old, key=key, message=message)
+    new = noted(repo, who=who, old=old, key=key, message=message)
     _ = (
         old.set_target(new)
         if old is not None
         else repo.references.create(ref, new)
     )
+
+
+def written(
+    repo: Repository, *, ref: str, key: str, message: str
+) -> Result[None, UnwritableNotesError]:
+    try:
+        who = pygit2.Signature(NAME, EMAIL)
+        swap(repo, who=who, ref=ref, key=key, message=message)
+    except pygit2.GitError, OSError:
+        return Err(error=UnwritableNotesError(ref=ref))
+    return Ok(value=None)
 
 
 def annotate(
@@ -132,13 +160,15 @@ def annotate(
     message: str,
     attempts: int = SWAP_ATTEMPTS,
 ) -> bool:
-    try:
-        swap(repo, ref=ref, key=key, message=message)
-    except UNWRITABLE:
-        return attempts > 1 and annotate(
-            repo, ref=ref, key=key, message=message, attempts=attempts - 1
-        )
-    return True
+    match done := written(repo, ref=ref, key=key, message=message):
+        case Ok():
+            return True
+        case Err():
+            return attempts > 1 and annotate(
+                repo, ref=ref, key=key, message=message, attempts=attempts - 1
+            )
+        case _:
+            assert_never(done)
 
 
 def entry(item: pygit2.IndexEntry, *, stage: int = 0) -> Entry:
@@ -198,11 +228,20 @@ def commit_of(folder: Path) -> pygit2.Oid | None:
     return inner.revparse_single("HEAD").id
 
 
+def gitlink(folder: Path, *, path: str) -> pygit2.IndexEntry | None:
+    commit = commit_of(folder)
+    if commit is None:
+        return None
+    try:
+        return pygit2.IndexEntry(path, commit, FileMode.COMMIT)
+    except pygit2.GitError:
+        return None
+
+
 def add_folder(repo: Repository, *, index: pygit2.Index, path: str) -> None:
     folder = Path(repo.workdir, path)
-    commit = commit_of(folder)
-    if commit is not None:
-        index.add(pygit2.IndexEntry(path, commit, FileMode.COMMIT))
+    if linked := gitlink(folder, path=path):
+        index.add(linked)
         return
     names = sorted(
         child.name for child in folder.iterdir() if child.name != ".git"
@@ -231,7 +270,7 @@ def add_worktree(repo: Repository, *, index: pygit2.Index) -> None:
         index.add_all()
     except pygit2.GitError:
         add_links(repo, index=index)
-        index.add_all()
+        return index.add_all()
 
 
 def prefix_of(root: str, *, directory: str) -> str:
@@ -298,7 +337,9 @@ def headed(blobs: Iterable[tuple[str, bytes]]) -> FrozenOrderedDict[str, str]:
 def shebangs(
     root: str, *, among: Iterable[Entry]
 ) -> FrozenOrderedDict[str, str]:
-    repo = pygit2.Repository(root)
+    repo = repository(root)
+    if repo is None:
+        return FrozenOrderedDict()
     return headed(
         (listed.path, blob.data)
         for listed in among

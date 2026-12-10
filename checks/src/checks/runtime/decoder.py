@@ -5,7 +5,7 @@ from tomllib import TOMLDecodeError, loads
 from typing import Final, Protocol
 lazy from collections.abc import Callable, Mapping, Sequence
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import PydanticUserError, TypeAdapter, ValidationError
 from standards_runtime.collections import FrozenList
 lazy import yaml
 
@@ -29,7 +29,12 @@ class Decode(Protocol):
 
 @cache
 def _adapter[T](schema: type[T]) -> TypeAdapter[T] | Malformed:
-    compiled = TypeAdapter(schema)
+    try:
+        compiled = TypeAdapter(schema)
+    except PydanticUserError as error:
+        return Malformed(
+            message=f"The schema for {schema.__name__} doesn't compile: {error}"
+        )
     if allows_untyped(compiled.core_schema):
         return Malformed(
             message=f"The schema for {schema.__name__} allows untyped values"
@@ -129,14 +134,12 @@ def decode_jsonc[T](text: str, *, schema: type[T]) -> T | Malformed:
     return decode_json(json_source(text), schema=schema)
 
 
-@cache
-def _plain() -> TypeAdapter[JsonValue]:
-    return TypeAdapter(JsonValue)
-
-
 def decode_data[T](text: str, *, schema: type[T]) -> T | Malformed:
+    plain = _adapter(JsonValue)
+    if isinstance(plain, Malformed):
+        return plain
     try:
-        value = _plain().validate_json(text)
+        value = plain.validate_json(text)
     except ValidationError:
         return Malformed(message="Invalid JSON")
     return validate(value, schema=schema)

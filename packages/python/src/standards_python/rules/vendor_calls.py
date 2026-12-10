@@ -1,0 +1,202 @@
+from ast import (
+    AST,
+    AsyncFunctionDef,
+    Call,
+    Compare,
+    Constant,
+    Eq,
+    ExceptHandler,
+    FunctionDef,
+    If,
+    Import,
+    ImportFrom,
+    Lambda,
+    Module,
+    Name,
+    Raise,
+    Return,
+    Try,
+    TryStar,
+    iter_child_nodes,
+    parse,
+    walk,
+)
+lazy from collections.abc import Container, Iterator, Mapping, Sequence
+
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.schema import Malformed
+lazy from checks.base.values import Outcome
+
+from standards_python.rules.catalog import GUARDED_VENDOR_CALLS
+from standards_python.rules.dependencies import sourced
+from standards_python.rules.purity import shell_paths
+from standards_python.rules.pyproject import Pyproject, load_pyproject
+from standards_python.rules.python_source import Finding, completed, dotted
+
+type Function = FunctionDef | AsyncFunctionDef | Lambda
+
+
+def top_of(module: str) -> str:
+    top, _, _ = module.partition(".")
+    return top
+
+
+def own_packages(
+    pyproject: Pyproject | Malformed | None,
+) -> FrozenOrderedSet[str]:
+    linter = load_pyproject(pyproject).tool.importlinter
+    return FrozenOrderedSet(
+        top_of(module)
+        for module in (
+            linter.root_package,
+            *linter.root_packages,
+            *(
+                container
+                for contract in linter.contracts
+                for container in contract.containers
+            ),
+            *(name.replace("-", "_") for name, _ in sourced(pyproject)),
+        )
+        if module
+    )
+
+
+def bound_modules(
+    node: AST, *, known: Container[str]
+) -> Iterator[tuple[str, str]]:
+    match node:
+        case Import(names=names):
+            yield from (
+                (alias.asname or top_of(alias.name), alias.name)
+                for alias in names
+                if top_of(alias.name) not in known
+            )
+        case ImportFrom(module=str() as module, level=0, names=names) if (
+            top_of(module) not in known
+        ):
+            yield from ((alias.asname or alias.name, module) for alias in names)
+        case _:
+            pass
+
+
+def vendor_names(
+    tree: Module, *, known: Container[str]
+) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict(
+        bound
+        for node in walk(tree)
+        for bound in bound_modules(node, known=known)
+    )
+
+
+def concludes(handler: ExceptHandler) -> bool:
+    *_, last = handler.body
+    return isinstance(last, Return | Raise)
+
+
+def entry_point(node: If) -> bool:
+    match node.test:
+        case Compare(
+            left=Name(id="__name__"),
+            ops=[Eq()],
+            comparators=[Constant(value="__main__")],
+        ):
+            return True
+        case _:
+            return False
+
+
+def calls_within(nodes: Sequence[AST], *, guarded: bool) -> Iterator[Call]:
+    for node in nodes:
+        yield from unguarded_calls(node, guarded=guarded)
+
+
+def tried_calls(node: Try | TryStar, *, guarded: bool) -> Iterator[Call]:
+    caught = any(concludes(handler) for handler in node.handlers)
+    yield from calls_within(node.body, guarded=guarded or caught)
+    yield from calls_within(
+        (*node.handlers, *node.orelse, *node.finalbody), guarded=guarded
+    )
+
+
+def deferred_calls(node: Function, *, guarded: bool) -> Iterator[Call]:
+    later = node.body if isinstance(node.body, list) else (node.body,)
+    for child in iter_child_nodes(node):
+        deferred = any(child is statement for statement in later)
+        yield from unguarded_calls(child, guarded=guarded and not deferred)
+
+
+def unguarded_calls(node: AST, *, guarded: bool) -> Iterator[Call]:
+    match node:
+        case Try() | TryStar():
+            yield from tried_calls(node, guarded=guarded)
+        case FunctionDef() | AsyncFunctionDef() | Lambda():
+            yield from deferred_calls(node, guarded=guarded)
+        case If() if entry_point(node):
+            yield from calls_within(node.orelse, guarded=guarded)
+        case _:
+            if isinstance(node, Call) and not guarded:
+                yield node
+            yield from calls_within(
+                FrozenList(iter_child_nodes(node)), guarded=guarded
+            )
+
+
+def unguarded(call: Call, *, module: str) -> Finding:
+    return Finding(
+        line=call.lineno,
+        column=call.col_offset,
+        code=GUARDED_VENDOR_CALLS,
+        message=(
+            f"the shell calls `{module}` outside a `try` whose handler returns"
+            " or raises, so the vendor's own exception escapes; fix: call it"
+            " in a `try` whose handler returns `Err(error=...)` from"
+            " `standards_runtime.results` or raises the project's own error,"
+            f" or, for a reviewed boundary, a `{GUARDED_VENDOR_CALLS}`"
+            " exception with its reason"
+        ),
+    )
+
+
+def file_findings(
+    text: str, *, path: str, known: Container[str]
+) -> Iterator[Finding]:
+    tree = parse(text, filename=path)
+    names = vendor_names(tree, known=known)
+    for call in unguarded_calls(tree, guarded=False):
+        if module := names.get(top_of(dotted(call.func) or "")):
+            yield unguarded(call, module=module)
+
+
+def check(
+    sources: Mapping[str, str], *, known: Container[str]
+) -> FrozenOrderedDict[str, FrozenList[Finding]]:
+    return FrozenOrderedDict(
+        (path, FrozenList(file_findings(text, path=path, known=known)))
+        for path, text in sources.items()
+    )
+
+
+def run(
+    pyproject: Pyproject | Malformed | None,
+    *,
+    sources: Mapping[str, str],
+    exceptions: Exceptions,
+    standard: Sequence[str],
+) -> Outcome:
+    shell = FrozenOrderedSet(shell_paths(pyproject, paths=FrozenList(sources)))
+    return completed(
+        GUARDED_VENDOR_CALLS,
+        found=check(
+            FrozenOrderedDict(
+                (path, text) for path, text in sources.items() if path in shell
+            ),
+            known=FrozenOrderedSet((*standard, *own_packages(pyproject))),
+        ),
+        exceptions=exceptions,
+    )

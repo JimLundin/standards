@@ -77,6 +77,7 @@ STATIC: Final = (
     "immutability",
     "purity",
     "structure",
+    "guarded-vendor-calls",
     "unused",
     "unused-tests",
     "imports",

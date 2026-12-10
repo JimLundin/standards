@@ -368,12 +368,16 @@ def tools_folder(context: Context) -> Path:
     return cache_root(context.environment) / "typescript-tools" / digest
 
 
+def raced(folder: Path, *, error: OSError) -> None:
+    if not folder.is_dir():
+        raise error
+
+
 def renamed(fresh: Path, *, folder: Path) -> None:
     try:
         _ = fresh.rename(folder)
-    except OSError:
-        if not folder.is_dir():
-            raise
+    except OSError as error:
+        return raced(folder, error=error)
 
 
 def carried(source: Path, *, target: Path, name: str) -> None:

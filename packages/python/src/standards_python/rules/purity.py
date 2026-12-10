@@ -23,6 +23,7 @@ from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import Source, imported, source
+from checks.base.sides import side_of
 from checks.base.values import within
 from standards_runtime.collections import (
     FrozenList,
@@ -180,6 +181,14 @@ def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
     )
 
 
+def product_paths(
+    pyproject: Pyproject | Malformed | None, *, paths: Sequence[str]
+) -> FrozenList[str]:
+    if load_pyproject(pyproject).tool.standards.test_support:
+        return FrozenList()
+    return FrozenList(path for path in paths if side_of(path) == "sources")
+
+
 def shell_paths(
     pyproject: Pyproject | Malformed | None, *, paths: Sequence[str]
 ) -> FrozenList[str]:
@@ -191,7 +200,7 @@ def shell_paths(
     )
     return FrozenList(
         path
-        for path in paths
+        for path in product_paths(pyproject, paths=paths)
         if within(source(path).module, roots=containers)
         and in_shell(path, cores=cores)
     )
@@ -449,7 +458,11 @@ def core_paths(
     pyproject: Pyproject | Malformed | None, *, paths: Sequence[str]
 ) -> FrozenList[str]:
     cores = core_modules(pyproject)
-    return FrozenList(path for path in paths if in_core(path, cores=cores))
+    return FrozenList(
+        path
+        for path in product_paths(pyproject, paths=paths)
+        if in_core(path, cores=cores)
+    )
 
 
 def run(
@@ -460,10 +473,11 @@ def run(
     trusted: Sequence[str] = (),
 ) -> Outcome:
     cores = core_modules(pyproject)
+    core = FrozenOrderedSet(core_paths(pyproject, paths=FrozenList(sources)))
     trees = FrozenOrderedDict(
         (path, parse(text, filename=path))
         for path, text in sources.items()
-        if in_core(path, cores=cores)
+        if path in core
     )
     return completed(
         "purity",
