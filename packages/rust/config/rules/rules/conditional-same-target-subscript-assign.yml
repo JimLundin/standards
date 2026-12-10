@@ -1,0 +1,12 @@
+id: conditional-same-target-subscript-assign
+language: rust
+severity: error
+message: "both branches of this `if` write the same target, and only the value differs"
+note: "choose the value in the `if` and write the target once, `self.mode = if ready.is_set() { Mode::Run } else { Mode::Wait };`"
+rule:
+  kind: if_expression
+  any:
+    - pattern: "if $COND { $TARGET = $A; } else { $TARGET = $B; }"
+    - pattern: "if $COND { $TARGET = $A } else { $TARGET = $B }"
+    - pattern: "if $COND { $TARGET.insert($KEY, $A); } else { $TARGET.insert($KEY, $B); }"
+    - pattern: "if $COND { $TARGET.insert($KEY, $A) } else { $TARGET.insert($KEY, $B) }"

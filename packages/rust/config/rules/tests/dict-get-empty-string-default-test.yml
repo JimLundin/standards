@@ -1,0 +1,9 @@
+id: dict-get-empty-string-default
+valid:
+  - "fn greet(names: &Names, id: Id) -> Greeting { match names.get(&id) { Some(name) => Greeting::Named(name.clone()), None => Greeting::Anonymous } }"
+  - "fn title(config: &Config) -> &str { config.title.as_deref().unwrap_or(\"untitled\") }"
+  - "fn port(config: &Config) -> u16 { config.port.unwrap_or_default() }"
+invalid:
+  - "fn greet(names: &Names, id: Id) -> &str { names.get(&id).map(String::as_str).unwrap_or(\"\") }"
+  - "fn greet(names: &Names, id: Id) -> &str { names.get(&id).unwrap_or(\"\") }"
+  - "fn greet(names: &Names, id: Id) -> String { names.get(&id).cloned().unwrap_or_default() }"
