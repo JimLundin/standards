@@ -3,7 +3,7 @@ from re import compile as regex
 from typing import Final, NotRequired, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import JsonValue, Malformed, valid
+from checks.base.schema import JsonValue, Malformed
 from checks.base.values import Finding, Outcome, normalized
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok, Result
@@ -131,12 +131,11 @@ def oxlint_line(diagnostic: OxlintDiagnostic) -> str:
 
 
 def oxlint(
-    report: OxlintReport | Malformed, *, status: int
+    report: Result[OxlintReport, Malformed], *, status: int
 ) -> Result[Outcome, Malformed]:
-    checked = valid(report)
-    if isinstance(checked, Err):
-        return checked
-    diagnostics = checked.value.get("diagnostics")
+    if isinstance(report, Err):
+        return report
+    diagnostics = report.value.get("diagnostics")
     return Ok(
         value=Outcome(
             lines=FrozenList(oxlint_line(item) for item in diagnostics),
@@ -181,12 +180,11 @@ def knip_findings(row: KnipRow) -> FrozenList[Finding]:
 
 
 def knip(
-    report: KnipJson | Malformed,
+    report: Result[KnipJson, Malformed],
 ) -> Result[FrozenList[Finding], Malformed]:
-    checked = valid(report)
-    if isinstance(checked, Err):
-        return checked
-    rows = checked.value.get("issues")
+    if isinstance(report, Err):
+        return report
+    rows = report.value.get("issues")
     return Ok(
         value=FrozenList(
             finding for row in rows for finding in knip_findings(row)

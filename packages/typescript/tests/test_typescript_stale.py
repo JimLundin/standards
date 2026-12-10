@@ -8,7 +8,7 @@ from checks.base.package_json import PackageManifest
 from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed
 from checks.base.values import Finding, Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Result
+from standards_runtime.results import Ok, Result
 from standards_testkit.helpers import entry, excepted, load, ok
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.package_json import Manifests
@@ -429,11 +429,16 @@ def mapped(layer: Layer, path: str) -> Mapped:
 def test_only_unmutated_core_files_leave_mutation_exceptions_unjudged() -> None:
     core, shell = "src/core.ts", "src/shell.ts"
     ran = MutationRun(
-        report=MutationReport(files=FrozenOrderedDict()),
-        scope=(),
+        report=Ok(value=MutationReport(files=FrozenOrderedDict())),
+        scope=Ok(value=()),
         cwd="",
         layer_maps=FrozenList((
-            FrozenList((mapped(Layer.CORE, core), mapped(Layer.SHELL, shell))),
+            Ok(
+                value=FrozenList((
+                    mapped(Layer.CORE, core),
+                    mapped(Layer.SHELL, shell),
+                ))
+            ),
         )),
     )
     texts = FrozenOrderedDict({
@@ -524,10 +529,12 @@ def test_a_script_scores_its_counted_mutants() -> None:
 
 
 MANIFESTS: Final[Manifests] = FrozenOrderedDict({
-    "package.json": PackageManifest(
-        name="root", imports=FrozenOrderedDict({"#test/*": "./test/*.ts"})
+    "package.json": Ok(
+        value=PackageManifest(
+            name="root", imports=FrozenOrderedDict({"#test/*": "./test/*.ts"})
+        )
     ),
-    "core/package.json": PackageManifest(name="@app/core"),
+    "core/package.json": Ok(value=PackageManifest(name="@app/core")),
 })
 SCRIPTS: Final = FrozenOrderedDict({
     "src/a.ts": 'import { b } from "./b.js";\n',

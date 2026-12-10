@@ -5,10 +5,10 @@ lazy from collections.abc import Sequence
 
 import pytest
 from standards_runtime.collections import FrozenList
+from standards_runtime.results import Err
 from standards_testkit.fakes import Spy
 from standards_testkit.helpers import decode_json
 
-from checks.base.schema import Malformed
 from checks.base.values import Finding
 from checks.plan.results import (
     Logged,
@@ -80,7 +80,7 @@ def test_a_field_the_record_does_not_declare_is_an_error() -> None:
         decoder.decode_json(
             SKIPPED.replace("{", '{"extra":1,', 1), schema=UnitResult
         ),
-        Malformed,
+        Err,
     )
 
 
@@ -90,7 +90,7 @@ def test_the_record_field_marks_a_unit_line() -> None:
             SKIPPED.replace('"record":"unit"', '"record":"run"'),
             schema=UnitResult,
         ),
-        Malformed,
+        Err,
     )
 
 
@@ -103,7 +103,7 @@ def test_a_unit_that_ran_has_a_log_and_its_seconds() -> None:
             SKIPPED.replace('"logged":null', '"logged":{"log":"/logs/a.log"}'),
             schema=UnitResult,
         ),
-        Malformed,
+        Err,
     )
 
 

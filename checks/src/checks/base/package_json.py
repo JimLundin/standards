@@ -2,9 +2,9 @@ from collections.abc import Mapping
 from typing import Final, TypedDict
 lazy from collections.abc import Sequence
 
-from standards_runtime.results import Ok, Result
+from standards_runtime.results import Err, Ok, Result
 
-from checks.base.schema import JsonValue, Malformed, Recoverable, Schema, valid
+from checks.base.schema import JsonValue, Malformed, Recoverable, Schema
 
 MANIFEST: Final = "package.json"
 
@@ -27,7 +27,7 @@ class PackageManifest(TypedDict, total=False, extra_items=JsonValue):
     devDependencies: Recoverable[Mapping[str, JsonValue]]
 
 
-type Manifests = Mapping[str, PackageManifest | Malformed]
+type Manifests = Mapping[str, Result[PackageManifest, Malformed]]
 
 PACKAGE_MANIFEST: Final[Schema[PackageManifest]] = Schema(
     name="PackageManifest"
@@ -35,8 +35,12 @@ PACKAGE_MANIFEST: Final[Schema[PackageManifest]] = Schema(
 
 
 def load_package_json(
-    document: PackageManifest | Malformed | None, *, path: str = MANIFEST
+    document: Result[PackageManifest, Malformed] | None, *, path: str = MANIFEST
 ) -> Result[PackageManifest, Malformed]:
-    if document is None:
-        return Ok(value=PackageManifest())
-    return valid(document, origin=path)
+    match document:
+        case None:
+            return Ok(value=PackageManifest())
+        case Err(error=error):
+            return Err(error=error.at(path))
+        case _:
+            return document

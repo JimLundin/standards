@@ -8,14 +8,7 @@ from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
 
 from checks.base.exceptions import UNNAMED
-from checks.base.schema import (
-    Malformed,
-    Records,
-    Schema,
-    Wanted,
-    accepted,
-    decoded,
-)
+from checks.base.schema import Malformed, Records, Schema, Wanted, decoded
 from checks.base.stale import Finding, issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, summarized
@@ -82,8 +75,11 @@ def step_findings(
     files: Mapping[str, str], *, records: Records
 ) -> FrozenList[StepFinding]:
     parsed = FrozenOrderedDict(
-        (path, decoded(records, schema=STEP_FILE, source=text))
+        (path, found.value)
         for path, text in files.items()
+        if isinstance(
+            found := decoded(records, schema=STEP_FILE, source=text), Ok
+        )
     )
     return FrozenList((
         *(
@@ -126,7 +122,7 @@ def run(
 ) -> Result[Outcome, Malformed]:
     found = collected(
         FrozenList(
-            accepted(records, schema=ACTIONLINT_ERROR, source=line)
+            decoded(records, schema=ACTIONLINT_ERROR, source=line)
             for line in reported_lines(errors)
         )
     )

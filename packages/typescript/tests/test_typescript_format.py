@@ -5,9 +5,10 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.git_index import File
 from checks.base.package_json import PackageManifest, WorkspacePackages
-from checks.base.schema import EMPTY_MAPPING, Malformed
+from checks.base.schema import Malformed
 from checks.plan import units
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err, Ok, Result
 from standards_testkit.helpers import manifests
 
 from standards_typescript.rules.typescript_format import (
@@ -36,8 +37,10 @@ def tracked(*paths: str, mode: str = "100644") -> FrozenList[File]:
 FILES: Final = tracked(*PATHS)
 
 
-def workspaces(declared: Sequence[str] | WorkspacePackages) -> PackageManifest:
-    return PackageManifest(workspaces=declared)
+def workspaces(
+    declared: Sequence[str] | WorkspacePackages,
+) -> Result[PackageManifest, Malformed]:
+    return Ok(value=PackageManifest(workspaces=declared))
 
 
 @pytest.mark.parametrize(
@@ -85,8 +88,8 @@ def test_an_executable_file_keeps_the_members() -> None:
     "manifest",
     FrozenList((
         None,
-        Malformed(message="bad"),
-        EMPTY_MAPPING,
+        Err(error=Malformed(message="bad")),
+        Ok(value=PackageManifest()),
         workspaces(FrozenList()),
         workspaces(WorkspacePackages()),
         workspaces(FrozenList(("packages/**",))),
@@ -97,7 +100,7 @@ def test_an_executable_file_keeps_the_members() -> None:
     )),
 )
 def test_workspaces_formatting_cannot_follow_leave_no_members(
-    manifest: PackageManifest | Malformed | None,
+    manifest: Result[PackageManifest, Malformed] | None,
 ) -> None:
     assert member_manifests(FILES, manifest=manifest) == ()
 

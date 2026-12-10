@@ -100,7 +100,7 @@ def package_of(roots: Mapping[str, str], *, path: str) -> tuple[str, str]:
     )
 
 
-def gathered[K, V](
+def keyed_groups[K, V](
     pairs: Sequence[tuple[K, V]],
 ) -> FrozenOrderedDict[K, FrozenList[V]]:
     keys = FrozenOrderedSet(key for key, _ in pairs)
@@ -113,7 +113,7 @@ def gathered[K, V](
 def grouped[K, V](pairs: Sequence[tuple[K, V]]) -> Grouped[K, V]:
     return FrozenOrderedDict(
         (key, FrozenList(FrozenOrderedSet(values)))
-        for key, values in gathered(pairs).items()
+        for key, values in keyed_groups(pairs).items()
     )
 
 
@@ -179,7 +179,7 @@ def document_references(
 def listed_references(
     documents: Sequence[Document], *, roots: Mapping[str, str]
 ) -> FrozenOrderedDict[str, FrozenList[Reference]]:
-    return gathered(
+    return keyed_groups(
         FrozenList(
             pair
             for document in documents

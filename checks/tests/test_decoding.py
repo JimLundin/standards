@@ -2,6 +2,8 @@ from math import inf
 
 import pytest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err, Ok, Result
+from standards_testkit.helpers import ok
 
 from checks.base.schema import EMPTY_MAPPING, Malformed
 from checks.runtime.decoder import (
@@ -14,15 +16,15 @@ from checks.runtime.decoder import (
 )
 
 
-def message(record: object) -> str:
-    assert isinstance(record, Malformed)
-    return record.message
+def message(record: Result[object, Malformed]) -> str:
+    assert isinstance(record, Err)
+    return record.error.message
 
 
 def test_toml_requires_the_declared_field_type() -> None:
-    assert decode_toml(
-        "enabled = true", schema=dict[str, bool]
-    ) == FrozenOrderedDict({"enabled": True})
+    assert decode_toml("enabled = true", schema=dict[str, bool]) == Ok(
+        value=FrozenOrderedDict({"enabled": True})
+    )
     assert message(decode_toml('enabled = "true"', schema=dict[str, bool])) == (
         "Invalid data for dict (1 validation error)"
     )
@@ -59,26 +61,26 @@ def test_json_and_jsonc_reject_non_json_number_literals(token: str) -> None:
 
 def test_json_and_jsonc_keep_non_json_number_literals_inside_strings() -> None:
     source = r'["NaN \"Infinity\"", "-Infinity"]'
-    assert decode_json(source, schema=list[str]) == [
+    assert ok(decode_json(source, schema=list[str])) == [
         'NaN "Infinity"',
         "-Infinity",
     ]
-    assert decode_jsonc(f"/* NaN */{source}", schema=list[str]) == [
+    assert ok(decode_jsonc(f"/* NaN */{source}", schema=list[str])) == [
         'NaN "Infinity"',
         "-Infinity",
     ]
 
 
 def test_toml_keeps_infinity() -> None:
-    assert decode_toml(
-        "limit = inf", schema=dict[str, float]
-    ) == FrozenOrderedDict({"limit": inf})
+    assert decode_toml("limit = inf", schema=dict[str, float]) == Ok(
+        value=FrozenOrderedDict({"limit": inf})
+    )
 
 
 def test_yaml_decodes_into_the_declared_type_or_reports_no_content() -> None:
-    assert decode_yaml(
-        "id: rule\n", schema=dict[str, str]
-    ) == FrozenOrderedDict({"id": "rule"})
+    assert decode_yaml("id: rule\n", schema=dict[str, str]) == Ok(
+        value=FrozenOrderedDict({"id": "rule"})
+    )
     assert message(decode_yaml("id: [private\n", schema=dict[str, str])) == (
         "Invalid YAML"
     )
@@ -91,18 +93,20 @@ def test_yaml_reads_only_core_schema_words_as_booleans() -> None:
     assert decode_yaml(
         "answer: yes\nswitch: on\nflag: true\nnone: False\n",
         schema=dict[str, str | bool],
-    ) == FrozenOrderedDict({
-        "answer": "yes",
-        "switch": "on",
-        "flag": True,
-        "none": False,
-    })
+    ) == Ok(
+        value=FrozenOrderedDict({
+            "answer": "yes",
+            "switch": "on",
+            "flag": True,
+            "none": False,
+        })
+    )
 
 
 def test_data_validates_a_json_value_as_parsed_data() -> None:
-    assert decode_data('{"a": 1}', schema=dict[str, int]) == FrozenOrderedDict({
-        "a": 1
-    })
+    assert decode_data('{"a": 1}', schema=dict[str, int]) == Ok(
+        value=FrozenOrderedDict({"a": 1})
+    )
     assert message(decode_data('{"a": "1"}', schema=dict[str, int])) == (
         "Invalid data for dict (1 validation error)"
     )

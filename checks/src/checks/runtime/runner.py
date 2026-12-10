@@ -3,7 +3,7 @@ from dataclasses import field, replace
 from functools import partial, reduce
 from os import pathsep
 from pathlib import Path
-from typing import Final, Protocol, final
+from typing import Final, Protocol, final, override
 lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 
 from standards_runtime.collections import (
@@ -11,7 +11,8 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
-from standards_runtime.records import record
+from standards_runtime.records import error, record
+from standards_runtime.results import Err, Ok
 
 from checks.base.values import Verdict
 from checks.plan.budget import CEILING, budget_of, lasted_after, over_budget
@@ -128,6 +129,20 @@ class State:
 class Ran:
     verdict: Verdict
     logged: Logged | None = None
+
+
+@final
+@error
+class UnreadableError(Exception):
+    path: str
+    cause: UnicodeDecodeError
+
+    @override
+    def __str__(self) -> str:
+        return (
+            f"{self.path} is not UTF-8: {self.cause.reason}"
+            f" at byte {self.cause.start}"
+        )
 
 
 @final
@@ -250,6 +265,11 @@ def budgeted(
         return Ran(
             verdict=Verdict(status="failed", reason=told),
             logged=Logged(log=log, seconds=seconds),
+        )
+    except UnreadableError as unreadable:
+        return Ran(
+            verdict=Verdict(status="failed", reason=str(unreadable)),
+            logged=Logged(log=log, seconds=session.host.clock() - started),
         )
 
 
@@ -466,9 +486,10 @@ class Conclude(Protocol):
 
 
 def synced(remote: Remote, *, launch: Conclude) -> int:
-    repo = repository(remote.folder)
-    if repo is None:
+    found = repository(remote.folder)
+    if isinstance(found, Err):
         return launch(unfetched=None)
+    repo = found.value
     failed = notes.fetch(
         repo, environment=remote.environment, absent_ok=True, tools=remote.tools
     )
@@ -555,7 +576,8 @@ def carried(session: Session, *, state: State) -> State:
 
 
 def run(started: Run, *, host: Host, unfetched: Failure | None = None) -> int:
-    repo = repository(started.project)
+    opened = repository(started.project)
+    repo = opened.value if isinstance(opened, Ok) else None
     found = (
         Lookup(keys=notes.lookup(repo), fetched=unfetched is None)
         if repo

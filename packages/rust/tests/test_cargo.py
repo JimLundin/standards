@@ -3,7 +3,6 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.schema import Malformed
 from checks.base.values import reach
 from standards_runtime.collections import (
     FrozenList,
@@ -183,15 +182,15 @@ def test_cargo_records_accept_artifacts_amid_mixed_output() -> None:
 
 def test_cargo_metadata_rejects_a_package_with_a_non_string_name() -> None:
     found = metadata_of(metadata('{"packages":[{"name":42}]}'))
-    assert isinstance(found, Malformed)
-    assert "packages" in found.message
+    assert isinstance(found, Err)
+    assert "packages" in found.error.message
 
 
 def test_recognized_cargo_record_rejects_wrong_field_type() -> None:
     line = '{"reason":"compiler-artifact","manifest_path":42}'
-    (found,) = cargo.cargo_records(line, records=cargo_known(line))
-    assert isinstance(found, Malformed)
-    assert "manifest_path" in found.message
+    found = cargo.cargo_records(line, records=cargo_known(line))
+    assert isinstance(found, Err)
+    assert "manifest_path" in found.error.message
 
 
 def test_a_member_without_a_manifest_path_is_refused() -> None:

@@ -6,11 +6,11 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.results import Err, Ok
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.helpers import PINS
 
 from checks.base.pins import PIN_NAMES
-from checks.base.schema import Malformed
 from checks.plan.tools import Tool, at_pin, cache_parts, mismatch
 from checks.runtime.pins import decode_pins
 
@@ -23,7 +23,7 @@ NODE: Final = Tool(
 
 def test_tools_env_decodes_into_every_version_it_pins() -> None:
     lines = "".join(f"{name}={pinned}\n" for name, pinned in PINS.items())
-    assert decode_pins(f"# a comment\n{lines}lower=1\n") == PINS
+    assert decode_pins(f"# a comment\n{lines}lower=1\n") == Ok(value=PINS)
 
 
 def test_the_pins_name_every_tool_tools_env_pins() -> None:
@@ -33,14 +33,14 @@ def test_the_pins_name_every_tool_tools_env_pins() -> None:
 def test_tools_env_pinning_another_tool_is_invalid() -> None:
     lines = "".join(f"{name}={pinned}\n" for name, pinned in PINS.items())
     found = decode_pins(f"{lines}GHOST=1\n")
-    assert isinstance(found, Malformed)
-    assert_names_the_fix(found.message)
+    assert isinstance(found, Err)
+    assert_names_the_fix(found.error.message)
 
 
 def test_tools_env_missing_a_pin_is_invalid() -> None:
     found = decode_pins("UV=0.13.8\n")
-    assert isinstance(found, Malformed)
-    assert_names_the_fix(found.message)
+    assert isinstance(found, Err)
+    assert_names_the_fix(found.error.message)
 
 
 @pytest.mark.parametrize(

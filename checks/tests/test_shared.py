@@ -14,7 +14,7 @@ from standards_runtime.collections import (
 )
 from standards_runtime.results import Err, Ok
 from standards_testkit.gates import context, faked, log, printed
-from standards_testkit.helpers import PINS, STANDARDS, entry, load_suites
+from standards_testkit.helpers import PINS, STANDARDS, entry, load_suites, ok
 from standards_testkit.keyed import NO_SUITES, labelled
 from standards_testkit.planned import facts
 from standards_testkit.unit_keys import changed_keys
@@ -28,7 +28,6 @@ from checks.base.values import Outcome, Verdict
 from checks.gates.shared import (
     accepted,
     duplication,
-    gathered,
     repository_units,
     volume,
     workflow,
@@ -44,8 +43,9 @@ from checks.plan.selection import (
     plan,
 )
 from checks.plan.units import digest, read_by_globs
-from checks.plan.verdicts import FAILED, NOT_STARTED
+from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
+from checks.runtime.runner import UnreadableError
 lazy from checks.plan.declaration import Unit
 lazy from checks.plan.suites import Suites
 
@@ -141,7 +141,7 @@ def test_the_glob_filter_lists_project_paths_as_a_case_pattern_does(
             ".github/workflows/outside.yml": "",
         }),
     )
-    taken = worktree(str(root / "part"))
+    taken = ok(worktree(str(root / "part")))
     globs = (".github/workflows/*.yml", ".github/workflows/*.yaml")
     assert listed(taken, globs=globs) == (
         ".github/workflows/ci.yml",
@@ -164,10 +164,8 @@ def test_the_ignored_files_of_a_project_are_named_from_its_folder(
     )
     tracked(root)
     write(root, files=FrozenOrderedDict({".gitignore": "*.log\n"}))
-    whole = worktree(str(root))
-    part = worktree(str(root / "part"))
-    assert whole is not None
-    assert part is not None
+    whole = ok(worktree(str(root)))
+    part = ok(worktree(str(root / "part")))
     assert project_ignored(whole) == (
         "other/kept.log",
         "part/kept.log",
@@ -540,11 +538,10 @@ def test_mode_reports_exceptions_that_are_not_utf8(root: Path) -> None:
     write(root, files=FrozenOrderedDict({"run.py": SCRIPT, "part/app.py": ""}))
     _ = (root / "exceptions.toml").write_bytes(b"# \xe9\n")
     given = context(root / "part")
-    assert ran(repository_unit("mode", given), given=given) == Verdict(
-        status="failed"
-    )
-    (line,) = log(given, check="mode").splitlines()
-    assert line.startswith("mode: exceptions.toml is not UTF-8: ")
+    with pytest.raises(
+        UnreadableError, match=r"^exceptions\.toml is not UTF-8: "
+    ):
+        _ = ran(repository_unit("mode", given), given=given)
 
 
 def test_duplication_runs_over_the_whole_project(root: Path) -> None:
@@ -584,13 +581,6 @@ def test_volume_counts_the_sources() -> None:
         )),
         env=FrozenOrderedDict(),
     )
-
-
-def test_gathered_stops_at_the_first_verdict() -> None:
-    assert gathered(value for value in (1, 2)) == (1, 2)
-    steps = iter((3, FAILED, 4))
-    assert gathered(steps) is FAILED
-    assert next(steps) == 4
 
 
 def test_accepted_passes_a_clean_outcome_and_tells_a_failed_one(
@@ -871,10 +861,10 @@ def test_parts_fails_on_a_part_it_cannot_read(root: Path) -> None:
     _ = (root / "exceptions.toml").write_bytes(b"\xff")
     (root.parent / "broken").mkdir()
     broken = context(root, logs=root.parent / "broken")
-    assert ran(repository_unit("parts", broken), given=broken) == Verdict(
-        status="failed"
-    )
-    assert log(broken, check="parts").startswith("parts: ")
+    with pytest.raises(
+        UnreadableError, match=r"^exceptions\.toml is not UTF-8"
+    ):
+        _ = ran(repository_unit("parts", broken), given=broken)
 
 
 def test_parts_keys_each_language_by_the_part_folder_that_holds_it(

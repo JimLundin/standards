@@ -15,6 +15,7 @@ from checks.cli import languages
 from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.process import SUBPROCESSES, run
+from checks.runtime.runner import UnreadableError
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -22,7 +23,7 @@ from standards_runtime.collections import (
 )
 from standards_runtime.records import record
 from standards_testkit.gates import CALLS, calls, context, faked, log
-from standards_testkit.helpers import PINS, STANDARDS, entry, present
+from standards_testkit.helpers import PINS, STANDARDS, entry, ok
 from standards_testkit.planned import config_keys
 from standards_testkit.worktrees import repository, write
 lazy from checks.base.pins import PinName
@@ -393,7 +394,7 @@ def artifact(root: Path, name: str) -> str:
 def test_the_rust_gate_is_declared() -> None:
     loaded = languages().get("rust")
     assert loaded is not None
-    assert loaded() is LANGUAGE
+    assert ok(loaded()) is LANGUAGE
     assert LANGUAGE.language == "rust"
     assert LANGUAGE.unready("home", pins=PINS) is None
 
@@ -556,7 +557,7 @@ def test_lints_come_from_the_fragment_unless_the_manifest_declares_them(
     root: Path,
 ) -> None:
     given = context(root)
-    found = present(lints(given))
+    found = ok(lints(given))
     assert found[:10] == (
         "-D",
         "warnings",
@@ -582,14 +583,14 @@ def test_lints_come_from_the_fragment_unless_the_manifest_declares_them(
             "Cargo.toml": "[workspace.lints.clippy]\nall = 'deny'\n"
         }),
     )
-    assert lints(given) == BANS
+    assert ok(lints(given)) == BANS
     write(
         root,
         files=FrozenOrderedDict({"Cargo.toml": "[lints]\nworkspace = true\n"}),
     )
-    assert lints(given) == BANS
+    assert ok(lints(given)) == BANS
     write(root, files=FrozenOrderedDict({"Cargo.toml": "not toml ["}))
-    assert lints(given) == found
+    assert ok(lints(given)) == found
 
 
 def test_lint_reports_clippy_findings_from_its_json_messages(
@@ -1147,8 +1148,8 @@ def test_a_flaky_exception_no_test_needed_fails_the_tests(
     _ = replace(wobbly, nextest=100).ran("test", ("core",))
     assert "nextest list" not in wobbly.last_call()
     _ = (wobbly.root / "exceptions.toml").write_bytes(b"\xff")
-    assert wobbly.ran("test", ("core",)).status == "failed"
-    assert last_line(wobbly, "test").startswith("test: ")
+    with pytest.raises(UnreadableError):
+        _ = wobbly.ran("test", ("core",))
 
 
 MISSED_FILE: Final = "app/src/main.rs"

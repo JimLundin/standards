@@ -2,9 +2,9 @@ from typing import Final
 
 import pytest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err, Ok
 
 from checks.base.markup import XmlElement
-from checks.base.schema import Malformed
 from checks.runtime.markup import decode_xml
 
 
@@ -15,10 +15,12 @@ def test_xml_decodes_into_nested_elements_with_their_attributes() -> None:
     nested = XmlElement(
         tag="c", attributes=FrozenOrderedDict(), children=FrozenList((leaf,))
     )
-    assert decode_xml('<a><b x="1"/>text<c><b x="1"/></c></a>') == XmlElement(
-        tag="a",
-        attributes=FrozenOrderedDict(),
-        children=FrozenList((leaf, nested)),
+    assert decode_xml('<a><b x="1"/>text<c><b x="1"/></c></a>') == Ok(
+        value=XmlElement(
+            tag="a",
+            attributes=FrozenOrderedDict(),
+            children=FrozenList((leaf, nested)),
+        )
     )
 
 
@@ -48,8 +50,8 @@ def test_xml_refuses_malformed_text_and_entities_it_would_resolve(
     text: str, error: str
 ) -> None:
     found = decode_xml(text)
-    assert isinstance(found, Malformed)
-    assert found.message.startswith(error)
+    assert isinstance(found, Err)
+    assert found.error.message.startswith(error)
 
 
 def test_an_absent_attribute_reads_as_empty() -> None:

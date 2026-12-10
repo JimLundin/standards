@@ -11,7 +11,7 @@ from standards_runtime.collections import (
 )
 from standards_runtime.records import record
 
-from checks.base.schema import JsonValue, Malformed, Schema
+from checks.base.schema import JsonValue, Schema
 
 RULE: Final = "workflows/run"
 COMPOSITE: Final = "composite"
@@ -247,9 +247,7 @@ def reported(path: str, *, step: Located, found: Sequence[str]) -> str:
     )
 
 
-def findings(path: str, *, file: StepFile | Malformed) -> FrozenList[str]:
-    if isinstance(file, Malformed):
-        return FrozenList()
+def findings(path: str, *, file: StepFile) -> FrozenList[str]:
     return FrozenList(
         reported(path, step=step, found=found)
         for step in located(file)

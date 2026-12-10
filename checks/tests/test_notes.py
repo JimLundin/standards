@@ -6,9 +6,11 @@ from typing import Final
 import pygit2
 import pytest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err
+from standards_testkit.helpers import ok
 
 from checks.runtime import notes
-from checks.runtime.git import IDENTITY, repository
+from checks.runtime.git import IDENTITY, GitFailure, repository
 from checks.runtime.process import run
 lazy from checks.runtime.git import Repository
 
@@ -52,9 +54,7 @@ def origin(tmp_path: Path) -> Path:
 
 
 def opened(directory: str | Path) -> Repository:
-    repo = repository(str(directory))
-    assert repo is not None
-    return repo
+    return ok(repository(str(directory)))
 
 
 def local(origin: Path, name: str) -> Repository:
@@ -420,7 +420,9 @@ def test_a_push_that_lands_is_not_repeated(origin: Path) -> None:
 
 
 def test_a_folder_outside_git_is_no_repository(tmp_path: Path) -> None:
-    assert repository(str(tmp_path)) is None
+    assert repository(str(tmp_path)) == Err(
+        error=GitFailure(message=f"no Git repository at {tmp_path}")
+    )
 
 
 def test_a_failed_fetch_and_push_are_failures(origin: Path) -> None:

@@ -10,7 +10,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Result
 
 closed_record: Final = with_config(ConfigDict(extra="forbid"))
 camel_record: Final = with_config(ConfigDict(alias_generator=to_camel))
@@ -52,6 +52,9 @@ type Recoverable[T] = Annotated[
 @record
 class Malformed:
     message: str
+
+    def at(self, origin: str) -> Malformed:
+        return Malformed(message=f"{origin}: {self.message}")
 
 
 type Form = Literal["json", "jsonc", "toml", "yaml", "data"]
@@ -127,93 +130,32 @@ def refusal_message(
     )
 
 
-def valid[T](
-    record: T | Malformed, *, origin: str = ""
-) -> Result[T, Malformed]:
-    if isinstance(record, Malformed):
-        message = f"{origin}: {record.message}" if origin else record.message
-        return Err(error=Malformed(message=message))
-    return Ok(value=record)
-
-
-def all_decoded[T](
-    items: Sequence[T | Malformed],
-) -> Result[FrozenList[T], Malformed]:
-    failure = next(
-        (item for item in items if isinstance(item, Malformed)), None
-    )
-    if failure is not None:
-        return Err(error=failure)
-    return Ok(
-        value=FrozenList(
-            item for item in items if not isinstance(item, Malformed)
-        )
-    )
-
-
-def valid_by_key[K, T](
-    results: Mapping[K, Result[T, Malformed]],
-) -> Result[FrozenOrderedDict[K, T], Malformed]:
-    failure = next(
-        (result for result in results.values() if isinstance(result, Err)), None
-    )
-    if failure is not None:
-        return failure
-    return Ok(
-        value=FrozenOrderedDict(
-            (key, result.value)
-            for key, result in results.items()
-            if isinstance(result, Ok)
-        )
-    )
-
-
-def valid_entries[K, T](
-    found: Mapping[K, T | Malformed],
-) -> Result[FrozenOrderedDict[K, T], Malformed]:
-    failure = next(
-        (value for value in found.values() if isinstance(value, Malformed)),
-        None,
-    )
-    if failure is not None:
-        return Err(error=failure)
-    return Ok(
-        value=FrozenOrderedDict(
-            (key, value)
-            for key, value in found.items()
-            if not isinstance(value, Malformed)
-        )
-    )
-
-
 ABSENT: Final = object()
 EMPTY_MAPPING: Final = FrozenOrderedDict[str, Never]()
 
 
 def is_record[T](
     record: object, *, records: Records, schema: Schema[T], source: str
-) -> TypeIs[T | Malformed]:
+) -> TypeIs[Result[T, Malformed]]:
     return records.get(Wanted(schema=schema, text=source), ABSENT) is record
 
 
 def decoded[T](
-    records: Records, *, schema: Schema[T], source: str
-) -> T | Malformed:
-    record = records.get(Wanted(schema=schema, text=source))
-    if not is_record(record, records=records, schema=schema, source=source):
-        return Malformed(message=f"{schema.name} was not staged")
-    return record
-
-
-def accepted[T](
     records: Records, *, schema: Schema[T], source: str, origin: str = ""
 ) -> Result[T, Malformed]:
-    return valid(decoded(records, schema=schema, source=source), origin=origin)
+    record = records.get(Wanted(schema=schema, text=source))
+    if not is_record(record, records=records, schema=schema, source=source):
+        return Err(error=Malformed(message=f"{schema.name} was not staged"))
+    match record:
+        case Err(error=error) if origin:
+            return Err(error=error.at(origin))
+        case _:
+            return record
 
 
 def recorded[T](
     records: Records, *, schema: Schema[T], source: str | None
-) -> T | Malformed | None:
+) -> Result[T, Malformed] | None:
     return (
         decoded(records, schema=schema, source=source)
         if source is not None

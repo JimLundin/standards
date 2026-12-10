@@ -15,11 +15,12 @@ from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.selection import credited
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
+from checks.runtime.runner import UnreadableError
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_testkit import gates, verdicts
 from standards_testkit.gates import context, log
-from standards_testkit.helpers import PINS, STANDARDS, decode_json, entry
+from standards_testkit.helpers import PINS, STANDARDS, decode_json, entry, ok
 from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Unit
 
@@ -195,7 +196,7 @@ def ran(given: Context, check: str) -> Verdict:
 def test_the_python_gate_is_declared() -> None:
     loaded = languages().get("python")
     assert loaded is not None
-    assert loaded() is LANGUAGE
+    assert ok(loaded()) is LANGUAGE
     assert LANGUAGE.language == "python"
     assert LANGUAGE.unready("home", pins=PINS) is None
 
@@ -695,7 +696,7 @@ def test_unused_counts_the_uses_of_the_packages_around_the_project(
         project=str(project),
         standards=str(STANDARDS),
         pins=PINS,
-        snapshot=worktree(str(project)),
+        snapshot=ok(worktree(str(project))),
         logs=str(root.parent / "logs"),
     )
     verdict = ran(given, "unused")
@@ -1220,11 +1221,12 @@ def test_mutation_maps_each_test_and_module_to_the_modules_it_reaches(
     assert reach(replace(given, snapshot=None)) is None
 
 
-def test_mutation_reach_is_unknown_when_a_file_is_not_utf8(root: Path) -> None:
+def test_mutation_reach_refuses_a_file_that_is_not_utf8(root: Path) -> None:
     write(root, files=FrozenOrderedDict({"src/app/core.py": "X = 1\n"}))
     (root / "tests").mkdir()
     _ = (root / "tests" / "test_core.py").write_bytes(b"\xff\n")
     given = context(root)
     reach = unit(given, "mutation").reached
     assert reach is not None
-    assert reach(given) is None
+    with pytest.raises(UnreadableError, match=r"^tests/test_core\.py is not "):
+        _ = reach(given)

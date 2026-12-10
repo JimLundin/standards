@@ -6,7 +6,7 @@ lazy from collections.abc import Sequence
 
 from checks.base.exceptions import FLAKY, MUTATION, Exceptions
 from checks.base.mutation import Fate, Tally, tallied
-from checks.base.schema import JsonValue, Malformed, valid_entries
+from checks.base.schema import JsonValue, Malformed
 from checks.base.stale import issue_line, stale_exceptions, stale_finding
 from checks.base.values import Finding, Outcome, matches, posix, summarized
 from standards_runtime.collections import (
@@ -16,7 +16,7 @@ from standards_runtime.collections import (
     OrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.markup import XmlElement
 
 FLAKY_RUNS: Final = FrozenOrderedSet(("flakyFailure", "flakyError"))
@@ -148,10 +148,13 @@ def ran_with(case: XmlElement, *, tags: OrderedSet[str]) -> bool:
 def flaky_run(
     report: XmlElement,
     *,
-    listings: Mapping[str, NextestList | Malformed],
+    listings: Mapping[str, Result[NextestList, Malformed]],
     exceptions: Exceptions,
 ) -> Result[Outcome, Malformed]:
-    listed = valid_entries(listings)
+    listed = collected(
+        listing if isinstance(listing, Err) else Ok(value=(glob, listing.value))
+        for glob, listing in listings.items()
+    )
     if isinstance(listed, Err):
         return listed
     cases = junit_cases(report)
@@ -167,7 +170,7 @@ def flaky_run(
     )
     stale = FrozenOrderedSet(
         glob
-        for glob, listing in listed.value.items()
+        for glob, listing in listed.value
         if no_retry_needed(listing, finished=finished, retried=retried)
     )
     issues = stale_exceptions(
@@ -228,9 +231,9 @@ class MutationReport:
 @final
 @record
 class MutantsRun:
-    mutants: Sequence[Mutant] | Malformed
-    outcomes: MutationReport | Malformed | None = None
-    eligible: Sequence[Mutant] | Malformed | None = None
+    mutants: Result[Sequence[Mutant], Malformed]
+    outcomes: Result[MutationReport, Malformed] | None = None
+    eligible: Result[Sequence[Mutant], Malformed] | None = None
 
 
 def mutation_trials(
@@ -298,17 +301,17 @@ def failing_packages(scores: Mapping[str, Tally]) -> FrozenOrderedSet[str]:
 def mutation_run(
     ran: MutantsRun, *, exceptions: Exceptions
 ) -> Result[Outcome, Malformed]:
-    discovered = ran.mutants
-    if isinstance(discovered, Malformed):
-        return Err(error=discovered)
+    if isinstance(ran.mutants, Err):
+        return ran.mutants
+    discovered = ran.mutants.value
     report = (
         ran.outcomes
         if ran.outcomes is not None
-        else MutationReport(outcomes=())
+        else Ok(value=MutationReport(outcomes=()))
     )
-    if isinstance(report, Malformed):
-        return Err(error=report)
-    trials = mutation_trials(discovered, report=report)
+    if isinstance(report, Err):
+        return report
+    trials = mutation_trials(discovered, report=report.value)
     if trials is None:
         return Ok(
             value=summarized(
@@ -317,10 +320,10 @@ def mutation_run(
                 ))
             )
         )
-    eligible = ran.eligible if ran.eligible is not None else ()
-    if isinstance(eligible, Malformed):
-        return Err(error=eligible)
-    omitted = FrozenOrderedSet(eligible) - FrozenOrderedSet(discovered)
+    eligible = ran.eligible if ran.eligible is not None else Ok(value=())
+    if isinstance(eligible, Err):
+        return eligible
+    omitted = FrozenOrderedSet(eligible.value) - FrozenOrderedSet(discovered)
     entries = FrozenList(
         entry for entry in exceptions.entries if entry.rule == MUTATION
     )

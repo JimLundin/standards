@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import Malformed
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err
+from standards_runtime.results import Err, Ok, Result
 from standards_testkit.helpers import ok
 
 from standards_typescript.rules.tsgolint import (
@@ -60,10 +60,10 @@ MERGED: Final = merged()
 PAYLOAD: Final = headless()
 
 
-def given(resolved: ResolvedConfig | Malformed) -> Overlay:
+def given(resolved: Result[ResolvedConfig, Malformed]) -> Overlay:
     return Overlay(
         merged_path="/m/./merged.json",
-        merged=MERGED,
+        merged=Ok(value=MERGED),
         original='{"include": ["src"]}',
         included="/p/src/a.ts\n/p/pkg/src/b.ts\n/p/./top.ts\n/q/z.ts\n",
         resolved=resolved,
@@ -145,7 +145,9 @@ def test_the_overlay_scopes_the_root_program_apart_from_the_rest() -> None:
     resolved: ResolvedConfig = ResolvedConfig(
         files=FrozenList(("../p/src/a.ts", "../p/env.d.ts"))
     )
-    assert ok(overlay(given(resolved), headless=PAYLOAD)).lines == (root, other)
+    assert ok(
+        overlay(given(Ok(value=resolved)), headless=Ok(value=PAYLOAD))
+    ).lines == (root, other)
 
 
 def test_a_root_program_without_declared_files_lists_only_the_linted() -> None:
@@ -156,7 +158,9 @@ def test_a_root_program_without_declared_files_lists_only_the_linted() -> None:
         **MERGED,
         "extends": FrozenList((ORIGINAL, "/s/base.json")),
     })
-    assert ok(overlay(given(ResolvedConfig()), headless=payload)).lines == (
+    assert ok(
+        overlay(given(Ok(value=ResolvedConfig())), headless=Ok(value=payload))
+    ).lines == (
         dumps(
             FrozenOrderedDict({
                 **payload,
@@ -178,7 +182,9 @@ def test_a_root_program_without_declared_files_lists_only_the_linted() -> None:
 
 
 def test_an_overlay_without_a_resolved_root_config_is_refused() -> None:
-    found = overlay(given(Malformed(message="bad")), headless=PAYLOAD)
+    found = overlay(
+        given(Err(error=Malformed(message="bad"))), headless=Ok(value=PAYLOAD)
+    )
     assert found == Err(error=Malformed(message="bad"))
 
 
@@ -189,7 +195,10 @@ def test_an_overlay_without_root_files_leaves_the_resolved_config_unread() -> (
         (FileRules(file_paths=("other/d.ts",), rules=()),), overrides=None
     )
     assert ok(
-        overlay(given(Malformed(message="bad")), headless=payload)
+        overlay(
+            given(Err(error=Malformed(message="bad"))),
+            headless=Ok(value=payload),
+        )
     ).lines == (
         dumps(
             FrozenOrderedDict({

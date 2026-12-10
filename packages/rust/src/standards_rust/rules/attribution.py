@@ -3,7 +3,7 @@ from pathlib import PurePosixPath
 from typing import Final, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import Malformed, all_decoded
+from checks.base.schema import Malformed
 from checks.base.stale import STALE
 from checks.base.values import DRIVE, Finding, Verdict, normalized
 from standards_runtime.collections import (
@@ -12,7 +12,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Records
 
@@ -70,17 +70,6 @@ def outside(path: str) -> bool:
         or path.startswith("../")
         or DRIVE.match(path) is not None
     )
-
-
-def compiled(
-    evidence: Evidence,
-) -> FrozenList[Artifact | CompilerMessage] | Malformed:
-    found = all_decoded(
-        FrozenList(cargo_records(evidence.built, records=evidence.records))
-    )
-    if isinstance(found, Err):
-        return found.error
-    return found.value
 
 
 def built_packages(
@@ -160,14 +149,14 @@ def unbuilt(
 
 def analysed(
     check: str, *, evidence: Evidence, packages: Sequence[Package], root: str
-) -> FrozenOrderedSet[str] | Malformed | None:
-    records = compiled(evidence)
-    if isinstance(records, Malformed):
+) -> Result[FrozenOrderedSet[str] | None, Malformed]:
+    records = cargo_records(evidence.built, records=evidence.records)
+    if isinstance(records, Err):
         return records
     findings = evidence.findings if check in ANALYSES else ()
     paths = found_paths(findings) if findings is not None else None
     match (
-        owning(failed_targets(records), root=root, packages=packages),
+        owning(failed_targets(records.value), root=root, packages=packages),
         owning(paths, root=root, packages=packages)
         if paths is not None
         else None,
@@ -176,10 +165,12 @@ def analysed(
             broken = FrozenOrderedSet(evidence.undocumented) | built
             failing = dependents(broken, packages=packages) | found
         case _:
-            return None
+            return Ok(value=None)
     if check not in REACHED_ONLY_WHERE_BUILT:
-        return failing
-    return failing | unbuilt(records, packages=packages, root=root)
+        return Ok(value=failing)
+    return Ok(
+        value=failing | unbuilt(records.value, packages=packages, root=root)
+    )
 
 
 def owning(
@@ -202,27 +193,27 @@ def found_in(
 
 def failed_or_unreached(
     check: str, *, evidence: Evidence, metadata: CargoMetadata
-) -> FrozenOrderedSet[str] | Malformed | None:
+) -> Result[FrozenOrderedSet[str] | None, Malformed]:
     match found := workspace(metadata):
         case Ok(value=packages):
             return failed_among(
                 check, evidence=evidence, packages=packages, root=metadata.root
             )
         case Err():
-            return None
+            return Ok(value=None)
         case _:
             assert_never(found)
 
 
 def failed_among(
     check: str, *, evidence: Evidence, packages: Sequence[Package], root: str
-) -> FrozenOrderedSet[str] | Malformed | None:
+) -> Result[FrozenOrderedSet[str] | None, Malformed]:
     if check in TESTS:
-        return tests_failed(evidence.tests, packages=packages)
+        return Ok(value=tests_failed(evidence.tests, packages=packages))
     found = evidence.findings
     if check in FOUND_WHERE_OWNED:
-        return (
-            found_in(found, packages=packages, root=normalized(root))
+        return Ok(
+            value=found_in(found, packages=packages, root=normalized(root))
             if found is not None
             else None
         )
@@ -231,7 +222,7 @@ def failed_among(
             check, evidence=evidence, packages=packages, root=normalized(root)
         )
         if check in ANALYSES | REACHED_ONLY_WHERE_BUILT
-        else None
+        else Ok(value=None)
     )
 
 
@@ -253,13 +244,13 @@ def passed(
     evidence: Evidence,
     selected: Sequence[str],
     metadata: CargoMetadata,
-) -> FrozenList[str] | Malformed:
+) -> Result[FrozenList[str], Malformed]:
     if status == "0":
-        return FrozenList(selected)
+        return Ok(value=FrozenList(selected))
     failing = failed_or_unreached(check, evidence=evidence, metadata=metadata)
-    if isinstance(failing, Malformed):
+    if isinstance(failing, Err):
         return failing
-
-    if failing is None or not any(name in failing for name in selected):
-        return FrozenList()
-    return FrozenList(name for name in selected if name not in failing)
+    failed = failing.value
+    if failed is None or not any(name in failed for name in selected):
+        return Ok(value=FrozenList())
+    return Ok(value=FrozenList(name for name in selected if name not in failed))

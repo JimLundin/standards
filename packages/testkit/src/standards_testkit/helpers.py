@@ -8,7 +8,7 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
 from checks.base.exceptions import load as load_exceptions
 from checks.base.package_json import PackageManifest
-from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed, valid
+from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed
 from checks.plan import suites
 from checks.plan.declaration import Command
 from checks.plan.results import UnitResult
@@ -107,25 +107,21 @@ def load_suites(
     )
 
 
-def ok[T](result: Result[T, Malformed]) -> T:
+def ok[T, E](result: Result[T, E]) -> T:
     match result:
         case Ok(value=value):
             return value
         case Err(error=error):
-            raise AssertionError(error.message)
+            raise AssertionError(error)
         case _:
             assert_never(result)
 
 
-def present[T](found: T | Malformed) -> T:
-    return ok(valid(found))
-
-
-PINS: Final = present(read_pins(STANDARDS))
+PINS: Final = ok(read_pins(STANDARDS))
 
 
 def pinned(changed: Mapping[PinName, str], *, base: Pins = PINS) -> Pins:
-    return present(
+    return ok(
         decoder.decode_data(
             dumps(FrozenOrderedDict({**base, **changed}), default=dict),
             schema=Pins,
@@ -134,7 +130,7 @@ def pinned(changed: Mapping[PinName, str], *, base: Pins = PINS) -> Pins:
 
 
 def decode_json[T](text: str, *, schema: type[T]) -> T:
-    return present(decoder.decode_json(text, schema=schema))
+    return ok(decoder.decode_json(text, schema=schema))
 
 
 def as_json(value: Mapping[str, object]) -> Mapping[str, JsonValue]:
@@ -142,16 +138,16 @@ def as_json(value: Mapping[str, object]) -> Mapping[str, JsonValue]:
 
 
 def decode_jsonc[T](text: str, *, schema: type[T]) -> T:
-    return present(decoder.decode_jsonc(text, schema=schema))
+    return ok(decoder.decode_jsonc(text, schema=schema))
 
 
 def decode_toml[T](text: str, *, schema: type[T]) -> T:
-    return present(decoder.decode_toml(text, schema=schema))
+    return ok(decoder.decode_toml(text, schema=schema))
 
 
 def manifests(
     texts: Mapping[str, str],
-) -> FrozenOrderedDict[str, PackageManifest | Malformed]:
+) -> FrozenOrderedDict[str, Result[PackageManifest, Malformed]]:
     return FrozenOrderedDict(
         (path, decoder.decode_json(text, schema=PackageManifest))
         for path, text in texts.items()
@@ -168,5 +164,5 @@ def lines(outcome: Outcome) -> FrozenList[str]:
 
 def exception_document(
     text: str | None,
-) -> ExceptionDocument | Malformed | None:
+) -> Result[ExceptionDocument, Malformed] | None:
     return optional(decoder.decode_toml, text=text, schema=ExceptionDocument)

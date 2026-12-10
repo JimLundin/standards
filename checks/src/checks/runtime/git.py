@@ -1,7 +1,7 @@
 from os import getpid
 from pathlib import Path
 from re import compile as regex
-from typing import Final, assert_never, final
+from typing import Final, final
 lazy from collections.abc import Iterable, Mapping, Sequence
 
 import pygit2
@@ -10,7 +10,7 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
-from standards_runtime.records import error
+from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result
 lazy from pygit2.enums import FileMode, FileStatus, RepositoryOpenFlag
 
@@ -23,9 +23,9 @@ type Sides = Sequence[pygit2.IndexEntry | None]
 
 
 @final
-@error
-class UnwritableNotesError(Exception):
-    ref: str
+@record
+class GitFailure:
+    message: str
 
 
 NAME: Final = "standards"
@@ -50,20 +50,24 @@ def git(
     return run("git", "-C", directory, *IDENTITY, *arguments, env=environment)
 
 
-def repository(directory: str) -> Repository | None:
+def repository(directory: str) -> Result[Repository, GitFailure]:
     try:
         found = pygit2.discover_repository(directory)
-        return pygit2.Repository(found) if found else None
-    except pygit2.GitError:
-        return None
+        if not found:
+            return Err(
+                error=GitFailure(message=f"no Git repository at {directory}")
+            )
+        return Ok(value=pygit2.Repository(found))
+    except pygit2.GitError as failure:
+        return Err(error=GitFailure(message=str(failure)))
 
 
 def resolved(directory: str, *, revision: str) -> str | None:
     repo = repository(directory)
-    if repo is None:
+    if isinstance(repo, Err):
         return None
     try:
-        found = repo.revparse_single(revision).peel(pygit2.Commit)
+        found = repo.value.revparse_single(revision).peel(pygit2.Commit)
     except KeyError, ValueError, pygit2.GitError:
         return None
     return str(found.id)
@@ -141,15 +145,13 @@ def swap(
     )
 
 
-def written(
-    repo: Repository, *, ref: str, key: str, message: str
-) -> Result[None, UnwritableNotesError]:
+def written(repo: Repository, *, ref: str, key: str, message: str) -> bool:
     try:
         who = pygit2.Signature(NAME, EMAIL)
         swap(repo, who=who, ref=ref, key=key, message=message)
     except pygit2.GitError, OSError:
-        return Err(error=UnwritableNotesError(ref=ref))
-    return Ok(value=None)
+        return False
+    return True
 
 
 def annotate(
@@ -160,15 +162,12 @@ def annotate(
     message: str,
     attempts: int = SWAP_ATTEMPTS,
 ) -> bool:
-    match done := written(repo, ref=ref, key=key, message=message):
-        case Ok():
-            return True
-        case Err():
-            return attempts > 1 and annotate(
-                repo, ref=ref, key=key, message=message, attempts=attempts - 1
-            )
-        case _:
-            assert_never(done)
+    return written(repo, ref=ref, key=key, message=message) or (
+        attempts > 1
+        and annotate(
+            repo, ref=ref, key=key, message=message, attempts=attempts - 1
+        )
+    )
 
 
 def entry(item: pygit2.IndexEntry, *, stage: int = 0) -> Entry:
@@ -218,30 +217,33 @@ def untracked_repositories(repo: Repository) -> FrozenList[str]:
     )
 
 
-def commit_of(folder: Path) -> pygit2.Oid | None:
+def commit_of(folder: Path) -> Result[pygit2.Oid, GitFailure]:
     if not (folder / ".git").exists():
-        return None
+        return Err(error=GitFailure(message=f"no Git repository at {folder}"))
     try:
         inner = pygit2.Repository(str(folder), RepositoryOpenFlag.NO_SEARCH)
-    except pygit2.GitError, OSError:
-        return None
-    return inner.revparse_single("HEAD").id
+    except (pygit2.GitError, OSError) as failure:
+        return Err(error=GitFailure(message=str(failure)))
+    return Ok(value=inner.revparse_single("HEAD").id)
 
 
-def gitlink(folder: Path, *, path: str) -> pygit2.IndexEntry | None:
+def gitlink(
+    folder: Path, *, path: str
+) -> Result[pygit2.IndexEntry, GitFailure]:
     commit = commit_of(folder)
-    if commit is None:
-        return None
+    if isinstance(commit, Err):
+        return commit
     try:
-        return pygit2.IndexEntry(path, commit, FileMode.COMMIT)
-    except pygit2.GitError:
-        return None
+        return Ok(value=pygit2.IndexEntry(path, commit.value, FileMode.COMMIT))
+    except pygit2.GitError as failure:
+        return Err(error=GitFailure(message=str(failure)))
 
 
 def add_folder(repo: Repository, *, index: pygit2.Index, path: str) -> None:
     folder = Path(repo.workdir, path)
-    if linked := gitlink(folder, path=path):
-        index.add(linked)
+    linked = gitlink(folder, path=path)
+    if isinstance(linked, Ok):
+        index.add(linked.value)
         return
     names = sorted(
         child.name for child in folder.iterdir() if child.name != ".git"
@@ -297,10 +299,13 @@ def ignored(repo: Repository, *, tracked: Iterable[Entry]) -> FrozenList[str]:
     )
 
 
-def snapshot(directory: str) -> Snapshot | None:
-    repo = repository(directory)
-    if repo is None or repo.is_bare:
-        return None
+def snapshot(directory: str) -> Result[Snapshot, GitFailure]:
+    found = repository(directory)
+    if isinstance(found, Err):
+        return found
+    repo = found.value
+    if repo.is_bare:
+        return Err(error=GitFailure(message=f"{repo.path} has no worktree"))
     root = Path(repo.workdir).as_posix()
     prefix = prefix_of(root, directory=directory)
     index = repo.index
@@ -308,21 +313,23 @@ def snapshot(directory: str) -> Snapshot | None:
     add_worktree(repo, index=index)
     worktree = entries(index)
     whole = str(index.write_tree())
-    return Snapshot(
-        root=root,
-        prefix=prefix,
-        tree=tree_of(repo, whole=whole, worktree=worktree, prefix=prefix),
-        index=before,
-        worktree=worktree,
-        ignored=ignored(repo, tracked=before),
+    return Ok(
+        value=Snapshot(
+            root=root,
+            prefix=prefix,
+            tree=tree_of(repo, whole=whole, worktree=worktree, prefix=prefix),
+            index=before,
+            worktree=worktree,
+            ignored=ignored(repo, tracked=before),
+        )
     )
 
 
-def worktree(directory: str) -> Snapshot | None:
+def worktree(directory: str) -> Result[Snapshot, GitFailure]:
     try:
         return snapshot(directory)
-    except KeyError, pygit2.GitError:
-        return None
+    except (KeyError, pygit2.GitError) as failure:
+        return Err(error=GitFailure(message=str(failure)))
 
 
 def headed(blobs: Iterable[tuple[str, bytes]]) -> FrozenOrderedDict[str, str]:
@@ -336,20 +343,27 @@ def headed(blobs: Iterable[tuple[str, bytes]]) -> FrozenOrderedDict[str, str]:
 
 def shebangs(
     root: str, *, among: Iterable[Entry]
-) -> FrozenOrderedDict[str, str]:
+) -> Result[FrozenOrderedDict[str, str], GitFailure]:
     repo = repository(root)
-    if repo is None:
-        return FrozenOrderedDict()
-    return headed(
-        (listed.path, blob.data)
-        for listed in among
-        for blob in (repo.get(listed.blob),)
-        if isinstance(blob, pygit2.Blob)
+    if isinstance(repo, Err):
+        return repo
+    return Ok(
+        value=headed(
+            (listed.path, blob.data)
+            for listed in among
+            for blob in (repo.value.get(listed.blob),)
+            if isinstance(blob, pygit2.Blob)
+        )
     )
 
 
-def scripts(root: str, *, among: Iterable[Entry]) -> FrozenOrderedSet[str]:
-    return FrozenOrderedSet(shebangs(root, among=among))
+def scripts(
+    root: str, *, among: Iterable[Entry]
+) -> Result[FrozenOrderedSet[str], GitFailure]:
+    found = shebangs(root, among=among)
+    if isinstance(found, Err):
+        return found
+    return Ok(value=FrozenOrderedSet(found.value))
 
 
 def tracks_modes(root: str) -> bool:

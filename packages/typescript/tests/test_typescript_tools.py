@@ -21,13 +21,7 @@ from standards_runtime.records import record
 from standards_testkit import gates
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.gates import CALLS, calls
-from standards_testkit.helpers import (
-    PINS,
-    STANDARDS,
-    decode_json,
-    pinned,
-    present,
-)
+from standards_testkit.helpers import PINS, STANDARDS, decode_json, ok, pinned
 from standards_testkit.runner import appended
 from standards_testkit.worktrees import write
 
@@ -292,7 +286,7 @@ def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
         Part(language="typescript", path="."),
         selection=Selection(),
         shell=replace(shell, home=home),
-        pins=present(read_pins(home)),
+        pins=ok(read_pins(home)),
     )
     assert found == 2
     captured = capsys.readouterr()

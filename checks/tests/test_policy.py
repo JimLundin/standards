@@ -5,6 +5,7 @@ from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Ok, Result
 from standards_testkit.helpers import entry, lines, load, ok
 
 from checks.base.catalog import Family, catalog
@@ -16,7 +17,7 @@ from checks.base.exceptions import (
     read_python_key,
 )
 from checks.base.git_index import Snapshot as Taken
-from checks.base.schema import Wanted
+from checks.base.schema import Malformed, Wanted
 from checks.base.values import Finding, Outcome
 from checks.gates.shared import Standard, standard_run, standard_wanted
 from checks.rules.repository.comment_rule import file_issues, reshaped
@@ -110,14 +111,19 @@ def defined(rule: str, defined: Container[RuleKey]) -> bool:
     return not isinstance(key, RuleKey) or key in defined
 
 
-def drifted(snapshot: Snapshot) -> Iterator[Issue]:
-    if snapshot.project.get("tool.cfg") != snapshot.standards.get("tool.cfg"):
-        yield drift(
-            "tool.cfg",
-            key="setting",
-            problem="differs",
-            fix="copy the standard's",
-        )
+def drifted(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
+    if snapshot.project.get("tool.cfg") == snapshot.standards.get("tool.cfg"):
+        return Ok(value=FrozenList())
+    return Ok(
+        value=FrozenList((
+            drift(
+                "tool.cfg",
+                key="setting",
+                problem="differs",
+                fix="copy the standard's",
+            ),
+        ))
+    )
 
 
 def nothing_wanted(_snapshot: Snapshot) -> FrozenList[Wanted]:

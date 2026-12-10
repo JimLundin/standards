@@ -1,18 +1,17 @@
-from functools import partial
 from hashlib import sha256
 from pathlib import Path
 lazy from collections.abc import Sequence
 
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import project_entries
-from checks.base.schema import Malformed, valid_by_key
 from checks.base.sides import language_of
-from checks.gates.judging import guarded, texts
+from checks.gates.judging import texts
 from checks.plan.keys import filed
 from checks.plan.units import digest, fingerprint
 from checks.runtime.process import invoked
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok, Result, collected
+lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Outcome
 lazy from checks.plan.declaration import Context
 
@@ -33,17 +32,18 @@ def workspace_members(
 ) -> Result[FrozenOrderedDict[str, str], Malformed]:
     found = invoked(context, argv=("uv", "workspace", "list", "--paths"))
     listed = found.stdout.decode().splitlines() if found.status == 0 else ()
-    loaded = valid_by_key(
-        FrozenOrderedDict(
-            (path, pyproject_loaded(path)) for path in listed if path
-        )
+    loaded = collected(
+        Ok(value=(path, declared.value))
+        if isinstance(declared := pyproject_loaded(path), Ok)
+        else declared
+        for path in listed
+        if path
     )
     if isinstance(loaded, Err):
         return loaded
     return Ok(
         value=FrozenOrderedDict(
-            (declared.project.name, path)
-            for path, declared in loaded.value.items()
+            (declared.project.name, path) for path, declared in loaded.value
         )
     )
 
@@ -103,8 +103,8 @@ def python_inputs(context: Context) -> str:
 
 
 def purity_inputs(context: Context) -> str | None:
-    found = guarded(partial(dependencies, context))
-    if isinstance(found, Malformed | Err):
+    found = dependencies(context)
+    if isinstance(found, Err):
         return None
     return digest((
         python_inputs(context),

@@ -4,6 +4,7 @@ lazy from collections.abc import Iterator, Mapping
 from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import ParseError, fromstring
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err, Ok, Result
 
 from checks.base.markup import XmlElement
 from checks.base.schema import Malformed
@@ -27,14 +28,14 @@ def xml_element(element: Element) -> XmlElement:
     )
 
 
-def decode_xml(text: str) -> XmlElement | Malformed:
+def decode_xml(text: str) -> Result[XmlElement, Malformed]:
     try:
         root = fromstring(text)
     except ParseError as error:
         line, column = error.position
         message = f"Invalid XML at line {line}, column {column + 1}"
-        return Malformed(message=message)
+        return Err(error=Malformed(message=message))
     except DefusedXmlException as error:
         message = f"Refused XML: {error}"
-        return Malformed(message=message)
-    return xml_element(root)
+        return Err(error=Malformed(message=message))
+    return Ok(value=xml_element(root))

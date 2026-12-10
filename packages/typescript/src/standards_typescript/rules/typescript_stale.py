@@ -3,7 +3,7 @@ from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.exceptions import UNUSED, ExceptionEntry, Exceptions, Issue
-from checks.base.schema import JsonValue, Malformed, valid
+from checks.base.schema import JsonValue, Malformed
 from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Outcome, normalized
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
@@ -80,14 +80,14 @@ def purity_findings(
 @final
 @record
 class Audit:
-    report: LintReport | Malformed
+    report: Result[LintReport, Malformed]
     scope: str
 
 
 def lint_report(
     audit: Audit, *, files: Sequence[str]
 ) -> Result[tuple[Sequence[Diagnostic], FrozenList[str]], Malformed]:
-    report = valid(audit.report)
+    report = audit.report
     if isinstance(report, Err):
         return report
     diagnostics = report.value.diagnostics
@@ -115,16 +115,16 @@ class LintRule:
 class LintAudit:
     main: Audit
     imports: Audit | None = None
-    untyped_rules: Sequence[LintRule] | Malformed | None = None
+    untyped_rules: Result[Sequence[LintRule], Malformed] | None = None
 
 
 def lint_entries(
     audit: LintAudit, *, exceptions: Exceptions
 ) -> Result[FrozenList[ExceptionEntry], Malformed]:
     entries = audited_entries("lint", exceptions=exceptions)
-    if audit.untyped_rules is None:
+    rules = audit.untyped_rules
+    if rules is None:
         return Ok(value=entries)
-    rules = valid(audit.untyped_rules)
     if isinstance(rules, Err):
         return rules
     skipped = FrozenOrderedSet(
@@ -216,9 +216,9 @@ class KnipReport:
 
 
 def knip(
-    reports: Sequence[KnipReport | Malformed], *, exceptions: Exceptions
+    reports: Sequence[Result[KnipReport, Malformed]], *, exceptions: Exceptions
 ) -> Result[Outcome, Malformed]:
-    checked = collected(FrozenList(map(valid, reports)))
+    checked = collected(reports)
     if isinstance(checked, Err):
         return checked
     found = FrozenList(

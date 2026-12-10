@@ -15,7 +15,7 @@ from standards_runtime.collections import (
 from standards_runtime.records import record
 from standards_testkit.fakes import ABSENT, PASS, Spy, Told, unit
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import PINS, entry
+from standards_testkit.helpers import PINS, entry, ok
 from standards_testkit.runner import (
     FakeGate,
     appended,
@@ -46,7 +46,13 @@ from checks.runtime import notes, pool
 from checks.runtime.git import git, repository
 from checks.runtime.package import Package, Run
 from checks.runtime.process import SUBPROCESSES, logged
-from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
+from checks.runtime.runner import (
+    UNFETCHED,
+    UNREAD,
+    UNSTORED,
+    UnreadableError,
+    run,
+)
 from tests.test_keys import NAMED
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
@@ -632,21 +638,18 @@ def cloned(work: Path) -> Path:
     write(clone / "app.py", text="VALUE = 1\n")
     write(clone / "a/lib.py", text="A = 1\n")
     write(clone / "b/lib.py", text="B = 1\n")
-    repo = repository(str(clone))
-    assert repo is not None
+    repo = ok(repository(str(clone)))
     _ = repo.remotes.create("origin", str(work / "origin.git"))
     return clone
 
 
 def test_recorded_passes_are_pushed_to_origin_at_the_end(work: Path) -> None:
     _ = pygit2.init_repository(str(work / "origin.git"), bare=True)
-    repo = repository(str(work / "project"))
-    assert repo is not None
+    repo = ok(repository(str(work / "project")))
     _ = repo.remotes.create("origin", str(work / "origin.git"))
     found = gated(work, gate=(unit("lint"),))
     assert not found.stderr
-    origin = repository(str(work / "origin.git"))
-    assert origin is not None
+    origin = ok(repository(str(work / "origin.git")))
     assert notes.lookup(origin) == FrozenList(recorded(work))
     gate = FakeGate(declared=FrozenList((unit("lint"),)))
     there = replace(started(work, gate=gate), project=str(cloned(work)))
@@ -657,8 +660,7 @@ def test_recorded_passes_are_pushed_to_origin_at_the_end(work: Path) -> None:
 def test_passes_that_cannot_be_pushed_fail_the_run_and_are_named(
     work: Path,
 ) -> None:
-    repo = repository(str(work / "project"))
-    assert repo is not None
+    repo = ok(repository(str(work / "project")))
     _ = repo.remotes.create("origin", str(work / "missing.git"))
     found = gated(work, gate=(unit("lint"),))
     assert found.status == 2
@@ -675,14 +677,12 @@ def test_a_failed_run_pushes_the_passes_recorded_before_it(work: Path) -> None:
     first = gated(work, gate=(unit("lint"),))
     assert first.status == 0
     _ = pygit2.init_repository(str(work / "origin.git"), bare=True)
-    repo = repository(str(work / "project"))
-    assert repo is not None
+    repo = ok(repository(str(work / "project")))
     _ = repo.remotes.create("origin", str(work / "origin.git"))
     found = gated(work, gate=(unit("lint"), unit("format", command=FAIL)))
     assert found.status == 1
     assert not found.stderr
-    origin = repository(str(work / "origin.git"))
-    assert origin is not None
+    origin = ok(repository(str(work / "origin.git")))
     assert notes.lookup(origin) == FrozenList(recorded(work))
 
 
@@ -785,8 +785,7 @@ def test_verify_needs_recorded_passes_it_can_fetch_and_read(
         (plain / folder).mkdir()
     outside = gated(plain, gate=(), selection=PLAN)
     assert (outside.status, outside.stderr) == (2, f"{UNREAD}\n")
-    repo = repository(str(work / "project"))
-    assert repo is not None
+    repo = ok(repository(str(work / "project")))
     blob = repo.create_blob(b"no notes")
     _ = repo.references.create(notes.REF, blob)
     unreadable = gated(work, gate=(), selection=PLAN)
@@ -957,6 +956,24 @@ def test_a_unit_past_its_budget_fails_with_its_time_and_log(work: Path) -> None:
     assert result.reason is not None
     assert result.reason.text.startswith("over budget: ")
     assert result.reason.text.endswith(f"s of 1s; log: {log}")
+    assert not recorded(work)
+
+
+def unreadable(_: Context, **_options: Sequence[str]) -> Verdict:
+    cause = UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid start byte")
+    raise UnreadableError(path="app.py", cause=cause)
+
+
+def test_a_unit_that_meets_a_file_not_in_utf8_fails_naming_it(
+    work: Path,
+) -> None:
+    found = gated(
+        work, gate=(Unit(check="read", scope="project", run=unreadable),)
+    )
+    (result,) = found.of("read")
+    assert result.status == "failed"
+    assert result.reason is not None
+    assert result.reason.text.startswith("app.py is not UTF-8: ")
     assert not recorded(work)
 
 

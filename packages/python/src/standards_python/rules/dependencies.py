@@ -6,7 +6,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from checks.base.sides import language_of, side_of
 from checks.base.values import normalized
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err
+from standards_runtime.results import Err, Result
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Malformed
 lazy from checks.base.sides import Side
@@ -153,7 +153,7 @@ def reaches(
 
 
 def dependent_use(
-    declared: Pyproject | Malformed | None,
+    declared: Result[Pyproject, Malformed] | None,
     *,
     dependent: str,
     folder: str,

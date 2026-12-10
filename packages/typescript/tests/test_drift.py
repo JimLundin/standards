@@ -1,12 +1,13 @@
 from json import dumps
 from re import search
 from typing import Final
-lazy from collections.abc import Iterable, Mapping
+lazy from collections.abc import Mapping
 
 import pytest
-from checks.base.schema import EMPTY_MAPPING, Malformed
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Ok
 from standards_testkit.drift import Drift, issues, refused
 from standards_testkit.helpers import entry, load, ok
 from standards_testkit.snapshots import Snapshots
@@ -127,19 +128,15 @@ NOT_EXTENDED: Final = Drift(
 )
 
 
-def malformed(found: Iterable[Issue | Malformed]) -> str:
-    return next(item for item in found if isinstance(item, Malformed)).message
-
-
 def validated(
     inspection: OxlintInspection, *, exceptions: Exceptions
 ) -> Outcome:
-    return ok(oxlint_validate(inspection, exceptions=exceptions))
+    return ok(oxlint_validate(Ok(value=inspection), exceptions=exceptions))
 
 
 def oxlint_drift_of(
     source: str, project: Mapping[str, object], *, extends: bool = True
-) -> FrozenList[Issue | Malformed]:
+) -> FrozenList[Issue]:
     files = FrozenOrderedDict({OXLINT: source, "vitest.config.ts": KEPT_RUNS})
     resolved = FrozenOrderedDict({
         OXLINT: dumps(FrozenOrderedDict({**project}), default=dict),
@@ -150,7 +147,7 @@ def oxlint_drift_of(
             FrozenOrderedDict({**STANDARD_OXLINT}), default=dict
         ),
     })
-    return FrozenList(
+    return ok(
         typescript_drift(snapshot(files, TYPESCRIPT_STANDARDS, (), resolved))
     )
 
@@ -181,7 +178,7 @@ def test_typescript_project_matching_the_standard_has_no_drift() -> None:
     found = typescript_drift(
         snapshot(project, TYPESCRIPT_STANDARDS, files, resolved)
     )
-    assert FrozenList(found) == ()
+    assert ok(found) == ()
 
 
 def test_an_oxlint_config_that_only_adds_or_raises_rules_has_no_drift() -> None:
@@ -319,7 +316,7 @@ def test_an_oxlint_config_that_weakens_every_check() -> None:
 
 def resolved_drift(
     standard: Mapping[str, object], project: Mapping[str, object]
-) -> FrozenList[Issue | Malformed]:
+) -> FrozenList[Issue]:
     files = FrozenOrderedDict({
         OXLINT: EXTENDING,
         "vitest.config.ts": KEPT_RUNS,
@@ -330,7 +327,7 @@ def resolved_drift(
             FrozenOrderedDict({**standard}), default=dict
         ),
     })
-    return FrozenList(
+    return ok(
         typescript_drift(snapshot(files, TYPESCRIPT_STANDARDS, (), resolved))
     )
 
@@ -430,14 +427,12 @@ def test_an_unresolved_oxlint_config_has_no_evidence_of_drift() -> None:
         "vitest.config.ts": KEPT_RUNS,
     })
     found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    assert FrozenList(found) == ()
+    assert ok(found) == ()
 
 
 def test_a_project_without_a_vitest_config_runs_the_standard_s() -> None:
     assert (
-        FrozenList(
-            typescript_drift(snapshot(EMPTY_MAPPING, TYPESCRIPT_STANDARDS))
-        )
+        ok(typescript_drift(snapshot(EMPTY_MAPPING, TYPESCRIPT_STANDARDS)))
         == ()
     )
 
@@ -446,9 +441,7 @@ def test_a_vite_config_without_the_modes_runs_fewer_cases() -> None:
     project = FrozenOrderedDict({
         "vite.config.ts": "export default { test: {} };\n"
     })
-    found = FrozenList(
-        typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    )
+    found = ok(typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS)))
     assert found == issues(
         Drift(
             "vite.config.ts",
@@ -503,9 +496,7 @@ def test_typescript_project_that_weakens_every_check() -> None:
             "fast: { runs: 9 }, full: { runs: 5000 }, mutation: { runs: 10 }"
         ),
     })
-    found = FrozenList(
-        typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    )
+    found = ok(typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS)))
     assert found == issues(
         Drift(
             "tsconfig.json",
@@ -562,7 +553,7 @@ def test_typescript_strict_off_without_a_standard_flag() -> None:
         ),
         "vitest.config.ts": KEPT_RUNS,
     })
-    assert FrozenList(typescript_drift(snapshot(project, standards))) == issues(
+    assert ok(typescript_drift(snapshot(project, standards))) == issues(
         Drift(
             "tsconfig.json",
             "compilerOptions.strict",
@@ -576,7 +567,7 @@ def test_compiler_flags_in_a_commented_tsconfig_are_checked() -> None:
         "tsconfig.json": '{// settings\n"compilerOptions":{"strict":false,},}'
     })
     found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    assert FrozenList(found) == issues(
+    assert ok(found) == issues(
         Drift(
             "tsconfig.json",
             "compilerOptions.strict",
@@ -609,7 +600,7 @@ def test_typescript_knip_json_is_checked() -> None:
         "vitest.config.ts": KEPT_RUNS,
     })
     found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    assert FrozenList(found) == refused((
+    assert ok(found) == refused((
         "knip.json",
         "ignore sets `gen/**`, which takes files out of the dead-code checks; fix: remove it, or, if they must stay out, an `unused` exception for them with its reason",
     ))
@@ -669,7 +660,7 @@ def test_oxlint_rejects_an_unknown_severity_naming_its_setting(
             resolved,
         )
     )
-    assert search(f"^{path}: {setting}", malformed(found))
+    assert search(f"^{path}: {setting}", refusal(found))
 
 
 def test_a_pnpm_workspace_is_refused() -> None:
@@ -677,7 +668,7 @@ def test_a_pnpm_workspace_is_refused() -> None:
     found = typescript_drift(
         snapshot(EMPTY_MAPPING, TYPESCRIPT_STANDARDS, files)
     )
-    assert FrozenList(found) == refused((
+    assert ok(found) == refused((
         "pnpm-workspace.yaml",
         (
             "declares pnpm workspaces, which knip reads in place of package.json's,"
@@ -702,7 +693,7 @@ def test_a_strict_flag_that_is_no_boolean_is_refused() -> None:
         )
     })
     assert (
-        malformed(typescript_drift(snapshot(project, standards)))
+        refusal(typescript_drift(snapshot(project, standards)))
         == "tsconfig.json: compilerOptions.strict must be a boolean"
     )
 
@@ -723,7 +714,7 @@ def test_an_oxlint_config_without_a_resolved_standard_is_held_to_none() -> None:
     found = typescript_drift(
         snapshot(files, TYPESCRIPT_STANDARDS, (), resolved)
     )
-    assert FrozenList(found) == ()
+    assert ok(found) == ()
 
 
 @pytest.mark.parametrize(
@@ -750,7 +741,7 @@ def test_a_resolved_oxlint_config_with_an_unknown_severity_is_named(
     found = typescript_drift(
         snapshot(files, TYPESCRIPT_STANDARDS, (), resolved)
     )
-    assert malformed(found).startswith(f"{side}: rules.no-console")
+    assert refusal(found).startswith(f"{side}: rules.no-console")
 
 
 EXTENDS: Final = (
@@ -788,7 +779,7 @@ def test_oxlint_validate_names_the_standard_config_holding_a_bad_severity() -> (
     bad = OxlintConfig(categories=FrozenOrderedDict({"style": "loud"}))
     inspection = OxlintInspection(extends_standard=True, standard=(bad,))
     assert refusal(
-        oxlint_validate(inspection, exceptions=load(None))
+        oxlint_validate(Ok(value=inspection), exceptions=load(None))
     ).startswith(
         "packages/typescript/config/oxlint.config.ts: categories.style"
     )

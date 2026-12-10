@@ -3,7 +3,7 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import PackageManifest, load_package_json
-from checks.base.schema import EMPTY_MAPPING, Malformed, valid_by_key
+from checks.base.schema import EMPTY_MAPPING, Malformed
 from checks.base.values import normalized, reach
 from standards_runtime.collections import (
     FrozenList,
@@ -11,7 +11,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.package_json import Manifests
 lazy from checks.base.schema import JsonValue
 
@@ -51,15 +51,15 @@ def folder_of(path: str) -> str:
 def project_of(
     scripts: Sequence[str], *, manifests: Manifests
 ) -> Result[Project, Malformed]:
-    loaded = valid_by_key(
-        FrozenOrderedDict(
-            (path, load_package_json(document, path=path))
-            for path, document in manifests.items()
-        )
+    loaded = collected(
+        Ok(value=(path, found.value))
+        if isinstance(found := load_package_json(document, path=path), Ok)
+        else found
+        for path, document in manifests.items()
     )
     if isinstance(loaded, Err):
         return loaded
-    declared = loaded.value
+    declared = FrozenOrderedDict(loaded.value)
     return Ok(
         value=Project(
             scripts=FrozenOrderedSet(scripts),

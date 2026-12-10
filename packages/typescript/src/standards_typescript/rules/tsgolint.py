@@ -3,7 +3,7 @@ from pathlib import PurePosixPath
 from typing import Literal, NotRequired, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed, valid
+from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed
 from checks.base.values import Outcome, absolute, listing, normalized
 from standards_runtime.collections import (
     FrozenList,
@@ -63,10 +63,10 @@ class ResolvedConfig(TypedDict, extra_items=JsonValue):
 @record
 class Overlay:
     merged_path: str
-    merged: MergedConfig | Malformed
+    merged: Result[MergedConfig, Malformed]
     original: str
     included: str
-    resolved: ResolvedConfig | Malformed
+    resolved: Result[ResolvedConfig, Malformed]
     cwd: str
 
 
@@ -160,7 +160,7 @@ def overrides_for_root(
 
 
 def declared_roots(given: Overlay) -> Result[FrozenList[str], Malformed]:
-    config = valid(given.resolved)
+    config = given.resolved
     if isinstance(config, Err):
         return config
     directory = PurePosixPath(normalized(given.merged_path)).parent.as_posix()
@@ -223,18 +223,17 @@ def scoped_payloads(
 
 
 def overlay(
-    given: Overlay, *, headless: HeadlessPayload | Malformed
+    given: Overlay, *, headless: Result[HeadlessPayload, Malformed]
 ) -> Result[Outcome, Malformed]:
-    merged = valid(given.merged)
+    merged = given.merged
     if isinstance(merged, Err):
         return merged
     config = merged.value
     extended_config, standard_config = config.get("extends")
     project_config = normalized(extended_config)
-    checked = valid(headless)
-    if isinstance(checked, Err):
-        return checked
-    payload = checked.value
+    if isinstance(headless, Err):
+        return headless
+    payload = headless.value
 
     original_in_project_directory = (
         project_config.removesuffix(".json") + ".standards-original.json"

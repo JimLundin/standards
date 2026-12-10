@@ -20,13 +20,12 @@ from checks.base.package_json import (
     load_package_json,
 )
 from checks.base.pins import PinName, Pins
-from checks.base.schema import EMPTY_MAPPING, Malformed, Records, valid
+from checks.base.schema import EMPTY_MAPPING, Malformed, Records
 from checks.base.sides import files_of, side_of
 from checks.base.values import Outcome, Verdict
 from checks.gates.judging import (
     applied,
     exceptions_at,
-    guarded,
     read,
     ruled,
     texts,
@@ -296,11 +295,12 @@ PROJECT_TOOLS: Final = FrozenOrderedDict({
 
 
 def declared_packages(project: str) -> FrozenList[str]:
-    text = guarded(partial(read, project, path=PACKAGE))
-    if isinstance(text, Malformed):
-        return FrozenList()
     loaded = load_package_json(
-        optional(decode_json, text=text, schema=PackageManifest)
+        optional(
+            decode_json,
+            text=read(project, path=PACKAGE),
+            schema=PackageManifest,
+        )
     )
     if isinstance(loaded, Err):
         return FrozenList()
@@ -345,9 +345,9 @@ def unlocked(standards: str, *, pins: Pins) -> str | None:
     except OSError as error:
         return f"{lock}: {error}"
     decoded = decode_json(text, schema=ToolsLock)
-    if isinstance(decoded, Malformed):
-        return f"{lock}: {decoded.message}"
-    mismatch = lock_mismatch(decoded, pins=pins)
+    if isinstance(decoded, Err):
+        return f"{lock}: {decoded.error.message}"
+    mismatch = lock_mismatch(decoded.value, pins=pins)
     fix = (
         f"set the version in {TOOLS}/{MANIFEST} and run npm install"
         f" --package-lock-only --prefix {TOOLS}"
@@ -463,7 +463,7 @@ def format_inputs(context: Context) -> str | None:
 
 def manifests_at(
     root: str, *, paths: Iterable[str]
-) -> FrozenOrderedDict[str, PackageManifest | Malformed]:
+) -> FrozenOrderedDict[str, Result[PackageManifest, Malformed]]:
     return FrozenOrderedDict(
         (path, decode_json(text, schema=PackageManifest))
         for path, text in texts(root, paths=paths).items()
@@ -472,7 +472,7 @@ def manifests_at(
 
 def manifests(
     context: Context, *, listing: Sequence[File]
-) -> FrozenOrderedDict[str, PackageManifest | Malformed]:
+) -> FrozenOrderedDict[str, Result[PackageManifest, Malformed]]:
     if not any(
         file.path == PACKAGE and file.mode in REGULAR for file in listing
     ):
@@ -491,10 +491,9 @@ def formatting(context: Context) -> Formatting:
     if taken is None or own(context) or format_configs(context):
         return Formatting()
     listing = files(project(taken))
-    found = guarded(partial(manifests, context, listing=listing))
-    if isinstance(found, Malformed):
-        return Formatting()
-    return workspace_format(listing, manifests=found)
+    return workspace_format(
+        listing, manifests=manifests(context, listing=listing)
+    )
 
 
 def prepared_tools(context: Context, *, check: str) -> Path | Verdict:
@@ -1489,11 +1488,12 @@ def vitested(context: Context, *, check: str, **_: Unpack[Selected]) -> Verdict:
     )
     if status == NOT_STARTED:
         return NO_NODE
-    text = guarded(partial(read, context.project, path=report.as_posix()))
-    if isinstance(text, Malformed):
-        return undecoded(context, check=check, error=text)
     found = reports.vitest_report(
-        optional(decode_json, text=text, schema=VitestReport),
+        optional(
+            decode_json,
+            text=read(context.project, path=report.as_posix()),
+            schema=VitestReport,
+        ),
         root=root(context),
     )
     if isinstance(found, Err):
@@ -1517,9 +1517,9 @@ def test_units(context: Context) -> FrozenList[Unit]:
 
 def layer_maps_at(
     root: str, *, paths: Iterable[str]
-) -> FrozenOrderedDict[str, Sequence[Mapped] | Malformed]:
+) -> FrozenOrderedDict[str, Result[Sequence[Mapped], Malformed]]:
     return FrozenOrderedDict(
-        (path, decode_json(text, schema=list[Mapped]))
+        (path, decode_json(text, schema=Sequence[Mapped]))
         for path, text in texts(root, paths=paths).items()
     )
 
@@ -1678,8 +1678,8 @@ def mutation_run(
     status = completed(ran, report=report)
     if isinstance(status, Verdict):
         return status
-    checked = valid(
-        decode_json(report.read_text(encoding="utf-8"), schema=StrykerReport)
+    checked = decode_json(
+        report.read_text(encoding="utf-8"), schema=StrykerReport
     )
     if isinstance(checked, Err):
         return undecoded(context, check="mutation", error=checked.error)
@@ -1721,11 +1721,13 @@ def mutated(
 def mutate_globs(
     context: Context, *, config: str
 ) -> Result[FrozenList[str], Malformed]:
-    text = guarded(partial(read, context.project, path=config))
-    if isinstance(text, Malformed):
-        return Err(error=text)
     found = stryker_config_of(
-        optional(decode_json, text=text, schema=StrykerFields), path=config
+        optional(
+            decode_json,
+            text=read(context.project, path=config),
+            schema=StrykerFields,
+        ),
+        path=config,
     )
     if isinstance(found, Err):
         return found
@@ -1759,15 +1761,11 @@ def mutation_reach(
     if taken is None:
         return None
     scripts = script_paths(context)
-    found = guarded(
-        lambda: typescript_reach.reached(
-            texts(context.project, paths=scripts),
-            manifests=manifests(context, listing=files(project(taken))),
-            sources=sources,
-            tests=FrozenList(
-                path for path in scripts if side_of(path) == "tests"
-            ),
-        )
+    found = typescript_reach.reached(
+        texts(context.project, paths=scripts),
+        manifests=manifests(context, listing=files(project(taken))),
+        sources=sources,
+        tests=FrozenList(path for path in scripts if side_of(path) == "tests"),
     )
     return found.value if isinstance(found, Ok) else None
 
@@ -1852,7 +1850,7 @@ def generated_inputs(context: Context) -> str | None:
         text=read(context.project, path=SUITES),
         schema=SuiteDocument,
     ):
-        case {"generated": str() as given} if given:
+        case Ok(value={"generated": str() as given}) if given:
             return generated_key(context.project, given=given)
         case _:
             return ""

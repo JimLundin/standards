@@ -3,7 +3,7 @@ from typing import Literal, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, Exceptions
-from checks.base.schema import Malformed, valid
+from checks.base.schema import Malformed
 from checks.base.sides import side_of
 from checks.base.stale import Finding, stale_exceptions
 from checks.base.values import Finding as Reported
@@ -62,10 +62,10 @@ def mutation_scope(scope: Sequence[str], *, cwd: str) -> FrozenOrderedSet[str]:
 @final
 @record
 class MutationRun:
-    report: MutationReport | Malformed
-    scope: Sequence[str] | Malformed
+    report: Result[MutationReport, Malformed]
+    scope: Result[Sequence[str], Malformed]
     cwd: str
-    layer_maps: FrozenList[Sequence[Mapped] | Malformed] = field(
+    layer_maps: FrozenList[Result[Sequence[Mapped], Malformed]] = field(
         default_factory=FrozenList
     )
     files: FrozenList[str] = field(default_factory=FrozenList)
@@ -74,13 +74,13 @@ class MutationRun:
 def mutation(
     ran: MutationRun, *, exceptions: Exceptions
 ) -> Result[Outcome, Malformed]:
-    report = valid(ran.report)
+    report = ran.report
     if isinstance(report, Err):
         return report
-    scope = valid(ran.scope)
+    scope = ran.scope
     if isinstance(scope, Err):
         return scope
-    layer_maps = collected(FrozenList(map(valid, ran.layer_maps)))
+    layer_maps = collected(ran.layer_maps)
     if isinstance(layer_maps, Err):
         return layer_maps
     files = report.value.files

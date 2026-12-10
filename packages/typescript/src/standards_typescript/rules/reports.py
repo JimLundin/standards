@@ -2,7 +2,7 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.mutation import Fate, Tally, tallied
-from checks.base.schema import Malformed, camel_record, valid
+from checks.base.schema import Malformed, camel_record
 from checks.base.values import Finding, normalized
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
@@ -162,11 +162,10 @@ def stryker_scores(
 
 
 def vitest_report(
-    report: VitestReport | Malformed | None, *, root: str
+    report: Result[VitestReport, Malformed] | None, *, root: str
 ) -> Result[FrozenList[Finding], Malformed]:
     if report is None:
         return Ok(value=FrozenList())
-    checked = valid(report)
-    if isinstance(checked, Err):
-        return checked
-    return Ok(value=vitest(checked.value, root=root))
+    if isinstance(report, Err):
+        return report
+    return Ok(value=vitest(report.value, root=root))

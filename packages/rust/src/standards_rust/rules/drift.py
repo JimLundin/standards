@@ -13,7 +13,7 @@ from checks.rules.repository.drift import (
     refusal,
 )
 from standards_runtime.collections import FrozenList
-from standards_runtime.results import Err, Ok
+from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.comments import Source
 
 from standards_rust.rules.catalog import RUST_RULES
@@ -202,113 +202,132 @@ def rust_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
     ))
 
 
-def lint_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
+def lint_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
     fragment = decoded(
         snapshot.records,
         schema=CARGO_MANIFEST,
         source=snapshot.standards.get(CARGO_FRAGMENT) or "",
     )
-    if isinstance(fragment, Malformed):
-        yield fragment
-        return
+    if isinstance(fragment, Err):
+        return fragment
     manifest = decoded(
         snapshot.records,
         schema=CARGO_MANIFEST,
         source=snapshot.project.get("Cargo.toml") or "",
     )
-    if isinstance(manifest, Malformed):
-        yield manifest
-        return
-    if lints := cargo_lints(manifest):
-        yield from rust_lint_drift(cargo_lints(fragment), project=lints)
+    if isinstance(manifest, Err):
+        return manifest
+    lints = cargo_lints(manifest.value)
+    return Ok(
+        value=FrozenList(
+            rust_lint_drift(cargo_lints(fragment.value), project=lints)
+            if lints
+            else ()
+        )
+    )
 
 
-def clippy_drifts(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
+def clippy_drifts(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
     standard = decoded(
         snapshot.records,
         schema=CLIPPY,
         source=snapshot.standards.get(CLIPPY_STANDARD) or "",
     )
-    if isinstance(standard, Malformed):
-        yield standard
-        return
+    if isinstance(standard, Err):
+        return standard
     clippy = project_clippy(snapshot)
     if clippy is None:
-        return
+        return Ok(value=FrozenList())
     project = decoded(snapshot.records, schema=CLIPPY, source=clippy)
-    if isinstance(project, Malformed):
-        yield project
-        return
-    yield from clippy_drift(standard, project=project)
+    if isinstance(project, Err):
+        return project
+    return Ok(
+        value=FrozenList(clippy_drift(standard.value, project=project.value))
+    )
 
 
-def mutants_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
+def mutants_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
     mutants = decoded(
         snapshot.records,
         schema=MUTANTS_CONFIG,
         source=text(snapshot.project, path=MUTANTS),
     )
-    if isinstance(mutants, Malformed):
-        yield mutants
-        return
-    yield from present(
-        MUTANTS,
-        data=mutants,
-        keys=FrozenList((
-            "exclude_globs",
-            "exclude_re",
-            "examine_globs",
-            "examine_re",
-        )),
-        prefix="mutants",
+    if isinstance(mutants, Err):
+        return mutants
+    return Ok(
+        value=FrozenList(
+            present(
+                MUTANTS,
+                data=mutants.value,
+                keys=FrozenList((
+                    "exclude_globs",
+                    "exclude_re",
+                    "examine_globs",
+                    "examine_re",
+                )),
+                prefix="mutants",
+            )
+        )
     )
 
 
-def nextest_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
+def nextest_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
     nextest = decoded(
         snapshot.records,
         schema=NEXTEST_CONFIG,
         source=snapshot.project.get(NEXTEST) or "",
     )
-    if isinstance(nextest, Malformed):
-        yield nextest
-    elif nextest_retries(nextest):
-        yield Issue(
-            path=NEXTEST,
-            message=(
-                "retries hide failing tests; fix: remove them and make each test"
-                " deterministic, or, if one can't be, a `flaky` exception naming"
-                " it with its reason"
+    if isinstance(nextest, Err):
+        return nextest
+    if not nextest_retries(nextest.value):
+        return Ok(value=FrozenList())
+    return Ok(
+        value=FrozenList((
+            Issue(
+                path=NEXTEST,
+                message=(
+                    "retries hide failing tests; fix: remove them and make each"
+                    " test deterministic, or, if one can't be, a `flaky`"
+                    " exception naming it with its reason"
+                ),
+                rule="drift:nextest.retries",
             ),
-            rule="drift:nextest.retries",
-        )
+        ))
+    )
 
 
-def proptest_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
+def proptest_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
     settings = decoded(
         snapshot.records,
         schema=CARGO_CONFIG,
         source=snapshot.project.get(CARGO_SETTINGS) or "",
     )
-    if isinstance(settings, Malformed):
-        yield settings
-        return
-    match proptest_cases(settings):
+    if isinstance(settings, Err):
+        return settings
+    match proptest_cases(settings.value):
         case Ok(value=int() as cases) if cases < PROPTEST_CASES:
-            yield drift(
-                CARGO_SETTINGS,
-                key="env.PROPTEST_CASES",
-                problem=f"PROPTEST_CASES is below {PROPTEST_CASES}",
-                fix=f"set it to at least {PROPTEST_CASES}",
+            return Ok(
+                value=FrozenList((
+                    drift(
+                        CARGO_SETTINGS,
+                        key="env.PROPTEST_CASES",
+                        problem=f"PROPTEST_CASES is below {PROPTEST_CASES}",
+                        fix=f"set it to at least {PROPTEST_CASES}",
+                    ),
+                ))
             )
         case Err(error=uncounted):
-            yield refusal(
-                CARGO_SETTINGS,
-                problem=uncounted.message,
-                fix=f"set it to a whole number of at least {PROPTEST_CASES}",
+            return Ok(
+                value=FrozenList((
+                    refusal(
+                        CARGO_SETTINGS,
+                        problem=uncounted.message,
+                        fix=f"set it to a whole number of at least {PROPTEST_CASES}",
+                    ),
+                ))
             )
         case _:
-            return
+            return Ok(value=FrozenList())
 
 
 RUST_DRIFTS: Final = (
@@ -320,12 +339,13 @@ RUST_DRIFTS: Final = (
 )
 
 
-def rust_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
-    for part in RUST_DRIFTS:
-        found = FrozenList(part(snapshot))
-        yield from found
-        if any(isinstance(item, Malformed) for item in found):
-            return
+def rust_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
+    found = collected(part(snapshot) for part in RUST_DRIFTS)
+    if isinstance(found, Err):
+        return found
+    return Ok(
+        value=FrozenList(issue for issues in found.value for issue in issues)
+    )
 
 
 def rust_sources(
@@ -336,9 +356,9 @@ def rust_sources(
         schema=CLIPPY,
         source=snapshot.standards.get(CLIPPY_STANDARD) or "",
     )
-    if isinstance(standard, Malformed):
+    if isinstance(standard, Err):
         return
-    bans = clippy_config(standard)
+    bans = clippy_config(standard.value)
     yield from source_issues(parsed)
     yield from type_issues(parsed, bans=bans.disallowed_types)
     yield from assertion_issues(parsed)

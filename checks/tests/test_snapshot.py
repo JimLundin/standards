@@ -10,6 +10,8 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err
+from standards_testkit.helpers import ok
 
 from checks.base.git_index import (
     Entry,
@@ -19,7 +21,7 @@ from checks.base.git_index import (
     project_entries,
 )
 from checks.plan.declaration import Invocation
-from checks.runtime.git import scripts, snapshot, tracks_modes
+from checks.runtime.git import GitFailure, scripts, snapshot, tracks_modes
 from checks.runtime.process import run, started
 lazy from checks.runtime.process import ProcessResult
 
@@ -206,9 +208,7 @@ def root(tmp_path: Path) -> Path:
 
 
 def taken_in(directory: Path) -> Snapshot:
-    taken = snapshot(str(directory))
-    assert taken is not None
-    return taken
+    return ok(snapshot(str(directory)))
 
 
 def names(text: bytes) -> FrozenList[str]:
@@ -260,10 +260,10 @@ def assert_agrees_with_git(
         top, "ls-files", "-s", "-z", "--", "."
     )
     assert file_modes == tracks_modes(top)
-    assert scripts(top, among=taken.index) == shebangs(
+    assert ok(scripts(top, among=taken.index)) == shebangs(
         output(top, *GREP).decode()
     )
-    assert scripts(top, among=taken.worktree) == shebangs(
+    assert ok(scripts(top, among=taken.worktree)) == shebangs(
         oracle.staged(top, *GREP).decode()
     )
     return taken
@@ -303,12 +303,12 @@ def test_the_snapshot_holds_what_the_fixture_did(root: Path) -> None:
 
 def test_scripts_are_the_files_that_start_with_a_shebang(root: Path) -> None:
     taken = taken_in(root)
-    assert scripts(taken.root, among=taken.index) == FrozenOrderedSet((
+    assert ok(scripts(taken.root, among=taken.index)) == FrozenOrderedSet((
         "mode.sh",
         "plain",
         "run.sh",
     ))
-    assert scripts(taken.root, among=taken.worktree) == FrozenOrderedSet((
+    assert ok(scripts(taken.root, among=taken.worktree)) == FrozenOrderedSet((
         "fresh/deep/script",
         "mode.sh",
         "plain",
@@ -318,7 +318,7 @@ def test_scripts_are_the_files_that_start_with_a_shebang(root: Path) -> None:
     plain = FrozenList(
         entry for entry in taken.worktree if entry.mode == "100644"
     )
-    assert scripts(taken.root, among=plain) == FrozenOrderedSet((
+    assert ok(scripts(taken.root, among=plain)) == FrozenOrderedSet((
         "plain",
         "project/tool",
     ))
@@ -335,9 +335,13 @@ def test_the_real_index_and_the_worktree_are_left_alone(root: Path) -> None:
 
 
 def test_outside_a_git_worktree_there_is_no_snapshot(tmp_path: Path) -> None:
-    assert snapshot(str(tmp_path)) is None
+    assert snapshot(str(tmp_path)) == Err(
+        error=GitFailure(message=f"no Git repository at {tmp_path}")
+    )
     _ = git(tmp_path, "init", "-q", "--bare", "bare.git")
-    assert snapshot(str(tmp_path / "bare.git")) is None
+    bare = snapshot(str(tmp_path / "bare.git"))
+    assert isinstance(bare, Err)
+    assert bare.error.message.endswith("bare.git/ has no worktree")
 
 
 def test_a_linked_worktree_has_its_own_snapshot(

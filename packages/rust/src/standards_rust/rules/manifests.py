@@ -11,7 +11,7 @@ from standards_runtime.collections import (
     OrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected, mapped
+from standards_runtime.results import Err, Ok, Result, collected
 
 from standards_rust.rules.cargo import (
     CargoDependency,
@@ -324,14 +324,16 @@ def metadata(
 ) -> Result[MetadataPayload, NamelessPackage]:
     workspace = workspace_of(manifest)
     unique = FrozenOrderedDict((member.folder, member) for member in members)
-    return mapped(
-        collected(
-            package_payload(root, member=member, workspace=workspace)
-            for member in unique.values()
-        ),
-        change=lambda packages: MetadataPayload(
+    packages = collected(
+        package_payload(root, member=member, workspace=workspace)
+        for member in unique.values()
+    )
+    if isinstance(packages, Err):
+        return packages
+    return Ok(
+        value=MetadataPayload(
             workspace_root=root,
             target_directory=normalized(absolute(target or "target", cwd=root)),
-            packages=FrozenList(packages),
-        ),
+            packages=packages.value,
+        )
     )

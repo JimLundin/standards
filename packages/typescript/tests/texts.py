@@ -51,9 +51,9 @@ def refusal[T](found: Result[T, Malformed]) -> str:
 
 def layer_maps(
     texts: Mapping[str, str],
-) -> FrozenOrderedDict[str, Sequence[Mapped] | Malformed]:
+) -> FrozenOrderedDict[str, Result[Sequence[Mapped], Malformed]]:
     return FrozenOrderedDict(
-        (path, decode_json(text, schema=list[Mapped]))
+        (path, decode_json(text, schema=Sequence[Mapped]))
         for path, text in texts.items()
     )
 

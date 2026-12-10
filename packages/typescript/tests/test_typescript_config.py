@@ -68,7 +68,9 @@ CONFIG: Final = OxlintConfig(
 
 
 def test_a_config_with_known_severities_is_accepted() -> None:
-    assert oxlint_config_of(CONFIG, path=".oxlintrc.json") == Ok(value=CONFIG)
+    assert oxlint_config_of(Ok(value=CONFIG), path=".oxlintrc.json") == Ok(
+        value=CONFIG
+    )
 
 
 @pytest.mark.parametrize(
@@ -96,21 +98,16 @@ def test_a_config_with_known_severities_is_accepted() -> None:
 def test_an_unknown_severity_is_refused_naming_where_it_is_set(
     config: OxlintConfig, message: str
 ) -> None:
-    assert oxlint_config_of(config, path=".oxlintrc.json") == Err(
+    assert oxlint_config_of(Ok(value=config), path=".oxlintrc.json") == Err(
         error=Malformed(message=f".oxlintrc.json: {message}")
     )
 
 
 def test_an_unreadable_config_is_refused() -> None:
     bad = Err(error=Malformed(message="bad"))
+    assert oxlint_config_of(bad, path=".oxlintrc.json") == bad
     assert (
-        oxlint_config_of(Malformed(message="bad"), path=".oxlintrc.json") == bad
-    )
-    assert (
-        oxlint_inspection_of(
-            Malformed(message="bad"), path="p.json", standard_path="s.json"
-        )
-        == bad
+        oxlint_inspection_of(bad, path="p.json", standard_path="s.json") == bad
     )
 
 
@@ -134,7 +131,7 @@ def test_an_inspection_names_the_config_with_the_unknown_severity(
     inspection: OxlintInspection, path: str
 ) -> None:
     assert oxlint_inspection_of(
-        inspection, path="p.json", standard_path="s.json"
+        Ok(value=inspection), path="p.json", standard_path="s.json"
     ) == Err(
         error=Malformed(
             message=f"{path}: categories.style has unknown Oxlint severity in 'loud'"
@@ -147,5 +144,5 @@ def test_an_inspection_with_known_severities_is_accepted() -> None:
         extends_standard=True, project=(CONFIG,), standard=(CONFIG,)
     )
     assert oxlint_inspection_of(
-        inspection, path="p.json", standard_path="s.json"
+        Ok(value=inspection), path="p.json", standard_path="s.json"
     ) == Ok(value=inspection)

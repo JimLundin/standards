@@ -8,7 +8,7 @@ from checks.plan.selection import Selection
 from checks.runtime.pins import read_pins
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit import gates
-from standards_testkit.helpers import PINS, STANDARDS, present
+from standards_testkit.helpers import PINS, STANDARDS, ok
 from standards_testkit.worktrees import write
 lazy import pytest
 
@@ -46,7 +46,7 @@ def test_the_python_gate_reads_no_typescript_lock_pin(
         Part(language="python", path="."),
         selection=Selection(mode="verify"),
         shell=replace(shell, home=home),
-        pins=present(read_pins(home)),
+        pins=ok(read_pins(home)),
     )
     assert found == 2
     assert "KNIP" not in capsys.readouterr().err

@@ -9,6 +9,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Result
 
 from checks.base import ast_grep
 from checks.base.exceptions import UNUSED, load, mixed_unused, named
@@ -41,7 +42,7 @@ class Facts:
     toolchain: str
     generated: str
     packages: FrozenOrderedDict[str, str]
-    exceptions: ExceptionDocument | Malformed | None
+    exceptions: Result[ExceptionDocument, Malformed] | None
     code: units.Code = field(default_factory=units.Code)
     gate: FrozenList[str] = field(default_factory=FrozenList)
     claimed: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet)

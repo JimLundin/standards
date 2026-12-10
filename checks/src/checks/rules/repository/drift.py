@@ -4,6 +4,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
+from standards_runtime.results import Result
 
 from checks.base.exceptions import Issue
 from checks.base.schema import Malformed, Records, Schema, decoded
@@ -33,7 +34,7 @@ class Configuration:
 
 def recorded[T](
     snapshot: Snapshot, *, schema: Schema[T], source: str | None
-) -> T | Malformed | None:
+) -> Result[T, Malformed] | None:
     if source is not None:
         return decoded(snapshot.records, schema=schema, source=source)
     return None

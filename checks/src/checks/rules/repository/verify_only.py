@@ -6,7 +6,6 @@ lazy from collections.abc import Mapping, Sequence
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
-from checks.base.schema import Malformed
 lazy from checks.rules.repository.run_steps import Job, StepFile
 
 RULE: Final = "workflows/verify-only"
@@ -112,23 +111,16 @@ class StepFinding:
     line: str
 
 
-def findings(
-    files: Mapping[str, StepFile | Malformed],
-) -> FrozenList[StepFinding]:
-    parsed = FrozenOrderedDict(
-        (path, file)
-        for path, file in files.items()
-        if not isinstance(file, Malformed)
-    )
+def findings(files: Mapping[str, StepFile]) -> FrozenList[StepFinding]:
     return FrozenList((
         *(
             StepFinding(rule=RULE, path=path, line=found)
-            for path, file in parsed.items()
+            for path, file in files.items()
             for found in ran(path, file=file)
         ),
         *(
             StepFinding(rule=SKIPPED, path=path, line=found)
-            for path, file in parsed.items()
+            for path, file in files.items()
             for found in placeholders(path, file=file)
         ),
     ))

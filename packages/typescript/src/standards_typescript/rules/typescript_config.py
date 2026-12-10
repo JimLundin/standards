@@ -2,7 +2,7 @@ from dataclasses import field
 from typing import Final, Literal, assert_never, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from checks.base.schema import JsonValue, Malformed, Schema, valid
+from checks.base.schema import JsonValue, Malformed, Schema
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result
@@ -136,27 +136,28 @@ OXLINT_SETTINGS: Final[Schema[OxlintConfig]] = Schema(name="OxlintConfig")
 
 
 def oxlint_inspection_of(
-    document: OxlintInspection | Malformed, *, path: str, standard_path: str
+    document: Result[OxlintInspection, Malformed],
+    *,
+    path: str,
+    standard_path: str,
 ) -> Result[OxlintInspection, Malformed]:
-    inspected = valid(document)
-    if isinstance(inspected, Err):
-        return inspected
+    if isinstance(document, Err):
+        return document
     return checked_severities(
-        inspected.value,
+        document.value,
         checked=(
-            *((config, standard_path) for config in inspected.value.standard),
-            *((config, path) for config in inspected.value.project),
+            *((config, standard_path) for config in document.value.standard),
+            *((config, path) for config in document.value.project),
         ),
     )
 
 
 def oxlint_config_of(
-    document: OxlintConfig | Malformed, *, path: str
+    document: Result[OxlintConfig, Malformed], *, path: str
 ) -> Result[OxlintConfig, Malformed]:
-    config = valid(document)
-    if isinstance(config, Err):
-        return config
-    return checked_severities(config.value, checked=((config.value, path),))
+    if isinstance(document, Err):
+        return document
+    return checked_severities(document.value, checked=((document.value, path),))
 
 
 @final

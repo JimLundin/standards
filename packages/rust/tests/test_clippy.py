@@ -1,9 +1,9 @@
 from datetime import date
 
 import pytest
-from checks.base.schema import Malformed
 from checks.runtime.decoder import decode_toml
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err
 
 from standards_rust.rules.clippy import (
     PLAIN,
@@ -98,8 +98,8 @@ def test_the_standard_settings_win_over_the_project_settings() -> None:
 )
 def test_clippy_rejects_malformed_standard_bans(setting: str) -> None:
     found = decode_toml(f"disallowed-types = {setting}", schema=ClippyPayload)
-    assert isinstance(found, Malformed)
-    assert "disallowed-types" in found.message
+    assert isinstance(found, Err)
+    assert "disallowed-types" in found.error.message
 
 
 def test_a_ban_without_options_keeps_none() -> None:

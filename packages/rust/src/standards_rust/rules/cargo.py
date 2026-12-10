@@ -20,7 +20,7 @@ from standards_runtime.collections import (
     OrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected, mapped
+from standards_runtime.results import Err, Ok, Result, collected
 
 LAYERS: Final = FrozenOrderedSet(("core", "shell"))
 LIBRARY_KINDS: Final = FrozenOrderedSet(("lib", "rlib"))
@@ -160,15 +160,15 @@ def package_of(payload: PackagePayload) -> CargoPackage:
 
 
 def metadata_of(
-    document: MetadataPayload | Malformed | None,
-) -> CargoMetadata | Malformed:
+    document: Result[MetadataPayload, Malformed] | None,
+) -> Result[CargoMetadata, Malformed]:
     match document:
-        case Malformed():
+        case Err():
             return document
         case None:
-            return metadata_from(MetadataPayload())
+            return Ok(value=metadata_from(MetadataPayload()))
         case _:
-            return metadata_from(document)
+            return Ok(value=metadata_from(document.value))
 
 
 def metadata_from(payload: MetadataPayload) -> CargoMetadata:
@@ -218,14 +218,17 @@ def library_at(package: CargoPackage, *, root: str, source: str) -> Library:
 def library_of(
     package: CargoPackage, *, root: str
 ) -> Complete[FrozenList[Library]]:
-    return mapped(
-        collected(
-            source_of(package, target=target)
-            for target in filter(is_library, package.targets)
-        ),
-        change=lambda sources: FrozenList(
-            library_at(package, root=root, source=source) for source in sources
-        ),
+    sources = collected(
+        source_of(package, target=target)
+        for target in filter(is_library, package.targets)
+    )
+    if isinstance(sources, Err):
+        return sources
+    return Ok(
+        value=FrozenList(
+            library_at(package, root=root, source=source)
+            for source in sources.value
+        )
     )
 
 
@@ -246,12 +249,14 @@ def unpublished_libraries(metadata: CargoMetadata) -> FrozenList[str]:
 def package_roots(
     metadata: CargoMetadata,
 ) -> Complete[FrozenOrderedDict[str, str]]:
-    return mapped(
-        folders_of(metadata.packages),
-        change=lambda folders: FrozenOrderedDict(
+    folders = folders_of(metadata.packages)
+    if isinstance(folders, Err):
+        return folders
+    return Ok(
+        value=FrozenOrderedDict(
             (package.name, relative(found, root=metadata.root))
-            for package, found in folders
-        ),
+            for package, found in folders.value
+        )
     )
 
 
@@ -276,13 +281,14 @@ def manifest_of(package: CargoPackage) -> Complete[str]:
 def folders_of(
     packages: Sequence[CargoPackage],
 ) -> Complete[FrozenList[tuple[CargoPackage, str]]]:
-    return mapped(collected(map(folder_of, packages)), change=FrozenList)
+    return collected(map(folder_of, packages))
 
 
 def folder_of(package: CargoPackage) -> Complete[tuple[CargoPackage, str]]:
-    return mapped(
-        manifest_of(package), change=lambda path: (package, folder(path))
-    )
+    path = manifest_of(package)
+    if isinstance(path, Err):
+        return path
+    return Ok(value=(package, folder(path.value)))
 
 
 def members_of(
@@ -304,10 +310,10 @@ def members_of(
 
 
 def workspace(metadata: CargoMetadata) -> Complete[FrozenList[Package]]:
-    return mapped(
-        folders_of(metadata.packages),
-        change=lambda folders: members_of(folders, root=metadata.root),
-    )
+    folders = folders_of(metadata.packages)
+    if isinstance(folders, Err):
+        return folders
+    return Ok(value=members_of(folders.value, root=metadata.root))
 
 
 @final
@@ -379,28 +385,34 @@ def cargo_wanted(text: str, *, records: Records) -> FrozenList[Wanted]:
     return reasons + FrozenList(
         Wanted(schema=schema, text=wanted.text)
         for wanted in reasons
-        if isinstance(record := records.get(wanted), CargoRecord)
-        and (schema := DETAILED.get(record.reason)) is not None
+        if isinstance(
+            record := decoded(records, schema=CARGO_RECORD, source=wanted.text),
+            Ok,
+        )
+        and (schema := DETAILED.get(record.value.reason)) is not None
     )
 
 
 def cargo_records(
     text: str, *, records: Records
-) -> Iterator[Artifact | CompilerMessage | Malformed]:
-    for line in text.splitlines():
-        if line.lstrip().startswith("{"):
-            yield from detailed(line, records=records)
+) -> Result[FrozenList[Artifact | CompilerMessage], Malformed]:
+    return collected(
+        found
+        for line in text.splitlines()
+        if line.lstrip().startswith("{")
+        for found in detailed(line, records=records)
+    )
 
 
 def detailed(
     line: str, *, records: Records
-) -> Iterator[Artifact | CompilerMessage | Malformed]:
+) -> Iterator[Result[Artifact | CompilerMessage, Malformed]]:
     record = decoded(records, schema=CARGO_RECORD, source=line)
-    if isinstance(record, Malformed):
+    if isinstance(record, Err):
         return
-    if record.reason == "compiler-artifact":
+    if record.value.reason == "compiler-artifact":
         yield decoded(records, schema=ARTIFACT, source=line)
-    elif record.reason == "compiler-message":
+    elif record.value.reason == "compiler-message":
         yield decoded(records, schema=COMPILER_MESSAGE, source=line)
 
 

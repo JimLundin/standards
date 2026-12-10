@@ -26,7 +26,7 @@ from standards_runtime.records import record
 from standards_testkit import gates, verdicts
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.gates import CALLS, calls, context
-from standards_testkit.helpers import PINS, STANDARDS, decode_json, entry
+from standards_testkit.helpers import PINS, STANDARDS, decode_json, entry, ok
 from standards_testkit.runner import appended
 from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Unit
@@ -355,7 +355,7 @@ def ran(context: Context, check: str, selected: Sequence[str]) -> Verdict:
 def test_the_typescript_gate_is_declared() -> None:
     loaded = languages().get("typescript")
     assert loaded is not None
-    assert loaded() is LANGUAGE
+    assert ok(loaded()) is LANGUAGE
     assert LANGUAGE.language == "typescript"
 
 

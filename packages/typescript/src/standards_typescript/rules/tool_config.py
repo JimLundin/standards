@@ -5,13 +5,7 @@ from urllib.parse import quote
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
-from checks.base.schema import (
-    EMPTY_MAPPING,
-    JsonValue,
-    Malformed,
-    Schema,
-    valid,
-)
+from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed, Schema
 from checks.base.values import Outcome, absolute
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
@@ -186,22 +180,23 @@ class StrykerConfig:
     vitest: Mapping[str, JsonValue]
 
 
-type LayerMaps = Mapping[str, Sequence[Mapped] | Malformed]
+type LayerMaps = Mapping[str, Result[Sequence[Mapped], Malformed]]
 
 STRYKER_FIELDS: Final[Schema[StrykerFields]] = Schema(name="StrykerFields")
 
 
 def stryker_config_of(
-    document: StrykerFields | Malformed | None,
+    document: Result[StrykerFields, Malformed] | None,
     *,
     path: str = "stryker.config.json",
 ) -> Result[StrykerConfig, Malformed]:
-    if document is None:
-        return Ok(value=fields_config(StrykerFields()))
-    fields = valid(document, origin=path)
-    if isinstance(fields, Err):
-        return fields
-    return Ok(value=fields_config(fields.value))
+    match document:
+        case None:
+            return Ok(value=fields_config(StrykerFields()))
+        case Err(error=error):
+            return Err(error=error.at(path))
+        case _:
+            return Ok(value=fields_config(document.value))
 
 
 def fields_config(fields: StrykerFields) -> StrykerConfig:
@@ -318,7 +313,9 @@ class StrykerSetup:
     vitest: str
     cwd: str
     layer_maps: LayerMaps = field(
-        default_factory=FrozenOrderedDict[str, "Sequence[Mapped] | Malformed"]
+        default_factory=FrozenOrderedDict[
+            str, "Result[Sequence[Mapped], Malformed]"
+        ]
     )
     skipped: Sequence[str] = ()
 

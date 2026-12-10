@@ -6,6 +6,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
+from standards_runtime.results import Err, Result
 
 from checks.base.schema import Malformed, Recoverable, TomlValue
 from checks.base.values import Outcome, summarized
@@ -134,12 +135,16 @@ def entry_problems(
 
 
 def load(
-    document: PartDocument | Malformed | None, *, languages: Sequence[str]
+    document: Result[PartDocument, Malformed] | None,
+    *,
+    languages: Sequence[str],
 ) -> Parts:
-    if isinstance(document, Malformed):
-        problem = f"{SUITES}: {document.message}; fix: correct the TOML there"
+    if isinstance(document, Err):
+        problem = (
+            f"{SUITES}: {document.error.message}; fix: correct the TOML there"
+        )
         return Parts(entries=FrozenList(), problems=FrozenList((problem,)))
-    data = document if document is not None else PartDocument()
+    data = document.value if document is not None else PartDocument()
     entries = FrozenList(
         entry or PartFields() for entry in data.get("part", ())
     )

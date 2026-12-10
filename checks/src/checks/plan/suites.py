@@ -13,6 +13,7 @@ from standards_runtime.collections import (
     OrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Result
 
 from checks.base.pins import PinName, is_pin, version_of
 from checks.base.schema import Malformed, Recoverable, TomlValue
@@ -201,15 +202,17 @@ def repeats(
 
 
 def load(
-    document: SuiteDocument | Malformed | None,
+    document: Result[SuiteDocument, Malformed] | None,
     *,
     language: str,
     packages: Sequence[str] | None,
 ) -> Suites:
-    if isinstance(document, Malformed):
-        problem = f"{SUITES}: {document.message}; fix: correct the TOML there"
+    if isinstance(document, Err):
+        problem = (
+            f"{SUITES}: {document.error.message}; fix: correct the TOML there"
+        )
         return Suites(entries=FrozenList(), problems=FrozenList((problem,)))
-    data = document if document is not None else SuiteDocument()
+    data = document.value if document is not None else SuiteDocument()
     problems = FrozenList(
         f"{SUITES}: unknown table `{key}`; fix: remove it, or make it a {SUITE}"
         for key in data

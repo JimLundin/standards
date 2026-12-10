@@ -8,7 +8,7 @@ from checks.plan.results import Reason
 from checks.plan.selection import Selection
 from checks.runtime.markup import decode_xml
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import present
+from standards_testkit.helpers import ok
 from standards_testkit.runner import FakeGate, batch, checkout, gated, recorded
 lazy from checks.plan.declaration import Context
 
@@ -33,11 +33,11 @@ NEXTEST: Final = (
 
 
 def nextest(_: Context, *, selected: Sequence[str]) -> Verdict:
-    credited = present(
+    credited = ok(
         passed(
             "test",
             status="1",
-            evidence=Evidence(tests=present(decode_xml(NEXTEST))),
+            evidence=Evidence(tests=ok(decode_xml(NEXTEST))),
             selected=selected,
             metadata=read_metadata(METADATA),
         )

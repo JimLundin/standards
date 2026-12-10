@@ -9,6 +9,7 @@ lazy from collections.abc import Callable
 
 import pytest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Result
 from standards_testkit.fakes import Spy
 from standards_testkit.fixes import (
     assert_lines_name_the_fix,
@@ -16,7 +17,7 @@ from standards_testkit.fixes import (
 )
 from standards_testkit.gates import AT_PINS, faked, printed, shell
 from standards_testkit.helpers import PINS, STANDARDS, decode_json, pinned
-from standards_testkit.runner import FakeGate, packaged
+from standards_testkit.runner import FakeGate, loadable
 
 from checks.base.schema import Malformed
 from checks.base.values import Verdict
@@ -57,12 +58,12 @@ STRYKER: Final = (
 ABSENT: Final = FrozenList(("no-such-program-of-checks",))
 TOOLS: Final = faked(AT_PINS.run, *ABSENT)
 GIT: Final = FrozenOrderedDict({"PATH": defpath, "GIT_CONFIG_GLOBAL": devnull})
-type Known = FrozenOrderedDict[str, Callable[[], Package | Malformed]]
+type Known = FrozenOrderedDict[str, Callable[[], Result[Package, Malformed]]]
 
 KNOWN: Final[Known] = FrozenOrderedDict(
     (
         language,
-        partial(packaged, FakeGate(declared=FrozenList(), language=language)),
+        partial(loadable, FakeGate(declared=FrozenList(), language=language)),
     )
     for language in LANGUAGES
 )
@@ -70,7 +71,7 @@ KNOWN: Final[Known] = FrozenOrderedDict(
 
 def declared(*units: Unit) -> Known:
     gate = FakeGate(declared=FrozenList(units), language="rust")
-    return FrozenOrderedDict({"rust": partial(packaged, gate)})
+    return FrozenOrderedDict({"rust": partial(loadable, gate)})
 
 
 def ran(

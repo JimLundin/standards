@@ -2,11 +2,11 @@ from itertools import dropwhile
 from re import Match
 from re import compile as regex
 from typing import Final, assert_never, final
-lazy from collections.abc import Callable, Iterator, Sequence
+lazy from collections.abc import Callable, Iterator
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, bound, collected, mapped
+from standards_runtime.results import Err, Ok, Result, collected
 
 DOCUMENTS: Final = 2
 RELATIVE_PATH: Final = 1
@@ -111,21 +111,15 @@ def payload(
     data: bytes, *, number: int, wire: int, at: int
 ) -> Parsed[tuple[Field, int]]:
     if wire == VARINT:
-        return mapped(
-            varint(data, start=at),
-            change=lambda step: valued(step, number=number, wire=wire),
-        )
-    return bound(
-        sized(data, at=at, wire=wire),
-        then=lambda step: spanned(data, number=number, wire=wire, step=step),
-    )
-
-
-def valued(
-    step: tuple[int, int], *, number: int, wire: int
-) -> tuple[Field, int]:
-    value, at = step
-    return Field(number=number, wire=wire, value=value), at
+        step = varint(data, start=at)
+        if isinstance(step, Err):
+            return step
+        value, end = step.value
+        return Ok(value=(Field(number=number, wire=wire, value=value), end))
+    step = sized(data, at=at, wire=wire)
+    if isinstance(step, Err):
+        return step
+    return spanned(data, number=number, wire=wire, step=step.value)
 
 
 def spanned(
@@ -139,14 +133,11 @@ def spanned(
 
 
 def field_at(data: bytes, at: int) -> Parsed[tuple[Field, int]]:
-    return bound(
-        varint(data, start=at), then=lambda step: keyed(data, step=step)
-    )
-
-
-def keyed(data: bytes, *, step: tuple[int, int]) -> Parsed[tuple[Field, int]]:
-    key, at = step
-    return payload(data, number=key >> 3, wire=key & 7, at=at)
+    step = varint(data, start=at)
+    if isinstance(step, Err):
+        return step
+    key, start = step.value
+    return payload(data, number=key >> 3, wire=key & 7, at=start)
 
 
 def varint_at(data: bytes, at: int) -> Parsed[tuple[int, int]]:
@@ -169,79 +160,74 @@ def steps[T](data: bytes, *, read: Reader[T]) -> Iterator[Parsed[T]]:
 
 
 def fields(data: bytes) -> Parsed[FrozenList[Field]]:
-    return mapped(collected(steps(data, read=field_at)), change=FrozenList)
+    return collected(steps(data, read=field_at))
 
 
 def positions(found: Field) -> Parsed[FrozenList[int]]:
     if found.wire == VARINT:
         return Ok(value=FrozenList((found.value,)))
-    return mapped(
-        collected(steps(found.data, read=varint_at)), change=FrozenList
-    )
-
-
-def occurrence_of(found: Sequence[Field]) -> Parsed[Occurrence]:
-    symbol = next(
-        (part.data.decode() for part in found if part.number == SYMBOL), ""
-    )
-    roles = next((part.value for part in found if part.number == ROLES), 0)
-    return mapped(
-        collected(positions(part) for part in found if part.number == RANGE),
-        change=lambda spans: spanned_occurrence(
-            spans, symbol=symbol, roles=roles
-        ),
-    )
-
-
-def spanned_occurrence(
-    spans: Sequence[Sequence[int]], *, symbol: str, roles: int
-) -> Occurrence:
-    line, column, *_ = (
-        *(position for span in spans for position in span),
-        0,
-        0,
-    )
-    return Occurrence(line=line, column=column, symbol=symbol, roles=roles)
+    return collected(steps(found.data, read=varint_at))
 
 
 def occurrence(data: bytes) -> Parsed[Occurrence]:
-    return bound(fields(data), then=occurrence_of)
-
-
-def document_of(found: Sequence[Field]) -> Parsed[Document]:
-    path = next(
-        (part.data.decode() for part in found if part.number == RELATIVE_PATH),
-        "",
+    found = fields(data)
+    if isinstance(found, Err):
+        return found
+    parts = found.value
+    spans = collected(positions(part) for part in parts if part.number == RANGE)
+    if isinstance(spans, Err):
+        return spans
+    line, column, *_ = (
+        *(position for span in spans.value for position in span),
+        0,
+        0,
     )
-    return mapped(
-        collected(
-            occurrence(part.data)
-            for part in found
-            if part.number == OCCURRENCES and part.wire == LENGTH
-        ),
-        change=lambda occurrences: Document(
-            path=path, occurrences=FrozenList(occurrences)
-        ),
-    )
-
-
-def documents_of(found: Sequence[Field]) -> Parsed[FrozenList[Document]]:
-    return mapped(
-        collected(
-            document(part.data)
-            for part in found
-            if part.number == DOCUMENTS and part.wire == LENGTH
-        ),
-        change=FrozenList,
+    return Ok(
+        value=Occurrence(
+            line=line,
+            column=column,
+            symbol=next(
+                (part.data.decode() for part in parts if part.number == SYMBOL),
+                "",
+            ),
+            roles=next(
+                (part.value for part in parts if part.number == ROLES), 0
+            ),
+        )
     )
 
 
 def document(data: bytes) -> Parsed[Document]:
-    return bound(fields(data), then=document_of)
+    found = fields(data)
+    if isinstance(found, Err):
+        return found
+    occurrences = collected(
+        occurrence(part.data)
+        for part in found.value
+        if part.number == OCCURRENCES and part.wire == LENGTH
+    )
+    if isinstance(occurrences, Err):
+        return occurrences
+    path = next(
+        (
+            part.data.decode()
+            for part in found.value
+            if part.number == RELATIVE_PATH
+        ),
+        "",
+    )
+    return Ok(value=Document(path=path, occurrences=occurrences.value))
 
 
 def index(data: bytes) -> Parsed[FrozenList[Document]]:
-    return bound(fields(data), then=documents_of)
+    found = fields(data)
+    if isinstance(found, Err):
+        return found
+    return collected(
+        document(part.data)
+        for part in found.value
+        if part.number == DOCUMENTS and part.wire == LENGTH
+    )
 
 
 @final

@@ -18,7 +18,7 @@ from checks.base.schema import (
     Records,
     Schema,
     Wanted,
-    accepted,
+    decoded,
 )
 from checks.base.stale import Finding as Evidence
 from checks.base.stale import reported, stale_exceptions
@@ -233,7 +233,7 @@ def items_of(
 ) -> Result[FrozenList[Item], Malformed]:
     found = collected(
         FrozenList(
-            accepted(
+            decoded(
                 records,
                 schema=ITEM_RECORD,
                 source=line,
@@ -287,7 +287,7 @@ def parsed(
 ) -> Result[FrozenList[Match], Malformed]:
     found = collected(
         FrozenList(
-            accepted(
+            decoded(
                 records,
                 schema=AST_GREP_RECORD,
                 source=line,

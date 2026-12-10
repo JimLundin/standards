@@ -2,14 +2,14 @@ from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.exceptions import UNNAMED
-from checks.base.schema import Malformed, all_decoded
+from checks.base.schema import Malformed
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, posix
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records, Wanted
 
@@ -141,10 +141,8 @@ def run(
     records: Records,
     completed: bool,
 ) -> Result[Outcome, Malformed]:
-    read = all_decoded(
-        FrozenList(
-            read_crate(document, records=records) for document in documented
-        )
+    read = collected(
+        read_crate(document, records=records) for document in documented
     )
     if isinstance(read, Err):
         return read

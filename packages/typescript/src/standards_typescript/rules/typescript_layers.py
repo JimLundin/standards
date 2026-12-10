@@ -6,7 +6,7 @@ from typing import Final, Literal, TypedDict, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import MANIFEST, Manifests, load_package_json
-from checks.base.schema import EMPTY_MAPPING, Malformed, valid, valid_by_key
+from checks.base.schema import EMPTY_MAPPING, Malformed
 from checks.base.sides import tests_of
 from checks.base.values import Outcome, listing, matches, normalized
 from standards_runtime.collections import (
@@ -16,7 +16,7 @@ from standards_runtime.collections import (
     OrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.exceptions import Exceptions
 
 from standards_typescript.rules.catalog import TYPESCRIPT_PURITY
@@ -184,7 +184,7 @@ def package_at(
     )
 
 
-def nearest(file: str, *, manifests: Manifests) -> str:
+def nearest(file: str, *, manifests: Mapping[str, object]) -> str:
     return next(
         (folder for folder in folders(file) if manifest(folder) in manifests),
         "",
@@ -194,20 +194,20 @@ def nearest(file: str, *, manifests: Manifests) -> str:
 def placed(
     files: Sequence[str], *, manifests: Manifests
 ) -> Result[Placed, Malformed]:
-    found = valid_by_key(
-        FrozenOrderedDict(
-            (
-                file,
-                package_at(
-                    manifests, folder=nearest(file, manifests=manifests)
-                ),
-            )
-            for file in files
+    found = collected(
+        Ok(value=(file, at.value))
+        if isinstance(
+            at := package_at(
+                manifests, folder=nearest(file, manifests=manifests)
+            ),
+            Ok,
         )
+        else at
+        for file in files
     )
     if isinstance(found, Err):
         return found
-    located = found.value.items()
+    located = found.value
     return Ok(
         value=Placed(
             placements=FrozenList(
@@ -298,18 +298,19 @@ def placed_listing(found: Placed, *, ui: bool) -> Outcome:
 
 
 def outer_files(
-    layer_map: Sequence[Mapped] | Malformed, *, path: str
+    layer_map: Result[Sequence[Mapped], Malformed], *, path: str
 ) -> Result[FrozenList[str], Malformed]:
-    items = valid(layer_map, origin=path)
-    if isinstance(items, Err):
-        return items
-    return Ok(
-        value=FrozenList(
-            item.get("path")
-            for item in items.value
-            if item.get("layer") in OUTER_LAYERS
-        )
-    )
+    match layer_map:
+        case Err(error=error):
+            return Err(error=error.at(path))
+        case _:
+            return Ok(
+                value=FrozenList(
+                    item.get("path")
+                    for item in layer_map.value
+                    if item.get("layer") in OUTER_LAYERS
+                )
+            )
 
 
 def within(module: str, *, root: str) -> bool:

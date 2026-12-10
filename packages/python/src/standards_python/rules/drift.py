@@ -35,7 +35,7 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
-from standards_runtime.results import Err
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Issue
 lazy from checks.base.schema import TomlValue
 
@@ -268,7 +268,7 @@ def unused_drift(
     )
 
 
-def python_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
+def python_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
     path = "pyproject.toml"
     standard_path = PYTHON_STANDARD
     standard = load_pyproject(
@@ -280,16 +280,20 @@ def python_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
         path=standard_path,
     )
     if isinstance(standard, Err):
-        yield standard.error
-        return
+        return standard
     project = load_pyproject(
         recorded(snapshot, schema=PYPROJECT, source=snapshot.project.get(path))
     )
     if isinstance(project, Err):
-        yield project.error
-        return
-    yield from pyproject_drift(
-        snapshot, standard=standard.value.tool, project=project.value.tool
+        return project
+    return Ok(
+        value=FrozenList(
+            pyproject_drift(
+                snapshot,
+                standard=standard.value.tool,
+                project=project.value.tool,
+            )
+        )
     )
 
 

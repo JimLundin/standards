@@ -8,7 +8,7 @@ from checks.base.values import Finding, Verdict
 from checks.runtime.decoder import decode_json
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_findings_name_the_fix
-from standards_testkit.helpers import entry, load
+from standards_testkit.helpers import entry, load, ok
 
 from standards_rust.rules.public_items import (
     PublicDocument,
@@ -419,14 +419,15 @@ RUSTDOC: Final = FrozenOrderedDict({
 
 
 def test_public_items_lists_each_public_item_and_its_owner() -> None:
-    document = decode_json(
-        dumps(
-            FrozenOrderedDict({"index": FrozenOrderedDict({**RUSTDOC})}),
-            default=dict,
-        ),
-        schema=PublicDocument,
+    document = ok(
+        decode_json(
+            dumps(
+                FrozenOrderedDict({"index": FrozenOrderedDict({**RUSTDOC})}),
+                default=dict,
+            ),
+            schema=PublicDocument,
+        )
     )
-    assert isinstance(document, PublicDocument)
     found = sorted(
         (listed.owner, listed.name, listed.trait_item, listed.tuple_field)
         for listed in public_items(document.index)

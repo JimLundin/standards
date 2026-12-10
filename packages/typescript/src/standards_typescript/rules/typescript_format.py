@@ -19,7 +19,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, collected
+from standards_runtime.results import Err, Result, collected
 lazy from checks.base.git_index import File
 
 LITERAL_OR_SINGLE_WILDCARD: Final = regex(r"(?:[A-Za-z0-9_.@-]+|\*)$")
@@ -40,7 +40,9 @@ def pattern_supported(pattern: str) -> bool:
 
 
 def member_manifests(
-    files: Sequence[File], *, manifest: PackageManifest | Malformed | None
+    files: Sequence[File],
+    *,
+    manifest: Result[PackageManifest, Malformed] | None,
 ) -> FrozenList[str]:
     if any(
         file.mode not in {"100644", "100755"}

@@ -9,6 +9,7 @@ from checks.plan.declaration import NO_TOOLS, Context, Finished, Locate, Tools
 from checks.runtime.git import worktree
 from checks.runtime.shell import Shell
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Ok, Result
 lazy from checks.base.schema import Malformed
 lazy from checks.plan.declaration import Environment, Invocation
 lazy from checks.runtime.package import Package
@@ -50,11 +51,12 @@ def context(
     kept = logs_of(
         project, logs=logs, beside=(project.parent / "logs").is_dir()
     )
+    taken = worktree(str(project))
     return Context(
         project=str(project),
         standards=str(STANDARDS),
         pins=PINS,
-        snapshot=worktree(str(project)),
+        snapshot=taken.value if isinstance(taken, Ok) else None,
         logs=str(kept),
         tools=tools,
         environment=FrozenOrderedDict(environment),
@@ -65,7 +67,7 @@ def shell(
     folder: Path,
     *,
     tools: Tools = AT_PINS,
-    known: Mapping[str, Callable[[], Package | Malformed]] | None = None,
+    known: Mapping[str, Callable[[], Result[Package, Malformed]]] | None = None,
     environment: Mapping[str, str] = NO_ENVIRONMENT,
 ) -> Shell:
     return Shell(

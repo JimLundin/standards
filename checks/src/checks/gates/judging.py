@@ -13,18 +13,11 @@ from checks.base.schema import Malformed
 from checks.base.values import Outcome, Verdict
 from checks.plan.verdicts import verdict_of
 from checks.runtime.decoder import decode_toml, optional
-from checks.runtime.runner import log_of
+from checks.runtime.runner import UnreadableError, log_of
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.plan.declaration import Context
 
 type Judge = Callable[[], Result[Outcome, Malformed]]
-
-
-class UnreadableError(ValueError):
-    def __init__(self, path: str, *, error: UnicodeDecodeError) -> None:
-        super().__init__(
-            f"{path} is not UTF-8: {error.reason} at byte {error.start}"
-        )
 
 
 def read(root: str, *, path: str) -> str | None:
@@ -34,7 +27,7 @@ def read(root: str, *, path: str) -> str | None:
     try:
         return found.read_bytes().decode().replace("\r\n", "\n")
     except UnicodeDecodeError as error:
-        raise UnreadableError(path, error=error) from None
+        raise UnreadableError(path=path, cause=error) from None
 
 
 def texts(root: str, *, paths: Iterable[str]) -> FrozenOrderedDict[str, str]:
@@ -71,22 +64,8 @@ def undecoded(context: Context, *, check: str, error: Malformed) -> Verdict:
     )
 
 
-def guarded[T](produce: Callable[[], T]) -> T | Malformed:
-    try:
-        return produce()
-    except UnreadableError as error:
-        return Malformed(message=str(error))
-
-
-def guarded_result[T](
-    produce: Callable[[], Result[T, Malformed]],
-) -> Result[T, Malformed]:
-    found = guarded(produce)
-    return Err(error=found) if isinstance(found, Malformed) else found
-
-
 def applied(context: Context, *, check: str, judge: Judge) -> Outcome | Verdict:
-    found = guarded_result(judge)
+    found = judge()
     if isinstance(found, Err):
         return undecoded(context, check=check, error=found.error)
     outcome = found.value

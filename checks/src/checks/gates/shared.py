@@ -4,7 +4,7 @@ from hashlib import sha256 as hash_sha256
 from pathlib import Path, PurePosixPath
 from re import escape
 from typing import Final, Protocol, Unpack, final
-lazy from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+lazy from collections.abc import Callable, Mapping, Sequence
 
 from standards_runtime.collections import (
     FrozenList,
@@ -12,13 +12,13 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Ok, Result, collected
 
 from checks.base import ast_grep
 from checks.base.exceptions import EXCEPTIONS, RULES
 from checks.base.git_index import File, listed, project
 from checks.base.pins import PinName, version_of
-from checks.base.schema import Malformed, all_decoded
+from checks.base.schema import Malformed
 from checks.base.sides import LANGUAGES, language_of
 from checks.base.values import Outcome, Verdict, summarized
 from checks.gates.judging import (
@@ -56,6 +56,7 @@ lazy from checks.rules.docs.doc_links import Scope
 lazy from checks.rules.repository.drift import Configuration
 lazy from checks.rules.repository.drift import Snapshot as Configured
 lazy from checks.rules.repository.policy import Policy
+lazy from checks.runtime.git import GitFailure
 lazy from checks.runtime.package import Readers
 lazy from checks.runtime.schemas import Kinds
 
@@ -92,21 +93,6 @@ ERRORS_AS_JSON: Final = "{{range $err := .}}{{json $err}}\\n{{end}}"
 UNCOUNTED: Final = ".git,mutants,mutants.out,mutants.out.old,.stryker-tmp"
 
 
-def through_stop[T](found: Iterable[T | Verdict]) -> Iterator[T | Verdict]:
-    for item in found:
-        yield item
-        if isinstance(item, Verdict):
-            return
-
-
-def gathered[T](found: Iterable[T | Verdict]) -> FrozenList[T] | Verdict:
-    items = FrozenList(through_stop(found))
-    stop = next((item for item in items if isinstance(item, Verdict)), None)
-    if stop is not None:
-        return stop
-    return FrozenList(item for item in items if not isinstance(item, Verdict))
-
-
 def accepted(
     context: Context, *, check: str, judge: Judge
 ) -> Outcome | Verdict:
@@ -130,7 +116,7 @@ NO_READS: Final = ConfigReads()
 @record
 class Standard:
     configuration: Configuration
-    drift: Callable[[Configured], Iterator[Issue | Malformed]]
+    drift: Callable[[Configured], Result[FrozenList[Issue], Malformed]]
     wanted: Callable[[Configured], FrozenList[Wanted]]
     readers: Readers
 
@@ -168,7 +154,7 @@ def standard_run(
     held: Records,
 ) -> Result[Outcome, Malformed]:
     snapshot = policy.snapshot_of(asked, texts=found, records=held)
-    drifted = all_decoded(FrozenList(standard.drift(snapshot)))
+    drifted = standard.drift(snapshot)
     if isinstance(drifted, Err):
         return drifted
     readers = standard.readers
@@ -440,17 +426,24 @@ def tracked(taken: Snapshot) -> FrozenList[Entry]:
     return taken.worktree if tracks_modes(taken.root) else FrozenList()
 
 
-def modes_of(taken: Snapshot) -> Modes:
+def modes_of(taken: Snapshot) -> Result[Modes, GitFailure]:
     scope = scoped(taken)
     index = owned(scope, entries=taken.index)
     worktree = owned(scope, entries=tracked(taken))
     staged = shebangs(taken.root, among=index)
-    return Modes(
-        index=files(index),
-        scripts=FrozenOrderedSet(staged),
-        worktree=files(worktree),
-        worktree_scripts=scripts(taken.root, among=worktree),
-        shebangs=staged,
+    if isinstance(staged, Err):
+        return staged
+    unstaged = scripts(taken.root, among=worktree)
+    if isinstance(unstaged, Err):
+        return unstaged
+    return Ok(
+        value=Modes(
+            index=files(index),
+            scripts=FrozenOrderedSet(staged.value),
+            worktree=files(worktree),
+            worktree_scripts=unstaged.value,
+            shebangs=staged.value,
+        )
     )
 
 
@@ -458,7 +451,10 @@ def mode_key(context: Context) -> str | None:
     taken = context.snapshot
     if taken is None:
         return None
-    found = script_mode.flagged(modes_of(taken))
+    modes = modes_of(taken)
+    if isinstance(modes, Err):
+        return None
+    found = script_mode.flagged(modes.value)
     return digest((
         read_by_globs(files(taken.worktree), globs=(EXCEPTIONS,)),
         *(f"staged {path}" for path in found.staged),
@@ -479,12 +475,15 @@ def executable(context: Context, **_: Unpack[Selected]) -> Verdict:
     taken = context.snapshot
     if taken is None:
         return NO_WORKTREE
+    modes = modes_of(taken)
+    if isinstance(modes, Err):
+        return Verdict(status="failed", reason=modes.error.message)
     return ruled(
         context,
         check="mode",
         judge=lambda: Ok(
             value=script_mode.checked(
-                modes_of(taken), exceptions=exceptions_at(taken.root)
+                modes.value, exceptions=exceptions_at(taken.root)
             )
         ),
     )
@@ -638,7 +637,7 @@ def ast_grep_cli(context: Context) -> FrozenList[str]:
 
 def scan_report(
     context: Context, *, report_suffix: str, scan: Scan, selected: Sequence[str]
-) -> str | Verdict:
+) -> Result[str, Verdict]:
     output = Path(context.logs, f"ast-grep-{report_suffix}.jsonl")
     status = captured(
         context,
@@ -658,14 +657,14 @@ def scan_report(
     )
     stop = stopped(status, missing=NO_UVX, failure=FAILED, tolerated=1)
     if stop is not None:
-        return stop
-    return logged_text(output.as_posix())
+        return Err(error=stop)
+    return Ok(value=logged_text(output.as_posix()))
 
 
 def ast_grep_report(
     context: Context, *, scans: Sequence[Scan]
 ) -> str | Verdict:
-    reports = gathered(
+    reports = collected(
         scan_report(
             context,
             report_suffix=str(number),
@@ -675,7 +674,7 @@ def ast_grep_report(
         for number, scan in enumerate(scans)
         if scan.files
     )
-    return reports if isinstance(reports, Verdict) else "".join(reports)
+    return reports.error if isinstance(reports, Err) else "".join(reports.value)
 
 
 def item_report(context: Context, *, scans: Sequence[Scan]) -> str | Verdict:
@@ -687,7 +686,7 @@ def item_report(context: Context, *, scans: Sequence[Scan]) -> str | Verdict:
         for scan in scans
         if scan.names_items
     )
-    reports = gathered(
+    reports = collected(
         scan_report(
             context,
             report_suffix=f"items-{number}",
@@ -697,7 +696,7 @@ def item_report(context: Context, *, scans: Sequence[Scan]) -> str | Verdict:
         for number, scan in enumerate(named)
         if scan.files
     )
-    return reports if isinstance(reports, Verdict) else "".join(reports)
+    return reports.error if isinstance(reports, Err) else "".join(reports.value)
 
 
 def scanned(
@@ -753,7 +752,7 @@ def rule_reads(context: Context) -> FrozenOrderedDict[str, FrozenList[str]]:
 
 def failing(
     context: Context, *, config: str, rules: Sequence[str]
-) -> str | Verdict | None:
+) -> Result[str | None, Verdict]:
     ids = "|".join(escape(PurePosixPath(rule).stem) for rule in rules)
     status = appended(
         context,
@@ -770,8 +769,8 @@ def failing(
         cwd=context.project,
     )
     if status == NOT_STARTED:
-        return NO_UVX
-    return config if status else None
+        return Err(error=NO_UVX)
+    return Ok(value=config if status else None)
 
 
 def cased(context: Context, *, selected: Sequence[str]) -> Verdict:
@@ -786,13 +785,13 @@ def cased(context: Context, *, selected: Sequence[str]) -> Verdict:
         for config in FrozenOrderedSet(configs.get(rule) for rule in selected)
         if config is not None
     )
-    found = gathered(
+    found = collected(
         failing(context, config=config, rules=rules)
         for config, rules in grouped.items()
     )
-    if isinstance(found, Verdict):
-        return found
-    failed = FrozenList(config for config in found if config is not None)
+    if isinstance(found, Err):
+        return found.error
+    failed = FrozenList(config for config in found.value if config is not None)
     if not failed:
         return Verdict(status="passed")
     return Verdict(

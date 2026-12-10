@@ -37,10 +37,9 @@ from checks.base.schema import (
     Records,
     Schema,
     Wanted,
-    accepted,
+    decoded,
     recorded,
     sought,
-    valid,
 )
 from checks.base.sides import tests_of
 from checks.base.stale import reported
@@ -124,13 +123,14 @@ def config_wanted(
 
 
 def table_wanted(table: Wanted, *, records: Records) -> FrozenList[Wanted]:
-    raw = records.get(table)
-    if raw is None or isinstance(raw, Malformed):
-        return FrozenList((table,))
-    return FrozenList((
-        table,
-        Wanted(schema=KNIP_FIELDS, text=dumps(raw, default=dict)),
-    ))
+    match decoded(records, schema=table.schema, source=table.text):
+        case Ok(value=raw):
+            return FrozenList((
+                table,
+                Wanted(schema=KNIP_FIELDS, text=dumps(raw, default=dict)),
+            ))
+        case _:
+            return FrozenList((table,))
 
 
 def wanted(texts: Mapping[str, str], *, records: Records) -> FrozenList[Wanted]:
@@ -169,10 +169,10 @@ def config_of(
 def config_at(
     path: str, *, source: str, records: Records
 ) -> Result[Config, Malformed]:
-    raw = accepted(records, schema=written_as(path), source=source, origin=path)
+    raw = decoded(records, schema=written_as(path), source=source, origin=path)
     if isinstance(raw, Err):
         return raw
-    fields = accepted(
+    fields = decoded(
         records,
         schema=KNIP_FIELDS,
         source=dumps(raw.value, default=dict),
@@ -569,12 +569,11 @@ def ignored_hints(hints: Sequence[KnipHint]) -> FrozenList[IgnoredHint]:
 
 
 def stale(
-    hints: Sequence[KnipHint] | Malformed, *, exceptions: Exceptions
+    hints: Result[Sequence[KnipHint], Malformed], *, exceptions: Exceptions
 ) -> Result[Outcome, Malformed]:
-    checked = valid(hints)
-    if isinstance(checked, Err):
-        return checked
-    found = ignored_hints(checked.value)
+    if isinstance(hints, Err):
+        return hints
+    found = ignored_hints(hints.value)
     paths = manifests(exceptions)
     issues = FrozenList(
         Issue(

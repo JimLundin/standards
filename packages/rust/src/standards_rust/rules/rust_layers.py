@@ -6,7 +6,7 @@ from checks.base.schema import Malformed
 from checks.base.values import Outcome, listing
 from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, bound, collected, mapped
+from standards_runtime.results import Err, Ok, Result, collected
 
 from standards_rust.rules.cargo import (
     CargoPackage,
@@ -30,10 +30,10 @@ CORELESS: Final = (
 
 
 def issue(root: str, *, package: CargoPackage, problem: str) -> Complete[str]:
-    return mapped(
-        manifest_of(package),
-        change=lambda path: f"{relative(path, root=root)}: {problem}",
-    )
+    path = manifest_of(package)
+    if isinstance(path, Err):
+        return path
+    return Ok(value=f"{relative(path.value, root=root)}: {problem}")
 
 
 def layer_issues(
@@ -63,24 +63,23 @@ def judged(libraries: Sequence[str], *, issues: Sequence[str]) -> Outcome:
 
 
 def run(
-    document: MetadataPayload | Malformed | None,
+    document: Result[MetadataPayload, Malformed] | None,
 ) -> Result[Outcome, Malformed] | Complete[Outcome]:
     metadata = metadata_of(document)
-    if isinstance(metadata, Malformed):
-        return Err(error=metadata)
-    root = metadata.root
-    packages = metadata.packages
+    if isinstance(metadata, Err):
+        return metadata
+    root = metadata.value.root
+    packages = metadata.value.packages
     libraries = FrozenList(package.name for package in core_packages(packages))
     coreless = collected(
         () if libraries else coreless_issues(root, packages=packages)
     )
-    return bound(
-        coreless,
-        then=lambda unheld: mapped(
-            collected(layer_issues(root, packages=packages)),
-            change=lambda issues: judged(libraries, issues=(*issues, *unheld)),
-        ),
-    )
+    if isinstance(coreless, Err):
+        return coreless
+    issues = collected(layer_issues(root, packages=packages))
+    if isinstance(issues, Err):
+        return issues
+    return Ok(value=judged(libraries, issues=(*issues.value, *coreless.value)))
 
 
 @final
@@ -90,7 +89,7 @@ class Layers:
     problem: str | None = None
 
 
-def layered(document: MetadataPayload | Malformed | None) -> Layers:
+def layered(document: Result[MetadataPayload, Malformed] | None) -> Layers:
     if document is None:
         return Layers(problem=UNLISTED)
     match checked := run(document):

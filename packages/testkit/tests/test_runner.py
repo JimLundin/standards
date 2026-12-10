@@ -15,7 +15,7 @@ from checks.runtime.git import worktree
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.fakes import ABSENT, PASS, installed, unit
-from standards_testkit.helpers import PINS
+from standards_testkit.helpers import PINS, ok
 from standards_testkit.runner import (
     FakeGate,
     appended,
@@ -46,7 +46,7 @@ def given(work: Path) -> Context:
         project=str(work / "project"),
         standards=str(work / "home"),
         pins=PINS,
-        snapshot=worktree(str(work / "project")),
+        snapshot=ok(worktree(str(work / "project"))),
         logs=str(work / "logs"),
     )
 

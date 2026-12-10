@@ -15,6 +15,8 @@ from checks.runtime.process import SUBPROCESSES
 from checks.runtime.runner import Host, Remote, run, synced
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
+from standards_runtime.results import Ok, Result
+lazy from checks.base.schema import Malformed
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.selection import Selection
@@ -128,6 +130,10 @@ def packaged(gate: FakeGate) -> Package:
         generated=gate.generated,
         unready=gate.unready,
     )
+
+
+def loadable(gate: FakeGate) -> Result[Package, Malformed]:
+    return Ok(value=packaged(gate))
 
 
 def started(

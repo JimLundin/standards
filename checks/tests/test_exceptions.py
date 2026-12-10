@@ -8,7 +8,7 @@ from standards_testkit.fixes import (
     assert_each_names_the_fix,
     assert_names_the_fix,
 )
-from standards_testkit.helpers import entry, load, present
+from standards_testkit.helpers import entry, load, ok
 
 from checks.base.catalog import Rule, catalog, validate
 from checks.base.exceptions import (
@@ -27,7 +27,7 @@ from checks.base.exceptions import (
     read_python_key,
 )
 from checks.base.exceptions import parse_entry as parse_fields
-from checks.base.schema import TomlValue
+from checks.base.schema import Malformed, TomlValue
 from checks.runtime.decoder import decode_json
 
 CATALOGS: Final = FrozenOrderedDict({"go": catalog("go", entries=())})
@@ -88,7 +88,7 @@ def test_an_exception_leaves_other_rules_and_paths(
 
 
 def parse_entry(index: int, fields: TomlValue) -> Result[ExceptionEntry, Issue]:
-    document = present(
+    document = ok(
         decode_json(
             dumps(FrozenOrderedDict({"exception": (fields,)}), default=dict),
             schema=ExceptionDocument,
@@ -471,12 +471,15 @@ def test_a_pattern_name_over_one_manifest_is_refused_with_the_fix() -> None:
 
 def test_a_rule_definition_defines_only_the_rule_it_names() -> None:
     assert defines_rule(
-        RuleDefinition(id="tidy", rule=RuleMatcher()),
+        Ok(value=RuleDefinition(id="tidy", rule=RuleMatcher())),
         key=RuleKey(rule_id="tidy"),
     )
     assert not defines_rule(
-        RuleDefinition(id="other", rule=RuleMatcher()),
+        Ok(value=RuleDefinition(id="other", rule=RuleMatcher())),
         key=RuleKey(rule_id="tidy"),
+    )
+    assert not defines_rule(
+        Err(error=Malformed(message="bad")), key=RuleKey(rule_id="tidy")
     )
 
 

@@ -15,7 +15,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.results import Err
-from standards_testkit.helpers import entry, excepted, lines, load, ok, present
+from standards_testkit.helpers import entry, excepted, lines, load, ok
 lazy from checks.base.exceptions import Exceptions
 
 from standards_python.gates.lexing import reworded, reworded_keys
@@ -55,7 +55,7 @@ def recorded_run(name: str, path: str) -> MutmutRun:
             )
         }),
         reworded=reworded_keys(
-            present(
+            ok(
                 decode_json(
                     (RECORDED / f"{name}.diffs.json").read_text(),
                     schema=Mapping[str, str],
@@ -67,7 +67,7 @@ def recorded_run(name: str, path: str) -> MutmutRun:
 
 def recorded_diff(name: str, key: str) -> str:
     text = (RECORDED / f"{name}.diffs.json").read_text()
-    return present(decode_json(text, schema=Mapping[str, str])).get(key, "")
+    return ok(decode_json(text, schema=Mapping[str, str])).get(key, "")
 
 
 def mutmut_run(
@@ -83,7 +83,7 @@ def mutmut_run(
             key
             for text in (diffs or EMPTY_MAPPING).values()
             for key in reworded_keys(
-                present(decode_json(text, schema=Mapping[str, str]))
+                ok(decode_json(text, schema=Mapping[str, str]))
             )
         ),
     )

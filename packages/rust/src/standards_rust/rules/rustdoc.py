@@ -8,7 +8,6 @@ from checks.base.schema import (
     Records,
     Schema,
     Wanted,
-    all_decoded,
     decoded,
 )
 from standards_runtime.collections import (
@@ -17,7 +16,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err
+from standards_runtime.results import Err, Ok, Result, collected
 
 FORMATS: Final = FrozenOrderedSet((61,))
 
@@ -197,7 +196,7 @@ def unchecked(node: JsonValue) -> Iterator[Wanted]:
 
 def effects(
     node: JsonValue, *, records: Records
-) -> Iterator[Effect | Malformed]:
+) -> Iterator[Result[Effect, Malformed]]:
     if isinstance(node, list | tuple):
         for value in node:
             yield from effects(value, records=records)
@@ -210,17 +209,19 @@ def effects(
                 schema=OBJECT_PAYLOAD,
                 source=dumps(payload, default=dict),
             )
-            if isinstance(found, Malformed):
+            if isinstance(found, Err):
                 yield found
                 return
-            yield TraitObject(
-                traits=FrozenList(
-                    reference(bound.get("trait"))
-                    for bound in found.get("traits")
+            yield Ok(
+                value=TraitObject(
+                    traits=FrozenList(
+                        reference(bound.get("trait"))
+                        for bound in found.value.get("traits")
+                    )
                 )
             )
         case {"function_pointer": _}:
-            yield FunctionPointer()
+            yield Ok(value=FunctionPointer())
         case fields:
             if "trait_bound" in fields:
                 bound = decoded(
@@ -228,10 +229,12 @@ def effects(
                     schema=BOUND_PAYLOAD,
                     source=dumps(fields.get("trait_bound"), default=dict),
                 )
-                if isinstance(bound, Malformed):
+                if isinstance(bound, Err):
                     yield bound
                     return
-                yield TraitBound(trait=reference(bound.get("trait")))
+                yield Ok(
+                    value=TraitBound(trait=reference(bound.value.get("trait")))
+                )
             for value in fields.values():
                 yield from effects(value, records=records)
 
@@ -259,26 +262,26 @@ def item_parts(inner: RustdocInner) -> Iterator[JsonValue]:
         yield inner.impl.trait.get("args")
 
 
-def api_item(item: RustdocItem, *, records: Records) -> Item | Malformed:
-    found = all_decoded(
-        FrozenList(
-            effect
-            for part in item_parts(item.inner)
-            for effect in effects(part, records=records)
-        )
+def api_item(item: RustdocItem, *, records: Records) -> Result[Item, Malformed]:
+    found = collected(
+        effect
+        for part in item_parts(item.inner)
+        for effect in effects(part, records=records)
     )
     if isinstance(found, Err):
-        return found.error
+        return found
     span = item.span or RustdocSpan()
     line = next(iter(span.begin), None)
-    return Item(
-        name=item.name or "impl",
-        path=span.filename,
-        line=line
-        if isinstance(line, int) and not isinstance(line, bool)
-        else 0,
-        async_function=item.inner.function.header.is_async,
-        effects=found.value,
+    return Ok(
+        value=Item(
+            name=item.name or "impl",
+            path=span.filename,
+            line=line
+            if isinstance(line, int) and not isinstance(line, bool)
+            else 0,
+            async_function=item.inner.function.header.is_async,
+            effects=found.value,
+        )
     )
 
 
@@ -333,17 +336,17 @@ def crate_wanted(source: str | None, *, records: Records) -> FrozenList[Wanted]:
     if source is None:
         return FrozenList()
     envelope = Wanted(schema=RUSTDOC_ENVELOPE, text=source)
-    version = records.get(envelope)
+    version = decoded(records, schema=RUSTDOC_ENVELOPE, source=source)
     if (
-        not isinstance(version, RustdocEnvelope)
-        or version.format_version not in FORMATS
+        not isinstance(version, Ok)
+        or version.value.format_version not in FORMATS
     ):
         return FrozenList((envelope,))
     payload = Wanted(schema=RUSTDOC_PAYLOAD, text=source)
-    document = records.get(payload)
+    document = decoded(records, schema=RUSTDOC_PAYLOAD, source=source)
     index = (
-        document.index
-        if isinstance(document, RustdocPayload)
+        document.value.index
+        if isinstance(document, Ok)
         else FrozenOrderedDict[str, RustdocItem]()
     )
     parts = (part for item in index.values() for part in item_parts(item.inner))
@@ -360,34 +363,37 @@ def own_item(item: RustdocItem) -> bool:
 
 def read_crate(
     source: str | None, *, records: Records
-) -> Crate | UnsupportedFormat | Malformed:
+) -> Result[Crate | UnsupportedFormat, Malformed]:
     if source is None:
-        return UnsupportedFormat(version=None)
+        return Ok(value=UnsupportedFormat(version=None))
     envelope = decoded(records, schema=RUSTDOC_ENVELOPE, source=source)
-    if isinstance(envelope, Malformed):
+    if isinstance(envelope, Err):
         return envelope
-    if envelope.format_version not in FORMATS:
-        return UnsupportedFormat(version=envelope.format_version)
+    version = envelope.value.format_version
+    if version not in FORMATS:
+        return Ok(value=UnsupportedFormat(version=version))
     document = decoded(records, schema=RUSTDOC_PAYLOAD, source=source)
-    if isinstance(document, Malformed):
+    if isinstance(document, Err):
         return document
-    excluded = foreign_methods(document.index)
-    items = all_decoded(
-        FrozenList(
-            api_item(item, records=records)
-            for identifier, item in document.index.items()
-            if identifier not in excluded and own_item(item)
-        )
+    excluded = foreign_methods(document.value.index)
+    items = collected(
+        api_item(item, records=records)
+        for identifier, item in document.value.index.items()
+        if identifier not in excluded and own_item(item)
     )
     if isinstance(items, Err):
-        return items.error
-    return Crate(
-        items=items.value,
-        paths=FrozenOrderedDict(
-            (
-                identifier,
-                "::".join(part for part in entry.path if isinstance(part, str)),
-            )
-            for identifier, entry in document.paths.items()
-        ),
+        return items
+    return Ok(
+        value=Crate(
+            items=items.value,
+            paths=FrozenOrderedDict(
+                (
+                    identifier,
+                    "::".join(
+                        part for part in entry.path if isinstance(part, str)
+                    ),
+                )
+                for identifier, entry in document.value.paths.items()
+            ),
+        )
     )

@@ -1,6 +1,6 @@
 from pathlib import PurePosixPath
 from typing import Final
-lazy from collections.abc import Callable, Iterable, Mapping
+lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from checks.base import ast_grep
 from checks.base.exceptions import UNUSED
@@ -124,7 +124,7 @@ def knip_audit(case: Case, project: Project) -> Result[Outcome, Malformed]:
 def unused_tests(case: Case, project: Project) -> Result[Outcome, Malformed]:
     found = output(case, "knip-tests.json")
     hints = decode_json(
-        text(case, "knip-tests.hints.json"), schema=list[knip.KnipHint]
+        text(case, "knip-tests.hints.json"), schema=Sequence[knip.KnipHint]
     )
     return joined((
         gate.knip_outcome(found.output, status=found.status),

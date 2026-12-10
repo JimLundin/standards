@@ -5,6 +5,8 @@ import pytest
 from checks.base.schema import EMPTY_MAPPING, Records, Wanted
 from checks.runtime.decoder import decode_json
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Ok
+from standards_testkit.helpers import ok
 
 from standards_rust.rules.public_items import (
     PublicDocument,
@@ -34,14 +36,15 @@ def entry(
 
 
 def listed(index: Mapping[str, object]) -> Sequence[PublicItem]:
-    document = decode_json(
-        dumps(
-            FrozenOrderedDict({"index": FrozenOrderedDict({**index})}),
-            default=dict,
-        ),
-        schema=PublicDocument,
+    document = ok(
+        decode_json(
+            dumps(
+                FrozenOrderedDict({"index": FrozenOrderedDict({**index})}),
+                default=dict,
+            ),
+            schema=PublicDocument,
+        )
     )
-    assert isinstance(document, PublicDocument)
     return FrozenList(public_items(document.index))
 
 
@@ -132,8 +135,10 @@ def test_members_are_listed_under_their_owner() -> None:
 
 def test_read_public_names_an_unread_format() -> None:
     records: Records = FrozenOrderedDict({
-        Wanted(schema=RUSTDOC_ENVELOPE, text="doc.json"): RustdocEnvelope(
-            format_version=1
+        Wanted(schema=RUSTDOC_ENVELOPE, text="doc.json"): Ok(
+            value=RustdocEnvelope(format_version=1)
         )
     })
-    assert read_public("doc.json", records=records) == UnreadDocument(version=1)
+    assert read_public("doc.json", records=records) == Ok(
+        value=UnreadDocument(version=1)
+    )

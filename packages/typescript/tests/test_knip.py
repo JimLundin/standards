@@ -14,6 +14,7 @@ from checks.base.schema import (
 )
 from checks.base.values import Finding, Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err, Ok
 from standards_testkit.helpers import as_json, decode_json, entry, excepted, ok
 
 from standards_typescript.rules import knip
@@ -264,7 +265,7 @@ def test_a_name_knip_ignores_as_neither_finding_is_stale() -> None:
         )
         + named("package.json", '["pnpm"]')
     })
-    outcome = ok(knip.stale(HINTS, exceptions=excepted(texts)))
+    outcome = ok(knip.stale(Ok(value=HINTS), exceptions=excepted(texts)))
     assert outcome.lines == (
         (
             "exceptions.toml (packages/web/package.json): unused name `cargo`"
@@ -295,7 +296,10 @@ def test_a_name_knip_ignores_as_neither_finding_is_stale() -> None:
             path="exceptions.toml",
         ),
     )
-    assert ok(knip.stale(HINTS[:2], exceptions=excepted(texts))) == Outcome()
+    assert (
+        ok(knip.stale(Ok(value=HINTS[:2]), exceptions=excepted(texts)))
+        == Outcome()
+    )
 
 
 def test_knip_reports_the_invalid_field_from_its_config() -> None:
@@ -323,13 +327,15 @@ def test_the_config_s_fields_are_wanted_only_once_its_table_is_read() -> None:
     assert knip.config_wanted(
         FrozenOrderedDict({"knip.json": "{}"}), records=FrozenOrderedDict()
     ) == (table,)
-    malformed: Records = FrozenOrderedDict({table: Malformed(message="bad")})
+    malformed: Records = FrozenOrderedDict({
+        table: Err(error=Malformed(message="bad"))
+    })
     assert knip.config_wanted(
         FrozenOrderedDict({"knip.json": "{}"}), records=malformed
     ) == (table,)
     assert knip.config_wanted(
         FrozenOrderedDict({"knip.json": "{}"}),
-        records=FrozenOrderedDict({table: EMPTY_MAPPING}),
+        records=FrozenOrderedDict({table: Ok(value=EMPTY_MAPPING)}),
     ) == (table, Wanted(schema=knip.KNIP_FIELDS, text="{}"))
     jsonc = Wanted(schema=JSONC_TABLE, text="{}")
     assert knip.config_wanted(
@@ -469,7 +475,9 @@ def test_a_name_knip_ignores_outside_the_exceptions_names_its_workspace() -> (
     None
 ):
     hints = FrozenList(hint("pnpm", "apps/site", key) for key in knip.IGNORED)
-    outcome = ok(knip.stale(hints, exceptions=excepted(EMPTY_MAPPING)))
+    outcome = ok(
+        knip.stale(Ok(value=hints), exceptions=excepted(EMPTY_MAPPING))
+    )
     (finding,) = outcome.findings
     assert finding.message.startswith("(apps/site) unused name `pnpm`")
     assert outcome.lines == (

@@ -19,7 +19,7 @@ from standards_runtime import records
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.catalogued import NO_RECORDS, Recorded
-from standards_testkit.helpers import PINS, STANDARDS, present
+from standards_testkit.helpers import PINS, STANDARDS, ok
 from standards_testkit.recorded import (
     LOGS,
     PROJECT,
@@ -66,12 +66,12 @@ class Recorder:
 
 
 def decoded(text: str) -> Recording:
-    return present(decode_json(text, schema=Recording))
+    return ok(decode_json(text, schema=Recording))
 
 
 def run_logs(output: str) -> str:
     (logs,) = (
-        present(decode_json(line, schema=RunResult)).logs
+        ok(decode_json(line, schema=RunResult)).logs
         for line in output.splitlines()
         if line.endswith('"record":"run"}')
     )

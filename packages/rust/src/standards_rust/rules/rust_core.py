@@ -4,7 +4,7 @@ from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.exceptions import UNNAMED
-from checks.base.schema import Malformed, all_decoded
+from checks.base.schema import Malformed
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Outcome, normalized, text
@@ -14,7 +14,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected, mapped
+from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records
 
@@ -54,14 +54,14 @@ TESTS_ONLY: Final = (
 
 def libraries(metadata: CargoMetadata) -> Complete[FrozenList[Library]]:
     root = metadata.root
-    return mapped(
-        collected(
-            library_of(package, root=root)
-            for package in core_packages(metadata.packages)
-        ),
-        change=lambda groups: FrozenList(
-            library for group in groups for library in group
-        ),
+    groups = collected(
+        library_of(package, root=root)
+        for package in core_packages(metadata.packages)
+    )
+    if isinstance(groups, Err):
+        return groups
+    return Ok(
+        value=FrozenList(library for group in groups.value for library in group)
     )
 
 
@@ -168,18 +168,25 @@ def diagnostic_finding(
 
 def diagnostic_findings(
     ran: CoreRun, *, found: Sequence[Library], root: str
-) -> Iterator[Finding | Malformed]:
+) -> Result[FrozenList[Finding], Malformed]:
     if ran.diagnostics is None:
-        return
+        return Ok(value=FrozenList())
+    records = cargo_records(ran.diagnostics, records=ran.records)
+    if isinstance(records, Err):
+        return records
     sources = FrozenList(library.source for library in found)
-    for message in cargo_records(ran.diagnostics, records=ran.records):
-        if isinstance(message, Malformed):
-            yield message
-            return
-        if isinstance(message, CompilerMessage) and (
-            finding := diagnostic_finding(message, sources=sources, root=root)
-        ):
-            yield finding
+    return Ok(
+        value=FrozenList(
+            finding
+            for message in records.value
+            if isinstance(message, CompilerMessage)
+            and (
+                finding := diagnostic_finding(
+                    message, sources=sources, root=root
+                )
+            )
+        )
+    )
 
 
 def sources_of(
@@ -209,9 +216,7 @@ def run(
     exceptions: Exceptions,
 ) -> Result[Outcome, Malformed]:
     root = ran.metadata.root
-    diagnosed = all_decoded(
-        FrozenList(diagnostic_findings(ran, found=found, root=root))
-    )
+    diagnosed = diagnostic_findings(ran, found=found, root=root)
     if isinstance(diagnosed, Err):
         return diagnosed
     findings = FrozenList((

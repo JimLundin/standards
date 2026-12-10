@@ -12,12 +12,9 @@ from checks.base.schema import (
 )
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 
-from standards_rust.rules.rustdoc import (
-    FORMATS,
-    RUSTDOC_ENVELOPE,
-    RustdocEnvelope,
-)
+from standards_rust.rules.rustdoc import FORMATS, RUSTDOC_ENVELOPE
 
 type Identifier = int | str
 
@@ -305,10 +302,10 @@ def source_wanted(
     if source is None:
         return FrozenList()
     envelope = Wanted(schema=RUSTDOC_ENVELOPE, text=source)
-    version = records.get(envelope)
+    version = decoded(records, schema=RUSTDOC_ENVELOPE, source=source)
     if (
-        not isinstance(version, RustdocEnvelope)
-        or version.format_version not in FORMATS
+        not isinstance(version, Ok)
+        or version.value.format_version not in FORMATS
     ):
         return FrozenList((envelope,))
     return FrozenList((envelope, Wanted(schema=PUBLIC_DOCUMENT, text=source)))
@@ -316,15 +313,16 @@ def source_wanted(
 
 def read_public(
     source: str | None, *, records: Records
-) -> FrozenList[PublicItem] | UnreadDocument | Malformed:
+) -> Result[FrozenList[PublicItem] | UnreadDocument, Malformed]:
     if source is None:
-        return UnreadDocument(version=None)
+        return Ok(value=UnreadDocument(version=None))
     envelope = decoded(records, schema=RUSTDOC_ENVELOPE, source=source)
-    if isinstance(envelope, Malformed):
+    if isinstance(envelope, Err):
         return envelope
-    if envelope.format_version not in FORMATS:
-        return UnreadDocument(version=envelope.format_version)
+    version = envelope.value.format_version
+    if version not in FORMATS:
+        return Ok(value=UnreadDocument(version=version))
     document = decoded(records, schema=PUBLIC_DOCUMENT, source=source)
-    if isinstance(document, Malformed):
+    if isinstance(document, Err):
         return document
-    return public_items(document.index)
+    return Ok(value=public_items(document.value.index))

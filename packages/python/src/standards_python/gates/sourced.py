@@ -34,7 +34,7 @@ class SourcesJudge(Protocol):
     def __call__(sources: Sources, /, *, exceptions: Exceptions) -> Outcome: ...
 
 
-type Manifest = Pyproject | Malformed | None
+type Manifest = Result[Pyproject, Malformed] | None
 
 
 def pyproject_at(root: str) -> Manifest:

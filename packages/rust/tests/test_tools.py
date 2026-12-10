@@ -5,7 +5,7 @@ from checks.cli import package_of
 from checks.plan.tools import Tool
 from checks.runtime.pins import RUNTIME
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import PINS, STANDARDS, pinned, present
+from standards_testkit.helpers import PINS, STANDARDS, ok, pinned
 from standards_testkit.worktrees import write
 lazy from checks.base.sides import Language
 
@@ -59,7 +59,7 @@ PROJECT: Final = STANDARDS.as_posix()
 
 
 def pins_checked(language: Language, project: str = PROJECT) -> FrozenList[str]:
-    declared = present(package_of(language)).tools(
+    declared = ok(package_of(language)).tools(
         STANDARDS.as_posix(), project=project
     )
     return FrozenList(tool.pin for tool in (*RUNTIME, *declared))

@@ -23,7 +23,7 @@ from checks.base.exceptions import (
     mixed_unused,
     named,
 )
-from checks.base.sides import collected, side_of
+from checks.base.sides import pytest_collects, side_of
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
@@ -148,7 +148,7 @@ def run_by_pytest(finding: Finding) -> bool:
             )
         case _:
             named = False
-    return named and collected(finding.file)
+    return named and pytest_collects(finding.file)
 
 
 def drops(entry: ExceptionEntry, *, finding: Finding) -> bool:
@@ -331,6 +331,6 @@ def vulture_paths(
     return FrozenList(
         file
         for file in paths
-        if collected(path := posix(file))
+        if pytest_collects(path := posix(file))
         or any(matches(path, glob=entry.path) for entry in entries)
     )

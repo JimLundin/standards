@@ -6,6 +6,7 @@ from checks.base.exceptions import Issue
 from checks.base.schema import EMPTY_MAPPING, JSON_TABLE, Wanted
 from checks.runtime.schemas import KINDS
 from standards_runtime.collections import FrozenOrderedDict
+from standards_runtime.results import Ok
 lazy from checks.rules.repository.drift import Snapshot
 
 from standards_testkit.drift import Drift, issues, refused
@@ -31,8 +32,12 @@ def test_a_drifted_snapshot_holds_its_files_and_their_staged_records() -> None:
     assert found.standards == FrozenOrderedDict({"std.toml": "x"})
     assert found.resolved == EMPTY_MAPPING
     assert found.records == FrozenOrderedDict({
-        Wanted(schema=JSON_TABLE, text=FIRST): FrozenOrderedDict({"a": 1}),
-        Wanted(schema=JSON_TABLE, text=SECOND): FrozenOrderedDict({"b": 2}),
+        Wanted(schema=JSON_TABLE, text=FIRST): Ok(
+            value=FrozenOrderedDict({"a": 1})
+        ),
+        Wanted(schema=JSON_TABLE, text=SECOND): Ok(
+            value=FrozenOrderedDict({"b": 2})
+        ),
     })
 
 

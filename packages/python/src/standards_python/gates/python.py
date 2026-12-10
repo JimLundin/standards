@@ -7,18 +7,16 @@ from importlib.resources import files
 from pathlib import Path
 from posixpath import basename, relpath
 from sys import stdlib_module_names
-from typing import Final, Unpack, assert_never, final
+from typing import Final, Unpack, final
 
 from checks.base import ast_grep
 from checks.base.git_index import project_entries
 from checks.base.imports import Module, source
-from checks.base.schema import JsonValue, Malformed, valid
+from checks.base.schema import JsonValue, Malformed
 from checks.base.sides import files_of, language_of, side_of
 from checks.base.values import Finding, Outcome, Verdict, posix
 from checks.gates.judging import (
     exceptions_at,
-    guarded,
-    guarded_result,
     read,
     ruled,
     texts,
@@ -316,7 +314,7 @@ def executed(context: Context, *, check: str, argv: Sequence[str]) -> int:
 def formatted(
     context: Context, *, flags: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
-    excepted = guarded_result(partial(config_line, context))
+    excepted = config_line(context)
     if isinstance(excepted, Err):
         return undecoded(context, check="format", error=excepted.error)
     status = executed(
@@ -335,7 +333,7 @@ def logged_text(context: Context, *, name: str) -> str:
 
 def stale_ruff(
     context: Context, *, defaults: str, sources: Sequence[str]
-) -> Result[Outcome, Malformed] | Verdict:
+) -> Outcome | Verdict:
     files = into(
         context,
         check="lint",
@@ -367,9 +365,12 @@ def stale_ruff(
         ),
         cwd=context.project,
     )
-    return ruff_stale(
+    stale = ruff_stale(
         ran, tracked=sources, exceptions=exceptions_at(context.project)
     )
+    if isinstance(stale, Err):
+        return undecoded(context, check="lint", error=stale.error)
+    return stale.value
 
 
 @final
@@ -399,9 +400,9 @@ def lint_configs(
 
 def ruff_stale_of(
     context: Context, *, configs: LintConfigs, sources: Sequence[str]
-) -> Result[Outcome, Malformed] | Verdict:
+) -> Outcome | Verdict:
     if configs.defaults == configs.excepted:
-        return Ok(value=Outcome())
+        return Outcome()
     return stale_ruff(context, defaults=configs.defaults, sources=sources)
 
 
@@ -411,7 +412,7 @@ def lint_judged(
     configs: LintConfigs,
     sources: Sequence[str],
     status: int,
-) -> Result[Outcome, Malformed] | Verdict:
+) -> Outcome | Verdict:
     found = ruff_findings(
         decode_json(
             logged_text(context, name="ruff.json"), schema=list[RuffFinding]
@@ -419,17 +420,17 @@ def lint_judged(
         root=context.project,
     )
     if isinstance(found, Err):
-        return found
+        return undecoded(context, check="lint", error=found.error)
     stale = ruff_stale_of(context, configs=configs, sources=sources)
-    if isinstance(stale, Verdict | Err):
+    if isinstance(stale, Verdict):
         return stale
-    return Ok(value=lint_outcome(found.value, status=status, stale=stale.value))
+    return lint_outcome(found.value, status=status, stale=stale)
 
 
 def relinted(
     context: Context, *, sources: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
-    configs = guarded_result(partial(lint_configs, context, sources=sources))
+    configs = lint_configs(context, sources=sources)
     if isinstance(configs, Err):
         return undecoded(context, check="lint", error=configs.error)
     status = executed(
@@ -448,7 +449,7 @@ def relinted(
 def linted(
     context: Context, *, sources: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
-    configs = guarded_result(partial(lint_configs, context, sources=sources))
+    configs = lint_configs(context, sources=sources)
     if isinstance(configs, Err):
         return undecoded(context, check="lint", error=configs.error)
     excepted = configs.value.excepted
@@ -466,25 +467,12 @@ def linted(
     stop = stopped(status, missing=NO_UVX, failure=FAILED, tolerated=1)
     if stop is not None:
         return stop
-    match judged := guarded(
-        partial(
-            lint_judged,
-            context,
-            configs=configs.value,
-            sources=sources,
-            status=status,
-        )
-    ):
-        case Verdict():
-            return judged
-        case Malformed():
-            return undecoded(context, check="lint", error=judged)
-        case Err(error=error):
-            return undecoded(context, check="lint", error=error)
-        case Ok(value=outcome):
-            return told(context, check="lint", outcome=outcome)
-        case _:
-            assert_never(judged)
+    judged = lint_judged(
+        context, configs=configs.value, sources=sources, status=status
+    )
+    if isinstance(judged, Verdict):
+        return judged
+    return told(context, check="lint", outcome=judged)
 
 
 def types_config(context: Context) -> str | None:
@@ -592,10 +580,11 @@ def failed_tests(context: Context, *, check: str, report: Path) -> Verdict:
     if not report.is_file():
         return Verdict(status="failed")
     decoded = decode_xml(report.read_bytes().decode(errors="replace"))
-    if isinstance(decoded, Malformed):
-        return undecoded(context, check=check, error=decoded)
+    if isinstance(decoded, Err):
+        return undecoded(context, check=check, error=decoded.error)
     return Verdict(
-        status="failed", findings=failures(context.project, report=decoded)
+        status="failed",
+        findings=failures(context.project, report=decoded.value),
     )
 
 
@@ -659,7 +648,7 @@ def survived(
 ) -> Result[MutmutJudgement, Malformed]:
     diffs = collected(
         FrozenList(
-            valid(decode_json(text, schema=Mapping[str, str]))
+            decode_json(text, schema=Mapping[str, str])
             for text in texts(
                 context.project, paths=map(mutant_diffs, modules)
             ).values()
@@ -729,7 +718,7 @@ def mutmut_run(
 def mutated(
     context: Context, *, sources: Sequence[str], selected: Sequence[str]
 ) -> Verdict:
-    found = guarded_result(partial(shell_only, context, sources=sources))
+    found = shell_only(context, sources=sources)
     if isinstance(found, Err):
         return undecoded(context, check="mutation", error=found.error)
     shell = found.value
@@ -774,9 +763,7 @@ def mutants_judged(
     )
     if diffed:
         return FAILED
-    judged = guarded_result(
-        partial(survived, context, modules=mutable, log=run_log)
-    )
+    judged = survived(context, modules=mutable, log=run_log)
     if isinstance(judged, Err):
         return undecoded(context, check="mutation", error=judged.error)
     return mutation_verdict(context, judged=judged.value, modules=selected)
@@ -818,9 +805,9 @@ def reach_inputs(
     if taken is None:
         return None
     found = sides_of(context)
-    owned = guarded(lambda: FrozenList(own_modules(context, paths=found.files)))
-    others = guarded(partial(dependency_modules, context, taken=taken))
-    if isinstance(owned, Malformed) or isinstance(others, Malformed | Err):
+    owned = FrozenList(own_modules(context, paths=found.files))
+    others = dependency_modules(context, taken=taken)
+    if isinstance(others, Err):
         return None
     return reached(
         FrozenList((*owned, *others.value)),
@@ -906,7 +893,7 @@ def rule_scans(
 def scanned(
     context: Context, *, files: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
-    loaded = guarded_result(partial(pyproject_loaded, context.project))
+    loaded = pyproject_loaded(context.project)
     if isinstance(loaded, Err):
         return undecoded(context, check="rules", error=loaded.error)
     scans = rule_scans(files, declared=loaded.value)
@@ -1036,8 +1023,8 @@ def loaded(
 
 def unused_inputs(side: Side) -> Callable[[Context], str | None]:
     def inputs(context: Context) -> str | None:
-        found = guarded(partial(caller_entries, context, side=side))
-        if isinstance(found, Malformed | Err):
+        found = caller_entries(context, side=side)
+        if isinstance(found, Err):
             return None
         manifests = FrozenList(
             entry

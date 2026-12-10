@@ -1,4 +1,4 @@
-from checks.base.sides import collected, side_of
+from checks.base.sides import pytest_collects, side_of
 
 
 def test_files_under_tests_named_test_or_conftest_are_tests() -> None:
@@ -46,7 +46,7 @@ def test_a_file_that_is_not_python_has_no_side() -> None:
 
 
 def test_pytest_collects_only_modules_named_test() -> None:
-    assert collected("tests/test_a.py")
-    assert collected("pkg/test_core.py")
-    assert not collected("tests/helpers.py")
-    assert not collected("src/a.py")
+    assert pytest_collects("tests/test_a.py")
+    assert pytest_collects("pkg/test_core.py")
+    assert not pytest_collects("tests/helpers.py")
+    assert not pytest_collects("src/a.py")

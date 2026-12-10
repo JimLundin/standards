@@ -9,7 +9,7 @@ from checks.runtime.pins import RUNTIME, unpinned
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_testkit import gates
-from standards_testkit.helpers import PINS, STANDARDS, decode_json, present
+from standards_testkit.helpers import PINS, STANDARDS, decode_json, ok
 from standards_testkit.worktrees import write
 lazy from checks.base.sides import Language
 
@@ -21,7 +21,7 @@ FIXTURE: Final = (
 
 
 def pins_checked(language: Language) -> FrozenList[str]:
-    declared = present(package_of(language)).tools(
+    declared = ok(package_of(language)).tools(
         STANDARDS.as_posix(), project=FIXTURE
     )
     return FrozenList(tool.pin for tool in (*RUNTIME, *declared))

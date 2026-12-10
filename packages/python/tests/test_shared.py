@@ -5,6 +5,7 @@ lazy from pathlib import Path
 import pytest
 from checks.base.values import Verdict
 from checks.gates.shared import policed, repository_units
+from checks.runtime.runner import UnreadableError
 from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.gates import context, log
 from standards_testkit.helpers import STANDARDS, entry
@@ -79,6 +80,5 @@ def test_exceptions_reports_a_file_it_cannot_decode(root: Path) -> None:
 def test_exceptions_reports_a_source_that_is_not_utf8(root: Path) -> None:
     _ = (root / "app.py").write_bytes(b'VALUE = "\xe9"\n')
     given = context(root)
-    assert ran(exceptions(given), given=given) == Verdict(status="failed")
-    (line,) = log(given, check="exceptions").splitlines()
-    assert line.startswith("exceptions: app.py is not UTF-8: ")
+    with pytest.raises(UnreadableError, match=r"^app\.py is not UTF-8: "):
+        _ = ran(exceptions(given), given=given)

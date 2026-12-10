@@ -134,7 +134,9 @@ def test_ruff_live_selectors_and_stale_entries_follow_checked_paths() -> None:
 
 def test_basedpyright_names_the_standard_it_cannot_read() -> None:
     assert python_tool_config.basedpyright_config(
-        "std.toml", pyproject=Malformed(message="bad"), extra_paths=()
+        "std.toml",
+        pyproject=Err(error=Malformed(message="bad")),
+        extra_paths=(),
     ) == Err(error=Malformed(message="std.toml: bad"))
     assert basedpyright_config("std.toml", "", ()) == Err(
         error=Malformed(message="std.toml: missing tool.basedpyright")

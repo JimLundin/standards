@@ -75,7 +75,7 @@ def tests_of(language: Language) -> FrozenList[str]:
     return TEST_FOLDERS + files_of(language).tests
 
 
-def collected(path: str) -> bool:
+def pytest_collects(path: str) -> bool:
     return any(matches(path, glob=glob) for glob in PYTEST_MODULES)
 
 

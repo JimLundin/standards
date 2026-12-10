@@ -2,6 +2,7 @@ from typing import Final, Protocol, assert_never
 lazy from collections.abc import Sequence
 
 from standards_runtime.collections import FrozenOrderedDict
+from standards_runtime.results import Err
 
 from checks.base.ast_grep import (
     AST_GREP_RECORD,
@@ -72,8 +73,10 @@ def decoder(form: Form) -> Decode:
 def decode(kinds: Kinds, *, wanted: Wanted) -> object:
     match kinds.get(wanted.schema.name):
         case None:
-            return Malformed(
-                message=f"no schema is declared for {wanted.schema.name}"
+            return Err(
+                error=Malformed(
+                    message=f"no schema is declared for {wanted.schema.name}"
+                )
             )
         case kind:
             return decoder(wanted.schema.form)(wanted.text, schema=kind)

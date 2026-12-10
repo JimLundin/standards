@@ -3,7 +3,7 @@ from json import dumps
 from typing import Final, TypedDict, final
 lazy from collections.abc import Sequence
 
-from checks.base.schema import JsonValue, Malformed, valid
+from checks.base.schema import JsonValue, Malformed
 from checks.base.sides import tests_of
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.values import Outcome, relative
@@ -77,7 +77,7 @@ class RuffFinding(TypedDict, extra_items=JsonValue):
 @record
 class RuffRun:
     files: str
-    report: Sequence[RuffFinding] | Malformed
+    report: Result[Sequence[RuffFinding], Malformed]
     cwd: str
 
 
@@ -88,7 +88,7 @@ def selects(rule: str, *, name: str | None, code: str) -> bool:
 def ruff_stale(
     ran: RuffRun, *, tracked: Sequence[str], exceptions: Exceptions
 ) -> Result[Outcome, Malformed]:
-    report = valid(ran.report)
+    report = ran.report
     if isinstance(report, Err):
         return report
     found = report.value
@@ -131,7 +131,10 @@ def ruff_stale(
 
 
 def basedpyright_config(
-    path: str, *, pyproject: Pyproject | Malformed, extra_paths: Sequence[str]
+    path: str,
+    *,
+    pyproject: Result[Pyproject, Malformed],
+    extra_paths: Sequence[str],
 ) -> Result[str, Malformed]:
     loaded = load_pyproject(pyproject, path=path)
     if isinstance(loaded, Err):

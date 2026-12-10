@@ -13,9 +13,9 @@ lazy from collections.abc import Callable, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
-from standards_runtime.results import Err
+from standards_runtime.results import Err, Ok, Result
 
-from checks.base.schema import Malformed, valid
+from checks.base.schema import Malformed
 from checks.plan.parts import PartDocument, failures
 from checks.plan.parts import load as load_parts
 from checks.plan.selection import Selection, stages_of
@@ -57,28 +57,32 @@ class EntryPoint(Protocol):
     def load(self) -> object: ...
 
 
-def declared(found: object, *, source: str) -> Package | Malformed:
+def declared(found: object, *, source: str) -> Result[Package, Malformed]:
     if isinstance(found, Package):
-        return found
+        return Ok(value=found)
     message = f"{source} is no language package; fix: register a Package under {LANGUAGES}"
-    return Malformed(message=message)
+    return Err(error=Malformed(message=message))
 
 
-def loaded(point: EntryPoint) -> Package | Malformed:
+def loaded(point: EntryPoint) -> Result[Package, Malformed]:
     return declared(point.load(), source=point.value)
 
 
-def languages() -> FrozenOrderedDict[str, Callable[[], Package | Malformed]]:
+def languages() -> FrozenOrderedDict[
+    str, Callable[[], Result[Package, Malformed]]
+]:
     points = sorted(entry_points(group=LANGUAGES), key=lambda found: found.name)
     return FrozenOrderedDict(
         (point.name, partial(loaded, point)) for point in points
     )
 
 
-def package_of(language: str) -> Package | Malformed:
+def package_of(language: str) -> Result[Package, Malformed]:
     match languages().get(language):
         case None:
-            return Malformed(message=f"no language package {language}")
+            return Err(
+                error=Malformed(message=f"no language package {language}")
+            )
         case load:
             return load()
 
@@ -175,10 +179,10 @@ def package_at(part: Part, *, shell: Shell) -> Package | None:
             return None
         case load:
             found = load()
-            if isinstance(found, Malformed):
-                _ = shell.tell(f"{part.path}: {found.message}\n")
+            if isinstance(found, Err):
+                _ = shell.tell(f"{part.path}: {found.error.message}\n")
                 return None
-            return found
+            return found.value
 
 
 def checked(
@@ -284,10 +288,10 @@ def declared_parts(
 
 def pinned(verb: Verb, *, shell: Shell) -> Pins | None:
     found = read_pins(shell.home)
-    if isinstance(found, Malformed):
-        complain((f"checks {verb}: {found.message}",))
+    if isinstance(found, Err):
+        complain((f"checks {verb}: {found.error.message}",))
         return None
-    return found
+    return found.value
 
 
 def every(shell: Shell, *, mode: Mode, given: Sequence[str]) -> int:
@@ -428,7 +432,7 @@ class Commanded:
 
 def commanded(shell: Shell, *, given: Sequence[str]) -> int:
     parsed = vars(parser().parse_args(given))
-    command = valid(decode_json(dumps(parsed), schema=Commanded))
+    command = decode_json(dumps(parsed), schema=Commanded)
     if isinstance(command, Err):
         complain((f"checks: {command.error.message}",))
         return 2

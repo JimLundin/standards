@@ -8,6 +8,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
 from checks.base.git_index import project_entries
@@ -89,9 +90,10 @@ def project_modules(
 
 
 def warmed(folder: str) -> None:
-    for module in project_modules(
-        folder, entries=project_entries(worktree(folder))
-    ):
+    taken = worktree(folder)
+    if isinstance(taken, Err):
+        return
+    for module in project_modules(folder, entries=project_entries(taken.value)):
         _ = scanned(module.text)
 
 
@@ -131,11 +133,11 @@ def config_split(
 
 def standards_of(run: Run, *, context: Context) -> Standards | None:
     found = worktree(run.home)
-    if found is None:
+    if isinstance(found, Err):
         return None
     owned = units.owned(
         (CORE, f"{PACKAGES}/{run.package.language}"),
-        files=filed(project_entries(found)),
+        files=filed(project_entries(found.value)),
     )
     inside = project_entries(context.snapshot)
     files, config = config_split(owned.files, globs=run.package.config)
@@ -152,11 +154,12 @@ def standards_of(run: Run, *, context: Context) -> Standards | None:
 
 
 def context_of(run: Run) -> Context:
+    taken = worktree(run.project)
     return Context(
         project=run.project,
         standards=run.home,
         pins=run.pins,
-        snapshot=worktree(run.project),
+        snapshot=taken.value if isinstance(taken, Ok) else None,
         logs=run.logs,
         tools=run.tools,
         environment=run.environment,

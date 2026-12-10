@@ -281,14 +281,14 @@ EXCEPTION_DOCUMENT: Final[Schema[ExceptionDocument]] = Schema(
 )
 
 
-def load(document: ExceptionDocument | Malformed | None) -> Exceptions:
-    if isinstance(document, Malformed):
+def load(document: Result[ExceptionDocument, Malformed] | None) -> Exceptions:
+    if isinstance(document, Err):
         problem = Issue(
             path=EXCEPTIONS,
-            message=f"invalid TOML: {document.message}; fix: correct the TOML where the error points",
+            message=f"invalid TOML: {document.error.message}; fix: correct the TOML where the error points",
         )
         return Exceptions(entries=FrozenList(), problems=FrozenList((problem,)))
-    data = document if document is not None else ExceptionDocument()
+    data = document.value if document is not None else ExceptionDocument()
     results = FrozenList(
         parse_entry(index, entry=entry)
         for index, entry in enumerate(data.get("exception", ()))
@@ -389,11 +389,10 @@ def rule_wanted(
 
 
 def defines_rule(
-    definition: RuleDefinition | Malformed, *, key: RuleKey
+    definition: Result[RuleDefinition, Malformed], *, key: RuleKey
 ) -> bool:
     return (
-        not isinstance(definition, Malformed)
-        and definition.get("id") == key.rule_id
+        isinstance(definition, Ok) and definition.value.get("id") == key.rule_id
     )
 
 

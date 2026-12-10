@@ -2,13 +2,12 @@ from functools import partial
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import all_decoded
 from checks.gates.shared import standard_run, standard_wanted
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.markup import decode_xml
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Ok, Result
-from standards_testkit.helpers import ok, present
+from standards_testkit.helpers import ok
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Malformed, Records
 lazy from checks.base.values import Outcome
@@ -51,12 +50,12 @@ known: Final = rust_gate.known
 staged: Final = rust_gate.staged
 
 
-def metadata(text: str | None) -> MetadataPayload | Malformed | None:
+def metadata(text: str | None) -> Result[MetadataPayload, Malformed] | None:
     return optional(decode_json, text=text, schema=MetadataPayload)
 
 
 def read_metadata(text: str | None) -> CargoMetadata:
-    return present(cargo.metadata_of(metadata(text)))
+    return ok(cargo.metadata_of(metadata(text)))
 
 
 def workspace(metadata: CargoMetadata) -> FrozenList[Package]:
@@ -82,14 +81,12 @@ def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
 
 
 def clippy_config(text: str) -> ClippyConfig:
-    return clippy.clippy_config(
-        present(decode_toml(text, schema=ClippyPayload))
-    )
+    return clippy.clippy_config(ok(decode_toml(text, schema=ClippyPayload)))
 
 
 def proptest_cases(text: str | None) -> Result[int | None, UncountedCases]:
     return rust_config.proptest_cases(
-        present(decode_toml(text or "", schema=CargoConfig))
+        ok(decode_toml(text or "", schema=CargoConfig))
     )
 
 
@@ -127,15 +124,11 @@ def cargo_records(
     lines: Sequence[str],
 ) -> FrozenList[Artifact | CompilerMessage]:
     text = "\n".join(lines)
-    return ok(
-        all_decoded(
-            FrozenList(cargo.cargo_records(text, records=cargo_known(text)))
-        )
-    )
+    return ok(cargo.cargo_records(text, records=cargo_known(text)))
 
 
 def nextest_run(report: str) -> rust_test_evidence.NextestRun:
-    return rust_test_evidence.nextest_run(present(decode_xml(report)))
+    return rust_test_evidence.nextest_run(ok(decode_xml(report)))
 
 
 def flaky_run(
@@ -143,7 +136,7 @@ def flaky_run(
 ) -> Outcome:
     return ok(
         rust_test_evidence.flaky_run(
-            present(decode_xml(report)),
+            ok(decode_xml(report)),
             listings=FrozenOrderedDict(
                 (glob, decode_json(text, schema=NextestList))
                 for glob, text in listings.items()

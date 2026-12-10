@@ -2,10 +2,10 @@ from typing import Final
 
 import pytest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Ok
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import entry, load, present
+from standards_testkit.helpers import entry, load, ok
 
-from checks.base.schema import Malformed
 from checks.rules.repository.run_steps import (
     Defaults,
     Job,
@@ -114,8 +114,8 @@ def test_a_step_runs_under_bash_alone(shell: str) -> None:
 
 
 def test_every_place_a_shell_is_set_is_checked() -> None:
-    python = present(decode_yaml("run:\n  shell: python\n", schema=Defaults))
-    scripted = present(decode_yaml("run: a | b\nshell: bash\n", schema=Step))
+    python = ok(decode_yaml("run:\n  shell: python\n", schema=Defaults))
+    scripted = ok(decode_yaml("run: a | b\nshell: bash\n", schema=Step))
     file = StepFile(
         defaults=python,
         jobs=FrozenOrderedDict({
@@ -133,7 +133,7 @@ def test_every_place_a_shell_is_set_is_checked() -> None:
 
 
 def test_a_job_or_action_without_steps_checks_only_its_defaults() -> None:
-    python = present(decode_yaml("run:\n  shell: python\n", schema=Defaults))
+    python = ok(decode_yaml("run:\n  shell: python\n", schema=Defaults))
     file = StepFile(jobs=FrozenOrderedDict({"build": Job(defaults=python)}))
     assert FrozenList(
         named(line, " [") for line in findings("a.yml", file=file)
@@ -144,7 +144,7 @@ def test_a_job_or_action_without_steps_checks_only_its_defaults() -> None:
 
 def test_a_composite_action_without_steps_keeps_its_runner() -> None:
     action = decode_yaml("runs:\n  using: composite\n", schema=StepFile)
-    assert action == StepFile(runs=Runs(using="composite"))
+    assert action == Ok(value=StepFile(runs=Runs(using="composite")))
     assert not findings(
         "action.yml", file=StepFile(runs=Runs(using="composite"))
     )
@@ -158,7 +158,6 @@ def test_only_a_composite_action_runs_its_steps() -> None:
 
 
 def test_a_file_that_is_no_workflow_has_no_steps() -> None:
-    assert not findings(PATH, file=Malformed(message="Invalid YAML"))
     assert not findings(PATH, file=StepFile())
 
 

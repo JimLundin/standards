@@ -2,8 +2,9 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
-from checks.base.schema import EMPTY_MAPPING, Malformed, all_decoded
+from checks.base.schema import EMPTY_MAPPING
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err
 from standards_testkit.drift import Drift, issues, refused
 from standards_testkit.helpers import ok
 from standards_testkit.snapshots import Snapshots
@@ -60,7 +61,7 @@ PYTHON_STANDARDS: Final = FrozenOrderedDict({
 
 
 def drifted(taken: Snapshot) -> FrozenList[Issue]:
-    return ok(all_decoded(FrozenList(python_drift(taken))))
+    return ok(python_drift(taken))
 
 
 def test_python_project_matching_the_standard_has_no_drift() -> None:
@@ -364,18 +365,18 @@ def test_ruff_settings_either_side_leaves_out_are_empty(
     found = python_drift(
         snapshot(FrozenOrderedDict({"pyproject.toml": project}), standards)
     )
-    assert FrozenList(found) == issues(*expected)
+    assert ok(found) == issues(*expected)
 
 
 def test_a_malformed_python_standard_is_named() -> None:
     standards = FrozenOrderedDict({
         PYTHON_STANDARD: "[tool.ruff]\npreview = 1\n"
     })
-    (found,) = python_drift(
+    found = python_drift(
         snapshot(FrozenOrderedDict({"pyproject.toml": ""}), standards)
     )
-    assert isinstance(found, Malformed)
-    assert "config/pyproject.toml" in found.message
+    assert isinstance(found, Err)
+    assert "config/pyproject.toml" in found.error.message
 
 
 def test_a_pyw_script_s_all_and_aliases_are_drift() -> None:

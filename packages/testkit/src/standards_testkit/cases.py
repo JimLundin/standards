@@ -3,6 +3,7 @@ lazy from collections.abc import Callable, Mapping
 
 from checks.runtime.git import listed, repository
 from standards_runtime.collections import FrozenOrderedDict
+from standards_runtime.results import Err
 lazy from checks.base.values import Outcome
 
 from standards_testkit.catalogued import reported, within
@@ -10,9 +11,10 @@ lazy from standards_testkit.catalogued import Case, Ran
 
 
 def example_files(example: Path) -> FrozenOrderedDict[str, str]:
-    repo = repository(str(example))
-    if repo is None:
+    found = repository(str(example))
+    if isinstance(found, Err):
         return FrozenOrderedDict()
+    repo = found.value
     folder = example.resolve().relative_to(Path(repo.workdir).resolve())
     return FrozenOrderedDict(
         (path, (example / path).read_bytes().decode())

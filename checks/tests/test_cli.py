@@ -8,7 +8,7 @@ lazy from pathlib import Path
 import pytest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.gates import AT_PINS, faked, shell
-from standards_testkit.runner import FakeGate, packaged
+from standards_testkit.runner import FakeGate, loadable
 from standards_testkit.worktrees import write
 
 from checks.cli import commanded
@@ -25,7 +25,7 @@ FORMAT: Final = Unit(
     fix=Command(argv=FrozenList(("fmt",))),
 )
 KNOWN: Final = FrozenOrderedDict({
-    "python": partial(packaged, FakeGate(declared=FrozenList((FORMAT,))))
+    "python": partial(loadable, FakeGate(declared=FrozenList((FORMAT,))))
 })
 
 

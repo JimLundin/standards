@@ -1,7 +1,7 @@
 from typing import Final, NotRequired, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import JsonValue, Malformed, valid
+from checks.base.schema import JsonValue, Malformed
 from checks.base.values import Finding, Outcome, relative
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.results import Err, Ok, Result
@@ -50,14 +50,13 @@ def ruff_finding(root: str, *, found: RuffFinding) -> Finding:
 
 
 def ruff_findings(
-    report: Sequence[RuffFinding] | Malformed, *, root: str
+    report: Result[Sequence[RuffFinding], Malformed], *, root: str
 ) -> Result[FrozenList[Finding], Malformed]:
-    checked = valid(report)
-    if isinstance(checked, Err):
-        return checked
+    if isinstance(report, Err):
+        return report
     return Ok(
         value=FrozenList(
-            ruff_finding(root, found=item) for item in checked.value
+            ruff_finding(root, found=item) for item in report.value
         )
     )
 
@@ -101,24 +100,22 @@ def diagnosed(root: str, *, found: Diagnostic) -> Finding:
 
 
 def diagnostics_of(
-    report: Mapping[str, JsonValue] | Malformed,
+    report: Result[Mapping[str, JsonValue], Malformed],
 ) -> Result[JsonValue, Malformed]:
-    checked = valid(report)
-    if isinstance(checked, Err):
-        return checked
-    return Ok(value=checked.value.get(DIAGNOSTICS))
+    if isinstance(report, Err):
+        return report
+    return Ok(value=report.value.get(DIAGNOSTICS))
 
 
 def type_findings(
-    diagnostics: Sequence[Diagnostic] | Malformed, *, root: str
+    diagnostics: Result[Sequence[Diagnostic], Malformed], *, root: str
 ) -> Result[FrozenList[Finding], Malformed]:
-    checked = valid(diagnostics)
-    if isinstance(checked, Err):
-        return checked
+    if isinstance(diagnostics, Err):
+        return diagnostics
     return Ok(
         value=FrozenList(
             diagnosed(root, found=item)
-            for item in checked.value
+            for item in diagnostics.value
             if item.get("severity") in REPORTED
         )
     )

@@ -4,6 +4,7 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err, Result
 
 from checks.base.pins import Pins
 from checks.base.schema import Malformed
@@ -28,11 +29,13 @@ RUNTIME: Final = FrozenList((
 ))
 
 
-def decode_pins(text: str) -> Pins | Malformed:
+def decode_pins(text: str) -> Result[Pins, Malformed]:
     match decode_data(dumps(pins_of(text), default=dict), schema=Pins):
-        case Malformed(message=message):
+        case Err(error=Malformed(message=message)):
             fix = "pin each tool of the standards on its own NAME=version line"
-            return Malformed(message=f"{PINS}: {message}; fix: {fix}")
+            return Err(
+                error=Malformed(message=f"{PINS}: {message}; fix: {fix}")
+            )
         case pins:
             return pins
 
@@ -45,7 +48,7 @@ def standards() -> Path:
     )
 
 
-def read_pins(home: Path) -> Pins | Malformed:
+def read_pins(home: Path) -> Result[Pins, Malformed]:
     return decode_pins((home / PINS).read_text(encoding="utf-8"))
 
 

@@ -2,8 +2,10 @@ from typing import Final
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
-from checks.base.schema import EMPTY_MAPPING, Malformed
+from checks.base.schema import EMPTY_MAPPING
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err
+from standards_testkit.helpers import ok
 from standards_testkit.worktrees import write
 
 from standards_rust.gates.manifests import described
@@ -62,8 +64,8 @@ unix = { path = "../unix" }
 
 def packaged(tmp_path: Path, **environment: str) -> MetadataPayload:
     found = described(str(tmp_path), environment=environment)
-    assert isinstance(found, MetadataPayload)
-    return found
+    assert found is not None
+    return ok(found)
 
 
 def by_name(found: MetadataPayload) -> Mapping[str, PackagePayload]:
@@ -80,16 +82,14 @@ def test_a_folder_without_a_manifest_is_described_by_nothing(
 
 def test_an_unreadable_manifest_is_malformed(tmp_path: Path) -> None:
     write(tmp_path, files=FrozenOrderedDict({"Cargo.toml": "not toml ["}))
-    assert isinstance(
-        described(str(tmp_path), environment=EMPTY_MAPPING), Malformed
-    )
+    assert isinstance(described(str(tmp_path), environment=EMPTY_MAPPING), Err)
     write(
         tmp_path,
         files=FrozenOrderedDict({"Cargo.toml": "[package]\nversion = '1'\n"}),
     )
     found = described(str(tmp_path), environment=EMPTY_MAPPING)
-    assert isinstance(found, Malformed)
-    assert "names no package" in found.message
+    assert isinstance(found, Err)
+    assert "names no package" in found.error.message
 
 
 def test_a_lone_package_is_its_own_workspace_with_its_targets(

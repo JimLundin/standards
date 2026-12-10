@@ -1,10 +1,10 @@
 from collections.abc import Mapping, Sequence
 from typing import Final, TypedDict
 
-from checks.base.schema import Malformed, Schema, TomlValue, valid
+from checks.base.schema import Malformed, Schema, TomlValue
 from pydantic import BaseModel, Field
 from standards_runtime.collections import FrozenOrderedDict, FrozenOrderedSet
-from standards_runtime.results import Ok, Result
+from standards_runtime.results import Err, Ok, Result
 
 TidyImports: Final = TypedDict(
     "TidyImports", {"banned-api": Mapping[str, TomlValue]}, total=False
@@ -125,11 +125,17 @@ PYPROJECT: Final[Schema[Pyproject]] = Schema(name="Pyproject", form="toml")
 
 
 def load_pyproject(
-    document: Pyproject | Malformed | None, *, path: str = "pyproject.toml"
+    document: Result[Pyproject, Malformed] | None,
+    *,
+    path: str = "pyproject.toml",
 ) -> Result[Pyproject, Malformed]:
-    if document is None:
-        return Ok(value=Pyproject())
-    return valid(document, origin=path)
+    match document:
+        case None:
+            return Ok(value=Pyproject())
+        case Err(error=error):
+            return Err(error=error.at(path))
+        case _:
+            return document
 
 
 def skipped_rules(document: Pyproject) -> FrozenOrderedSet[str]:

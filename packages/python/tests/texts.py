@@ -24,7 +24,7 @@ KINDS: Final = python_gate.KINDS
 known: Final = python_gate.known
 
 
-def pyproject(text: str | None) -> Pyproject | Malformed | None:
+def pyproject(text: str | None) -> Result[Pyproject, Malformed] | None:
     return optional(decode_toml, text=text, schema=Pyproject)
 
 
