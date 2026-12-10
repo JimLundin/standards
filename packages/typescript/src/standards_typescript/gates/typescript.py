@@ -1301,12 +1301,10 @@ class Knip:
 
     def configured(self, mode: KnipMode, *, audit: bool) -> str | Verdict:
         try:
-            fallback = stryker_fallback(self.context)
+            fallbacks = stryker_fallback(self.context)
         except OSError as error:
             return Verdict(status=Failed(reason=Reason(text=str(error))))
-        setup = knip.KnipSetup(
-            mode=mode, fallback=next(iter(fallback), None), audit=audit
-        )
+        setup = knip.KnipSetup(mode=mode, fallbacks=fallbacks, audit=audit)
         root = self.context.project
         found = applied(
             self.context,

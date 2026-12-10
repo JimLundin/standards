@@ -487,9 +487,11 @@ def configure(mode: KnipMode) -> Configure:
 
 
 def with_fallback_stryker(
-    config: Mapping[str, JsonValue], *, path: str
+    config: Mapping[str, JsonValue], *, paths: Sequence[str]
 ) -> Mapping[str, JsonValue]:
-    plugin: JsonValue = FrozenOrderedDict({"config": FrozenList((path,))})
+    if not paths:
+        return config
+    plugin: JsonValue = FrozenOrderedDict({"config": FrozenList(paths)})
     if WORKSPACES not in config:
         return FrozenOrderedDict({**config, "stryker": plugin})
     workspaces = json_table(config.get(WORKSPACES))
@@ -507,7 +509,7 @@ def with_fallback_stryker(
 @record
 class KnipSetup:
     mode: KnipMode
-    fallback: str | None = None
+    fallbacks: FrozenList[str] = FrozenList()
     audit: bool = False
 
 
@@ -529,11 +531,7 @@ def run(
     )
     if isinstance(configured, Err):
         return configured
-    config = (
-        with_fallback_stryker(configured.value, path=setup.fallback)
-        if setup.fallback is not None
-        else configured.value
-    )
+    config = with_fallback_stryker(configured.value, paths=setup.fallbacks)
     return Ok(
         value=Outcome(
             lines=FrozenList((written,)),

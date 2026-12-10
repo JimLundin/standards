@@ -30,7 +30,7 @@ from checks.plan.declaration import (
     Tools,
     Unit,
 )
-from checks.plan.results import RunResult, UnitResult
+from checks.plan.results import RunResult, UnitLine
 from checks.plan.tools import Tool, probe
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime import notes
@@ -145,13 +145,13 @@ def test_the_gate_runs_the_units_of_its_gate_in_the_part(
     assert not captured.err
     first, second, closing, last = captured.out.splitlines()
     assert decode_json(last, schema=RunResult).status == "passed"
-    lint = decode_json(first, schema=UnitResult)
+    lint = decode_json(first, schema=UnitLine)
     assert (lint.language, lint.unit, lint.status) == ("rust", "lint", "passed")
     assert lint.logged is not None
     assert Path(lint.logged.log).read_text(encoding="utf-8") == (
         f"{(tmp_path / 'part').resolve()} {PINS.PYTHON}\n"
     )
-    assert decode_json(second, schema=UnitResult).status == "skipped"
+    assert decode_json(second, schema=UnitLine).status == "skipped"
     assert decode_json(closing, schema=RunResult) == RunResult(
         status="passed", errors=[], logs=str(Path(lint.logged.log).parent)
     )
@@ -173,7 +173,7 @@ def test_a_failed_fast_check_stops_the_run_before_any_test(
     )
     assert ran(tmp_path, "run", 'path = "."', known=known) == 1
     first, last = capsys.readouterr().out.splitlines()
-    assert decode_json(first, schema=UnitResult).unit == "rules"
+    assert decode_json(first, schema=UnitLine).unit == "rules"
     assert decode_json(last, schema=RunResult).status == "failed"
 
 
@@ -195,7 +195,7 @@ def test_run_fails_a_missing_tool_and_verify_names_the_check(
     )
     assert ran(tmp_path, "run", 'path = "."', known=known) == 1
     failed, _ = capsys.readouterr().out.splitlines()
-    assert decode_json(failed, schema=UnitResult).status == "failed"
+    assert decode_json(failed, schema=UnitLine).status == "failed"
     assert ran(tmp_path, "verify", 'path = "."', known=known) == 1
     told = capsys.readouterr().err
     assert "no pass for lint in . at key " in told

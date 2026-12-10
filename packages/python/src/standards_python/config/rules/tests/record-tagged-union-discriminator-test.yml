@@ -68,6 +68,27 @@ valid:
     class Reading:
         when: typing.Literal["collect"]
         result: int | None
+  - |
+    from standards_runtime.records import record
+
+
+    @record
+    class Finding:
+        kind: str
+        name: str
+        line: int | None = None
+  - |
+    from typing import Literal
+
+    from checks.base.schema import closed_record
+    from standards_runtime.records import record
+
+
+    @closed_record
+    @record
+    class UnitLine:
+        kind: Literal["check", "suite"]
+        key: str | None
 invalid:
   - |
     from standards_runtime.records import record
@@ -87,6 +108,7 @@ invalid:
         radius: float | None
         name: str
         kind: str = "circle"
+        side: float | None = None
   - |
     from standards_runtime.records import record
 
@@ -147,4 +169,5 @@ invalid:
 
     class Job(BaseModel):
         kind: str
+        started_at: float | None = None
         finished_at: float | None = None

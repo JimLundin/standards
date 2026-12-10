@@ -45,7 +45,7 @@ from checks.plan.declaration import (
     Unit,
     UnreadableError,
 )
-from checks.plan.results import Logged, RunResult, UnitResult
+from checks.plan.results import Logged, RunResult, UnitLine
 from checks.plan.selection import Selection
 from checks.plan.units import package_inputs
 from checks.plan.verdicts import NOT_STARTED
@@ -96,7 +96,7 @@ def test_a_run_writes_a_result_for_each_unit_and_one_for_the_run(
         ("format", ".", "passed"),
         ("lint", ".", "failed"),
     )
-    assert passing == UnitResult(
+    assert passing == UnitLine(
         language="python",
         kind="check",
         unit="format",

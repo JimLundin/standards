@@ -434,7 +434,7 @@ def test_a_manifest_s_workspaces_without_packages_list_no_workspace() -> None:
 
 def test_the_fallback_stryker_config_is_set_where_knip_reads_it() -> None:
     path = "node_modules/.cache/standards/stryker.config.json"
-    setup = knip.KnipSetup(mode="tests", fallback=path)
+    setup = knip.KnipSetup(mode="tests", fallbacks=FrozenList((path,)))
     texts = FrozenOrderedDict({
         "knip.json": dumps(
             FrozenOrderedDict({"entry": FrozenList(("a.ts!",))}), default=dict

@@ -9,17 +9,18 @@ from standards_runtime.collections import (
 )
 from standards_runtime.records import record
 
-from checks.base.values import (
-    Failed,
-    Passed,
-    Reason,
-    Skipped,
-    Verdict,
-    reason_of,
-    status_name,
-)
+from checks.base.values import Failed, Passed, Reason, Skipped, Status, Verdict
 from checks.plan.declaration import Context, Unit
-from checks.plan.results import Kind, Status, UnitResult
+from checks.plan.results import (
+    CheckResult,
+    Decision,
+    Judged,
+    LoggedRun,
+    Recorded,
+    SuiteResult,
+    UnitResult,
+    Unproven,
+)
 from checks.plan.suites import Suite, Suites
 from checks.plan.units import PROJECT, SOURCE_CANDIDATE
 
@@ -29,7 +30,6 @@ type Stage = Literal["fast", "slow", "all"]
 
 SUITE: Final = "suite"
 TESTING: Final = FrozenOrderedSet(("test", "doctest", "mutation"))
-SETTLED: Final[FrozenList[Status]] = FrozenList(("recorded", "unproven"))
 FOLLOWING: Final[FrozenOrderedDict[str, FrozenList[str]]] = FrozenOrderedDict({
     PROJECT: FrozenList((SOURCE_CANDIDATE,))
 })
@@ -162,10 +162,10 @@ def selected(
 
 def declared_status(verdict: Verdict) -> Status:
     match verdict.status:
-        case Skipped(reason=Reason(fix=str())):
-            return "failed"
+        case Skipped(reason=Reason(fix=str()) as reason):
+            return Failed(reason=reason)
         case status:
-            return status_name(status)
+            return status
 
 
 def credited(verdict: Verdict, *, scope: str) -> Verdict:
@@ -209,42 +209,62 @@ def recordable(
     )
 
 
-def settled_status(action: Action) -> Status | None:
-    return next((status for status in SETTLED if status == action), None)
+def settled_decision(action: Action) -> Recorded | Unproven | None:
+    match action:
+        case "recorded":
+            return Recorded()
+        case "unproven":
+            return Unproven()
+        case "run" | "declared":
+            return None
+        case _:
+            assert_never(action)
 
 
-def settled(
-    project: Project, *, kind: Kind, name: str, scopes: Sequence[Scoped]
+def settled_checks(
+    project: Project, *, name: str, scopes: Sequence[Scoped]
 ) -> FrozenList[UnitResult]:
     return FrozenList(
-        UnitResult(
+        CheckResult(
             language=project.language,
-            kind=kind,
             unit=name,
             scope=scoped.scope,
             key=scoped.key,
-            status=status,
-            reason=None,
-            logged=None,
+            decision=decision,
             findings=(),
         )
         for scoped in scopes
-        if (status := settled_status(scoped.action)) is not None
+        if (decision := settled_decision(scoped.action)) is not None
     )
+
+
+def settled_suite(
+    project: Project, *, name: str, scoped: Scoped
+) -> FrozenList[UnitResult]:
+    decision = settled_decision(scoped.action)
+    if decision is None:
+        return FrozenList()
+    return FrozenList((
+        SuiteResult(
+            language=project.language,
+            unit=name,
+            scope=scoped.scope,
+            key=scoped.key,
+            decision=decision,
+            findings=(),
+        ),
+    ))
 
 
 def declared_check(
     project: Project, *, unit: Unit, verdict: Verdict
 ) -> Planned[Unit]:
-    result = UnitResult(
+    result = CheckResult(
         language=project.language,
-        kind="check",
         unit=unit.check,
         scope=PROJECT,
         key=None,
-        status=declared_status(verdict),
-        reason=reason_of(verdict.status),
-        logged=None,
+        decision=Judged(status=declared_status(verdict)),
         findings=FrozenList(verdict.findings),
     )
     return Planned(
@@ -281,7 +301,7 @@ def planned_check(
     return Planned(
         declared=unit,
         scopes=scopes,
-        results=settled(project, kind="check", name=unit.check, scopes=scopes),
+        results=settled_checks(project, name=unit.check, scopes=scopes),
         selected=selected(selection, scopes=scopes),
     )
 
@@ -298,7 +318,7 @@ def planned_suite(
     return Planned(
         declared=suite,
         scopes=scopes,
-        results=settled(project, kind="suite", name=suite.name, scopes=scopes),
+        results=settled_suite(project, name=suite.name, scoped=scoped),
         selected=selected(selection, scopes=scopes),
     )
 
@@ -312,9 +332,8 @@ def unkeyed(
             f" {result.unit}; fix: plan in a Git worktree, where each"
             " unit has a key"
         )
-        for unit in planned
-        for result in unit.results
-        if result.status == "unproven" and result.key is None
+        for result in results_of(planned)
+        if isinstance(result.decision, Unproven) and result.key is None
     )
 
 
@@ -327,17 +346,32 @@ def fix_of(reason: Reason | None) -> str:
     return fix or "repair what the unit names, then verify again"
 
 
+def results_of(
+    planned: Sequence[Planned[Unit] | Planned[Suite]],
+) -> FrozenList[UnitResult]:
+    return FrozenList(result for unit in planned for result in unit.results)
+
+
+def failed_reason(decision: Decision) -> FrozenList[Reason | None]:
+    match decision:
+        case Judged(status=Failed(reason=reason)):
+            return FrozenList((reason,))
+        case Judged() | LoggedRun() | Recorded() | Unproven():
+            return FrozenList()
+        case _:
+            assert_never(decision)
+
+
 def undecided(
     planned: Sequence[Planned[Unit] | Planned[Suite]],
 ) -> FrozenList[str]:
     return FrozenList(
         (
             f"{result.unit} failed without running, so no recorded pass can"
-            f" prove it: {explanation(result.reason)}; fix: {fix_of(result.reason)}"
+            f" prove it: {explanation(reason)}; fix: {fix_of(reason)}"
         )
-        for unit in planned
-        for result in unit.results
-        if result.status == "failed"
+        for result in results_of(planned)
+        for reason in failed_reason(result.decision)
     )
 
 

@@ -17,7 +17,7 @@ from checks.base.values import Failed, Finding, Passed, Reason, Skipped, Verdict
 from checks.plan.declaration import Command, Context, Probe, Sources, Unit
 from checks.plan.keys import Facts
 from checks.plan.keys import keys as derive
-from checks.plan.results import Kind, Status, UnitResult
+from checks.plan.results import Kind, Status, UnitLine, unit_line
 from checks.plan.selection import (
     Passes,
     Plan,
@@ -140,9 +140,9 @@ def running(found: Plan) -> FrozenList[tuple[str, FrozenList[str]]]:
     )
 
 
-def results(found: Plan) -> FrozenList[UnitResult]:
+def results(found: Plan) -> FrozenList[UnitLine]:
     return FrozenList(
-        result
+        unit_line(result)
         for unit in (*found.checks, *found.suites)
         for result in unit.results
     )
@@ -150,8 +150,8 @@ def results(found: Plan) -> FrozenList[UnitResult]:
 
 def result(
     name: str, scope: str, key: str | None, status: Status, kind: Kind = "check"
-) -> UnitResult:
-    return UnitResult(
+) -> UnitLine:
+    return UnitLine(
         language="rust",
         kind=kind,
         unit=name,
@@ -529,7 +529,7 @@ def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:
         )
 
 
-def declared(verdict: Verdict) -> UnitResult:
+def declared(verdict: Verdict) -> UnitLine:
     found = planned(
         COMMIT,
         (Unit(check="types", scope="project", run=verdict),),

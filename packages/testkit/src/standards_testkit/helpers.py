@@ -12,7 +12,7 @@ from checks.base.package_json import PackageManifest
 from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed
 from checks.plan import suites
 from checks.plan.declaration import Command
-from checks.plan.results import UnitResult
+from checks.plan.results import UnitLine
 from checks.plan.suites import SuiteDocument, Suites
 from checks.runtime import decoder
 from checks.runtime.decoder import optional
@@ -37,7 +37,7 @@ STANDARDS: Final = next(
 @record
 class Gated:
     status: int
-    units: FrozenList[UnitResult]
+    units: FrozenList[UnitLine]
     output: str
 
     def outcome(self, unit: str) -> FrozenList[str]:
@@ -80,7 +80,7 @@ def gated(
     return Gated(
         status=status,
         units=FrozenList(
-            decode_json(line, schema=UnitResult)
+            decode_json(line, schema=UnitLine)
             for line in text.splitlines()
             if line.endswith('"record":"unit"}')
         ),

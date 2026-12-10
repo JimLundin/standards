@@ -10,7 +10,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 lazy from checks.base.git_index import Snapshot
 lazy from checks.plan.declaration import Environment
-lazy from checks.plan.results import RunResult, UnitResult
+lazy from checks.plan.results import RunResult, UnitLine
 
 ABSENT: Final = "no-such-program-of-checks"
 
@@ -41,12 +41,12 @@ class Status(NamedTuple):
 @final
 @record
 class Told:
-    units: FrozenList[UnitResult]
+    units: FrozenList[UnitLine]
     run: RunResult
     status: int
     stderr: str
 
-    def of(self, name: str) -> FrozenList[UnitResult]:
+    def of(self, name: str) -> FrozenList[UnitLine]:
         return FrozenList(told for told in self.units if told.unit == name)
 
     def statuses(self) -> FrozenList[Status]:
