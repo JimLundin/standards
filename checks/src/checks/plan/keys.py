@@ -96,8 +96,11 @@ def listed(facts: Facts, *, snapshot: Snapshot, languages: Languages) -> Listed:
         shared=FrozenList(entry.path for entry in unused_by_name(entries)),
         paired_unused=mixed_unused(
             entries,
-            paths=FrozenList(file.path for file in files),
-            sides=partial(side_of, languages=languages),
+            sided=FrozenList(
+                (file.path, side)
+                for file in files
+                if (side := side_of(file.path, languages=languages))
+            ),
         ),
     )
 

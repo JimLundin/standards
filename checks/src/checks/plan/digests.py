@@ -234,6 +234,14 @@ def command_check_inputs(
     ))
 
 
+def belongs(
+    path: str, *, excluded: Side, shared: Sequence[str], languages: Languages
+) -> bool:
+    return side_of(path, languages=languages) != excluded or any_match(
+        path, globs=shared
+    )
+
+
 def project_inputs(
     files: Sequence[File],
     *,
@@ -242,13 +250,15 @@ def project_inputs(
     languages: Languages,
 ) -> str:
     excluded = OTHER.get(side) if side is not None else None
+    if excluded is None:
+        return fingerprint(files)
     return fingerprint(
         FrozenList(
             file
             for file in files
-            if excluded is None
-            or side_of(file.path, languages=languages) != excluded
-            or any_match(file.path, globs=shared)
+            if belongs(
+                file.path, excluded=excluded, shared=shared, languages=languages
+            )
         )
     )
 

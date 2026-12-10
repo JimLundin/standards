@@ -4,7 +4,7 @@ from typing import Final, Unpack
 lazy from collections.abc import Callable, Container, Mapping
 
 from checks.base.exceptions import EXCEPTIONS
-from checks.cli import files_of, languages
+from checks.cli import languages
 from checks.plan.declaration import NO_TOOLS, Context, Finished, Locate, Tools
 from checks.runtime.git import worktree
 from checks.runtime.shell import Shell
@@ -13,7 +13,13 @@ lazy from checks.plan.declaration import Environment, Invocation
 lazy from checks.runtime.package import Loader
 
 from standards_testkit.contexts import logs_of
-from standards_testkit.helpers import NO_ENVIRONMENT, PINS, STANDARDS, run_part
+from standards_testkit.helpers import (
+    LANGUAGES,
+    NO_ENVIRONMENT,
+    PINS,
+    STANDARDS,
+    run_part,
+)
 from standards_testkit.worktrees import held, tracked_project
 
 CALLS: Final = "calls"
@@ -37,7 +43,6 @@ def printed(text: str = "", *, status: int = 0) -> Faked:
 
 
 AT_PINS: Final = faked(printed(" ".join(PINS.versions().values())))
-LANGUAGES: Final = files_of(languages())
 
 
 def context(

@@ -1,5 +1,4 @@
 import re
-from glob import escape
 from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Sequence
@@ -58,18 +57,17 @@ def import_linter(pins: Pins, *, locked: bool) -> FrozenList[str]:
 
 
 def mutmut_run(
-    shell: Sequence[str], *, modules: Sequence[str], jobs: int
+    unmutated: Sequence[str], *, modules: Sequence[str], jobs: int
 ) -> FrozenList[str]:
     names = ("--max-children", str(jobs), *mutant_patterns(modules))
-    if not shell:
+    if not unmutated:
         return FrozenList((*UV_RUN, "mutmut", "run", *names))
-    patterns = FrozenList(map(escape, shell))
     return FrozenList((
         *UV_RUN,
         "python",
         "-c",
         MUTMUT_SHELL,
-        *patterns,
+        *unmutated,
         "--",
         *names,
     ))

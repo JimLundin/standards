@@ -10,9 +10,8 @@ from checks.plan.keys import Facts, Keys
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Ok
 
-from standards_testkit.helpers import PINS, entry, exception_document
+from standards_testkit.helpers import LANGUAGES, PINS, entry, exception_document
 from standards_testkit.keyed import (
-    LANGUAGES,
     TRUE,
     check,
     context,

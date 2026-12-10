@@ -12,7 +12,11 @@ lazy from checks.runtime.package import Package
 
 from standards_testkit import keyed
 from standards_testkit.check_keys import ROOT, Given, snapshot
-from standards_testkit.helpers import exception_document, load_command_checks
+from standards_testkit.helpers import (
+    LANGUAGES,
+    exception_document,
+    load_command_checks,
+)
 
 
 def facts(
@@ -51,7 +55,7 @@ def labelled(
         pins=given.pins,
         snapshot=Ok(value=snapshot(files)),
         logs="/logs",
-        languages=keyed.LANGUAGES,
+        languages=LANGUAGES,
     )
     return keyed.labelled(
         keys(facts, context=context, declared=declared, command_checks=loaded)

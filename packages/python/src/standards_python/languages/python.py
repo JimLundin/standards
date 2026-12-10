@@ -1,6 +1,7 @@
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
+from glob import escape
 from hashlib import sha256
 from importlib.resources import files
 from pathlib import Path
@@ -715,7 +716,9 @@ def mutated(
     run_log = Path(context.logs, "mutmut-run")
     status = appended(
         context,
-        argv=mutmut_run(shell, modules=selected, jobs=context.jobs),
+        argv=mutmut_run(
+            FrozenList(map(escape, shell)), modules=selected, jobs=context.jobs
+        ),
         log=str(run_log),
     )
     return mutants_judged(

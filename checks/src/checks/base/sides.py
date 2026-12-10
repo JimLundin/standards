@@ -53,7 +53,7 @@ def language_of(path: str, *, languages: Languages) -> Language | None:
 
 
 def side_of(path: str, *, languages: Languages) -> Side | None:
-    language = language_of(path, languages=languages)
-    if language is None:
-        return None
-    return languages[language].side(path)
+    return next(
+        (side for files in languages.values() if (side := files.side(path))),
+        None,
+    )

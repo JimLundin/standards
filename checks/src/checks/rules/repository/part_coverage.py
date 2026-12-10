@@ -2,7 +2,7 @@ from pathlib import PurePosixPath
 from typing import final
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
 from checks.base.exceptions import PARTS
@@ -29,9 +29,9 @@ def covers(part: Covering, *, path: str, language: str) -> bool:
 
 def uncovered(
     paths: Mapping[str, str], *, parts: Sequence[Covering]
-) -> FrozenOrderedSet[str]:
-    return FrozenOrderedSet(
-        path
+) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict(
+        (path, language)
         for path, language in paths.items()
         if not any(covers(part, path=path, language=language) for part in parts)
     )
@@ -54,9 +54,9 @@ def checked(
     found = uncovered(paths, parts=parts)
     return reported(
         FrozenList(
-            Finding(rule=PARTS, message=advice(paths[path]), path=path)
-            for path in found
+            Finding(rule=PARTS, message=advice(language), path=path)
+            for path, language in found.items()
             if not exceptions.covers(PARTS, path=path, item=UNNAMED)
         ),
-        stale=stale(exceptions, rule=PARTS, paths=found),
+        stale=stale(exceptions, rule=PARTS, paths=FrozenList(found)),
     )

@@ -13,9 +13,13 @@ from standards_runtime.collections import (
 )
 from standards_testkit.check_keys import changed_keys
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import NO_REPOSITORY, PINS, load_command_checks
-from standards_testkit.keyed import (
+from standards_testkit.helpers import (
     LANGUAGES,
+    NO_REPOSITORY,
+    PINS,
+    load_command_checks,
+)
+from standards_testkit.keyed import (
     NO_COMMAND_CHECKS,
     TRUE,
     check,

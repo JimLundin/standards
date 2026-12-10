@@ -1,7 +1,7 @@
 import re
 from dataclasses import field
 from typing import Final, TypedDict, final
-lazy from collections.abc import Callable, Mapping, Sequence
+lazy from collections.abc import Mapping, Sequence
 
 from standards_runtime.collections import (
     FrozenList,
@@ -397,12 +397,8 @@ def unused_by_name(
 
 
 def mixed_unused(
-    entries: Sequence[ExceptionEntry],
-    *,
-    paths: Sequence[str],
-    sides: Callable[[str], Side | None],
+    entries: Sequence[ExceptionEntry], *, sided: Sequence[tuple[str, Side]]
 ) -> bool:
-    sided = FrozenList((path, side) for path in paths if (side := sides(path)))
     return any(
         len(
             FrozenOrderedSet(

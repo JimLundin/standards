@@ -314,7 +314,10 @@ def pairs_tests(
     side: Side, *, entries: Sequence[ExceptionEntry], paths: Sequence[str]
 ) -> bool:
     return side == "sources" and mixed_unused(
-        entries, paths=paths, sides=PYTHON_CODE.side
+        entries,
+        sided=FrozenList(
+            (path, found) for path in paths if (found := PYTHON_CODE.side(path))
+        ),
     )
 
 

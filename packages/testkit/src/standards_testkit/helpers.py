@@ -12,6 +12,7 @@ from checks.base.git_index import GitFailure
 from checks.base.items import ItemName
 from checks.base.package_json import PackageManifest
 from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed
+from checks.cli import files_of, languages
 from checks.plan import command_checks
 from checks.plan.command_checks import ChecksDocument, CommandChecks
 from checks.plan.declaration import Command
@@ -125,6 +126,7 @@ def ok[T, E](result: Result[T, E]) -> T:
 
 
 PINS: Final = ok(read_pins(STANDARDS))
+LANGUAGES: Final = files_of(languages())
 NO_REPOSITORY: Final = Err(
     error=GitFailure(message="no Git repository at /outside")
 )
