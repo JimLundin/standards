@@ -7,7 +7,7 @@ constraints:
   SORT: { regex: "^(sort|toSorted)$" }
 rule:
   any:
-    - pattern: 'Object.fromEntries(Object.keys($D).$SORT($$$ORDER).map(($K) => [$K, $D[$K]]))'
-    - pattern: 'Object.fromEntries(Object.keys($D).$SORT($$$ORDER).map(($K) => [$K, $F($D[$K])]))'
-    - pattern: 'Object.fromEntries(Object.keys($D).$SORT($$$ORDER).map($K => [$K, $D[$K]]))'
-    - pattern: 'Object.fromEntries(Object.keys($D).$SORT($$$ORDER).map($K => [$K, $F($D[$K])]))'
+    - pattern: "Object.fromEntries(Object.keys($D).$SORT($$$ORDER).map(($K) => [$K, $D[$K]]))"
+    - pattern: "Object.fromEntries(Object.keys($D).$SORT($$$ORDER).map(($K) => [$K, $F($D[$K])]))"
+    - pattern: "Object.fromEntries(Object.keys($D).$SORT($$$ORDER).map($K => [$K, $D[$K]]))"
+    - pattern: "Object.fromEntries(Object.keys($D).$SORT($$$ORDER).map($K => [$K, $F($D[$K])]))"

@@ -26,7 +26,11 @@ rule:
           kind: binary_expression
           pattern: $L || $R
           all:
-            - has: { field: left, any: [{ matches: absent }, { has: { stopBy: end, matches: absent } }] }
+            - has:
+                {
+                  field: left,
+                  any: [{ matches: absent }, { has: { stopBy: end, matches: absent } }],
+                }
             - has: { field: right, matches: absent }
     - has:
         field: consequence

@@ -7,12 +7,17 @@ utils:
   probe:
     kind: call_expression
     all:
-      - has: { field: function, regex: '(^|\.)(exists|existsSync|access|accessSync|stat|statSync)$' }
+      - has:
+          { field: function, regex: '(^|\.)(exists|existsSync|access|accessSync|stat|statSync)$' }
       - has: { field: arguments, has: { nthChild: 1, pattern: $P } }
   read:
     kind: call_expression
     all:
-      - has: { field: function, regex: '(^|\.)(readFile\w*|open\w*|readDirectory|readdir\w*|createReadStream|stream)$' }
+      - has:
+          {
+            field: function,
+            regex: '(^|\.)(readFile\w*|open\w*|readDirectory|readdir\w*|createReadStream|stream)$',
+          }
       - has: { field: arguments, has: { nthChild: 1, pattern: $P } }
 rule:
   any:

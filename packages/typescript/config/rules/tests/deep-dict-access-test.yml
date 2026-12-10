@@ -4,4 +4,4 @@ valid:
   - "export const name = (user: User) => user.address.city.name;"
 invalid:
   - "export const leaf = (tree: Tree) => tree[0][1][2][3];"
-  - "export const leaf = (tree: Tree) => tree.a[\"b\"]?.[\"c\"]?.[\"d\"]?.[\"e\"];"
+  - 'export const leaf = (tree: Tree) => tree.a["b"]?.["c"]?.["d"]?.["e"];'

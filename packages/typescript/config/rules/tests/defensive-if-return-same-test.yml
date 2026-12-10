@@ -1,6 +1,6 @@
 id: defensive-if-return-same
 valid:
-  - "export const label = (name: string) => name || \"anonymous\";"
+  - 'export const label = (name: string) => name || "anonymous";'
   - "export const label = (name: string) => {\n  if (name) {\n    return name.trim();\n  }\n  return \"anonymous\";\n};"
 invalid:
   - "export const label = (name: string) => {\n  if (name) {\n    return name;\n  }\n  return \"anonymous\";\n};"

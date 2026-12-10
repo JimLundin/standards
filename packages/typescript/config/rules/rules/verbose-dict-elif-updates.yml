@@ -10,7 +10,12 @@ utils:
       kind: expression_statement
       has:
         kind: assignment_expression
-        has: { field: left, any: [{ kind: subscript_expression }, { kind: member_expression }], has: { field: object, pattern: $D } }
+        has:
+          {
+            field: left,
+            any: [{ kind: subscript_expression }, { kind: member_expression }],
+            has: { field: object, pattern: $D },
+          }
 rule:
   kind: if_statement
   not: { inside: { kind: else_clause } }

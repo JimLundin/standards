@@ -6,7 +6,11 @@ note: "type the values as a tuple, or decode them with `Schema.Tuple`, so the ar
 utils:
   failure:
     kind: call_expression
-    has: { field: function, regex: '^(Effect\.(fail|failSync|die|dieMessage)|Result\.fail|Exit\.fail)$' }
+    has:
+      {
+        field: function,
+        regex: '^(Effect\.(fail|failSync|die|dieMessage)|Result\.fail|Exit\.fail)$',
+      }
   fails:
     any:
       - kind: throw_statement

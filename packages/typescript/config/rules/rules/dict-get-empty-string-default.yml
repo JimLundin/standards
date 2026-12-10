@@ -1,12 +1,12 @@
 id: dict-get-empty-string-default
 language: typescript
 severity: error
-message: "a lookup that falls back to `\"\"` and is then tested for truth treats a missing key and an empty string alike"
+message: 'a lookup that falls back to `""` and is then tested for truth treats a missing key and an empty string alike'
 note: "test the lookup itself with `!== undefined`, or carry it as an `Option` with `Option.fromNullable`"
 utils:
   empty-string:
     kind: string
-    regex: "^(\"\"|'')$"
+    regex: '^(""|'''')$'
   lookup:
     any:
       - kind: call_expression

@@ -11,7 +11,7 @@ utils:
       - kind: "true"
       - kind: "false"
       - { kind: number, regex: "^0$" }
-      - { kind: string, regex: "^(\"\"|'')$" }
+      - { kind: string, regex: '^(""|'''')$' }
       - { kind: template_string, regex: "^``$" }
       - { kind: array, regex: "^\\[\\s*\\]$" }
       - { kind: object, regex: "^\\{\\s*\\}$" }

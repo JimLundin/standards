@@ -1,7 +1,7 @@
 id: triple-attr-none-default-chain
 valid:
-  - "export const name = (data: Data): string => data.name ?? \"anonymous\";"
-  - "export const name = (data: Data, other: Data): string => data.name ?? other.name ?? \"anonymous\";"
+  - 'export const name = (data: Data): string => data.name ?? "anonymous";'
+  - 'export const name = (data: Data, other: Data): string => data.name ?? other.name ?? "anonymous";'
 invalid:
-  - "export const name = (data: Data): string => (data.name ?? \"\") || \"anonymous\";"
-  - "export const name = (data: ReadonlyMap<string, string>): string => data.get(\"name\") ?? data.get(\"title\") ?? \"anonymous\";"
+  - 'export const name = (data: Data): string => (data.name ?? "") || "anonymous";'
+  - 'export const name = (data: ReadonlyMap<string, string>): string => data.get("name") ?? data.get("title") ?? "anonymous";'

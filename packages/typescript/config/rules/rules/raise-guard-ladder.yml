@@ -6,7 +6,11 @@ note: decode the input at the boundary with a Schema whose checks carry each fai
 utils:
   failure:
     kind: call_expression
-    has: { field: function, regex: '^(Effect\.(fail|failSync|die|dieMessage)|Result\.fail|Exit\.fail)$' }
+    has:
+      {
+        field: function,
+        regex: '^(Effect\.(fail|failSync|die|dieMessage)|Result\.fail|Exit\.fail)$',
+      }
   fails:
     any:
       - kind: throw_statement

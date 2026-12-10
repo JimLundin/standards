@@ -1,6 +1,6 @@
 id: except-return-static-sentinel
 valid:
-  - "export const read = load.pipe(Effect.catchTag(\"Missing\", () => Effect.succeed(undefined)));"
+  - 'export const read = load.pipe(Effect.catchTag("Missing", () => Effect.succeed(undefined)));'
   - "export const read = load.pipe(Effect.catch((error) => Effect.logError(error)));"
   - "export const read = load.pipe(Effect.orElse(() => loadBackup));"
 invalid:

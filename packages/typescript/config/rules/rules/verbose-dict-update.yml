@@ -11,7 +11,8 @@ utils:
         - kind: assignment_expression
           has: { field: left, kind: subscript_expression }
         - kind: call_expression
-          has: { field: function, kind: member_expression, has: { field: property, regex: "^set$" } }
+          has:
+            { field: function, kind: member_expression, has: { field: property, regex: "^set$" } }
   only-set:
     any:
       - matches: set-entry

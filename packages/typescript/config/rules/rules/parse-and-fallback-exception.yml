@@ -6,7 +6,11 @@ note: "decode with a Schema and let its failure reach the caller in the error ch
 utils:
   number-parse:
     kind: call_expression
-    has: { field: function, regex: '^(Number|Number\.parseInt|Number\.parseFloat|parseInt|parseFloat)$' }
+    has:
+      {
+        field: function,
+        regex: '^(Number|Number\.parseInt|Number\.parseFloat|parseInt|parseFloat)$',
+      }
   decode:
     kind: call_expression
     has:

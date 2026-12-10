@@ -2,7 +2,7 @@ id: triple-attr-none-default-chain
 language: typescript
 severity: error
 message: "a lookup with a default, then a second default, guards one miss twice"
-note: "pick one default path, such as `data.name ?? \"anonymous\"`"
+note: 'pick one default path, such as `data.name ?? "anonymous"`'
 rule:
   any:
     - pattern: ($A ?? $D1) || $D2

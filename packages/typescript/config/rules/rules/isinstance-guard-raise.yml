@@ -6,7 +6,11 @@ note: decode `unknown` input with a Schema at the boundary, then trust the decla
 utils:
   failure:
     kind: call_expression
-    has: { field: function, regex: '^(Effect\.(fail|failSync|die|dieMessage)|Result\.fail|Exit\.fail)$' }
+    has:
+      {
+        field: function,
+        regex: '^(Effect\.(fail|failSync|die|dieMessage)|Result\.fail|Exit\.fail)$',
+      }
   fails:
     any:
       - kind: throw_statement
