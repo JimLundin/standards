@@ -10,11 +10,10 @@ from checks.runtime.pins import RUNTIME, read_pins, unpinned
 from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
 from standards_testkit import gates
-from standards_testkit.helpers import STANDARDS, decode_json
+from standards_testkit.helpers import STANDARDS, decode_json, present
 from standards_testkit.worktrees import write
-lazy from checks.base.sides import Language
-
 from standards_typescript.gates import typescript
+lazy from checks.base.sides import Language
 
 FIXTURE: Final = (
     STANDARDS / "packages/typescript/config/fixtures/compliant"
@@ -22,12 +21,14 @@ FIXTURE: Final = (
 
 
 def pins_checked(language: Language) -> FrozenList[str]:
-    declared = package_of(language).tools(STANDARDS.as_posix(), project=FIXTURE)
+    declared = present(package_of(language)).tools(
+        STANDARDS.as_posix(), project=FIXTURE
+    )
     return FrozenList(tool.pin for tool in (*RUNTIME, *declared))
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
-    versions = read_pins(STANDARDS).versions
+    versions = present(read_pins(STANDARDS)).versions
     declared = typescript.tools("home", FIXTURE)
     assert all(tool.pin in versions for tool in declared)
     assert all(tool.version and tool.install for tool in declared)
@@ -59,7 +60,12 @@ def probed(project: Path, pin: str) -> str:
     )
     shell = gates.shell(project, tools=gates.faked(required_version))
     return (
-        unpinned(shell, tools=probes, pins=read_pins(STANDARDS), home=STANDARDS)
+        unpinned(
+            shell,
+            tools=probes,
+            pins=present(read_pins(STANDARDS)),
+            home=STANDARDS,
+        )
         or ""
     )
 
@@ -120,7 +126,7 @@ def test_the_gate_probes_each_tool_for_its_version() -> None:
 def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
     tmp_path: Path, *, declared: bool, held: bool
 ) -> None:
-    pins = read_pins(STANDARDS)
+    pins = present(read_pins(STANDARDS))
     effect = '{"version": "4.0.0"}\n'
     bridge = f'{{"version": "{pins.versions.get("EFFECT", "")}"}}\n'
     used = '{"@effect/vitest": "*"}' if declared else "{}"
@@ -143,7 +149,7 @@ def test_a_declared_tool_that_is_not_installed_fails_naming_its_install(
         tmp_path,
         files={"package.json": '{"devDependencies": {"vitest": "*"}}\n'},
     )
-    vitest = required(read_pins(STANDARDS).versions, key="VITEST")
+    vitest = required(present(read_pins(STANDARDS)).versions, key="VITEST")
     message = probed(tmp_path, "VITEST")
     assert message.startswith(f"nothing is not VITEST={vitest} from ")
     install = f"npm install -D vitest@{vitest} @vitest/coverage-v8@{vitest}"

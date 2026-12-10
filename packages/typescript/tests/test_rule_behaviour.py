@@ -4,6 +4,7 @@ from typing import Final
 import pytest
 from checks.base.values import required
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_testkit.helpers import ok
 lazy from checks.base.values import Finding, Outcome
 
 from tests.behaviours import (
@@ -45,8 +46,9 @@ CORE_MANIFEST: Final = "packages/core/package.json"
 
 def outcome(name: str, unit: str = "") -> Outcome:
     case = required(BEHAVIOURS, key=name)
-    judge = required(JUDGES, key=unit) if unit else judged
-    return judge(case, laid(case))
+    if not unit:
+        return judged(case, laid(case))
+    return ok(required(JUDGES, key=unit)(case, laid(case)))
 
 
 def finding_line(finding: Finding) -> str:

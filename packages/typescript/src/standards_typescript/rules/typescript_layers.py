@@ -6,7 +6,7 @@ from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import MANIFEST, Manifests, load_package_json
-from checks.base.schema import Malformed, valid
+from checks.base.schema import Malformed, all_valid, valid
 from checks.base.sides import tests_of
 from checks.base.values import Outcome, listing, matches, normalized, required
 from standards_runtime.collections import (
@@ -16,6 +16,7 @@ from standards_runtime.collections import (
     OrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Exceptions
 
 from standards_typescript.rules.catalog import TYPESCRIPT_PURITY
@@ -159,15 +160,22 @@ def manifests(files: Sequence[str]) -> FrozenList[str]:
     )
 
 
-def package_at(manifests: Manifests, *, folder: str) -> Package | Unknown:
+def package_at(
+    manifests: Manifests, *, folder: str
+) -> Result[Package | Unknown, Malformed]:
     path = manifest(folder)
-    data = load_package_json(manifests.get(path), path=path)
+    loaded = load_package_json(manifests.get(path), path=path)
+    if isinstance(loaded, Err):
+        return loaded
+    data = loaded.value
     standards = data.get("standards") or {}
     value = standards.get("layer")
     layer = named_layer(value) if value is not None else UNDECLARED
     if layer is None:
-        return Unknown(folder=folder, written=dumps(value))
-    return Package(folder=folder, name=data.get("name") or "", layer=layer)
+        return Ok(value=Unknown(folder=folder, written=dumps(value)))
+    return Ok(
+        value=Package(folder=folder, name=data.get("name") or "", layer=layer)
+    )
 
 
 def nearest(file: str, *, manifests: Manifests) -> str:
@@ -177,20 +185,27 @@ def nearest(file: str, *, manifests: Manifests) -> str:
     )
 
 
-def placed(files: Sequence[str], *, manifests: Manifests) -> Placed:
-    located = FrozenList(
-        (file, package_at(manifests, folder=nearest(file, manifests=manifests)))
+def placed(
+    files: Sequence[str], *, manifests: Manifests
+) -> Result[Placed, Malformed]:
+    found = all_valid(
+        package_at(manifests, folder=nearest(file, manifests=manifests))
         for file in files
     )
-    return Placed(
-        placements=FrozenList(
-            Placement(file=file, package=at)
-            for file, at in located
-            if isinstance(at, Package)
-        ),
-        unknown=FrozenOrderedSet(
-            at for _, at in located if not isinstance(at, Package)
-        ),
+    if isinstance(found, Err):
+        return found
+    located = FrozenList(zip(files, found.value, strict=True))
+    return Ok(
+        value=Placed(
+            placements=FrozenList(
+                Placement(file=file, package=at)
+                for file, at in located
+                if isinstance(at, Package)
+            ),
+            unknown=FrozenOrderedSet(
+                at for _, at in located if not isinstance(at, Package)
+            ),
+        )
     )
 
 
@@ -238,8 +253,16 @@ def code(files: Sequence[str]) -> FrozenList[str]:
     return FrozenList(file for file in files if not tooling(file))
 
 
-def run(files: Sequence[str], *, manifests: Manifests, ui: bool) -> Outcome:
-    found = placed(files, manifests=manifests)
+def run(
+    files: Sequence[str], *, manifests: Manifests, ui: bool
+) -> Result[Outcome, Malformed]:
+    located = placed(files, manifests=manifests)
+    if isinstance(located, Err):
+        return located
+    return Ok(value=placed_listing(located.value, ui=ui))
+
+
+def placed_listing(found: Placed, *, ui: bool) -> Outcome:
     if issues := layer_issues(found.unknown):
         return Outcome(lines=issues, status=1)
     if ui:
@@ -263,10 +286,16 @@ def run(files: Sequence[str], *, manifests: Manifests, ui: bool) -> Outcome:
 
 def outer_files(
     layer_map: Sequence[Mapped] | Malformed, *, path: str
-) -> FrozenList[str]:
+) -> Result[FrozenList[str], Malformed]:
     items = valid(layer_map, origin=path)
-    return FrozenList(
-        item.get("path") for item in items if item.get("layer") in OUTER_LAYERS
+    if isinstance(items, Err):
+        return items
+    return Ok(
+        value=FrozenList(
+            item.get("path")
+            for item in items.value
+            if item.get("layer") in OUTER_LAYERS
+        )
     )
 
 

@@ -3,7 +3,7 @@ from typing import Literal, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, Exceptions
-from checks.base.schema import Malformed, valid
+from checks.base.schema import Malformed, all_valid, valid
 from checks.base.sides import side_of
 from checks.base.stale import Finding, stale_exceptions
 from checks.base.values import Finding as Reported
@@ -14,6 +14,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.mutation import Tally
 
 from standards_typescript.rules.reports import stryker_tally
@@ -52,12 +53,9 @@ class MutationReport:
     files: Mapping[str, MutationFile]
 
 
-def mutation_scope(
-    scope: Sequence[str] | Malformed, *, cwd: str
-) -> FrozenOrderedSet[str]:
+def mutation_scope(scope: Sequence[str], *, cwd: str) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
-        normalized(path).removeprefix(f"{normalized(cwd)}/")
-        for path in valid(scope)
+        normalized(path).removeprefix(f"{normalized(cwd)}/") for path in scope
     )
 
 
@@ -73,13 +71,24 @@ class MutationRun:
     files: FrozenList[str] = field(default_factory=FrozenList)
 
 
-def mutation(ran: MutationRun, *, exceptions: Exceptions) -> Outcome:
-    files = valid(ran.report).files
-    checked = mutation_scope(ran.scope, cwd=ran.cwd)
+def mutation(
+    ran: MutationRun, *, exceptions: Exceptions
+) -> Result[Outcome, Malformed]:
+    report = valid(ran.report)
+    if isinstance(report, Err):
+        return report
+    scope = valid(ran.scope)
+    if isinstance(scope, Err):
+        return scope
+    layer_maps = all_valid(map(valid, ran.layer_maps))
+    if isinstance(layer_maps, Err):
+        return layer_maps
+    files = report.value.files
+    checked = mutation_scope(scope.value, cwd=ran.cwd)
     candidates = ran.files + FrozenList(
         item.get("path")
-        for layer_map in ran.layer_maps
-        for item in valid(layer_map)
+        for layer_map in layer_maps.value
+        for item in layer_map
         if item.get("layer") == Layer.CORE
     )
     unchecked = FrozenList(
@@ -97,7 +106,11 @@ def mutation(ran: MutationRun, *, exceptions: Exceptions) -> Outcome:
         ).passes()
     )
     entries = audited_entries(MUTATION, exceptions=exceptions)
-    return result(stale_exceptions(entries, found=found, unchecked=unchecked))
+    return Ok(
+        value=result(
+            stale_exceptions(entries, found=found, unchecked=unchecked)
+        )
+    )
 
 
 def globbed(path: str, *, globs: Sequence[str]) -> bool:

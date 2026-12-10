@@ -1,11 +1,11 @@
 from pathlib import PurePosixPath
 from typing import Final
-lazy from collections.abc import Callable, Mapping
+lazy from collections.abc import Callable, Iterable, Mapping
 
 from checks.base import ast_grep
 from checks.base.exceptions import UNUSED
 from checks.base.git_index import matching
-from checks.base.schema import InvalidInputError
+from checks.base.schema import Malformed, all_valid
 from checks.base.values import Outcome, required
 from checks.gates.judging import read as read_file
 from checks.gates.shared import policy_judged
@@ -13,9 +13,8 @@ from checks.rules.repository import policy
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import STANDARDS, excepted
-lazy from standards_testkit.catalogued import Case, Recorded
-
+from standards_runtime.results import Err, Ok, Result
+from standards_testkit.helpers import STANDARDS, excepted, ok
 from standards_typescript.gates import typescript as gate
 from standards_typescript.rules import knip, tool_output, typescript_stale
 from standards_typescript.rules.drift import oxlint_validate
@@ -27,10 +26,12 @@ from standards_typescript.rules.typescript_stale import (
     LintReport,
     LintRule,
 )
+lazy from standards_testkit.catalogued import Case, Recorded
+
 from tests.cases import SCANS
 
 type Project = Mapping[str, str]
-type Judge = Callable[[Case, Project], Outcome]
+type Judge = Callable[[Case, Project], Result[Outcome, Malformed]]
 
 INSPECTION: Final = "oxlint.inspection.json"
 RESOLVED: Final = FrozenOrderedDict({
@@ -60,10 +61,10 @@ def audit(case: Case, report: str, scope: str) -> Audit:
     )
 
 
-def lint_audit(case: Case, project: Project) -> Outcome:
+def lint_audit(case: Case, project: Project) -> Result[Outcome, Malformed]:
     exceptions = excepted(project)
     if not typescript_stale.globs("lint", exceptions=exceptions):
-        return Outcome()
+        return Ok(value=Outcome())
     imported = "oxlint-audit-imports.json" in case.recorded
     rules = case.recorded.get("oxlint-rules.json")
     found = LintAudit(
@@ -82,24 +83,33 @@ def lint_audit(case: Case, project: Project) -> Outcome:
     )
 
 
-def linted(case: Case, project: Project) -> Outcome:
+def joined(
+    outcomes: Iterable[Result[Outcome, Malformed]],
+) -> Result[Outcome, Malformed]:
+    found = all_valid(outcomes)
+    if isinstance(found, Err):
+        return found
+    return Ok(value=gate.joined_outcomes(found.value))
+
+
+def linted(case: Case, project: Project) -> Result[Outcome, Malformed]:
     reports = FrozenList(
         gate.oxlint_outcome(found.output, status=found.status)
         for name in ("oxlint.json", "oxlint-imports.json")
         if (found := case.recorded.get(name)) is not None
     )
-    return gate.joined_outcomes((*reports, lint_audit(case, project)))
+    return joined((*reports, lint_audit(case, project)))
 
 
-def unused(case: Case, _: Project) -> Outcome:
+def unused(case: Case, _: Project) -> Result[Outcome, Malformed]:
     found = output(case, "knip.json")
     return gate.knip_outcome(found.output, status=found.status)
 
 
-def knip_audit(case: Case, project: Project) -> Outcome:
+def knip_audit(case: Case, project: Project) -> Result[Outcome, Malformed]:
     exceptions = excepted(project)
     if not typescript_stale.globs(UNUSED, exceptions=exceptions):
-        return Outcome()
+        return Ok(value=Outcome())
     return typescript_stale.knip(
         FrozenList(
             decode_json(text(case, name), schema=KnipReport)
@@ -109,19 +119,19 @@ def knip_audit(case: Case, project: Project) -> Outcome:
     )
 
 
-def unused_tests(case: Case, project: Project) -> Outcome:
+def unused_tests(case: Case, project: Project) -> Result[Outcome, Malformed]:
     found = output(case, "knip-tests.json")
     hints = decode_json(
         text(case, "knip-tests.hints.json"), schema=list[knip.KnipHint]
     )
-    return gate.joined_outcomes((
+    return joined((
         gate.knip_outcome(found.output, status=found.status),
         knip.stale(hints, exceptions=excepted(project)),
         knip_audit(case, project),
     ))
 
 
-def scanned(case: Case, project: Project) -> Outcome:
+def scanned(case: Case, project: Project) -> Result[Outcome, Malformed]:
     report = "".join(
         found.output
         for name in SCANS
@@ -134,18 +144,22 @@ def scanned(case: Case, project: Project) -> Outcome:
     )
 
 
-def formatted(case: Case, _: Project) -> Outcome:
+def formatted(case: Case, _: Project) -> Result[Outcome, Malformed]:
     found = output(case, "oxfmt.txt")
     lines = FrozenList(found.output.splitlines())
     findings = tool_output.unformatted(lines)
-    return Outcome(lines=lines, status=found.status, findings=findings)
+    return Ok(
+        value=Outcome(lines=lines, status=found.status, findings=findings)
+    )
 
 
-def typed(case: Case, _: Project) -> Outcome:
+def typed(case: Case, _: Project) -> Result[Outcome, Malformed]:
     found = output(case, "effect-tsgo.txt")
     lines = FrozenList(found.output.splitlines())
     findings = tool_output.compiled(lines)
-    return Outcome(lines=lines, status=found.status, findings=findings)
+    return Ok(
+        value=Outcome(lines=lines, status=found.status, findings=findings)
+    )
 
 
 def shared_text(case: Case, project: Project, path: str) -> str | None:
@@ -158,10 +172,13 @@ def shared_text(case: Case, project: Project, path: str) -> str | None:
 
 def validated(case: Case, project: Project) -> Outcome:
     inspection = decode_json(text(case, INSPECTION), schema=OxlintInspection)
-    try:
-        return oxlint_validate(inspection, exceptions=excepted(project))
-    except InvalidInputError as error:
-        return Outcome(lines=FrozenList((f"exceptions: {error}",)), status=1)
+    match oxlint_validate(inspection, exceptions=excepted(project)):
+        case Ok(value=outcome):
+            return outcome
+        case Err(error=error):
+            return Outcome(
+                lines=FrozenList((f"exceptions: {error.message}",)), status=1
+            )
 
 
 def rejected(case: Case, project: Project) -> Outcome | None:
@@ -180,11 +197,11 @@ def rejected(case: Case, project: Project) -> Outcome | None:
     return Outcome(lines=shown + found.lines, status=1, findings=found.findings)
 
 
-def policed(case: Case, project: Project) -> Outcome:
+def policed(case: Case, project: Project) -> Result[Outcome, Malformed]:
     configured = gate.OXLINT in project
     failed = rejected(case, project) if configured else None
     if failed is not None:
-        return failed
+        return Ok(value=failed)
     asked = policy.Policy(
         configuration=gate.STANDARD_POLICY.configuration,
         standards=STANDARDS.as_posix(),
@@ -213,4 +230,4 @@ JUDGES: Final = FrozenOrderedDict[str, Judge]({
 
 
 def judged(case: Case, project: Project) -> Outcome:
-    return required(JUDGES, key=case.unit)(case, project)
+    return ok(required(JUDGES, key=case.unit)(case, project))

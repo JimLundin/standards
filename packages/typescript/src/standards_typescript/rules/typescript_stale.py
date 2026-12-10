@@ -3,11 +3,12 @@ from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.exceptions import UNUSED, ExceptionEntry, Exceptions, Issue
-from checks.base.schema import JsonValue, Malformed, valid
+from checks.base.schema import JsonValue, Malformed, all_valid, valid
 from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Outcome, normalized
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 
 from standards_typescript.rules.catalog import (
     TYPESCRIPT_PURITY,
@@ -85,8 +86,11 @@ class Audit:
 
 def lint_report(
     audit: Audit, *, files: Sequence[str]
-) -> tuple[Sequence[Diagnostic], FrozenList[str]]:
-    diagnostics = valid(audit.report).diagnostics
+) -> Result[tuple[Sequence[Diagnostic], FrozenList[str]], Malformed]:
+    report = valid(audit.report)
+    if isinstance(report, Err):
+        return report
+    diagnostics = report.value.diagnostics
     checked = FrozenOrderedSet(
         normalized(path) for path in audit.scope.splitlines()
     )
@@ -95,7 +99,7 @@ def lint_report(
     ) + FrozenList(
         normalized(item.filename) for item in diagnostics if not item.code
     )
-    return diagnostics, unchecked
+    return Ok(value=(diagnostics, unchecked))
 
 
 @final
@@ -116,38 +120,58 @@ class LintAudit:
 
 def lint_entries(
     audit: LintAudit, *, exceptions: Exceptions
-) -> FrozenList[ExceptionEntry]:
+) -> Result[FrozenList[ExceptionEntry], Malformed]:
     entries = audited_entries("lint", exceptions=exceptions)
     if audit.untyped_rules is None:
-        return entries
+        return Ok(value=entries)
+    rules = valid(audit.untyped_rules)
+    if isinstance(rules, Err):
+        return rules
     skipped = FrozenOrderedSet(
         f"lint/{rule.scope}/{rule.value}"
-        for rule in valid(audit.untyped_rules)
+        for rule in rules.value
         if rule.type_aware
     )
-    return FrozenList(entry for entry in entries if entry.rule not in skipped)
+    return Ok(
+        value=FrozenList(
+            entry for entry in entries if entry.rule not in skipped
+        )
+    )
 
 
 def lint(
     audit: LintAudit, *, files: Sequence[str], exceptions: Exceptions
-) -> Outcome:
-    entries = lint_entries(audit, exceptions=exceptions)
-    diagnostics, unchecked = lint_report(audit.main, files=files)
+) -> Result[Outcome, Malformed]:
+    audited = lint_entries(audit, exceptions=exceptions)
+    if isinstance(audited, Err):
+        return audited
+    main = lint_report(audit.main, files=files)
+    if isinstance(main, Err):
+        return main
+    entries = audited.value
+    diagnostics, unchecked = main.value
     found = FrozenList(lint_findings(diagnostics, entries=entries))
     if audit.imports is None:
-        return result(
-            stale_exceptions(entries, found=found, unchecked=unchecked)
+        return Ok(
+            value=result(
+                stale_exceptions(entries, found=found, unchecked=unchecked)
+            )
         )
-    imported, unchecked_imports = lint_report(audit.imports, files=files)
+    imports = lint_report(audit.imports, files=files)
+    if isinstance(imports, Err):
+        return imports
+    imported, unchecked_imports = imports.value
     standard = FrozenList(entry for entry in entries if not layer_entry(entry))
     layer_entries = FrozenList(entry for entry in entries if layer_entry(entry))
-    return result(
-        stale_exceptions(standard, found=found, unchecked=unchecked)
-        + stale_exceptions(
-            layer_entries,
-            found=found
-            + FrozenList(lint_findings(imported, entries=layer_entries)),
-            unchecked=unchecked + unchecked_imports,
+    return Ok(
+        value=result(
+            stale_exceptions(standard, found=found, unchecked=unchecked)
+            + stale_exceptions(
+                layer_entries,
+                found=found
+                + FrozenList(lint_findings(imported, entries=layer_entries)),
+                unchecked=unchecked + unchecked_imports,
+            )
         )
     )
 
@@ -193,19 +217,24 @@ class KnipReport:
 
 def knip(
     reports: Sequence[KnipReport | Malformed], *, exceptions: Exceptions
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
+    checked = all_valid(map(valid, reports))
+    if isinstance(checked, Err):
+        return checked
     found = FrozenList(
         Finding(path=normalized(item.get("file")), rule=UNUSED)
-        for report in reports
-        for item in valid(report).issues
+        for report in checked.value
+        for item in report.issues
         if any(
             value
             for key, value in item.items()
             if key != "owners" and isinstance(value, list)
         )
     )
-    return result(
-        stale_exceptions(
-            audited_entries(UNUSED, exceptions=exceptions), found=found
+    return Ok(
+        value=result(
+            stale_exceptions(
+                audited_entries(UNUSED, exceptions=exceptions), found=found
+            )
         )
     )

@@ -5,10 +5,11 @@ from urllib.parse import quote
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
-from checks.base.schema import JsonValue, Malformed, Schema, valid
+from checks.base.schema import JsonValue, Malformed, Schema, all_valid, valid
 from checks.base.values import Outcome, absolute
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.package_json import Manifests
 
 from standards_typescript.rules import typescript_layers
@@ -119,7 +120,7 @@ def oxlint_config(
     read: OxlintRead,
     exceptions: Exceptions,
     audit: bool = False,
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
     texts = read.texts
     imports = setup.imports()
     options = (
@@ -128,9 +129,12 @@ def oxlint_config(
         + ' reportUnusedDisableDirectives: "error" },\n'
     )
     applied = replace(exceptions, entries=FrozenList()) if audit else exceptions
-    placed = typescript_layers.placed(setup.files, manifests=read.manifests)
+    found = typescript_layers.placed(setup.files, manifests=read.manifests)
+    if isinstance(found, Err):
+        return found
+    placed = found.value
     if issues := typescript_layers.layer_issues(placed.unknown):
-        return Outcome(lines=issues, status=1)
+        return Ok(value=Outcome(lines=issues, status=1))
     overrides = typescript_layers.shell_overrides(placed.placements) + "".join(
         oxlint_override(entry) for entry in applied.entries
     )
@@ -160,7 +164,7 @@ def oxlint_config(
         OXLINT_AUDIT if audit else OXLINT_CONFIG: source,
         **layered,
     })
-    return Outcome(lines=FrozenList(configs), writes=configs)
+    return Ok(value=Outcome(lines=FrozenList(configs), writes=configs))
 
 
 class StrykerFields(TypedDict, total=False, extra_items=JsonValue):
@@ -185,12 +189,16 @@ def stryker_config_of(
     document: StrykerFields | Malformed | None,
     *,
     path: str = "stryker.config.json",
-) -> StrykerConfig:
-    fields = (
-        valid(document, origin=path)
-        if document is not None
-        else StrykerFields()
-    )
+) -> Result[StrykerConfig, Malformed]:
+    if document is None:
+        return Ok(value=fields_config(StrykerFields()))
+    fields = valid(document, origin=path)
+    if isinstance(fields, Err):
+        return fields
+    return Ok(value=fields_config(fields.value))
+
+
+def fields_config(fields: StrykerFields) -> StrykerConfig:
     return StrykerConfig(
         fields=fields,
         mutate=FrozenList(fields.get("mutate", ())),
@@ -200,14 +208,23 @@ def stryker_config_of(
 
 def mutation_exclusions(
     exceptions: Exceptions, *, layer_maps: LayerMaps, audit: bool
-) -> FrozenList[str]:
-    outer_files = (
-        file
+) -> Result[FrozenList[str], Malformed]:
+    outer = all_valid(
+        typescript_layers.outer_files(source, path=path)
         for path, source in layer_maps.items()
-        for file in typescript_layers.outer_files(source, path=path)
     )
+    if isinstance(outer, Err):
+        return outer
     excepted = () if audit else exceptions.paths(MUTATION)
-    return FrozenList(f"!{glob}" for glob in (*excepted, *outer_files))
+    return Ok(
+        value=FrozenList(
+            f"!{glob}"
+            for glob in (
+                *excepted,
+                *(file for files in outer.value for file in files),
+            )
+        )
+    )
 
 
 STRYKER_JS_CONFIG: Final = "node_modules/.cache/standards/stryker.config.mjs"
@@ -303,13 +320,17 @@ def stryker_config(
     *,
     report: tuple[Literal["audit", "report"], str],
     exceptions: Exceptions,
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
     kind, _ = report
     excluded = mutation_exclusions(
         exceptions, layer_maps=setup.layer_maps, audit=kind == "audit"
     )
-    return stryker_wrapper(
-        setup,
-        excluded=(*excluded, *(f"!{path}" for path in setup.skipped)),
-        report=report,
+    if isinstance(excluded, Err):
+        return excluded
+    return Ok(
+        value=stryker_wrapper(
+            setup,
+            excluded=(*excluded.value, *(f"!{path}" for path in setup.skipped)),
+            report=report,
+        )
     )

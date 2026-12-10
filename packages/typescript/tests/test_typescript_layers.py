@@ -2,12 +2,16 @@ from json import dumps
 from typing import Final, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
-import pytest
-from checks.base.schema import InvalidInputError, JsonValue
+from checks.base.schema import JsonValue
 from checks.base.values import Outcome, required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import decode_json, entry, excepted, manifests
-
+from standards_testkit.helpers import (
+    decode_json,
+    entry,
+    excepted,
+    manifests,
+    ok,
+)
 from standards_typescript.rules import typescript_layers
 from standards_typescript.rules.tool_config import (
     OXLINT_IMPORTS,
@@ -15,9 +19,16 @@ from standards_typescript.rules.tool_config import (
     oxlint_config,
     oxlint_paths,
 )
-from tests.texts import layers_of, oxlint_read
+
+from tests.texts import layers_of, oxlint_read, refusal
 
 USE: Final = 'use "core", "shell" or "ui"'
+
+
+def laid_out(
+    files: Sequence[str], texts: Mapping[str, str], *, ui: bool = False
+) -> Outcome:
+    return ok(layers_of(files, texts, ui=ui))
 
 
 def manifest(layer: object = None) -> str:
@@ -48,7 +59,7 @@ def test_each_file_takes_the_layer_of_its_nearest_package() -> None:
         "packages/app/package.json": manifest("ui"),
         "packages/model/package.json": manifest(),
     }
-    outcome = layers_of(
+    outcome = laid_out(
         (
             "scripts/build.ts",
             "packages/io/src/core/read.ts",
@@ -92,7 +103,7 @@ def test_each_file_takes_the_layer_of_its_nearest_package() -> None:
 
 
 def test_a_file_outside_any_package_is_core() -> None:
-    assert layers_of(("a.ts",), {}) == Outcome(
+    assert laid_out(("a.ts",), {}) == Outcome(
         lines=FrozenList((
             '[{"layer": "core", "folder": ".", "path": "a.ts"}]',
         ))
@@ -105,7 +116,7 @@ def test_an_unknown_layer_fails_naming_its_manifest() -> None:
         "b/package.json": manifest(["ui"]),
         "c/package.json": manifest("shell"),
     }
-    outcome = layers_of(("a/x.ts", "a/y.ts", "b/x.ts", "c/x.ts"), texts)
+    outcome = laid_out(("a/x.ts", "a/y.ts", "b/x.ts", "c/x.ts"), texts)
     assert outcome == Outcome(
         lines=FrozenList((
             f'a/package.json: standards.layer is "Shell"; {USE}',
@@ -162,8 +173,10 @@ def configured(texts: Mapping[str, str], *files: str) -> Outcome:
     setup = OxlintSetup(
         config="/std/oxlint.config.ts", cwd="/work", files=FrozenList(files)
     )
-    return oxlint_config(
-        setup, read=oxlint_read(texts), exceptions=excepted(texts)
+    return ok(
+        oxlint_config(
+            setup, read=oxlint_read(texts), exceptions=excepted(texts)
+        )
     )
 
 
@@ -622,13 +635,13 @@ def test_the_map_of_code_leaves_tests_and_tool_configs_out() -> None:
         "vitest.setup.ts",
         "src/view.tsx",
     )
-    result = layers_of(typescript_layers.code(files), {})
+    result = laid_out(typescript_layers.code(files), {})
     (code,) = result.lines
     assert decode_json(code, schema=list[dict[str, str]]) == [
         {"layer": "core", "folder": ".", "path": "src/a.ts"},
         {"layer": "core", "folder": ".", "path": "src/view.tsx"},
     ]
-    (all_files,) = layers_of(files, {}).lines
+    (all_files,) = laid_out(files, {}).lines
     assert len(decode_json(all_files, schema=list[dict[str, str]])) == len(
         files
     )
@@ -638,14 +651,14 @@ def test_the_layer_map_round_trips_tabs_and_newlines_in_paths() -> None:
     folder = "ui\tpackage"
     path = f"{folder}/new\nview.tsx"
     texts = {f"{folder}/package.json": manifest("ui")}
-    (document,) = layers_of((path,), texts).lines
+    (document,) = laid_out((path,), texts).lines
     assert decode_json(document, schema=list[dict[str, str]]) == [
         {"layer": "ui", "folder": folder, "path": path}
     ]
 
 
 def test_the_layer_map_without_files_is_an_empty_json_array() -> None:
-    assert layers_of((), {}) == Outcome(lines=FrozenList(("[]",)))
+    assert laid_out((), {}) == Outcome(lines=FrozenList(("[]",)))
 
 
 SPLIT: Final = FrozenOrderedDict({
@@ -694,8 +707,9 @@ def test_a_relative_import_leaving_the_project_is_not_restricted() -> None:
 
 def test_an_unreadable_manifest_is_refused_naming_its_path() -> None:
     texts = {"packages/a/package.json": "["}
-    with pytest.raises(InvalidInputError, match=r"^packages/a/package\.json: "):
-        _ = typescript_layers.package_at(manifests(texts), folder="packages/a")
+    assert refusal(
+        typescript_layers.package_at(manifests(texts), folder="packages/a")
+    ).startswith("packages/a/package.json: ")
 
 
 def browser_bans(*names: str) -> Mapping[str, Sequence[JsonValue]]:
@@ -720,8 +734,8 @@ def browser_bans(*names: str) -> Mapping[str, Sequence[JsonValue]]:
 
 def test_a_mount_may_reach_the_document_but_no_other_browser_global() -> None:
     files = ("packages/app/c.tsx", "packages/io/a.ts")
-    placements = typescript_layers.placed(
-        files, manifests=manifests(SPLIT)
+    placements = ok(
+        typescript_layers.placed(files, manifests=manifests(SPLIT))
     ).placements
     assert ui_bans(typescript_layers.ui_overrides(placements)) == (
         {
@@ -739,8 +753,8 @@ def test_a_mount_may_reach_the_document_but_no_other_browser_global() -> None:
 
 def test_only_a_shell_package_may_import_node_modules() -> None:
     files = ("packages/app/c.tsx", "packages/io/a.ts")
-    placements = typescript_layers.placed(
-        files, manifests=manifests(SPLIT)
+    placements = ok(
+        typescript_layers.placed(files, manifests=manifests(SPLIT))
     ).placements
     override = typescript_layers.shell_overrides(placements)
     assert decode_json(

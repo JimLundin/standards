@@ -4,13 +4,12 @@ from typing import Final, final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.schema import (
-    InvalidInputError,
     JsonValue,
     Malformed,
     Records,
     Schema,
     Wanted,
-    accepted,
+    decoded,
 )
 from checks.base.values import Outcome, required, text
 from checks.rules.repository.drift import (
@@ -29,6 +28,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Exceptions, Issue
 
 from standards_typescript.rules.catalog import TYPESCRIPT_RULES
@@ -235,11 +235,8 @@ def oxlint_drift(
 
 
 def oxlint_inspection_drift(
-    path: str, *, standard_path: str, inspection: OxlintInspection | Malformed
+    path: str, *, inspected: OxlintInspection
 ) -> Iterator[Issue]:
-    inspected = oxlint_inspection_of(
-        inspection, path=path, standard_path=standard_path
-    )
     if not inspected.extends_standard:
         yield drift(
             path,
@@ -249,44 +246,57 @@ def oxlint_inspection_drift(
         )
 
 
-def typescript_oxlint_drift(snapshot: Snapshot) -> Iterator[Issue]:
+def typescript_oxlint_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
     path = "oxlint.config.ts"
     if path not in snapshot.project:
         return
     standard_path = f"{CONFIG}/{path}"
     if inspection := snapshot.resolved.get(f"{path}#inspection"):
-        yield from oxlint_inspection_drift(
-            path,
-            standard_path=standard_path,
-            inspection=accepted(
+        match oxlint_inspection_of(
+            decoded(
                 snapshot.records, schema=OXLINT_INSPECTION, source=inspection
             ),
-        )
+            path=path,
+            standard_path=standard_path,
+        ):
+            case Ok(value=inspected):
+                yield from oxlint_inspection_drift(path, inspected=inspected)
+            case Err(error=error):
+                yield error
+                return
     match snapshot.resolved.get(path):
         case None:
             return
         case resolved:
-            standard = snapshot.resolved.get(standard_path)
-            yield from oxlint_drift(
-                oxlint_config_of(
-                    accepted(
-                        snapshot.records,
-                        schema=OXLINT_SETTINGS,
-                        source=standard,
-                    ),
-                    path=standard_path,
-                )
-                if standard is not None
-                else OxlintConfig(),
-                project=oxlint_config_of(
-                    accepted(
-                        snapshot.records,
-                        schema=OXLINT_SETTINGS,
-                        source=resolved,
-                    ),
-                    path=path,
-                ),
+            yield from oxlint_settings_drift(
+                snapshot,
+                path=path,
+                standard_path=standard_path,
+                resolved=resolved,
             )
+
+
+def oxlint_settings_drift(
+    snapshot: Snapshot, *, path: str, standard_path: str, resolved: str
+) -> Iterator[Issue | Malformed]:
+    standard = snapshot.resolved.get(standard_path)
+    wanted = (
+        oxlint_config_of(
+            decoded(snapshot.records, schema=OXLINT_SETTINGS, source=standard),
+            path=standard_path,
+        )
+        if standard is not None
+        else Ok(value=OxlintConfig())
+    )
+    project = oxlint_config_of(
+        decoded(snapshot.records, schema=OXLINT_SETTINGS, source=resolved),
+        path=path,
+    )
+    match wanted, project:
+        case Ok(value=wanted_config), Ok(value=project_config):
+            yield from oxlint_drift(wanted_config, project=project_config)
+        case (Err(error=error), _) | (_, Err(error=error)):
+            yield error
 
 
 def vitest_runs(source: str) -> FrozenOrderedDict[str, int]:
@@ -324,10 +334,11 @@ STRYKER_STANDARD: Final = f"{CONFIG}/{STRYKER}"
 
 def compiler_options(
     source: str | None, *, records: Records
-) -> Mapping[str, JsonValue]:
+) -> Mapping[str, JsonValue] | Malformed:
     if source is None:
         return FrozenOrderedDict()
-    return accepted(records, schema=TSCONFIG, source=source).compiler_options
+    found = decoded(records, schema=TSCONFIG, source=source)
+    return found if isinstance(found, Malformed) else found.compiler_options
 
 
 def typescript_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
@@ -347,22 +358,36 @@ def typescript_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
     ) + config_wanted(snapshot.project, records=snapshot.records)
 
 
-def tsconfig_drift(snapshot: Snapshot) -> Iterator[Issue]:
+def tsconfig_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
     compiler = "compilerOptions"
     options = compiler_options(
         snapshot.project.get("tsconfig.json"), records=snapshot.records
     )
+    if isinstance(options, Malformed):
+        yield options
+        return
     base = compiler_options(
         snapshot.standards.get(TSCONFIG_BASE), records=snapshot.records
     )
+    if isinstance(base, Malformed):
+        yield base
+        return
     switches = FrozenOrderedSet((
         "strict",
         *(key for key, value in base.items() if isinstance(value, bool)),
     ))
-    for switch in switches:
-        if switch in options and not isinstance(options.get(switch), bool):
-            message = f"tsconfig.json: {compiler}.{switch} must be a boolean"
-            raise InvalidInputError(message)
+    mistyped = next(
+        (
+            switch
+            for switch in switches
+            if switch in options and not isinstance(options.get(switch), bool)
+        ),
+        None,
+    )
+    if mistyped is not None:
+        message = f"tsconfig.json: {compiler}.{mistyped} must be a boolean"
+        yield Malformed(message=message)
+        return
     turned_off = FrozenList(
         name
         for name, value in base.items()
@@ -384,8 +409,12 @@ def tsconfig_drift(snapshot: Snapshot) -> Iterator[Issue]:
     )
 
 
-def dead_code_drift(snapshot: Snapshot) -> Iterator[Issue]:
-    knip = config_of(snapshot.project, records=snapshot.records)
+def dead_code_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
+    found_config = config_of(snapshot.project, records=snapshot.records)
+    if isinstance(found_config, Err):
+        yield found_config.error
+        return
+    knip = found_config.value
     yield from (
         refusal(
             knip.path,
@@ -411,13 +440,13 @@ def dead_code_drift(snapshot: Snapshot) -> Iterator[Issue]:
         )
 
 
-def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
+def typescript_drift(snapshot: Snapshot) -> Iterator[Issue | Malformed]:
     folder = f"{CONFIG}/"
     yield from typescript_oxlint_drift(snapshot)
     yield from tsconfig_drift(snapshot)
     stryker = snapshot.project.get(STRYKER)
     if stryker is not None:
-        yield from stryker_drift(
+        match (
             stryker_config_of(
                 recorded(
                     snapshot,
@@ -425,10 +454,14 @@ def typescript_drift(snapshot: Snapshot) -> Iterator[Issue]:
                     source=snapshot.standards.get(STRYKER_STANDARD),
                 )
             ),
-            project=stryker_config_of(
+            stryker_config_of(
                 recorded(snapshot, schema=STRYKER_FIELDS, source=stryker)
             ),
-        )
+        ):
+            case Ok(value=standard), Ok(value=project):
+                yield from stryker_drift(standard, project=project)
+            case (Err(error=error), _) | (_, Err(error=error)):
+                yield error
     vitest = next(
         (
             path
@@ -475,15 +508,16 @@ TYPESCRIPT: Final = Configuration(
 
 def oxlint_validate(
     inspection: OxlintInspection | Malformed, *, exceptions: Exceptions
-) -> Outcome:
-    issues = oxlint_inspection_drift(
-        "oxlint.config.ts",
-        standard_path=f"{CONFIG}/oxlint.config.ts",
-        inspection=inspection,
+) -> Result[Outcome, Malformed]:
+    path = "oxlint.config.ts"
+    inspected = oxlint_inspection_of(
+        inspection, path=path, standard_path=f"{CONFIG}/{path}"
     )
+    if isinstance(inspected, Err):
+        return inspected
     lines = FrozenList(
         f"{issue.path}: {issue.message}"
-        for issue in issues
+        for issue in oxlint_inspection_drift(path, inspected=inspected.value)
         if not exceptions.covers(issue.rule, path=issue.path)
     )
-    return Outcome(lines=lines, status=int(bool(lines)))
+    return Ok(value=Outcome(lines=lines, status=int(bool(lines))))

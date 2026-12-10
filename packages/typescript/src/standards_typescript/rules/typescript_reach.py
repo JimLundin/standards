@@ -2,7 +2,8 @@ from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.package_json import load_package_json
+from checks.base.package_json import PackageManifest, load_package_json
+from checks.base.schema import Malformed, all_valid
 from checks.base.values import normalized, reach, required
 from standards_runtime.collections import (
     FrozenList,
@@ -10,6 +11,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.package_json import Manifests
 lazy from checks.base.schema import JsonValue
 
@@ -37,7 +39,7 @@ TWINS: Final = FrozenOrderedDict({
 @record
 class Project:
     scripts: FrozenOrderedSet[str]
-    manifests: Manifests
+    manifests: FrozenOrderedDict[str, PackageManifest]
     packages: FrozenOrderedDict[str, str]
 
 
@@ -46,15 +48,26 @@ def folder_of(path: str) -> str:
     return parent
 
 
-def project_of(scripts: Sequence[str], *, manifests: Manifests) -> Project:
-    return Project(
-        scripts=FrozenOrderedSet(scripts),
-        manifests=manifests,
-        packages=FrozenOrderedDict(
-            (name, folder_of(path))
-            for path, document in manifests.items()
-            if (name := load_package_json(document, path=path).get("name"))
-        ),
+def project_of(
+    scripts: Sequence[str], *, manifests: Manifests
+) -> Result[Project, Malformed]:
+    loaded = all_valid(
+        load_package_json(document, path=path)
+        for path, document in manifests.items()
+    )
+    if isinstance(loaded, Err):
+        return loaded
+    declared = FrozenOrderedDict(zip(manifests, loaded.value, strict=True))
+    return Ok(
+        value=Project(
+            scripts=FrozenOrderedSet(scripts),
+            manifests=declared,
+            packages=FrozenOrderedDict(
+                (name, folder_of(path))
+                for path, manifest in declared.items()
+                if (name := manifest.get("name"))
+            ),
+        )
     )
 
 
@@ -102,7 +115,7 @@ def mapped(
     project: Project, *, folder: str, specifier: str
 ) -> FrozenList[str] | None:
     path = manifest(folder)
-    declared = load_package_json(project.manifests.get(path), path=path)
+    declared = project.manifests.get(path, PackageManifest())
     found = subpath(declared.get("imports") or {}, specifier=specifier)
     return (
         present(project, target=str(PurePosixPath(folder, found)))
@@ -148,8 +161,11 @@ def reached(
     manifests: Manifests,
     sources: Sequence[str],
     tests: Sequence[str],
-) -> FrozenOrderedDict[str, FrozenList[str]]:
-    project = project_of(FrozenList(texts), manifests=manifests)
+) -> Result[FrozenOrderedDict[str, FrozenList[str]], Malformed]:
+    found = project_of(FrozenList(texts), manifests=manifests)
+    if isinstance(found, Err):
+        return found
+    project = found.value
     syntaxes = FrozenOrderedDict(
         (path, typescript_syntax(path, text=text))
         for path, text in texts.items()
@@ -182,8 +198,10 @@ def reached(
         (start, reach(FrozenOrderedSet((start,)), edges=edges))
         for start in (*tests, *sources)
     )
-    return FrozenOrderedDict(
-        (start, FrozenList(path for path in sources if path in closure))
-        for start, closure in closures.items()
-        if not closure & unbounded
+    return Ok(
+        value=FrozenOrderedDict(
+            (start, FrozenList(path for path in sources if path in closure))
+            for start, closure in closures.items()
+            if not closure & unbounded
+        )
     )

@@ -19,12 +19,13 @@ from checks.base.package_json import (
     PackageManifest,
     load_package_json,
 )
-from checks.base.schema import InvalidInputError, Malformed, Records, valid
+from checks.base.schema import Malformed, Records, valid
 from checks.base.sides import LANGUAGES, side_of
 from checks.base.values import Outcome, Verdict, required
 from checks.gates.judging import (
     applied,
     exceptions_at,
+    guarded,
     read,
     ruled,
     texts,
@@ -62,6 +63,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.git_index import File
 lazy from checks.base.schema import Wanted
 lazy from checks.plan.declaration import Context, Selected
@@ -292,16 +294,15 @@ PROJECT_TOOLS: Final = FrozenOrderedDict({
 
 
 def declared_packages(project: str) -> FrozenList[str]:
-    try:
-        found = load_package_json(
-            optional(
-                decode_json,
-                text=read(project, path=PACKAGE),
-                schema=PackageManifest,
-            )
-        )
-    except InvalidInputError:
+    text = guarded(partial(read, project, path=PACKAGE))
+    if isinstance(text, Malformed):
         return FrozenList()
+    loaded = load_package_json(
+        optional(decode_json, text=text, schema=PackageManifest)
+    )
+    if isinstance(loaded, Err):
+        return FrozenList()
+    found = loaded.value
     return FrozenList((
         *(found.get("dependencies") or {}),
         *(found.get("devDependencies") or {}),
@@ -340,11 +341,12 @@ def unlocked(standards: str, *, pins: Mapping[str, str]) -> str | None:
         return f"{source} pins no {missing}; fix: add a {missing}=version line"
     lock = tools_source(standards) / LOCK
     try:
-        decoded = valid(
-            decode_json(lock.read_text(encoding="utf-8"), schema=ToolsLock)
-        )
-    except (OSError, InvalidInputError) as error:
+        text = lock.read_text(encoding="utf-8")
+    except OSError as error:
         return f"{lock}: {error}"
+    decoded = decode_json(text, schema=ToolsLock)
+    if isinstance(decoded, Malformed):
+        return f"{lock}: {decoded.message}"
     mismatch = lock_mismatch(decoded, pins=pins)
     fix = (
         f"set the version in {TOOLS}/{MANIFEST} and run npm install"
@@ -485,9 +487,8 @@ def formatting(context: Context) -> Formatting:
     if taken is None or own(context) or format_configs(context):
         return Formatting()
     listing = files(project(taken))
-    try:
-        found = manifests(context, listing=listing)
-    except InvalidInputError:
+    found = guarded(partial(manifests, context, listing=listing))
+    if isinstance(found, Malformed):
         return Formatting()
     return workspace_format(listing, manifests=found)
 
@@ -820,7 +821,7 @@ def rule_scans(context: Context) -> FrozenList[Scan]:
 
 def layered(
     context: Context, scripts: Sequence[str], *, ui: bool = False
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
     code = typescript_layers.code(scripts)
     found = manifests_at(
         context.project, paths=typescript_layers.manifests(code)
@@ -920,7 +921,7 @@ def tsgolint_binary(oxlint: Oxlint) -> str | Verdict:
 
 def configured_oxlint(
     context: Context, setup: OxlintSetup, *, audit: bool
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
     found = texts(context.project, paths=oxlint_paths(setup))
     read = OxlintRead(
         texts=found,
@@ -944,7 +945,7 @@ def lint_configs(
     return found if isinstance(found, Verdict) else found.lines
 
 
-def oxlint_outcome(report: str, *, status: int) -> Outcome:
+def oxlint_outcome(report: str, *, status: int) -> Result[Outcome, Malformed]:
     return tool_output.oxlint(
         decode_json(report, schema=OxlintReport), status=status
     )
@@ -961,13 +962,14 @@ def oxlint_report(
     status = oxlint.reported(output, argv=argv, env=env)
     if status == NOT_STARTED:
         return NO_NODE
-    try:
-        return oxlint_outcome(
-            output.read_bytes().decode(errors="replace"), status=status
-        )
-    except InvalidInputError:
-        shown(oxlint.context, check=oxlint.check, output=output)
-        return FAILED
+    match oxlint_outcome(
+        output.read_bytes().decode(errors="replace"), status=status
+    ):
+        case Ok(value=outcome):
+            return outcome
+        case Err():
+            shown(oxlint.context, check=oxlint.check, output=output)
+            return FAILED
 
 
 def audit_report(
@@ -1025,7 +1027,7 @@ def audit_of(root: str, *, paths: tuple[str, str]) -> Audit:
 
 def stale_lint(
     context: Context, paths: AuditPaths, scripts: Sequence[str]
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
     root = context.project
     audit = LintAudit(
         main=audit_of(root, paths=paths.main),
@@ -1047,9 +1049,11 @@ def audit_globs(
     found = accepted(
         context,
         check=check,
-        judge=lambda: Outcome(
-            lines=typescript_stale.globs(
-                family, exceptions=exceptions_at(context.project)
+        judge=lambda: Ok(
+            value=Outcome(
+                lines=typescript_stale.globs(
+                    family, exceptions=exceptions_at(context.project)
+                )
             )
         ),
     )
@@ -1221,7 +1225,9 @@ def stryker_fallback(context: Context) -> FrozenList[str]:
     return FrozenList((STRYKER_FALLBACK,))
 
 
-def knip_written(setup: knip.KnipSetup, root: str) -> Outcome:
+def knip_written(
+    setup: knip.KnipSetup, root: str
+) -> Result[Outcome, Malformed]:
     found = texts(root, paths=knip.FILES)
     return knip.run(
         setup,
@@ -1231,9 +1237,11 @@ def knip_written(setup: knip.KnipSetup, root: str) -> Outcome:
     )
 
 
-def knip_outcome(report: str, *, status: int) -> Outcome:
+def knip_outcome(report: str, *, status: int) -> Result[Outcome, Malformed]:
     found = tool_output.knip(decode_json(report, schema=KnipJson))
-    return Outcome(status=status, findings=found)
+    if isinstance(found, Err):
+        return found
+    return Ok(value=Outcome(status=status, findings=found.value))
 
 
 @final
@@ -1313,12 +1321,11 @@ class Knip:
         )
         if isinstance(status, Verdict):
             return status
-        try:
-            return knip_outcome(
-                report.read_text(encoding="utf-8"), status=status
-            )
-        except InvalidInputError as error:
-            return undecoded(self.context, check=self.check, error=error)
+        match knip_outcome(report.read_text(encoding="utf-8"), status=status):
+            case Ok(value=outcome):
+                return outcome
+            case Err(error=error):
+                return undecoded(self.context, check=self.check, error=error)
 
     def audited(self) -> Outcome | Verdict:
         globs = audit_globs(self.context, check=self.check, family=UNUSED)
@@ -1449,18 +1456,16 @@ def vitested(context: Context, *, check: str, **_: Unpack[Selected]) -> Verdict:
     )
     if status == NOT_STARTED:
         return NO_NODE
-    try:
-        found = reports.vitest_report(
-            optional(
-                decode_json,
-                text=read(context.project, path=report.as_posix()),
-                schema=VitestReport,
-            ),
-            root=root(context),
-        )
-    except InvalidInputError as error:
-        return undecoded(context, check=check, error=error)
-    return exited(status, missing=NO_NODE, findings=found)
+    text = guarded(partial(read, context.project, path=report.as_posix()))
+    if isinstance(text, Malformed):
+        return undecoded(context, check=check, error=text)
+    found = reports.vitest_report(
+        optional(decode_json, text=text, schema=VitestReport),
+        root=root(context),
+    )
+    if isinstance(found, Err):
+        return undecoded(context, check=check, error=found.error)
+    return exited(status, missing=NO_NODE, findings=found.value)
 
 
 def test_units(context: Context) -> FrozenList[Unit]:
@@ -1640,14 +1645,13 @@ def mutation_run(
     status = completed(ran, report=report)
     if isinstance(status, Verdict):
         return status
-    decoded = decode_json(
-        report.read_text(encoding="utf-8"), schema=StrykerReport
+    checked = valid(
+        decode_json(report.read_text(encoding="utf-8"), schema=StrykerReport)
     )
-    try:
-        found = reports.stryker(decoded, root=root(context))
-        scores = reports.stryker_scores(decoded, root=root(context))
-    except InvalidInputError as error:
-        return undecoded(context, check="mutation", error=error)
+    if isinstance(checked, Err):
+        return undecoded(context, check="mutation", error=checked.error)
+    found = reports.stryker(checked.value, root=root(context))
+    scores = reports.stryker_scores(checked.value, root=root(context))
     audit = stryker.audited()
     verdict = combined(
         context,
@@ -1681,22 +1685,37 @@ def mutated(
     )
 
 
-def mutate_globs(context: Context, *, config: str) -> FrozenList[str]:
-    document = optional(
-        decode_json,
-        text=read(context.project, path=config),
-        schema=StrykerFields,
+def mutate_globs(
+    context: Context, *, config: str
+) -> Result[FrozenList[str], Malformed]:
+    text = guarded(partial(read, context.project, path=config))
+    if isinstance(text, Malformed):
+        return Err(error=text)
+    found = stryker_config_of(
+        optional(decode_json, text=text, schema=StrykerFields), path=config
     )
-    return stryker_config_of(document, path=config).mutate
+    if isinstance(found, Err):
+        return found
+    return Ok(value=found.value.mutate)
 
 
-def mutable(context: Context) -> FrozenList[str]:
+def mutable(context: Context) -> Result[FrozenList[str], Malformed]:
     kept = project_stryker(context)
     standard = (standard_folder(context) / "stryker.config.json").as_posix()
-    own = mutate_globs(context, config=kept) if kept.endswith(".json") else ()
-    return typescript_mutation.mutable(
-        script_paths(context),
-        globs=own or mutate_globs(context, config=standard),
+    own = (
+        mutate_globs(context, config=kept)
+        if kept.endswith(".json")
+        else Ok(value=FrozenList[str]())
+    )
+    if isinstance(own, Err):
+        return own
+    globs = own if own.value else mutate_globs(context, config=standard)
+    if isinstance(globs, Err):
+        return globs
+    return Ok(
+        value=typescript_mutation.mutable(
+            script_paths(context), globs=globs.value
+        )
     )
 
 
@@ -1707,8 +1726,8 @@ def mutation_reach(
     if taken is None:
         return None
     scripts = script_paths(context)
-    try:
-        return typescript_reach.reached(
+    found = guarded(
+        lambda: typescript_reach.reached(
             texts(context.project, paths=scripts),
             manifests=manifests(context, listing=files(project(taken))),
             sources=sources,
@@ -1716,18 +1735,18 @@ def mutation_reach(
                 path for path in scripts if side_of(path) == "tests"
             ),
         )
-    except InvalidInputError:
-        return None
+    )
+    return found.value if isinstance(found, Ok) else None
 
 
 def mutation_units(context: Context) -> FrozenList[Unit]:
-    try:
-        sources = mutable(context)
-    except InvalidInputError as error:
-        failed = Verdict(status="failed", reason=str(error))
+    found = mutable(context)
+    if isinstance(found, Err):
+        failed = Verdict(status="failed", reason=found.error.message)
         return FrozenList((
             Unit(check="mutation", scope="modules", run=failed),
         ))
+    sources = found.value
     if not sources:
         return FrozenList((
             Unit(check="mutation", scope="modules", run=NO_SCRIPTS),

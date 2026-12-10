@@ -1,11 +1,8 @@
 from typing import Final
 
-import pytest
-from checks.base.schema import InvalidInputError
 from checks.base.values import Finding, Outcome, required
 from standards_runtime.collections import FrozenList
-from standards_testkit.helpers import decode_json
-
+from standards_testkit.helpers import decode_json, ok
 from standards_typescript.rules.tool_output import (
     KNIP_KINDS,
     KnipRow,
@@ -19,7 +16,8 @@ from standards_typescript.rules.tool_output import (
     oxlint_line,
     unformatted,
 )
-from tests.texts import knip, oxlint
+
+from tests.texts import knip, oxlint, refusal
 
 DIAGNOSTIC: Final = """{
     "message": "no",
@@ -95,7 +93,7 @@ def test_an_oxlint_diagnostic_becomes_a_finding_and_a_line() -> None:
 
 def test_an_oxlint_report_keeps_its_status() -> None:
     text = f'{{"diagnostics": [{DIAGNOSTIC}, {BARE}]}}'
-    assert oxlint(text, 1) == Outcome(
+    assert ok(oxlint(text, 1)) == Outcome(
         lines=FrozenList((
             "src/a.ts:3:5: no [Error/eslint(no-var)]",
             "b.ts: bare [Warning/oxlint]",
@@ -108,9 +106,8 @@ def test_an_oxlint_report_keeps_its_status() -> None:
             Finding(rule="oxlint", message="bare", path="b.ts", line=None),
         )),
     )
-    assert oxlint('{"diagnostics": []}', 0) == Outcome()
-    with pytest.raises(InvalidInputError):
-        _ = oxlint("not json", 0)
+    assert ok(oxlint('{"diagnostics": []}', 0)) == Outcome()
+    assert refusal(oxlint("not json", 0))
 
 
 def test_knip_symbols_are_named_with_their_namespace() -> None:
@@ -159,7 +156,7 @@ def test_a_knip_report_gives_the_findings_of_every_row() -> None:
         {"file": "a.ts", "files": [{"name": "a.ts"}]},
         {"file": "b.ts", "types": [{"name": "T", "line": 1}]}
     ]}"""
-    assert knip(text) == (
+    assert ok(knip(text)) == (
         Finding(
             rule="knip/files",
             message="unused file `a.ts`",
@@ -173,5 +170,4 @@ def test_a_knip_report_gives_the_findings_of_every_row() -> None:
             line=1,
         ),
     )
-    with pytest.raises(InvalidInputError):
-        _ = knip("{}")
+    assert refusal(knip("{}"))

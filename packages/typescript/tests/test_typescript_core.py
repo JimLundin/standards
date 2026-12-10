@@ -1,12 +1,10 @@
 from hashlib import sha256
 from typing import Final
 
-import pytest
 from checks.base.git_index import Entry, Snapshot, project_entries
-from checks.base.schema import InvalidInputError
 from checks.base.values import Finding
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-
+from standards_testkit.helpers import ok
 from standards_typescript.rules.generated import inside, listing_key
 from standards_typescript.rules.node_commands import (
     NPX,
@@ -17,7 +15,8 @@ from standards_typescript.rules.typescript_format import (
     config_flags,
     selected_paths,
 )
-from tests.texts import vitest_report
+
+from tests.texts import refusal, vitest_report
 
 PATHS: Final = FrozenList(("a.ts", "web/b.ts", "api/c.ts", "README.md"))
 OWNERS: Final = FrozenOrderedDict({
@@ -109,18 +108,17 @@ def test_the_generated_key_digests_a_complete_listing_only() -> None:
 
 
 def test_a_missing_vitest_report_has_no_findings() -> None:
-    assert vitest_report(None, "/root") == ()
+    assert ok(vitest_report(None, "/root")) == ()
     report = """{"testResults": [{
         "name": "/root/a.test.ts",
         "status": "failed",
         "assertionResults": [],
         "message": "boom"
     }]}"""
-    assert vitest_report(report, "/root") == (
+    assert ok(vitest_report(report, "/root")) == (
         Finding(rule="vitest", message="boom", path="a.test.ts"),
     )
-    with pytest.raises(InvalidInputError):
-        _ = vitest_report("", "/root")
+    assert refusal(vitest_report("", "/root"))
 
 
 def test_a_failed_test_reports_the_first_line_of_its_first_failure() -> None:
@@ -138,7 +136,7 @@ def test_a_failed_test_reports_the_first_line_of_its_first_failure() -> None:
             {"fullName": "c", "status": "passed"}
         ]
     }]}"""
-    assert vitest_report(report, "/root") == (
+    assert ok(vitest_report(report, "/root")) == (
         Finding(rule="vitest", message="a", path="a.test.ts"),
         Finding(
             rule="vitest", message="b: expected 1", path="a.test.ts", line=7
@@ -153,7 +151,7 @@ def test_a_test_file_failing_without_a_message_says_it_failed() -> None:
         "assertionResults": [],
         "message": " "
     }]}"""
-    assert vitest_report(report, "/root") == (
+    assert ok(vitest_report(report, "/root")) == (
         Finding(
             rule="vitest", message="the test file failed", path="a.test.ts"
         ),

@@ -1,13 +1,19 @@
 from json import dumps
+from re import search
 from typing import Final
 lazy from collections.abc import Mapping
 
-import pytest
-from checks.base.schema import InvalidInputError, Malformed
+from checks.base.schema import Malformed
 from checks.base.values import Outcome, required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import decode_json, entry, excepted, lines, load
-
+from standards_testkit.helpers import (
+    decode_json,
+    entry,
+    excepted,
+    lines,
+    load,
+    ok,
+)
 from standards_typescript.rules import tool_config
 from standards_typescript.rules.tool_config import (
     OXLINT_AUDIT,
@@ -25,17 +31,21 @@ from standards_typescript.rules.tool_config import (
 from standards_typescript.rules.tool_config import (
     OXLINT_CONFIG as OXLINT_CONFIG_PATH,
 )
+
 from tests.texts import (
     layer_maps,
     mutation_exclusions,
     oxlint_read,
+    refusal,
     stryker_config_of,
 )
 
 
 def oxlint(texts: Mapping[str, str], setup: OxlintSetup) -> Outcome:
-    return oxlint_config(
-        setup, read=oxlint_read(texts), exceptions=excepted(texts)
+    return ok(
+        oxlint_config(
+            setup, read=oxlint_read(texts), exceptions=excepted(texts)
+        )
     )
 
 
@@ -156,10 +166,12 @@ def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
         layer_maps=layer_maps({"layers.json": "[]"}),
         skipped=("packages/b/x.ts",),
     )
-    outcome = stryker_config(
-        setup,
-        report=("report", "logs/stryker.json"),
-        exceptions=excepted(texts),
+    outcome = ok(
+        stryker_config(
+            setup,
+            report=("report", "logs/stryker.json"),
+            exceptions=excepted(texts),
+        )
     )
     written = "node_modules/.cache/standards/stryker.config.mjs"
     assert lines(outcome) == (written,)
@@ -200,8 +212,12 @@ STRYKER_PREAMBLE: Final = (
 def test_stryker_audit_keeps_excepted_files() -> None:
     texts = {"exceptions.toml": entry("src/skip.ts", rule="mutation")}
     setup = StrykerSetup(config="stryker.config.mjs", vitest="v.ts", cwd="/w")
-    outcome = stryker_config(
-        setup, report=("audit", "logs/audit.json"), exceptions=excepted(texts)
+    outcome = ok(
+        stryker_config(
+            setup,
+            report=("audit", "logs/audit.json"),
+            exceptions=excepted(texts),
+        )
     )
     written = "node_modules/.cache/standards/stryker.audit.mjs"
     assert outcome.writes == {
@@ -255,39 +271,46 @@ def test_mutation_skips_the_excepted_files_and_the_shell_and_ui() -> None:
     }
     layers = {"layers.json": LAYER_MAP}
     exceptions = excepted(texts)
-    assert mutation_exclusions(exceptions, layers, audit=False) == (
+    assert ok(mutation_exclusions(exceptions, layers, audit=False)) == (
         "!src/skip.ts",
         *OUTER,
     )
-    assert mutation_exclusions(exceptions, {}, audit=False) == ("!src/skip.ts",)
-    assert mutation_exclusions(exceptions, layers, audit=True) == OUTER
-    assert mutation_exclusions(load(None), layers, audit=False) == OUTER
+    assert ok(mutation_exclusions(exceptions, {}, audit=False)) == (
+        "!src/skip.ts",
+    )
+    assert ok(mutation_exclusions(exceptions, layers, audit=True)) == OUTER
+    assert ok(mutation_exclusions(load(None), layers, audit=False)) == OUTER
 
 
 def test_mutation_rejects_an_invalid_layer_map() -> None:
     layers = {
         "layers.json": '[{"layer": "Shell", "folder": ".", "path": "src/main.ts"}]'
     }
-    with pytest.raises(InvalidInputError, match=r"^layers\.json:"):
-        _ = mutation_exclusions(load(None), layers, audit=False)
+    assert refusal(
+        mutation_exclusions(load(None), layers, audit=False)
+    ).startswith("layers.json:")
 
 
 def test_a_stryker_config_rejects_non_string_globs() -> None:
-    with pytest.raises(InvalidInputError, match=r"^stryker\.json: .*mutate"):
-        _ = stryker_config_of(
-            dumps({"mutate": ["src/**", 3]}), path="stryker.json"
-        )
+    assert search(
+        r"^stryker\.json: .*mutate",
+        refusal(
+            stryker_config_of(
+                dumps({"mutate": ["src/**", 3]}), path="stryker.json"
+            )
+        ),
+    )
 
 
 def test_a_missing_stryker_config_reads_as_empty() -> None:
-    assert stryker_config_of(None) == StrykerConfig(
+    assert ok(stryker_config_of(None)) == StrykerConfig(
         fields={}, mutate=FrozenList(), vitest={}
     )
 
 
 def test_a_stryker_config_reads_its_globs_and_vitest() -> None:
     text = dumps({"mutate": ["src/**"], "vitest": {"configFile": "v.ts"}})
-    config = stryker_config_of(text)
+    config = ok(stryker_config_of(text))
     assert config == StrykerConfig(
         fields=decode_json(text, schema=StrykerFields),
         mutate=FrozenList(("src/**",)),
@@ -296,8 +319,9 @@ def test_a_stryker_config_reads_its_globs_and_vitest() -> None:
 
 
 def test_a_malformed_stryker_config_is_named_by_its_default_path() -> None:
-    with pytest.raises(InvalidInputError, match=r"^stryker\.config\.json: "):
-        _ = tool_config.stryker_config_of(Malformed(message="bad"))
+    assert refusal(
+        tool_config.stryker_config_of(Malformed(message="bad"))
+    ).startswith("stryker.config.json: ")
 
 
 def test_a_file_url_escapes_all_but_a_windows_drive() -> None:
@@ -359,8 +383,10 @@ LAYER_RULES_OFF: Final = (
 
 def layer_overrides(*, audit: bool) -> FrozenList[str]:
     read = oxlint_read(UI_TEXTS)
-    outcome = oxlint_config(
-        UI_SETUP, read=read, exceptions=excepted(UI_TEXTS), audit=audit
+    outcome = ok(
+        oxlint_config(
+            UI_SETUP, read=read, exceptions=excepted(UI_TEXTS), audit=audit
+        )
     )
     written = OXLINT_AUDIT_IMPORTS if audit else OXLINT_IMPORTS
     assert lines(outcome) == (

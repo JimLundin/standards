@@ -1,16 +1,15 @@
 from json import dumps
+from re import search
 from typing import Final
-lazy from collections.abc import Mapping
+lazy from collections.abc import Iterable, Mapping
 
 import pytest
-from checks.base.schema import InvalidInputError
+from checks.base.schema import Malformed
 from checks.base.values import Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.drift import Drift, issues, refused
-from standards_testkit.helpers import entry, load
+from standards_testkit.helpers import entry, load, ok
 from standards_testkit.snapshots import Snapshots
-lazy from checks.base.exceptions import Issue
-
 from standards_typescript.rules.drift import (
     oxlint_validate,
     printed,
@@ -22,7 +21,9 @@ from standards_typescript.rules.typescript_config import (
     OxlintConfig,
     OxlintInspection,
 )
-from tests.texts import KINDS
+lazy from checks.base.exceptions import Exceptions, Issue
+
+from tests.texts import KINDS, refusal
 
 snapshot: Final = Snapshots(kinds=KINDS, want=typescript_wanted)
 
@@ -105,9 +106,19 @@ NOT_EXTENDED: Final = Drift(
 )
 
 
+def malformed(found: Iterable[Issue | Malformed]) -> str:
+    return next(item for item in found if isinstance(item, Malformed)).message
+
+
+def validated(
+    inspection: OxlintInspection, *, exceptions: Exceptions
+) -> Outcome:
+    return ok(oxlint_validate(inspection, exceptions=exceptions))
+
+
 def oxlint_drift_of(
     source: str, project: Mapping[str, object], *, extends: bool = True
-) -> FrozenList[Issue]:
+) -> FrozenList[Issue | Malformed]:
     files = {OXLINT: source, "vitest.config.ts": KEPT_RUNS}
     resolved = {
         OXLINT: dumps({**project}),
@@ -255,7 +266,7 @@ def test_an_oxlint_config_that_weakens_every_check() -> None:
 
 def resolved_drift(
     standard: Mapping[str, object], project: Mapping[str, object]
-) -> FrozenList[Issue]:
+) -> FrozenList[Issue | Malformed]:
     files = {OXLINT: EXTENDING, "vitest.config.ts": KEPT_RUNS}
     resolved = {
         OXLINT: dumps({**project}),
@@ -526,14 +537,10 @@ def test_oxlint_rejects_an_unknown_severity_naming_its_setting(
     path = (
         OXLINT if stage == "project" else f"packages/typescript/config/{OXLINT}"
     )
-    with pytest.raises(ValueError, match=f"^{path}: {setting}"):
-        _ = FrozenList(
-            typescript_drift(
-                snapshot(
-                    {OXLINT: EXTENDING}, TYPESCRIPT_STANDARDS, (), resolved
-                )
-            )
-        )
+    found = typescript_drift(
+        snapshot({OXLINT: EXTENDING}, TYPESCRIPT_STANDARDS, (), resolved)
+    )
+    assert search(f"^{path}: {setting}", malformed(found))
 
 
 def test_a_pnpm_workspace_is_refused() -> None:
@@ -556,11 +563,10 @@ def test_a_strict_flag_that_is_no_boolean_is_refused() -> None:
         })
     }
     project = {"tsconfig.json": dumps({"compilerOptions": {"strict": 1}})}
-    with pytest.raises(
-        InvalidInputError,
-        match=r"^tsconfig.json: compilerOptions.strict must be a boolean$",
-    ):
-        _ = FrozenList(typescript_drift(snapshot(project, standards)))
+    assert (
+        malformed(typescript_drift(snapshot(project, standards)))
+        == "tsconfig.json: compilerOptions.strict must be a boolean"
+    )
 
 
 def test_an_oxlint_config_without_a_resolved_standard_is_held_to_none() -> None:
@@ -582,12 +588,10 @@ def test_a_resolved_oxlint_config_with_an_unknown_severity_is_named(
     resolved = {OXLINT: "{}", f"packages/typescript/config/{OXLINT}": "{}"} | {
         side: dumps({"rules": {"no-console": "loud"}})
     }
-    with pytest.raises(InvalidInputError, match=f"^{side}: rules.no-console"):
-        _ = FrozenList(
-            typescript_drift(
-                snapshot(files, TYPESCRIPT_STANDARDS, (), resolved)
-            )
-        )
+    found = typescript_drift(
+        snapshot(files, TYPESCRIPT_STANDARDS, (), resolved)
+    )
+    assert malformed(found).startswith(f"{side}: rules.no-console")
 
 
 EXTENDS: Final = (
@@ -596,7 +600,7 @@ EXTENDS: Final = (
 
 
 def test_oxlint_validate_fails_a_config_that_extends_no_standard() -> None:
-    outcome = oxlint_validate(
+    outcome = validated(
         OxlintInspection(extends_standard=False), exceptions=load(None)
     )
     assert outcome.status == 1
@@ -608,13 +612,11 @@ def test_oxlint_validate_passes_an_excepted_or_extending_config() -> None:
     excepted = load(entry("oxlint.config.ts", rule="drift:extends"))
     clean = Outcome(lines=FrozenList(), status=0)
     assert (
-        oxlint_validate(
-            OxlintInspection(extends_standard=False), exceptions=excepted
-        )
+        validated(OxlintInspection(extends_standard=False), exceptions=excepted)
         == clean
     )
     assert (
-        oxlint_validate(
+        validated(
             OxlintInspection(extends_standard=True), exceptions=load(None)
         )
         == clean
@@ -626,11 +628,11 @@ def test_oxlint_validate_names_the_standard_config_holding_a_bad_severity() -> (
 ):
     bad = OxlintConfig(categories=FrozenOrderedDict({"style": "loud"}))
     inspection = OxlintInspection(extends_standard=True, standard=(bad,))
-    with pytest.raises(
-        InvalidInputError,
-        match=r"^packages/typescript/config/oxlint\.config\.ts: categories\.style",
-    ):
-        _ = oxlint_validate(inspection, exceptions=load(None))
+    assert refusal(
+        oxlint_validate(inspection, exceptions=load(None))
+    ).startswith(
+        "packages/typescript/config/oxlint.config.ts: categories.style"
+    )
 
 
 def test_oxlint_validate_holds_only_to_an_exception_for_its_rule_and_file() -> (
@@ -641,5 +643,5 @@ def test_oxlint_validate_holds_only_to_an_exception_for_its_rule_and_file() -> (
         entry("oxlint.config.ts", rule="drift:other"),
         entry("other.config.ts", rule="drift:extends"),
     ):
-        outcome = oxlint_validate(unextended, exceptions=load(exceptions))
+        outcome = validated(unextended, exceptions=load(exceptions))
         assert outcome.status == 1

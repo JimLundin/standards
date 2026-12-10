@@ -6,6 +6,7 @@ lazy from collections.abc import Sequence
 from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.values import Finding, Outcome, normalized
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err, Ok, Result
 
 COMPILED: Final = regex(
     r"(?:(?P<path>.+)\((?P<line>\d+),\d+\): )?error (?P<rule>TS\d+): (?P<message>.*)"
@@ -129,12 +130,19 @@ def oxlint_line(diagnostic: OxlintDiagnostic) -> str:
     )
 
 
-def oxlint(report: OxlintReport | Malformed, *, status: int) -> Outcome:
-    diagnostics = valid(report).get("diagnostics")
-    return Outcome(
-        lines=FrozenList(oxlint_line(item) for item in diagnostics),
-        status=status,
-        findings=FrozenList(oxlint_finding(item) for item in diagnostics),
+def oxlint(
+    report: OxlintReport | Malformed, *, status: int
+) -> Result[Outcome, Malformed]:
+    checked = valid(report)
+    if isinstance(checked, Err):
+        return checked
+    diagnostics = checked.value.get("diagnostics")
+    return Ok(
+        value=Outcome(
+            lines=FrozenList(oxlint_line(item) for item in diagnostics),
+            status=status,
+            findings=FrozenList(oxlint_finding(item) for item in diagnostics),
+        )
     )
 
 
@@ -172,6 +180,15 @@ def knip_findings(row: KnipRow) -> FrozenList[Finding]:
     )
 
 
-def knip(report: KnipJson | Malformed) -> FrozenList[Finding]:
-    rows = valid(report).get("issues")
-    return FrozenList(finding for row in rows for finding in knip_findings(row))
+def knip(
+    report: KnipJson | Malformed,
+) -> Result[FrozenList[Finding], Malformed]:
+    checked = valid(report)
+    if isinstance(checked, Err):
+        return checked
+    rows = checked.value.get("issues")
+    return Ok(
+        value=FrozenList(
+            finding for row in rows for finding in knip_findings(row)
+        )
+    )

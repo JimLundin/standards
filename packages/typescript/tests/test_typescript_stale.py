@@ -4,12 +4,11 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.mutation import Tally
-from checks.base.schema import InvalidInputError, JsonValue
+from checks.base.schema import JsonValue, Malformed
 from checks.base.values import Finding, Outcome, required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import entry, excepted, load
-lazy from checks.base.package_json import Manifests
-
+from standards_runtime.results import Result
+from standards_testkit.helpers import entry, excepted, load, ok
 from standards_typescript.rules import (
     typescript_layers,
     typescript_mutation,
@@ -21,8 +20,11 @@ from standards_typescript.rules.typescript_mutation import (
     MutationReport,
     MutationRun,
 )
-from tests.texts import audit, lint_audit, mutation_run, stale_knip
+lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.package_json import Manifests
 lazy from standards_typescript.rules.typescript_stale import LintAudit
+
+from tests.texts import audit, lint_audit, mutation_run, refusal, stale_knip
 
 PATH: Final = "src/a.ts"
 GLOB: Final = "src/*.ts"
@@ -43,11 +45,17 @@ def audited(texts: Mapping[str, str], *, imports: bool) -> LintAudit:
     )
 
 
+def lint_result(
+    texts: Mapping[str, str], *files: str, imports: bool = False
+) -> Result[Outcome, Malformed]:
+    audit = audited(texts, imports=imports)
+    return typescript_stale.lint(audit, files=files, exceptions=excepted(texts))
+
+
 def linted(
     texts: Mapping[str, str], *files: str, imports: bool = False
 ) -> Outcome:
-    audit = audited(texts, imports=imports)
-    return typescript_stale.lint(audit, files=files, exceptions=excepted(texts))
+    return ok(lint_result(texts, *files, imports=imports))
 
 
 def mutated(texts: Mapping[str, str], cwd: str = "") -> Outcome:
@@ -57,7 +65,11 @@ def mutated(texts: Mapping[str, str], cwd: str = "") -> Outcome:
         cwd,
         FrozenList((PATH,)),
     )
-    return typescript_mutation.mutation(ran, exceptions=excepted(texts))
+    return ok(typescript_mutation.mutation(ran, exceptions=excepted(texts)))
+
+
+def stale_unused(reports: Sequence[str], exceptions: Exceptions) -> Outcome:
+    return ok(stale_knip(reports, exceptions))
 
 
 def oxlint_report(*diagnostics: Mapping[str, str]) -> str:
@@ -108,15 +120,15 @@ def test_lint_audit_does_not_use_ignored_or_unparsed_files_as_evidence() -> (
 
 
 def test_an_incomplete_lint_report_fails_without_reporting_staleness() -> None:
-    with pytest.raises(InvalidInputError):
-        _ = linted(
-            {
-                EXCEPTIONS: entry(PATH, rule="lint/eslint/no-debugger"),
-                MAIN_FILES: PATH,
-                MAIN: "{}",
-            },
-            PATH,
-        )
+    found = lint_result(
+        {
+            EXCEPTIONS: entry(PATH, rule="lint/eslint/no-debugger"),
+            MAIN_FILES: PATH,
+            MAIN: "{}",
+        },
+        PATH,
+    )
+    assert refusal(found)
 
 
 def test_knip_uses_findings_from_both_modes_for_a_broad_exception() -> None:
@@ -128,8 +140,8 @@ def test_knip_uses_findings_from_both_modes_for_a_broad_exception() -> None:
         }),
     }
     reports = (required(texts, key=MAIN), required(texts, key=IMPORTS))
-    assert stale_knip(reports, excepted(texts)).status == 0
-    stale = stale_knip(
+    assert stale_unused(reports, excepted(texts)).status == 0
+    stale = stale_unused(
         (required(texts, key=MAIN), required(texts, key=MAIN)), excepted(texts)
     )
     assert stale.status == 1
@@ -138,7 +150,7 @@ def test_knip_uses_findings_from_both_modes_for_a_broad_exception() -> None:
         "exceptions.toml (src/a.ts, unused): matches no finding; fix: remove the entry",
         "Found 2 issues",
     )
-    assert stale_knip(reports, load("")).status == 0
+    assert stale_unused(reports, load("")).status == 0
 
 
 def test_a_file_below_the_score_keeps_a_mutation_exception_live() -> None:
@@ -248,14 +260,14 @@ def test_knip_counts_only_an_issue_listing_something_besides_owners() -> None:
     ))
     for issue in issues:
         report = dumps({"issues": [issue]})
-        assert stale_knip((report,), excepted(texts)).lines == (
+        assert stale_unused((report,), excepted(texts)).lines == (
             stale_lint(PATH, "unused"),
             "Found 1 issues",
         )
     live = dumps({
         "issues": [{"file": f"./{PATH}", "owners": [], "types": ["T"]}]
     })
-    assert stale_knip((live,), excepted(texts)).status == 0
+    assert stale_unused((live,), excepted(texts)).status == 0
 
 
 def restricted(module: str, code: str = "eslint(no-restricted-imports)") -> str:
@@ -355,8 +367,8 @@ def test_only_unmutated_core_files_leave_mutation_exceptions_unjudged() -> None:
     texts = {
         EXCEPTIONS: entry(core, rule="mutation") + entry(shell, rule="mutation")
     }
-    assert typescript_mutation.mutation(
-        ran, exceptions=excepted(texts)
+    assert ok(
+        typescript_mutation.mutation(ran, exceptions=excepted(texts))
     ).lines == (stale_lint(shell, "mutation"), "Found 1 issues")
 
 
@@ -451,8 +463,10 @@ def test_a_test_or_script_reaches_the_scripts_its_static_imports_resolve_to() ->
     None
 ):
     tests = FrozenList(path for path in SCRIPTS if "test" in path)
-    found = typescript_reach.reached(
-        SCRIPTS, manifests=MANIFESTS, sources=SOURCES, tests=tests
+    found = ok(
+        typescript_reach.reached(
+            SCRIPTS, manifests=MANIFESTS, sources=SOURCES, tests=tests
+        )
     )
     assert found == {
         "test/helper.ts": ("src/b.ts",),

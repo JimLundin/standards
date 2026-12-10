@@ -1,7 +1,7 @@
 from json import dumps
 from pathlib import PurePosixPath
 from typing import Literal, NotRequired, TypedDict, final
-lazy from collections.abc import Iterator, Mapping, Sequence
+lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.values import Outcome, absolute, listing, normalized
@@ -11,6 +11,7 @@ from standards_runtime.collections import (
     OrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 
 
 class CompilerOptions(TypedDict, extra_items=JsonValue):
@@ -144,12 +145,16 @@ def overrides_for_root(
     }
 
 
-def declared_roots(given: Overlay) -> FrozenList[str]:
+def declared_roots(given: Overlay) -> Result[FrozenList[str], Malformed]:
     config = valid(given.resolved)
+    if isinstance(config, Err):
+        return config
     directory = PurePosixPath(normalized(given.merged_path)).parent.as_posix()
-    return FrozenList(
-        normalized(absolute(file, cwd=directory))
-        for file in config.get("files", ())
+    return Ok(
+        value=FrozenList(
+            normalized(absolute(file, cwd=directory))
+            for file in config.value.get("files", ())
+        )
     )
 
 
@@ -159,37 +164,48 @@ def scoped_payloads(
     config: MergedConfig,
     project_config: str,
     given: Overlay,
-) -> Iterator[HeadlessPayload]:
+) -> Result[FrozenList[HeadlessPayload], Malformed]:
     root_files = FrozenOrderedSet(
         normalized(file) for file in given.included.splitlines()
     )
     root, other = partition(payload, root_files=root_files, cwd=given.cwd)
-    if root:
-        files = declared_roots(given)
-        yield {
-            **payload,
-            "configs": root,
-            "source_overrides": {
-                **(payload.get("source_overrides") or {}),
-                **overrides_for_root(
-                    config,
-                    project_config=project_config,
-                    program=root,
-                    configured_files=files,
-                ),
-            },
-        }
-    if other:
-        yield {**payload, "configs": other}
+    others = FrozenList[HeadlessPayload](
+        ({**payload, "configs": other},) if other else ()
+    )
+    if not root:
+        return Ok(value=others)
+    files = declared_roots(given)
+    if isinstance(files, Err):
+        return files
+    scoped: HeadlessPayload = {
+        **payload,
+        "configs": root,
+        "source_overrides": {
+            **(payload.get("source_overrides") or {}),
+            **overrides_for_root(
+                config,
+                project_config=project_config,
+                program=root,
+                configured_files=files.value,
+            ),
+        },
+    }
+    return Ok(value=FrozenList((scoped, *others)))
 
 
 def overlay(
     given: Overlay, *, headless: HeadlessPayload | Malformed
-) -> Outcome:
-    config = valid(given.merged)
+) -> Result[Outcome, Malformed]:
+    merged = valid(given.merged)
+    if isinstance(merged, Err):
+        return merged
+    config = merged.value
     extended_config, standard_config = config.get("extends")
     project_config = normalized(extended_config)
-    payload = valid(headless)
+    checked = valid(headless)
+    if isinstance(checked, Err):
+        return checked
+    payload = checked.value
 
     original_in_project_directory = (
         project_config.removesuffix(".json") + ".standards-original.json"
@@ -204,14 +220,12 @@ def overlay(
         original_in_project_directory: given.original,
     }
     updated: HeadlessPayload = {**payload, "source_overrides": overrides}
-    return listing(
-        FrozenList(
-            dumps(part)
-            for part in scoped_payloads(
-                updated,
-                config=merged_config,
-                project_config=project_config,
-                given=given,
-            )
-        )
+    parts = scoped_payloads(
+        updated,
+        config=merged_config,
+        project_config=project_config,
+        given=given,
     )
+    if isinstance(parts, Err):
+        return parts
+    return Ok(value=listing(FrozenList(map(dumps, parts.value))))

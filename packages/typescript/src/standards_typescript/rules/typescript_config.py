@@ -1,16 +1,11 @@
 from dataclasses import field
 from typing import Final, Literal, final
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Iterable, Iterator, Mapping, Sequence
 
-from checks.base.schema import (
-    InvalidInputError,
-    JsonValue,
-    Malformed,
-    Schema,
-    valid,
-)
+from checks.base.schema import JsonValue, Malformed, Schema, valid
 from standards_runtime.collections import FrozenOrderedDict
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 
 type RuleSetting = JsonValue
 type Severity = Literal["off", "allow", "warn", "error", "deny"]
@@ -75,10 +70,14 @@ def rule_severity(value: RuleSetting) -> Severity | None:
     return severity(setting)
 
 
-def checked_severities(config: OxlintConfig, *, path: str) -> None:
-    for name, value in config.categories.items():
-        if severity(value) is None:
-            reject_severity(path, setting=f"categories.{name}", value=value)
+def unknown_severities(
+    config: OxlintConfig, *, path: str
+) -> Iterator[Malformed]:
+    yield from (
+        unknown_severity(path, setting=f"categories.{name}", value=value)
+        for name, value in config.categories.items()
+        if severity(value) is None
+    )
     rule_groups = (
         ("rules", config.rules),
         *(
@@ -86,15 +85,32 @@ def checked_severities(config: OxlintConfig, *, path: str) -> None:
             for index, override in enumerate(config.overrides)
         ),
     )
-    for group, rules in rule_groups:
-        for rule, setting in rules.items():
-            if rule_severity(setting) is None:
-                reject_severity(path, setting=f"{group}.{rule}", value=setting)
+    yield from (
+        unknown_severity(path, setting=f"{group}.{rule}", value=setting)
+        for group, rules in rule_groups
+        for rule, setting in rules.items()
+        if rule_severity(setting) is None
+    )
 
 
-def reject_severity(path: str, *, setting: str, value: JsonValue) -> None:
-    message = f"{path}: {setting} has unknown Oxlint severity in {value!r}"
-    raise InvalidInputError(message)
+def unknown_severity(path: str, *, setting: str, value: JsonValue) -> Malformed:
+    return Malformed(
+        message=f"{path}: {setting} has unknown Oxlint severity in {value!r}"
+    )
+
+
+def checked_severities[T](
+    config: T, *, checked: Iterable[tuple[OxlintConfig, str]]
+) -> Result[T, Malformed]:
+    unknown = next(
+        (
+            found
+            for each, path in checked
+            for found in unknown_severities(each, path=path)
+        ),
+        None,
+    )
+    return Err(error=unknown) if unknown is not None else Ok(value=config)
 
 
 OXLINT_INSPECTION: Final[Schema[OxlintInspection]] = Schema(
@@ -105,21 +121,26 @@ OXLINT_SETTINGS: Final[Schema[OxlintConfig]] = Schema(name="OxlintConfig")
 
 def oxlint_inspection_of(
     document: OxlintInspection | Malformed, *, path: str, standard_path: str
-) -> OxlintInspection:
+) -> Result[OxlintInspection, Malformed]:
     inspected = valid(document)
-    for config in inspected.standard:
-        checked_severities(config, path=standard_path)
-    for project in inspected.project:
-        checked_severities(project, path=path)
-    return inspected
+    if isinstance(inspected, Err):
+        return inspected
+    return checked_severities(
+        inspected.value,
+        checked=(
+            *((config, standard_path) for config in inspected.value.standard),
+            *((config, path) for config in inspected.value.project),
+        ),
+    )
 
 
 def oxlint_config_of(
     document: OxlintConfig | Malformed, *, path: str
-) -> OxlintConfig:
+) -> Result[OxlintConfig, Malformed]:
     config = valid(document)
-    checked_severities(config, path=path)
-    return config
+    if isinstance(config, Err):
+        return config
+    return checked_severities(config.value, checked=((config.value, path),))
 
 
 @final
