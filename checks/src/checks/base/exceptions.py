@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from itertools import starmap
 from re import compile as regex
-from typing import Final, NotRequired, TypedDict, final
+from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
