@@ -1,8 +1,60 @@
 id: structural-inheritance
 language: python
 severity: error
-message: a class inherits behaviour or state from a base that isn't a protocol, a record shape, an enum or an exception
-note: "hold the other object in a field and call it, or name the shared shape as a `Protocol` the class satisfies"
+message: a class inherits behaviour or state from a base that isn't a protocol, a record shape, an enum, an exception or a framework's hooks
+note: "hold the other object in a field and call it, or name the shared shape as a `Protocol` the class satisfies; to fill a framework's hooks, make the class `@final` and give it only `@override` methods, with no `__init__` and no state"
+utils:
+  final-decorator:
+    kind: decorator
+    has:
+      any: [{ kind: identifier }, { kind: attribute }]
+      regex: "^(typing[.])?final$"
+  override-method:
+    kind: decorated_definition
+    all:
+      - has:
+          kind: decorator
+          has:
+            any: [{ kind: identifier }, { kind: attribute }]
+            regex: "^(typing[.])?override$"
+      - has:
+          field: definition
+          kind: function_definition
+          not: { has: { field: name, regex: "^__init__$" } }
+  attribute-write:
+    any:
+      - kind: assignment
+      - kind: augmented_assignment
+    has:
+      field: left
+      any:
+        - kind: attribute
+        - has: { kind: attribute, stopBy: end }
+  value-base:
+    regex: "(^|[.])(object|type|bool|int|float|complex|str|bytes|bytearray|memoryview|list|tuple|dict|set|frozenset|range|slice|deque|defaultdict|OrderedDict|Counter|ChainMap|UserDict|UserList|UserString|SimpleNamespace|MappingProxyType|FrozenList|FrozenOrderedDict|FrozenOrderedSet|FrozenDict|FrozenSet)$"
+  framework-base:
+    any: [{ kind: identifier }, { kind: attribute }]
+    pattern: $BASE
+    not:
+      any:
+        - matches: value-base
+        - inside:
+            kind: module
+            stopBy: end
+            has:
+              kind: class_definition
+              stopBy: end
+              has: { field: name, pattern: $BASE }
+  hook-class:
+    kind: class_definition
+    inside:
+      kind: decorated_definition
+      has: { matches: final-decorator }
+    has:
+      field: body
+      all:
+        - not: { has: { not: { any: [{ matches: override-method }, { kind: comment }] } } }
+        - not: { has: { matches: attribute-write, stopBy: end } }
 rule:
   kind: argument_list
   inside: { kind: class_definition, field: superclasses }
@@ -13,3 +65,8 @@ rule:
         - kind: keyword_argument
         - kind: comment
         - matches: structural-base
+  not:
+    all:
+      - has: { nthChild: 1, matches: framework-base }
+      - not: { has: { nthChild: 2 } }
+      - inside: { field: superclasses, matches: hook-class }
