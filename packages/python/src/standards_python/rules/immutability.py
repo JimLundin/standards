@@ -37,7 +37,7 @@ lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 
 from standards_python.rules.data_index import subscriptions
-from standards_python.rules.python_source import (
+from standards_python.rules.source import (
     Finding,
     Rule,
     completed,

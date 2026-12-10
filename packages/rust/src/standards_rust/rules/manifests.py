@@ -21,7 +21,7 @@ from standards_rust.rules.cargo import (
     StandardsMetadata,
     TargetPayload,
 )
-from standards_rust.rules.rust_config import (
+from standards_rust.rules.config import (
     CargoDependencies,
     CargoManifest,
     CargoMetadataTable,

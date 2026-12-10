@@ -14,30 +14,30 @@ lazy from checks.rules.repository.policy import Policy
 
 from standards_typescript.gates import typescript
 from standards_typescript.rules import (
+    layering,
+    mutation,
     reports,
+    staleness,
     tool_config,
     tool_output,
-    typescript_layers,
-    typescript_mutation,
-    typescript_stale,
 )
 from standards_typescript.rules.knip import KnipSetup, run, wanted
+from standards_typescript.rules.layering import Mapped
+from standards_typescript.rules.mutation import MutationRun
 from standards_typescript.rules.reports import VitestReport
-from standards_typescript.rules.tool_config import (
-    OxlintRead,
-    StrykerConfig,
-    StrykerFields,
-)
-from standards_typescript.rules.tool_output import KnipJson, OxlintReport
-from standards_typescript.rules.typescript_layers import Mapped
-from standards_typescript.rules.typescript_mutation import MutationRun
-from standards_typescript.rules.typescript_stale import (
+from standards_typescript.rules.staleness import (
     Audit,
     KnipReport,
     LintAudit,
     LintReport,
     LintRule,
 )
+from standards_typescript.rules.tool_config import (
+    OxlintRead,
+    StrykerConfig,
+    StrykerFields,
+)
+from standards_typescript.rules.tool_output import KnipJson, OxlintReport
 
 KINDS: Final = typescript.KINDS
 known: Final = typescript.known
@@ -108,7 +108,7 @@ def vitest_report(
 def layers_of(
     files: Sequence[str], texts: Mapping[str, str], *, ui: bool = False
 ) -> Result[Outcome, Malformed]:
-    return typescript_layers.run(files, manifests=manifests(texts), ui=ui)
+    return layering.run(files, manifests=manifests(texts), ui=ui)
 
 
 def knip_run(
@@ -140,7 +140,7 @@ def mutation_run(
     report: str, scope: str, cwd: str, files: Sequence[str]
 ) -> MutationRun:
     return MutationRun(
-        report=decode_json(report, schema=typescript_mutation.MutationReport),
+        report=decode_json(report, schema=mutation.MutationReport),
         scope=decode_json(scope, schema=list[str]),
         cwd=cwd,
         files=FrozenList(files),
@@ -150,7 +150,7 @@ def mutation_run(
 def stale_knip(
     reports: Sequence[str], exceptions: Exceptions
 ) -> Result[Outcome, Malformed]:
-    return typescript_stale.knip(
+    return staleness.knip(
         FrozenList(
             decode_json(report, schema=KnipReport) for report in reports
         ),

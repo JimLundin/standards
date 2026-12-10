@@ -55,10 +55,10 @@ lazy from checks.runtime.schemas import Kinds
 import standards_rust.rules.cargo
 from standards_rust.gates.manifests import described
 from standards_rust.rules import (
+    api,
     cargo_commands,
-    rust_api,
-    rust_core,
-    rust_layers,
+    core_crates,
+    layering,
     scip,
     unused_public,
 )
@@ -98,25 +98,7 @@ from standards_rust.rules.clippy import (
     clippy_config,
     rendered,
 )
-from standards_rust.rules.drift import (
-    CLIPPY_STANDARD,
-    CONFIG,
-    RUST,
-    rust_drift,
-    rust_sources,
-    rust_wanted,
-)
-from standards_rust.rules.inputs import ProjectFiles, workspace_files
-from standards_rust.rules.policy import suppressions
-from standards_rust.rules.public_items import (
-    PUBLIC_DOCUMENT,
-    PublicDocument,
-    PublicItem,
-    UnreadDocument,
-    public_wanted,
-    read_public,
-)
-from standards_rust.rules.rust_config import (
+from standards_rust.rules.config import (
     CARGO_CONFIG,
     CARGO_MANIFEST,
     MUTANTS_CONFIG,
@@ -128,7 +110,15 @@ from standards_rust.rules.rust_config import (
     NextestConfig,
     nextest_config,
 )
-from standards_rust.rules.rust_test_evidence import (
+from standards_rust.rules.drift import (
+    CLIPPY_STANDARD,
+    CONFIG,
+    RUST,
+    rust_drift,
+    rust_sources,
+    rust_wanted,
+)
+from standards_rust.rules.evidence import (
     Mutant,
     MutantsRun,
     MutationReport,
@@ -137,6 +127,16 @@ from standards_rust.rules.rust_test_evidence import (
     flaky_run,
     mutation_run,
     nextest_run,
+)
+from standards_rust.rules.inputs import ProjectFiles, workspace_files
+from standards_rust.rules.policy import suppressions
+from standards_rust.rules.public_items import (
+    PUBLIC_DOCUMENT,
+    PublicDocument,
+    PublicItem,
+    UnreadDocument,
+    public_wanted,
+    read_public,
 )
 from standards_rust.rules.rustdoc import (
     BOUND_PAYLOAD,
@@ -160,7 +160,7 @@ from standards_rust.rules.verdicts import (
     nextest_verdict,
 )
 lazy from standards_rust.rules.cargo import CargoMetadata
-lazy from standards_rust.rules.rust_layers import Layers
+lazy from standards_rust.rules.layering import Layers
 
 KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(ARTIFACT, kind=Artifact),
@@ -334,7 +334,7 @@ def metadata_of(context: Context) -> Result[CargoMetadata, Malformed]:
 
 
 def layers(context: Context) -> Layers:
-    return rust_layers.layered(
+    return layering.layered(
         described(context.project, environment=context.environment)
     )
 
@@ -672,15 +672,17 @@ def core_outcome(
     if isinstance(metadata, Err):
         return metadata
     diagnostics = read(root, path=messages.as_posix())
-    ran = rust_core.CoreRun(
+    ran = core_crates.CoreRun(
         metadata=metadata.value,
         diagnostics=diagnostics,
         completed=completed,
         records=cargo_known(diagnostics),
     )
-    libraries = rust_core.libraries(metadata.value)
-    sources = texts(root, paths=rust_core.sources_of(libraries, files=tracked))
-    return rust_core.run(
+    libraries = core_crates.libraries(metadata.value)
+    sources = texts(
+        root, paths=core_crates.sources_of(libraries, files=tracked)
+    )
+    return core_crates.run(
         ran,
         found=libraries,
         files=tracked,
@@ -696,13 +698,13 @@ def api_of(
     metadata = metadata_of(context)
     if isinstance(metadata, Err):
         return metadata
-    documents = rust_api.documents(metadata.value, packages=built)
+    documents = api.documents(metadata.value, packages=built)
     found = texts(root, paths=documents)
     sources = FrozenList(found.get(document) for document in documents)
-    return rust_api.run(
+    return api.run(
         sources,
         exceptions=exceptions_at(root),
-        records=staged(partial(rust_api.wanted, sources)),
+        records=staged(partial(api.wanted, sources)),
         completed=completed,
     )
 
@@ -1229,7 +1231,7 @@ def public_of(
 ) -> Result[Outcome, Malformed]:
     root = context.project
     documents = FrozenOrderedDict(
-        (name, next(iter(rust_api.documents(metadata, packages=(name,))), None))
+        (name, next(iter(api.documents(metadata, packages=(name,))), None))
         for name in built
     )
     found = texts(
@@ -1323,8 +1325,8 @@ def core_scan(context: Context, *, files: Sequence[str]) -> Scan | Verdict:
         return undecoded(context, check="rules", error=metadata.error)
     return Scan(
         config=Path(context.standards, RULES_CORE_CONFIG).as_posix(),
-        files=rust_core.core_files(
-            rust_core.libraries(metadata.value), files=files
+        files=core_crates.core_files(
+            core_crates.libraries(metadata.value), files=files
         ),
         names_items=False,
     )

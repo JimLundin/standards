@@ -1,5 +1,5 @@
+.venv*/
 __pycache__/
-.venv/
 .hypothesis/
-.coverage
 mutants/
+.coverage

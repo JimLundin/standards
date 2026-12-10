@@ -20,7 +20,7 @@ from standards_runtime.collections import (
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
 
-from standards_python.rules.python_source import stale_entries, stale_finding
+from standards_python.rules.source import stale_entries, stale_finding
 
 KILLED: Final = "killed"
 

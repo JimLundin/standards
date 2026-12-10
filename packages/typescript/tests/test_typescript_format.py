@@ -11,7 +11,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok, Result
 from standards_testkit.helpers import manifests
 
-from standards_typescript.rules.typescript_format import (
+from standards_typescript.rules.format_scopes import (
     member_manifests,
     owner,
     pattern_supported,

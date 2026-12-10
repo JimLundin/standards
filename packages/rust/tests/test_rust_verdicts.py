@@ -11,7 +11,7 @@ from checks.base.values import (
 )
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
-from standards_rust.rules.rust_layers import Layers
+from standards_rust.rules.layering import Layers
 from standards_rust.rules.verdicts import (
     LIBRARY_CHECKS,
     NO_LIBRARIES,

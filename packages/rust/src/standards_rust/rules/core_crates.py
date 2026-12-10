@@ -18,6 +18,7 @@ from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records
 
+from standards_rust.rules.api import Finding
 from standards_rust.rules.cargo import (
     CargoMetadata,
     CompilerMessage,
@@ -30,7 +31,6 @@ from standards_rust.rules.cargo import (
 )
 from standards_rust.rules.catalog import BOX
 from standards_rust.rules.clippy import KEEP_PLAIN, POINTERS
-from standards_rust.rules.rust_api import Finding
 
 NO_POINTER: Final = (
     f"{KEEP_PLAIN}, or, if it can't apply, a `box` exception with its reason"

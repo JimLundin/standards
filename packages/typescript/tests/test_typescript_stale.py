@@ -13,19 +13,11 @@ from standards_testkit.helpers import entry, excepted, load, ok
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.package_json import Manifests
 
-from standards_typescript.rules import (
-    typescript_layers,
-    typescript_mutation,
-    typescript_reach,
-    typescript_stale,
-)
-from standards_typescript.rules.typescript_layers import Layer, Mapped
-from standards_typescript.rules.typescript_mutation import (
-    MutationReport,
-    MutationRun,
-)
+from standards_typescript.rules import layering, mutation, reach, staleness
+from standards_typescript.rules.layering import Layer, Mapped
+from standards_typescript.rules.mutation import MutationReport, MutationRun
 from tests.texts import audit, lint_audit, mutation_run, refusal, stale_knip
-lazy from standards_typescript.rules.typescript_stale import LintAudit
+lazy from standards_typescript.rules.staleness import LintAudit
 
 PATH: Final = "src/a.ts"
 GLOB: Final = "src/*.ts"
@@ -50,7 +42,7 @@ def lint_result(
     texts: Mapping[str, str], *files: str, imports: bool = False
 ) -> Result[Outcome, Malformed]:
     audit = audited(texts, imports=imports)
-    return typescript_stale.lint(audit, files=files, exceptions=excepted(texts))
+    return staleness.lint(audit, files=files, exceptions=excepted(texts))
 
 
 def linted(
@@ -63,7 +55,7 @@ def mutated(texts: Mapping[str, str], cwd: str = "") -> Outcome:
     ran = mutation_run(
         texts.get(MAIN, ""), texts.get(MAIN_FILES, ""), cwd, FrozenList((PATH,))
     )
-    return ok(typescript_mutation.mutation(ran, exceptions=excepted(texts)))
+    return ok(mutation.mutation(ran, exceptions=excepted(texts)))
 
 
 def stale_unused(reports: Sequence[str], exceptions: Exceptions) -> Outcome:
@@ -334,7 +326,7 @@ def restricted(module: str, code: str = "eslint(no-restricted-imports)") -> str:
             "filename": PATH,
             "code": code,
             "message": f"'{module}' import is restricted from being used.",
-            "help": typescript_layers.CORE,
+            "help": layering.CORE,
         })
     )
 
@@ -444,9 +436,10 @@ def test_only_unmutated_core_files_leave_mutation_exceptions_unjudged() -> None:
     texts = FrozenOrderedDict({
         EXCEPTIONS: entry(core, rule="mutation") + entry(shell, rule="mutation")
     })
-    assert ok(
-        typescript_mutation.mutation(ran, exceptions=excepted(texts))
-    ).lines == (stale_lint(shell, "mutation"), "Found 1 issues")
+    assert ok(mutation.mutation(ran, exceptions=excepted(texts))).lines == (
+        stale_lint(shell, "mutation"),
+        "Found 1 issues",
+    )
 
 
 def test_a_pending_mutant_leaves_its_file_unjudged() -> None:
@@ -491,16 +484,11 @@ def test_a_selected_script_passes_mutation_when_it_reaches_the_score(
     )
     selected = ("src/x.ts", "src/y.ts")
     assert (
-        typescript_mutation.credited(
-            scores, findings=findings, selected=selected
-        )
+        mutation.credited(scores, findings=findings, selected=selected)
         == passed
     )
     assert (
-        typescript_mutation.credited(
-            EMPTY_MAPPING, findings=(), selected=selected
-        )
-        == ()
+        mutation.credited(EMPTY_MAPPING, findings=(), selected=selected) == ()
     )
 
 
@@ -509,21 +497,19 @@ def test_a_script_scores_its_counted_mutants() -> None:
         rule="stryker/Survived", message="x", path="src/x.ts", line=1
     )
     scores = FrozenOrderedDict({"src/x.ts": Tally(killed=4, survived=1)})
-    outcome = typescript_mutation.scored(
-        scores, survivors=(survivor,), status=0
-    )
+    outcome = mutation.scored(scores, survivors=(survivor,), status=0)
     assert outcome == Outcome(
         lines=FrozenList((
             "src/x.ts: kill score 80% (4 of 5 counted mutants killed) passes",
         )),
         findings=FrozenList((survivor,)),
     )
-    assert typescript_mutation.scored(
+    assert mutation.scored(
         FrozenOrderedDict({"src/x.ts": Tally(killed=3, survived=1)}),
         survivors=(),
         status=0,
     ).status
-    assert typescript_mutation.owned(
+    assert mutation.owned(
         (survivor,), selected=("src/x.ts", "src/y.ts")
     ) == FrozenOrderedDict({"src/x.ts": (survivor,), "src/y.ts": ()})
 
@@ -561,7 +547,7 @@ def test_a_test_or_script_reaches_the_scripts_its_static_imports_resolve_to() ->
 ):
     tests = FrozenList(path for path in SCRIPTS if "test" in path)
     found = ok(
-        typescript_reach.reached(
+        reach.reached(
             SCRIPTS, manifests=MANIFESTS, sources=SOURCES, tests=tests
         )
     )
@@ -590,4 +576,4 @@ def test_a_script_is_mutated_when_a_glob_and_no_negation_match_it(
     path: str, *, expected: bool
 ) -> None:
     globs = ("{src,lib}/**/*.ts", "!**/*.test.ts")
-    assert typescript_mutation.mutated_by(path, globs=globs) is expected
+    assert mutation.mutated_by(path, globs=globs) is expected

@@ -18,13 +18,9 @@ from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.mutation import Tally
 
+from standards_typescript.rules.layering import Layer, Mapped, alternatives
 from standards_typescript.rules.reports import stryker_tally
-from standards_typescript.rules.typescript_layers import (
-    Layer,
-    Mapped,
-    alternatives,
-)
-from standards_typescript.rules.typescript_stale import audited_entries, result
+from standards_typescript.rules.staleness import audited_entries, result
 
 
 @final

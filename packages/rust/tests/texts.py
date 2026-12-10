@@ -15,12 +15,12 @@ lazy from checks.rules.repository.policy import Policy
 
 from standards_rust.gates import rust
 from standards_rust.rules import (
+    api,
     cargo,
     clippy,
-    rust_api,
-    rust_config,
-    rust_layers,
-    rust_test_evidence,
+    config,
+    evidence,
+    layering,
     tool_output,
 )
 from standards_rust.rules.cargo import (
@@ -30,9 +30,9 @@ from standards_rust.rules.cargo import (
     cargo_wanted,
 )
 from standards_rust.rules.clippy import ClippyPayload
-from standards_rust.rules.rust_config import CargoConfig
-from standards_rust.rules.rust_core import CoreRun
-from standards_rust.rules.rust_test_evidence import (
+from standards_rust.rules.config import CargoConfig
+from standards_rust.rules.core_crates import CoreRun
+from standards_rust.rules.evidence import (
     Mutant,
     MutantsRun,
     MutationReport,
@@ -40,7 +40,7 @@ from standards_rust.rules.rust_test_evidence import (
 )
 lazy from standards_rust.rules.cargo import CompilerMessage
 lazy from standards_rust.rules.clippy import ClippyConfig
-lazy from standards_rust.rules.rust_layers import Layers
+lazy from standards_rust.rules.layering import Layers
 
 KINDS: Final = rust.KINDS
 known: Final = rust.known
@@ -72,19 +72,19 @@ def clippy_config(text: str) -> ClippyConfig:
 
 
 def proptest_cases(text: str | None) -> Result[int | None, Malformed]:
-    return rust_config.proptest_cases(
+    return config.proptest_cases(
         ok(decode_toml(text or "", schema=CargoConfig))
     )
 
 
 def layers_run(text: str | None) -> Outcome:
-    found = rust_layers.run(metadata(text))
+    found = layering.run(metadata(text))
     assert isinstance(found, Ok)
     return found.value
 
 
 def layered(text: str | None) -> Layers:
-    return rust_layers.layered(metadata(text))
+    return layering.layered(metadata(text))
 
 
 def compiler_messages(text: str) -> FrozenList[CompilerMessage]:
@@ -98,10 +98,10 @@ def api_run(
     completed: bool = False,
 ) -> Outcome:
     return ok(
-        rust_api.run(
+        api.run(
             documented,
             exceptions=exceptions,
-            records=staged(partial(rust_api.wanted, documented)),
+            records=staged(partial(api.wanted, documented)),
             completed=completed,
         )
     )
@@ -114,15 +114,15 @@ def cargo_records(
     return ok(cargo.cargo_records(text, records=cargo_known(text)))
 
 
-def nextest_run(report: str) -> rust_test_evidence.NextestRun:
-    return rust_test_evidence.nextest_run(ok(decode_xml(report)))
+def nextest_run(report: str) -> evidence.NextestRun:
+    return evidence.nextest_run(ok(decode_xml(report)))
 
 
 def flaky_run(
     report: str, listings: Mapping[str, str], exceptions: Exceptions
 ) -> Outcome:
     return ok(
-        rust_test_evidence.flaky_run(
+        evidence.flaky_run(
             ok(decode_xml(report)),
             listings=FrozenOrderedDict(
                 (glob, decode_json(text, schema=NextestList))

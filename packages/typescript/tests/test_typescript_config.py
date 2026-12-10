@@ -5,7 +5,7 @@ from checks.base.schema import JsonValue, Malformed
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok
 
-from standards_typescript.rules.typescript_config import (
+from standards_typescript.rules.config import (
     OxlintConfig,
     OxlintInspection,
     OxlintOverride,

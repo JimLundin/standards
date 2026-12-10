@@ -33,13 +33,7 @@ from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.exceptions import Exceptions, Issue
 
 from standards_typescript.rules.catalog import TYPESCRIPT_RULES
-from standards_typescript.rules.knip import config_of, config_wanted, refusals
-from standards_typescript.rules.tool_config import (
-    STRYKER_FIELDS,
-    StrykerConfig,
-    stryker_config_of,
-)
-from standards_typescript.rules.typescript_config import (
+from standards_typescript.rules.config import (
     OXLINT_INSPECTION,
     OXLINT_SETTINGS,
     OxlintConfig,
@@ -51,6 +45,12 @@ from standards_typescript.rules.typescript_config import (
     oxlint_inspection_of,
     oxlint_rank,
     rule_severity,
+)
+from standards_typescript.rules.knip import config_of, config_wanted, refusals
+from standards_typescript.rules.tool_config import (
+    STRYKER_FIELDS,
+    StrykerConfig,
+    stryker_config_of,
 )
 
 VITEST_MODE_RUNS: Final = re.compile(r"\b(\w+):\s*\{[^{}]*?\bruns:\s*(\d+)")

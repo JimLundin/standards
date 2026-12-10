@@ -49,7 +49,7 @@ from standards_rust.gates.rust import (
     lints,
     units,
 )
-from standards_rust.rules.rust_layers import UNLISTED
+from standards_rust.rules.layering import UNLISTED
 from standards_rust.rules.rustdoc import FORMATS
 from standards_rust.rules.verdicts import NO_LIBRARIES, UNDESCRIBED
 

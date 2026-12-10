@@ -7,15 +7,15 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Ok
 from standards_testkit.helpers import NO_REPOSITORY, ok
 
+from standards_typescript.rules.format_scopes import (
+    config_flags,
+    selected_paths,
+)
 from standards_typescript.rules.generated import inside, listing_key
 from standards_typescript.rules.node_commands import (
     NPX,
     stryker_argv,
     vitest_argv,
-)
-from standards_typescript.rules.typescript_format import (
-    config_flags,
-    selected_paths,
 )
 from tests.texts import refusal, vitest_report
 

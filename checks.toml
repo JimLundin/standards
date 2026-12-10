@@ -4,7 +4,7 @@ path = "checks"
 
 [[part]]
 language = "python"
-path = "python/runtime"
+path = "packages/runtime"
 
 [[part]]
 language = "python"
@@ -35,10 +35,10 @@ checks = ["workflows", "doc-links", "glossary", "markdown", "mode", "parts"]
 name = "typescript-fixtures"
 command = ["uv", "run", "--frozen", "-q", "--project", "packages/typescript", "python", "-m", "pytest", "-q", "packages/typescript/tests/test_typescript_fixtures.py"]
 tools = ["NODE", "AST_GREP"]
-paths = ["packages/typescript/**", "packages/testkit/**", "checks/**", "python/runtime/**", "pyproject.toml", "uv.lock", "tools.env"]
+paths = ["packages/typescript/**", "packages/testkit/**", "checks/**", "packages/runtime/**", "pyproject.toml", "uv.lock", "tools.env"]
 
 [[check]]
 name = "workflow-fixtures"
 command = ["uv", "run", "--frozen", "-q", "--all-packages", "--project", "checks", "python", "-m", "pytest", "-q", "checks/tests/test_workflow_fixtures.py"]
 tools = ["ACTIONLINT", "SHELLCHECK"]
-paths = ["checks/**", "packages/testkit/**", "python/runtime/**", "**/pyproject.toml", "uv.lock", "tools.env"]
+paths = ["checks/**", "packages/testkit/**", "packages/runtime/**", "**/pyproject.toml", "uv.lock", "tools.env"]

@@ -21,7 +21,7 @@ required-version = ">=0.13"
 
 [tool.uv.sources]
 checks = { workspace = true }
-standards-runtime = { path = "../../python/runtime", editable = true }
+standards-runtime = { path = "../runtime", editable = true }
 
 [tool.importlinter]
 root_package = "standards_testkit"

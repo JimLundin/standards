@@ -20,7 +20,7 @@ lazy from checks.base.exceptions import ExceptionEntry, Exceptions
 
 from standards_python.rules.catalog import PYTHON_RULES
 from standards_python.rules.pyproject import Pyproject, load_pyproject
-from standards_python.rules.python_source import concluded, stale_found
+from standards_python.rules.source import concluded, stale_found
 from standards_python.rules.tool_output import RuffFinding
 
 TEST_IGNORES: Final = FrozenList((

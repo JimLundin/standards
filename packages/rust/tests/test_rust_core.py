@@ -8,7 +8,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import entry, excepted, ok
 
-from standards_rust.rules.rust_core import (
+from standards_rust.rules.core_crates import (
     BUILDS_NO_STD,
     NO_POINTER,
     TESTS_ONLY,

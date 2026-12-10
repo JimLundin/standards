@@ -11,7 +11,7 @@ lazy from checks.base import ast_grep
 
 from standards_python.rules.data_index import imported_module
 from standards_python.rules.module_reach import package_of
-from standards_python.rules.python_source import dotted
+from standards_python.rules.source import dotted
 from standards_python.rules.vendor_calls import top_of
 
 OWN_HOOK_BASE: Final = "own-hook-base"

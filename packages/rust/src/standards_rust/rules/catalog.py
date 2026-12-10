@@ -4,7 +4,7 @@ from typing import Final
 from checks.base.catalog import RULE_FAMILY, Family, Rule, catalog
 from checks.base.exceptions import FLAKY
 
-from standards_rust.rules.rust_syntax import ASSERT_COMPARISON
+from standards_rust.rules.syntax import ASSERT_COMPARISON
 
 API: Final = "api"
 BOX: Final = "box"
