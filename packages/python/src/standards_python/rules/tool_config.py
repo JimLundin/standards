@@ -1,9 +1,9 @@
 from functools import reduce
 from json import dumps
-from typing import Final, TypedDict, final
+from typing import Final, final
 lazy from collections.abc import Sequence
 
-from checks.base.schema import JsonValue, Malformed
+from checks.base.schema import Malformed
 from checks.base.sides import tests_of
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.values import Outcome, relative
@@ -20,6 +20,7 @@ lazy from checks.base.exceptions import ExceptionEntry, Exceptions
 from standards_python.rules.catalog import PYTHON_RULES
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 from standards_python.rules.python_source import concluded, stale_found
+from standards_python.rules.tool_output import RuffFinding
 
 TEST_IGNORES: Final = FrozenList((
     "assert",
@@ -65,12 +66,6 @@ def ruff_config(
         for path, names in rules.items()
     )
     return f"lint.extend-per-file-ignores = {{{pairs}}}"
-
-
-class RuffFinding(TypedDict, extra_items=JsonValue):
-    code: str | None
-    name: str | None
-    filename: str
 
 
 @final

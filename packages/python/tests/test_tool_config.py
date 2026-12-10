@@ -114,7 +114,18 @@ def test_ruff_live_selectors_and_stale_entries_follow_checked_paths() -> None:
             + entry("src/skipped.py", rule="unused-import")
         )
     })
-    found = '[{"code": "F401", "name": "unused-import", "filename": "/work/src/a.py"}]'
+    found = dumps(
+        FrozenList((
+            FrozenOrderedDict({
+                "code": "F401",
+                "name": "unused-import",
+                "message": "unused",
+                "filename": "/work/src/a.py",
+                "location": None,
+            }),
+        )),
+        default=dict,
+    )
     tracked = ("src/a.py", "src/skipped.py")
     ran = ruff_run("/work/src/a.py\n", found, "/work")
     outcome = ok(ruff_stale(ran, tracked=tracked, exceptions=excepted(texts)))
@@ -153,12 +164,16 @@ def test_ruff_skips_entries_over_a_file_it_could_not_parse() -> None:
             FrozenOrderedDict({
                 "code": "F401",
                 "name": "unused-import",
+                "message": "unused",
                 "filename": "/work/src/a.py",
+                "location": None,
             }),
             FrozenOrderedDict({
                 "code": "invalid-syntax",
                 "name": None,
+                "message": "bad",
                 "filename": "/work/src/b.py",
+                "location": None,
             }),
         )),
         default=dict,

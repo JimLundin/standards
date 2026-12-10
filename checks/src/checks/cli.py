@@ -4,7 +4,6 @@ from argparse import ArgumentParser
 from dataclasses import replace
 from functools import partial
 from importlib.metadata import entry_points
-from json import dumps
 from pathlib import Path
 from tempfile import mkdtemp
 from time import monotonic
@@ -12,7 +11,6 @@ from typing import Final, Literal, Protocol, final
 lazy from collections.abc import Callable, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result
 
 from checks.base.schema import Malformed
@@ -21,7 +19,7 @@ from checks.plan.parts import PartDocument, failures
 from checks.plan.parts import load as load_parts
 from checks.plan.selection import Selection, stages_of
 from checks.plan.suites import SUITES
-from checks.runtime.decoder import decode_json, decode_toml, optional
+from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.fixing import fixes
 from checks.runtime.forks import UNFINISHED, concurrently
 from checks.runtime.keying import warmed
@@ -421,23 +419,18 @@ def parser() -> ArgumentParser:
 
 
 @final
-@record
 class Commanded:
-    command: Verb
+    command: Verb = "verify"
     parts: Sequence[str] = ()
 
 
 def commanded(shell: Shell, *, given: Sequence[str]) -> int:
-    parsed = vars(parser().parse_args(given))
-    command = decode_json(dumps(parsed), schema=Commanded)
-    if isinstance(command, Err):
-        complain((f"checks: {command.error.message}",))
-        return 2
-    match command.value.command:
+    command = parser().parse_args(given, namespace=Commanded())
+    match command.command:
         case "fix":
-            return fixed(shell, given=command.value.parts)
+            return fixed(shell, given=command.parts)
         case mode:
-            return every(shell, mode=mode, given=command.value.parts)
+            return every(shell, mode=mode, given=command.parts)
 
 
 def main() -> int:

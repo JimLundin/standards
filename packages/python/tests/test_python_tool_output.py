@@ -51,6 +51,7 @@ def test_a_ruff_finding_names_its_code_path_and_row() -> None:
         ROOT,
         found=RuffFinding(
             code="E501",
+            name="line-too-long",
             message="line too long",
             filename="/work/a.py",
             location=Location(row=3),
@@ -63,7 +64,11 @@ def test_a_ruff_finding_without_a_code_or_location_is_a_syntax_error() -> None:
     found = ruff_finding(
         ROOT,
         found=RuffFinding(
-            code=None, message="bad", filename="src/b.py", location=None
+            code=None,
+            name=None,
+            message="bad",
+            filename="src/b.py",
+            location=None,
         ),
     )
     assert found == Finding(
@@ -76,6 +81,7 @@ def test_ruff_findings_decode_the_json_report() -> None:
         FrozenList((
             FrozenOrderedDict({
                 "code": "E501",
+                "name": "line-too-long",
                 "message": "line too long",
                 "filename": "/work/a.py",
                 "location": FrozenOrderedDict({"row": 3}),

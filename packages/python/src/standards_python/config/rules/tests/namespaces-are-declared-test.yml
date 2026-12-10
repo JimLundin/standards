@@ -17,6 +17,9 @@ valid:
   - |
     def listed(target):
         return target.dir()
+  - |
+    def listed(target):
+        return target.vars()
 invalid:
   - |
     def listed(target):
@@ -24,6 +27,9 @@ invalid:
   - |
     def listed(target):
         return dir(target)
+  - |
+    def listed(target):
+        return vars(target)
   - |
     def listed():
         return locals()

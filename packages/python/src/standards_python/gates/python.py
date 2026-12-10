@@ -136,7 +136,6 @@ from standards_python.rules.python_commands import (
     release_arguments,
 )
 from standards_python.rules.reach import Located, located, reached
-from standards_python.rules.tool_config import RuffFinding as StaleFinding
 from standards_python.rules.tool_config import (
     RuffRun,
     basedpyright_config,
@@ -372,7 +371,7 @@ def stale_ruff(
         files=logged_text(context, name="ruff-files"),
         report=decode_json(
             logged_text(context, name="ruff-findings.json"),
-            schema=list[StaleFinding],
+            schema=list[RuffFinding],
         ),
         cwd=context.project,
     )

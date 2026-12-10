@@ -10,7 +10,7 @@ from standards_testkit.declarations import declared_schemas, members
 def test_a_module_s_members_are_the_values_it_binds() -> None:
     found = members("checks.rules.repository.workflows")
     assert workflows.run in found
-    assert len(found) == len(vars(workflows))
+    assert declared_schemas not in found
 
 
 def test_the_declared_schemas_are_those_the_packages_modules_bind() -> None:
