@@ -13,18 +13,61 @@ valid:
 
     @record
     class Shape:
-        kind: str
+        name: str
         radius: float | None = None
-        side: float = 0.0
+        side: float | None = None
   - |
+    from enum import StrEnum, auto
+
+    from standards_runtime.records import record
+
+
+    class ShipmentKind(StrEnum):
+        PENDING = auto()
+        DELIVERED = auto()
+
+
+    @record
+    class Batch:
+        kind: ShipmentKind
+        ordered_on: str
+  - |
+    from typing import Literal
+
     from standards_runtime.records import record
 
 
     @record
-    class Shape:
-        name: str
-        radius: float | None = None
-        side: float | None = None
+    class Reading:
+        result: int | None
+        when: Literal["collect"]
+  - |
+    from shipping import Carrier
+
+    from standards_runtime.records import record
+
+
+    @record
+    class Shipment:
+        carrier: Carrier
+        delivered_on: str | None
+  - |
+    from typing import Literal
+
+
+    class Shipment:
+        kind: Literal["pending", "delivered"]
+        delivered_on: object | None
+  - |
+    import typing
+
+    from standards_runtime.records import record
+
+
+    @record
+    class Reading:
+        when: typing.Literal["collect"]
+        result: int | None
 invalid:
   - |
     from standards_runtime.records import record
@@ -41,7 +84,67 @@ invalid:
 
     @record
     class Shape:
-        kind: str
-        name: str
         radius: float | None
-        side: float | None = None
+        name: str
+        kind: str = "circle"
+  - |
+    from standards_runtime.records import record
+
+    from librarian.symbols import Position, SymbolKind
+
+
+    @record
+    class Symbol:
+        name: str
+        name_at: Position | None
+        kind: SymbolKind
+  - |
+    from dataclasses import dataclass
+    from datetime import date
+    from enum import StrEnum, auto
+
+
+    class Shipment(StrEnum):
+        PENDING = auto()
+        DELIVERED = auto()
+
+
+    @dataclass(frozen=True, slots=True, kw_only=True)
+    class Delivery:
+        state: Shipment
+        ordered_on: date
+        delivered_on: date | None
+  - |
+    from dataclasses import dataclass
+    from typing import Literal
+
+
+    @dataclass(frozen=True, slots=True, kw_only=True)
+    class CallInfo:
+        result: int | None
+        when: Literal["collect", "setup", "call", "teardown"]
+  - |
+    import typing
+    from datetime import date
+
+    from standards_runtime import records
+
+
+    @records.record
+    class Shipment:
+        kind: typing.Literal["pending", "delivered"]
+        delivered_on: date | None = None
+  - |
+    from typing import Literal, TypedDict
+
+
+    class Event(TypedDict, closed=True):
+        type: Literal["start", "stop"]
+        reason: str | None
+  - |
+    from pydantic import BaseModel
+
+
+    class Job(BaseModel):
+        kind: str
+        finished_at: float | None = None
