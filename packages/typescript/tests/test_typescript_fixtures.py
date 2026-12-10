@@ -21,7 +21,7 @@ from standards_runtime.collections import (
 )
 from standards_runtime.records import record
 from standards_testkit.helpers import STANDARDS, Gated, entry, gated
-lazy from checks.plan.results import Status, UnitResult
+lazy from checks.plan.results import Status, UnitLine
 
 TYPESCRIPT: Final = STANDARDS / "packages/typescript/config"
 FIXTURES: Final = TYPESCRIPT / "fixtures"
@@ -155,7 +155,7 @@ def outcome_of(status: Status) -> str:
             assert_never(status)
 
 
-def verdict_of(result: UnitResult) -> Verdict:
+def verdict_of(result: UnitLine) -> Verdict:
     log = (
         Path(result.logged.log).read_text(encoding="utf-8", errors="replace")
         if result.logged

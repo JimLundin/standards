@@ -1,42 +1,103 @@
 id: record-tagged-union-discriminator
 language: python
 severity: error
-message: "@record with `kind: str` + several `X | None` fields - model as distinct types or a Literal discriminator"
+message: "A record with a kind tag beside `X | None` fields holds several shapes in one, and its kind decides which fields are set"
+note: "Make it a union of one frozen record per kind, each with only its own fields, and `match` on the record. A tag is `kind`, `type` or `tag` typed `str`, which needs two `X | None` fields beside it, or a `Literal` of two or more values or an enum, which needs one: a class in this file subclassing `Enum`, `StrEnum`, `IntEnum`, `Flag` or `IntFlag`, or a PascalCase name ending in `Kind`, `State`, `Status`, `Mode` or `Type`. A `@closed_record` class is skipped: it declares a decoded wire shape, which keeps the layout its format fixes, so convert it to and from the per-kind records at one seam"
 metadata:
   category: banned
 utils:
-  nullable-type:
-    kind: type
+  record-decorator:
+    kind: decorator
+    any:
+      - has: { matches: record-name }
+      - has: { matches: dataclass-name }
+      - has:
+          kind: call
+          has:
+            field: function
+            any: [{ matches: record-name }, { matches: dataclass-name }]
+  record-class:
+    kind: class_definition
+    any:
+      - inside:
+          kind: decorated_definition
+          has: { matches: record-decorator }
+      - has:
+          field: superclasses
+          has:
+            any: [{ kind: identifier }, { kind: attribute }]
+            regex: "^([A-Za-z_][A-Za-z0-9_]*[.])*(BaseModel|TypedDict)$"
+  enum-class:
+    kind: class_definition
     has:
-      kind: binary_operator
-      has: { field: operator, regex: "^[|]$" }
-      any:
-        - has: { field: left, kind: none }
-        - has: { field: right, kind: none }
-  nullable-field:
-    kind: expression_statement
+      field: superclasses
+      has:
+        any: [{ kind: identifier }, { kind: attribute }]
+        regex: "^(enum[.])?(Enum|StrEnum|IntEnum|Flag|IntFlag)$"
+  enum-type:
+    any:
+      - any: [{ kind: identifier }, { kind: attribute }]
+        regex: "^([A-Za-z_][A-Za-z0-9_]*[.])*([A-Z][A-Za-z0-9]*)?(Kind|State|Status|Mode|Type)$"
+      - kind: identifier
+        pattern: $ENUM
+        inside:
+          kind: module
+          stopBy: end
+          has:
+            matches: enum-class
+            has: { field: name, pattern: $ENUM }
+  literal-name:
+    any: [{ kind: identifier }, { kind: attribute }]
+    regex: "^(typing[.]|typing_extensions[.])?Literal$"
+  closed-literal:
+    any:
+      - kind: generic_type
+        all:
+          - has: { matches: literal-name }
+          - has: { kind: type_parameter, has: { regex: "^,$" } }
+      - kind: subscript
+        all:
+          - has: { field: value, matches: literal-name }
+          - has: { regex: "^,$" }
+  str-tag:
+    kind: assignment
+    all:
+      - has: { field: left, regex: "^(kind|type|tag)$" }
+      - has: { field: type, regex: "^str$" }
+  closed-tag:
+    kind: assignment
     has:
-      kind: assignment
-      has: { field: type, matches: nullable-type }
-  discriminator:
-    kind: expression_statement
+      field: type
+      has:
+        any: [{ matches: closed-literal }, { matches: enum-type }]
+  nullable:
+    kind: assignment
     has:
-      kind: assignment
-      all:
-        - has: { field: left, regex: "^(kind|type|tag)$" }
-        - has: { field: type, regex: "^str$" }
-        - not: { has: { field: right, regex: "." } }
+      field: type
+      has:
+        kind: binary_operator
+        has: { field: operator, regex: "^[|]$" }
+        any:
+          - has: { field: left, kind: none }
+          - has: { field: right, kind: none }
 rule:
-  kind: class_definition
-  inside:
-    kind: decorated_definition
-    has:
-      kind: decorator
-      regex: "^@record$"
+  matches: record-class
+  not:
+    inside:
+      kind: decorated_definition
+      has: { kind: decorator, regex: "^@([A-Za-z_][A-Za-z0-9_]*[.])*closed_record$" }
   has:
     field: body
-    all:
-      - has: { matches: discriminator }
-      - has:
-          matches: nullable-field
-          follows: { matches: nullable-field, stopBy: end }
+    any:
+      - all:
+          - has: { kind: expression_statement, has: { matches: closed-tag } }
+          - has: { kind: expression_statement, has: { matches: nullable } }
+      - all:
+          - has: { kind: expression_statement, has: { matches: str-tag } }
+          - has:
+              kind: expression_statement
+              has: { matches: nullable }
+              follows:
+                kind: expression_statement
+                has: { matches: nullable }
+                stopBy: end

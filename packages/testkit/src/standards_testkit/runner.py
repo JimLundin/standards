@@ -8,7 +8,7 @@ lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
 from checks.plan.declaration import Finished, Invocation, Step, Tools, Unit
-from checks.plan.results import RunResult, UnitResult
+from checks.plan.results import RunResult, UnitLine
 from checks.runtime import notes
 from checks.runtime.package import Package, Run
 from checks.runtime.process import SUBPROCESSES
@@ -168,9 +168,7 @@ def gone(path: Path) -> str:
 def told(work: Path, *, status: int) -> Told:
     *units, last = gone(work / "stdout").splitlines()
     return Told(
-        units=FrozenList(
-            decode_json(line, schema=UnitResult) for line in units
-        ),
+        units=FrozenList(decode_json(line, schema=UnitLine) for line in units),
         run=decode_json(last, schema=RunResult),
         status=status,
         stderr=gone(work / "stderr"),

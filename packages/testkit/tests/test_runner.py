@@ -7,7 +7,7 @@ import pygit2
 import pytest
 from checks.base.git_index import project
 from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import Verdict
+from checks.base.values import Passed, Verdict
 from checks.plan.declaration import Command, Context, Finished, Invocation, Unit
 from checks.plan.selection import Selection
 from checks.plan.units import digest
@@ -251,7 +251,7 @@ def test_units_run_their_check_over_the_project() -> None:
     assert unit("bad", command=FAIL).run == FAIL
 
     def step(_context: Context, **_: Sequence[str]) -> Verdict:
-        return Verdict(status="passed")
+        return Verdict(status=Passed())
 
     assert batch("test", "a", "b", step=step) == Unit(
         check="test",

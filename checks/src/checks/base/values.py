@@ -2,7 +2,7 @@ from dataclasses import field
 from functools import cache, reduce
 from pathlib import PurePosixPath
 from re import compile as regex
-from typing import Final, Literal, final
+from typing import Final, Literal, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
 from standards_runtime.collections import (
@@ -38,14 +38,65 @@ class Reason:
 
 @final
 @record
-class Verdict:
-    status: Literal["passed", "failed", "flaky", "skipped"]
+class Passed: ...
+
+
+@final
+@record
+class Failed:
     reason: Reason | None = None
+
+
+@final
+@record
+class Flaky: ...
+
+
+@final
+@record
+class Skipped:
+    reason: Reason
+
+
+type Status = Passed | Failed | Flaky | Skipped
+type StatusName = Literal["passed", "failed", "flaky", "skipped"]
+
+
+@final
+@record
+class Verdict:
+    status: Status
     findings: FrozenList[Finding] = field(default_factory=FrozenList)
     passed: FrozenList[str] = field(default_factory=FrozenList)
     owned: FrozenOrderedDict[str, FrozenList[Finding]] = field(
         default_factory=FrozenOrderedDict
     )
+
+
+def status_name(status: Status) -> StatusName:
+    match status:
+        case Passed():
+            return "passed"
+        case Failed():
+            return "failed"
+        case Flaky():
+            return "flaky"
+        case Skipped():
+            return "skipped"
+        case _:
+            assert_never(status)
+
+
+def reason_of(status: Status) -> Reason | None:
+    match status:
+        case Failed(reason=reason):
+            return reason
+        case Skipped(reason=reason):
+            return reason
+        case Passed() | Flaky():
+            return None
+        case _:
+            assert_never(status)
 
 
 @final

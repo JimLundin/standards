@@ -16,6 +16,7 @@ from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result
 
 from checks.base.schema import Malformed
+from checks.base.values import Passed, reason_of, status_name
 from checks.plan.parts import PartDocument, failures
 from checks.plan.parts import load as load_parts
 from checks.plan.selection import Selection, stages_of
@@ -187,16 +188,16 @@ def checked(
 
 
 def fix_lines(part: Part, *, done: Fixed) -> FrozenList[str]:
-    verdict = done.verdict
-    reason = verdict.reason
+    status = done.verdict.status
+    reason = reason_of(status)
     stated = (reason.text, reason.fix) if reason is not None else ()
     told = "; ".join(text for text in (*stated, done.log) if text)
     return FrozenList((
         *(f"{part.path}: {done.check} changed {path}" for path in done.changed),
         *(
-            (f"{part.path}: {done.check} {verdict.status}: {told}",)
-            if verdict.status != "passed"
-            else ()
+            ()
+            if isinstance(status, Passed)
+            else (f"{part.path}: {done.check} {status_name(status)}: {told}",)
         ),
     ))
 
@@ -215,7 +216,8 @@ def part_fixed(part: Part, *, shell: Shell, pins: Pins) -> int:
     for line in (line for each in done for line in fix_lines(part, done=each)):
         _ = shell.write(f"{line}\n")
     return max(
-        (int(each.verdict.status != "passed") for each in done), default=0
+        (int(not isinstance(each.verdict.status, Passed)) for each in done),
+        default=0,
     )
 
 

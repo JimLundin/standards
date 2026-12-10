@@ -4,7 +4,7 @@ from typing import Final
 lazy from pathlib import Path
 
 import pytest
-from checks.base.values import Verdict
+from checks.base.values import Failed, Passed, Verdict
 from checks.gates.shared import policed, repository_units, scanned
 from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.fixes import assert_names_the_fix
@@ -49,7 +49,7 @@ def test_exceptions_reports_a_tracked_file_git_ignores(root: Path) -> None:
     tracked(root)
     write(root, files=FrozenOrderedDict({".gitignore": "*.log\n"}))
     given = context(root / "part")
-    assert ran(exceptions(given), given=given) == Verdict(status="failed")
+    assert ran(exceptions(given), given=given) == Verdict(status=Failed())
     finding, summary = log(given, check="exceptions").splitlines()
     assert finding.startswith("kept.log: git ignores this tracked file")
     assert_names_the_fix(finding)
@@ -63,5 +63,5 @@ def test_exceptions_runs_out_of_git(tmp_path: Path) -> None:
         files=FrozenOrderedDict({"app.rs": f"const VALUE: u8 = 1; // {TAG}\n"}),
     )
     given = replace(context(tmp_path / "work"), snapshot=None)
-    assert ran(exceptions(given), given=given) == Verdict(status="passed")
+    assert ran(exceptions(given), given=given) == Verdict(status=Passed())
     assert log(given, check="exceptions") == PASSED

@@ -13,11 +13,11 @@ from standards_testkit.helpers import load_suites as load
 from standards_testkit.keyed import NO_SUITES, TRUE
 
 from checks.base.git_index import Entry, Snapshot
-from checks.base.values import Finding, Reason, Verdict
+from checks.base.values import Failed, Finding, Passed, Reason, Skipped, Verdict
 from checks.plan.declaration import Command, Context, Probe, Sources, Unit
 from checks.plan.keys import Facts
 from checks.plan.keys import keys as derive
-from checks.plan.results import Kind, Status, UnitResult
+from checks.plan.results import Kind, Status, UnitLine, unit_line
 from checks.plan.selection import (
     Passes,
     Plan,
@@ -140,9 +140,9 @@ def running(found: Plan) -> FrozenList[tuple[str, FrozenList[str]]]:
     )
 
 
-def results(found: Plan) -> FrozenList[UnitResult]:
+def results(found: Plan) -> FrozenList[UnitLine]:
     return FrozenList(
-        result
+        unit_line(result)
         for unit in (*found.checks, *found.suites)
         for result in unit.results
     )
@@ -150,8 +150,8 @@ def results(found: Plan) -> FrozenList[UnitResult]:
 
 def result(
     name: str, scope: str, key: str | None, status: Status, kind: Kind = "check"
-) -> UnitResult:
-    return UnitResult(
+) -> UnitLine:
+    return UnitLine(
         language="rust",
         kind=kind,
         unit=name,
@@ -479,16 +479,16 @@ def test_a_unit_declared_failed_cannot_be_planned_from_recorded_passes() -> (
         Unit(
             check="core",
             scope="project",
-            run=Verdict(status="failed", reason=Reason(text="no metadata")),
+            run=Verdict(status=Failed(reason=Reason(text="no metadata"))),
         ),
         Unit(
             check="fork",
             scope="project",
             run=Verdict(
-                status="skipped", reason=Reason(text="none", fix="use it")
+                status=Skipped(reason=Reason(text="none", fix="use it"))
             ),
         ),
-        Unit(check="bare", scope="project", run=Verdict(status="failed")),
+        Unit(check="bare", scope="project", run=Verdict(status=Failed())),
     )
     proof = passes(
         FrozenOrderedDict[tuple[str, str], str]({("lint", "."): "k1"})
@@ -508,7 +508,7 @@ def test_a_unit_declared_failed_cannot_be_planned_from_recorded_passes() -> (
 
 
 def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:
-    verdict = Verdict(status="skipped", reason=Reason(text="no uv.lock"))
+    verdict = Verdict(status=Skipped(reason=Reason(text="no uv.lock")))
     units = (replace(sourced("types", unasked, verdict), scope="packages"),)
     proof = passes(
         FrozenOrderedDict[tuple[str, str], str]({
@@ -529,7 +529,7 @@ def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:
         )
 
 
-def declared(verdict: Verdict) -> UnitResult:
+def declared(verdict: Verdict) -> UnitLine:
     found = planned(
         COMMIT,
         (Unit(check="types", scope="project", run=verdict),),
@@ -544,8 +544,7 @@ def test_a_declared_verdict_reports_its_status_reason_and_findings() -> None:
         rule="doc-links", message="broken link", path="README.md", line=3
     )
     verdict = Verdict(
-        status="failed",
-        reason=Reason(text="cargo metadata failed", fix=None),
+        status=Failed(reason=Reason(text="cargo metadata failed", fix=None)),
         findings=FrozenList((finding,)),
     )
     assert declared(verdict) == replace(
@@ -641,20 +640,19 @@ def test_the_fast_stage_runs_what_the_slow_stage_leaves() -> None:
 
 def test_a_failed_verdict_that_passed_the_scope_credits_it() -> None:
     failed = Verdict(
-        status="failed",
-        reason=Reason(text="a is broken", fix="fix a"),
+        status=Failed(reason=Reason(text="a is broken", fix="fix a")),
         findings=FrozenList((
             Finding(rule="broken", message="a is broken", path="a.py", line=1),
         )),
         passed=FrozenList(("b",)),
     )
-    assert credited(failed, scope="b") == Verdict(status="passed")
+    assert credited(failed, scope="b") == Verdict(status=Passed())
     assert credited(failed, scope="a") == failed
+    skipped = Skipped(reason=Reason(text="not run"))
     assert (
-        credited(replace(failed, status="skipped"), scope="b").status
-        == "skipped"
+        credited(replace(failed, status=skipped), scope="b").status == skipped
     )
-    passed = Verdict(status="passed", passed=FrozenList(("b",)))
+    passed = Verdict(status=Passed(), passed=FrozenList(("b",)))
     assert credited(passed, scope="b") is passed
 
 
@@ -663,7 +661,7 @@ def test_a_failed_scope_reports_only_the_findings_the_verdict_gives_it() -> (
 ):
     own = Finding(rule="mutation", message="a survived", path="a.py")
     failed = Verdict(
-        status="failed",
+        status=Failed(),
         findings=FrozenList((
             own,
             Finding(rule="mutation", message="c survived", path="c.py"),
@@ -672,18 +670,18 @@ def test_a_failed_scope_reports_only_the_findings_the_verdict_gives_it() -> (
         owned=FrozenOrderedDict({"a.py": FrozenList((own,))}),
     )
     assert credited(failed, scope="a.py") == replace(failed, findings=(own,))
-    assert credited(failed, scope="b") == Verdict(status="passed")
+    assert credited(failed, scope="b") == Verdict(status=Passed())
     assert credited(failed, scope="c.py") is failed
 
 
 def test_a_passed_scope_keeps_the_findings_the_verdict_gives_it() -> None:
     own = Finding(rule="mutation", message="b survived", path="b.py")
     owned = FrozenOrderedDict({"b.py": FrozenList((own,))})
-    failed = Verdict(status="failed", passed=FrozenList(("b.py",)), owned=owned)
+    failed = Verdict(status=Failed(), passed=FrozenList(("b.py",)), owned=owned)
     assert credited(failed, scope="b.py") == Verdict(
-        status="passed", findings=FrozenList((own,))
+        status=Passed(), findings=FrozenList((own,))
     )
-    passed = Verdict(status="passed", findings=FrozenList((own,)), owned=owned)
+    passed = Verdict(status=Passed(), findings=FrozenList((own,)), owned=owned)
     assert credited(passed, scope="b.py") == passed
     assert credited(passed, scope="c.py") is passed
 

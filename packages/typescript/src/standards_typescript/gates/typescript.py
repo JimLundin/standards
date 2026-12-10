@@ -22,7 +22,7 @@ from checks.base.package_json import (
 from checks.base.pins import PinName, Pins
 from checks.base.schema import EMPTY_MAPPING, Malformed, Records
 from checks.base.sides import files_of, side_of
-from checks.base.values import Outcome, Reason, Verdict
+from checks.base.values import Failed, Outcome, Passed, Reason, Skipped, Verdict
 from checks.gates.judging import (
     applied,
     exceptions_at,
@@ -184,14 +184,14 @@ OXFMT_CONFIG: Final = ".oxfmtrc.json"
 RULES_FOLDER: Final = f"{CONFIG}/rules"
 SGCONFIG: Final = "sgconfig.yml"
 NO_NODE: Final = Verdict(
-    status="skipped",
-    reason=Reason(text="node not installed", fix="install Node"),
+    status=Skipped(reason=Reason(text="node not installed", fix="install Node"))
 )
 NO_NPM: Final = Verdict(
-    status="skipped",
-    reason=Reason(
-        text="npm not installed", fix="install Node, which brings npm"
-    ),
+    status=Skipped(
+        reason=Reason(
+            text="npm not installed", fix="install Node, which brings npm"
+        )
+    )
 )
 SCRIPTS: Final = FrozenList((
     "*.ts",
@@ -236,18 +236,18 @@ KNIP_HINTS: Final = "knip-hints.config.mjs"
 HINTS_SUFFIX: Final = ".hints.json"
 STRYKER_TOOLS: Final = FrozenList(("STRYKER", "VITEST", "EFFECT"))
 NO_STRYKER: Final = Verdict(
-    status="skipped",
-    reason=Reason(
-        text="@stryker-mutator/core not installed",
-        fix="install it with npm install -D @stryker-mutator/core @stryker-mutator/vitest-runner",
-    ),
+    status=Skipped(
+        reason=Reason(
+            text="@stryker-mutator/core not installed",
+            fix="install it with npm install -D @stryker-mutator/core @stryker-mutator/vitest-runner",
+        )
+    )
 )
 NO_MANIFEST: Final = Verdict(
-    status="skipped",
-    reason=Reason(text="no package.json, so nothing to mutate"),
+    status=Skipped(reason=Reason(text="no package.json, so nothing to mutate"))
 )
 NO_SCRIPTS: Final = Verdict(
-    status="skipped", reason=Reason(text="no script the Stryker config mutates")
+    status=Skipped(reason=Reason(text="no script the Stryker config mutates"))
 )
 VITEST: Final = "node_modules/vitest"
 VITEST_CONFIGS: Final = FrozenList(("vitest.config.*", "vite.config.*"))
@@ -255,10 +255,12 @@ VITEST_FILES: Final = FrozenList(("vitest.config.ts", "vitest.setup.ts"))
 VITEST_CONFIG: Final = f"{knip.CACHE}/vitest.config.ts"
 VITEST_TOOLS: Final = FrozenList(("VITEST", "EFFECT"))
 NO_VITEST: Final = Verdict(
-    status="skipped",
-    reason=Reason(
-        text="vitest not installed", fix="install it with npm install -D vitest"
-    ),
+    status=Skipped(
+        reason=Reason(
+            text="vitest not installed",
+            fix="install it with npm install -D vitest",
+        )
+    )
 )
 
 
@@ -404,7 +406,7 @@ def installed_tools(context: Context, *, log: str) -> Path | Verdict:
             cwd=str(fresh),
         ):
             return Verdict(
-                status="failed", reason=Reason(text=f"npm ci of {TOOLS} failed")
+                status=Failed(reason=Reason(text=f"npm ci of {TOOLS} failed"))
             )
         renamed(fresh, folder=folder)
     finally:
@@ -510,7 +512,7 @@ def prepared_tools(context: Context, *, check: str) -> Path | Verdict:
     try:
         return installed_tools(context, log=log_of(context, name=check))
     except OSError as error:
-        return Verdict(status="failed", reason=Reason(text=str(error)))
+        return Verdict(status=Failed(reason=Reason(text=str(error))))
 
 
 def logged_lines(context: Context, *, name: str) -> FrozenList[str]:
@@ -561,7 +563,7 @@ def formatted(
         format_paths(context), owners=owners, selected=selected
     )
     if not paths:
-        return Verdict(status="passed")
+        return Verdict(status=Passed())
     tools = prepared_tools(context, check="format")
     if isinstance(tools, Verdict):
         return tools
@@ -584,7 +586,7 @@ def formatted(
 def reformatted(context: Context, **_: Unpack[Selected]) -> Verdict:
     paths = format_paths(context)
     if not paths:
-        return Verdict(status="passed")
+        return Verdict(status=Passed())
     tools = prepared_tools(context, check="format")
     if isinstance(tools, Verdict):
         return tools
@@ -749,7 +751,7 @@ def rejected(context: Context, *, inspection: Path) -> Verdict:
             exceptions=exceptions_at(context.project),
         ),
     )
-    return Verdict(status="failed", findings=validated.findings)
+    return Verdict(status=Failed(), findings=validated.findings)
 
 
 def resolved(oxlint: Oxlint, *, paths: Sequence[str]) -> Verdict:
@@ -805,7 +807,7 @@ def oxlinted(
     try:
         run = oxlint_folder(context, tools=tools)
     except OSError as error:
-        return Verdict(status="failed", reason=Reason(text=str(error)))
+        return Verdict(status=Failed(reason=Reason(text=str(error))))
     try:
         return judge(Oxlint(context=context, tools=tools, run=run, check=check))
     finally:
@@ -925,11 +927,12 @@ def type_aware(
     launcher = context.tools.locate(TSGOLINT, environment=scripts)
     if launcher is None:
         return Verdict(
-            status="skipped",
-            reason=Reason(
-                text=f"{TSGOLINT} not installed",
-                fix=f"reinstall checks with uv sync --all-packages --project {context.standards}/checks",
-            ),
+            status=Skipped(
+                reason=Reason(
+                    text=f"{TSGOLINT} not installed",
+                    fix=f"reinstall checks with uv sync --all-packages --project {context.standards}/checks",
+                )
+            )
         )
     scope = compiler_scope(oxlint)
     if isinstance(scope, Verdict):
@@ -956,8 +959,11 @@ def tsgolint_binary(oxlint: Oxlint) -> str | Verdict:
         return NO_NODE
     if done.status:
         return Verdict(
-            status="failed",
-            reason=Reason(text=f"tsgolint is not installed in {oxlint.tools}"),
+            status=Failed(
+                reason=Reason(
+                    text=f"tsgolint is not installed in {oxlint.tools}"
+                )
+            )
         )
     return output.read_text(encoding="utf-8").strip()
 
@@ -1232,7 +1238,7 @@ def combined(
 ) -> Verdict:
     verdicts = FrozenList(part for part in parts if isinstance(part, Verdict))
     skipped = next(
-        (part for part in verdicts if part.status == "skipped"), None
+        (part for part in verdicts if isinstance(part.status, Skipped)), None
     )
     if skipped is not None:
         return skipped
@@ -1247,7 +1253,7 @@ def combined(
 def linted(context: Context, **_: Unpack[Selected]) -> Verdict:
     scripts = script_paths(context)
     if not scripts:
-        return Verdict(status="passed")
+        return Verdict(status=Passed())
     return oxlinted(
         context, check="lint", judge=partial(lint_run, scripts=scripts)
     )
@@ -1295,12 +1301,10 @@ class Knip:
 
     def configured(self, mode: KnipMode, *, audit: bool) -> str | Verdict:
         try:
-            fallback = stryker_fallback(self.context)
+            fallbacks = stryker_fallback(self.context)
         except OSError as error:
-            return Verdict(status="failed", reason=Reason(text=str(error)))
-        setup = knip.KnipSetup(
-            mode=mode, fallback=next(iter(fallback), None), audit=audit
-        )
+            return Verdict(status=Failed(reason=Reason(text=str(error))))
+        setup = knip.KnipSetup(mode=mode, fallbacks=fallbacks, audit=audit)
         root = self.context.project
         found = applied(
             self.context,
@@ -1489,7 +1493,7 @@ def vitested(context: Context, *, check: str, **_: Unpack[Selected]) -> Verdict:
     try:
         config = standard_vitest(context)
     except OSError as error:
-        return Verdict(status="failed", reason=Reason(text=str(error)))
+        return Verdict(status=Failed(reason=Reason(text=str(error))))
     report = Path(context.logs, f"{check}.json")
     report.unlink(missing_ok=True)
     status = appended(
@@ -1682,7 +1686,7 @@ def mutation_run(
             skipped=typescript_mutation.skipped(sources, selected=selected),
         )
     except OSError as error:
-        return Verdict(status="failed", reason=Reason(text=str(error)))
+        return Verdict(status=Failed(reason=Reason(text=str(error))))
     report = Path(context.logs, "stryker.json")
     ran = stryker.ran(
         log_of(context, name="mutation"), report=("report", report)
@@ -1787,9 +1791,7 @@ def mutation_reach(
 def mutation_units(context: Context) -> FrozenList[Unit]:
     found = mutable(context)
     if isinstance(found, Err):
-        failed = Verdict(
-            status="failed", reason=Reason(text=found.error.message)
-        )
+        failed = Verdict(status=Failed(reason=Reason(text=found.error.message)))
         return FrozenList((
             Unit(check="mutation", scope="modules", run=failed),
         ))

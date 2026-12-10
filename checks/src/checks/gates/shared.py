@@ -20,7 +20,15 @@ from checks.base.git_index import File, listed, project
 from checks.base.pins import PinName
 from checks.base.schema import Malformed
 from checks.base.sides import LANGUAGES, language_of
-from checks.base.values import Outcome, Reason, Verdict, summarized
+from checks.base.values import (
+    Failed,
+    Outcome,
+    Passed,
+    Reason,
+    Skipped,
+    Verdict,
+    summarized,
+)
 from checks.gates.judging import (
     Judge,
     applied,
@@ -77,13 +85,13 @@ ACTIONS: Final = FrozenList((
 ))
 STEP_FILES: Final = WORKFLOWS + ACTIONS
 NO_WORKFLOWS: Final = Verdict(
-    status="skipped", reason=Reason(text="no workflows in .github/workflows")
+    status=Skipped(reason=Reason(text="no workflows in .github/workflows"))
 )
 NO_WORKTREE: Final = Verdict(
-    status="skipped", reason=Reason(text="no Git worktree")
+    status=Skipped(reason=Reason(text="no Git worktree"))
 )
 NO_UVX: Final = Verdict(
-    status="skipped", reason=Reason(text="uvx not installed", fix="install uvx")
+    status=Skipped(reason=Reason(text="uvx not installed", fix="install uvx"))
 )
 RULE_CASES: Final = "rule-cases"
 FETCHED: Final[FrozenOrderedDict[str, PinName]] = FrozenOrderedDict({
@@ -241,8 +249,9 @@ def fetch(context: Context, *, name: str, pin: PinName) -> Verdict | None:
         return NO_UVX
     if status:
         return Verdict(
-            status="failed",
-            reason=Reason(text=f"{name} {pinned} not fetched from {source}"),
+            status=Failed(
+                reason=Reason(text=f"{name} {pinned} not fetched from {source}")
+            )
         )
     return None
 
@@ -492,7 +501,7 @@ def executable(context: Context, **_: Unpack[Selected]) -> Verdict:
         return NO_WORKTREE
     modes = modes_of(taken)
     if isinstance(modes, Err):
-        return Verdict(status="failed", reason=Reason(text=modes.error.message))
+        return Verdict(status=Failed(reason=Reason(text=modes.error.message)))
     return ruled(
         context,
         check="mode",
@@ -808,9 +817,9 @@ def cased(context: Context, *, selected: Sequence[str]) -> Verdict:
         return found.error
     failed = FrozenList(config for config in found.value if config is not None)
     if not failed:
-        return Verdict(status="passed")
+        return Verdict(status=Passed())
     return Verdict(
-        status="failed",
+        status=Failed(),
         passed=FrozenList(
             rule
             for config, rules in grouped.items()

@@ -3,7 +3,7 @@ from dataclasses import field, replace
 from functools import partial, reduce
 from os import pathsep
 from pathlib import Path
-from typing import Final, Protocol, final
+from typing import Final, Protocol, assert_never, final
 lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 
 from standards_runtime.collections import (
@@ -14,16 +14,31 @@ from standards_runtime.collections import (
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok
 
-from checks.base.values import Reason, Verdict
+from checks.base.values import (
+    Failed,
+    Flaky,
+    Passed,
+    Reason,
+    Skipped,
+    Verdict,
+    status_name,
+)
 from checks.plan.budget import CEILING, budget_of, lasted_after, over_budget
 from checks.plan.declaration import Command, UnreadableError, program_path
 from checks.plan.results import (
     PASSING,
+    CheckResult,
+    Judged,
     Logged,
+    LoggedRun,
     RunResult,
+    SuiteResult,
     UnitResult,
+    Unproven,
     exit_code,
     run_status,
+    status_of,
+    unit_line,
 )
 from checks.plan.selection import (
     SUITE,
@@ -52,7 +67,7 @@ from checks.runtime.git import repository
 from checks.runtime.keying import context_of, declared, keyed
 from checks.runtime.stream import emit
 lazy from checks.plan.declaration import Context, Sources, Step, Tools, Unit
-lazy from checks.plan.results import Kind, Status
+lazy from checks.plan.results import Status
 lazy from checks.plan.selection import Mode
 lazy from checks.plan.suites import Suite
 lazy from checks.runtime.git import Repository
@@ -132,12 +147,40 @@ class Ran:
 
 @final
 @record
-class Reached:
-    kind: Kind
+class CheckReached:
     name: str
-    check: str
     scopes: FrozenList[Scoped]
-    sources: Sources | None = None
+    sources: Sources | None
+
+
+@final
+@record
+class SuiteReached:
+    name: str
+    scopes: FrozenList[Scoped]
+
+
+type Reached = CheckReached | SuiteReached
+
+
+def result_of(reached: Reached) -> type[CheckResult | SuiteResult]:
+    match reached:
+        case CheckReached():
+            return CheckResult
+        case SuiteReached():
+            return SuiteResult
+        case _:
+            assert_never(reached)
+
+
+def check_of(reached: Reached) -> str:
+    match reached:
+        case CheckReached(name=name):
+            return name
+        case SuiteReached():
+            return SUITE
+        case _:
+            assert_never(reached)
 
 
 def log_of(context: Context, *, name: str) -> str:
@@ -161,10 +204,12 @@ def commanded(
     if missing is not None:
         return Ran(
             verdict=Verdict(
-                status="skipped",
-                reason=Reason(
-                    text=f"{missing} not installed", fix=f"install {missing}"
-                ),
+                status=Skipped(
+                    reason=Reason(
+                        text=f"{missing} not installed",
+                        fix=f"install {missing}",
+                    )
+                )
             )
         )
     log = log_of(context, name=name)
@@ -189,12 +234,16 @@ def stepped(
     Path(log).touch()
     started = host.clock()
     verdict = step(context, selected=FrozenList(selected))
-    if verdict.status == "skipped":
-        return Ran(verdict=verdict)
-    return Ran(
-        verdict=explained(verdict, log=logged(log)),
-        logged=Logged(log=log, seconds=host.clock() - started),
-    )
+    match verdict.status:
+        case Skipped():
+            return Ran(verdict=verdict)
+        case Passed() | Failed() | Flaky():
+            return Ran(
+                verdict=explained(verdict, log=logged(log)),
+                logged=Logged(log=log, seconds=host.clock() - started),
+            )
+        case _:
+            assert_never(verdict.status)
 
 
 def executed(
@@ -205,9 +254,7 @@ def executed(
         return attempted(host, context=context, unit=unit, selected=selected)
     except UnreadableError as unreadable:
         return Ran(
-            verdict=Verdict(
-                status="failed", reason=Reason(text=str(unreadable))
-            ),
+            verdict=Verdict(status=Failed(reason=Reason(text=str(unreadable)))),
             logged=Logged(
                 log=log_of(context, name=unit.check),
                 seconds=host.clock() - started,
@@ -271,7 +318,7 @@ def budgeted(
         seconds = session.host.clock() - started
         told = over_budget(round(seconds), budget=budget, log=log)
         return Ran(
-            verdict=Verdict(status="failed", reason=Reason(text=told)),
+            verdict=Verdict(status=Failed(reason=Reason(text=told))),
             logged=Logged(log=log, seconds=seconds),
         )
 
@@ -280,7 +327,7 @@ def timed(
     session: Session, *, state: State, reached: Reached, ran: Ran
 ) -> State:
     seconds = ran.logged.seconds if ran.logged is not None else None
-    status = ran.verdict.status
+    status = status_name(ran.verdict.status)
     lasted = lasted_after(
         state.lasted, name=reached.name, seconds=seconds, status=status
     )
@@ -294,23 +341,29 @@ def result(
     session: Session, *, reached: Reached, ran: Ran, scoped: Scoped
 ) -> UnitResult:
     verdict = credited(ran.verdict, scope=scoped.scope)
-    return UnitResult(
+    status = declared_status(verdict)
+    return result_of(reached)(
         language=session.run.package.language,
-        kind=reached.kind,
         unit=reached.name,
         scope=scoped.scope,
         key=scoped.key,
-        status=declared_status(verdict),
-        reason=verdict.reason,
-        logged=ran.logged,
+        decision=(
+            LoggedRun(status=status, logged=ran.logged)
+            if ran.logged is not None
+            else Judged(status=status)
+        ),
         findings=FrozenList(verdict.findings),
     )
 
 
 def sources_proven(reached: Reached, *, fresh: Keyed) -> bool:
-    return reached.sources is not None and reached.sources.proven(
-        fresh.project.context
-    )
+    match reached:
+        case CheckReached(sources=Sources() as sources):
+            return sources.proven(fresh.project.context)
+        case CheckReached() | SuiteReached():
+            return False
+        case _:
+            assert_never(reached)
 
 
 def passes_of(
@@ -322,10 +375,11 @@ def passes_of(
     fresh: Keyed,
 ) -> Iterator[tuple[str, str]]:
     language = session.run.package.language
+    check = check_of(reached)
     return (
-        (key, f"{language} {reached.check} {scope}")
+        (key, f"{language} {check} {scope}")
         for scope, key in recordable(
-            reached.check, scopes=scopes, before=before, after=fresh.keys
+            check, scopes=scopes, before=before, after=fresh.keys
         )
         if scope != SOURCE_CANDIDATE or sources_proven(reached, fresh=fresh)
     )
@@ -358,10 +412,11 @@ def reported(
     session: Session, *, state: State, results: Sequence[UnitResult]
 ) -> State:
     for told in results:
-        emit(session.host.write, record=told)
+        emit(session.host.write, record=unit_line(told))
     return replace(
         state,
-        statuses=state.statuses + FrozenList(told.status for told in results),
+        statuses=state.statuses
+        + FrozenList(status_of(told.decision) for told in results),
     )
 
 
@@ -373,7 +428,7 @@ def concluded(
         for scoped in reached.scopes
     )
     passed = FrozenList(
-        told.scope for told in results if told.status in PASSING
+        told.scope for told in results if status_of(told.decision) in PASSING
     )
     told = reported(
         session,
@@ -414,12 +469,8 @@ def checked(state: State, unit: Unit, *, session: Session) -> State:
                 selected=selected,
             ),
         )
-    reached = Reached(
-        kind="check",
-        name=unit.check,
-        check=unit.check,
-        scopes=run_scopes(planned.scopes),
-        sources=unit.sources,
+    reached = CheckReached(
+        name=unit.check, scopes=run_scopes(planned.scopes), sources=unit.sources
     )
     return concluded(session, state=told, reached=reached, ran=ran)
 
@@ -449,9 +500,7 @@ def suited(state: State, suite: Suite, *, session: Session) -> State:
             command=command,
         ),
     )
-    reached = Reached(
-        kind="suite", name=suite.name, check=SUITE, scopes=planned.scopes
-    )
+    reached = SuiteReached(name=suite.name, scopes=planned.scopes)
     return concluded(session, state=told, reached=reached, ran=ran)
 
 
@@ -552,7 +601,7 @@ def unproven(
         *(
             f"no pass for {result.unit} in {result.scope} at key {result.key}\n"
             for result in results
-            if result.status == "unproven"
+            if isinstance(result.decision, Unproven)
         ),
     ))
 

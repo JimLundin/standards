@@ -24,7 +24,7 @@ from standards_testkit.worktrees import repository, tracked, write
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import File, listed, project_ignored
 from checks.base.schema import Malformed
-from checks.base.values import Outcome, Reason, Verdict
+from checks.base.values import Failed, Outcome, Passed, Reason, Skipped, Verdict
 from checks.gates.shared import (
     accepted,
     duplication,
@@ -78,7 +78,7 @@ def root(tmp_path: Path) -> Path:
 
 
 def unpoliced(_context: Context, **_: Sequence[str]) -> Verdict:
-    return Verdict(status="passed")
+    return Verdict(status=Passed())
 
 
 def repository_unit(check: str, given: Context) -> Unit:
@@ -92,7 +92,7 @@ def repository_unit(check: str, given: Context) -> Unit:
 
 
 def unscanned(_context: Context, **_: Sequence[str]) -> Verdict:
-    return Verdict(status="passed")
+    return Verdict(status=Passed())
 
 
 def test_the_core_lists_the_repository_units_after_the_policy(
@@ -185,8 +185,7 @@ def test_a_project_without_workflows_skips_the_workflows_unit(
     write(root, files=FrozenOrderedDict({".github/dependabot.yml": ""}))
     unit = workflow(context(root))
     assert unit.run == Verdict(
-        status="skipped",
-        reason=Reason(text="no workflows in .github/workflows"),
+        status=Skipped(reason=Reason(text="no workflows in .github/workflows"))
     )
     assert (unit.check, unit.scope) == ("workflows", "project")
     assert unit.tools == ("ACTIONLINT", "SHELLCHECK")
@@ -225,7 +224,7 @@ def test_workflows_runs_the_pinned_actionlint_over_the_workflows(
     uvx: Path,
 ) -> None:
     given = linting(uvx)
-    assert ran(workflow(given), given=given) == Verdict(status="passed")
+    assert ran(workflow(given), given=given) == Verdict(status=Passed())
     actionlint = PINS.ACTIONLINT
     shellcheck = PINS.SHELLCHECK
     config = Path(given.logs, "actionlint.yaml")
@@ -247,7 +246,7 @@ def test_workflows_runs_the_pinned_actionlint_over_the_workflows(
 
 def test_workflows_reports_what_actionlint_found(uvx: Path) -> None:
     given = linting(uvx, UNQUOTED, 1)
-    assert ran(workflow(given), given=given).status == "failed"
+    assert isinstance(ran(workflow(given), given=given).status, Failed)
     *_, finding, summary = log(given, check="workflows").splitlines()
     assert finding.startswith(f"{WORKFLOW}:6:9: ")
     assert "[workflows/shellcheck/SC2086]" in finding
@@ -264,7 +263,7 @@ def test_workflows_passes_a_finding_the_project_excepts(uvx: Path) -> None:
         }),
     )
     given = linting(uvx, UNQUOTED, 1)
-    assert ran(workflow(given), given=given) == Verdict(status="passed")
+    assert ran(workflow(given), given=given) == Verdict(status=Passed())
 
 
 @pytest.mark.parametrize(
@@ -274,14 +273,14 @@ def test_workflows_fails_when_actionlint_fails_without_findings(
     uvx: Path, status: int, errors: str
 ) -> None:
     given = linting(uvx, errors, status)
-    assert ran(workflow(given), given=given) == Verdict(status="failed")
+    assert ran(workflow(given), given=given) == Verdict(status=Failed())
     assert "All checks passed" not in log(given, check="workflows")
     assert "Found" not in log(given, check="workflows")
 
 
 def test_workflows_reports_invalid_actionlint_output(uvx: Path) -> None:
     given = linting(uvx, "not json\n")
-    assert ran(workflow(given), given=given) == Verdict(status="failed")
+    assert ran(workflow(given), given=given) == Verdict(status=Failed())
     *_, last = log(given, check="workflows").splitlines()
     assert last.startswith("workflows: ")
 
@@ -291,8 +290,9 @@ def test_workflows_fails_naming_the_tool_it_could_not_fetch(uvx: Path) -> None:
     pin = PINS.ACTIONLINT
     source = f"https://pypi.org/project/actionlint-py/{pin}/"
     assert ran(workflow(given), given=given) == Verdict(
-        status="failed",
-        reason=Reason(text=f"actionlint {pin} not fetched from {source}"),
+        status=Failed(
+            reason=Reason(text=f"actionlint {pin} not fetched from {source}")
+        )
     )
     assert len(log(given, check="workflows").splitlines()) == 1
 
@@ -300,8 +300,9 @@ def test_workflows_fails_naming_the_tool_it_could_not_fetch(uvx: Path) -> None:
 def test_workflows_is_skipped_on_a_machine_without_uvx(uvx: Path) -> None:
     given = linting(uvx, fetch=NOT_STARTED)
     assert ran(workflow(given), given=given) == Verdict(
-        status="skipped",
-        reason=Reason(text="uvx not installed", fix="install uvx"),
+        status=Skipped(
+            reason=Reason(text="uvx not installed", fix="install uvx")
+        )
     )
 
 
@@ -319,7 +320,7 @@ def test_doc_links_reports_a_link_to_no_project_path(root: Path) -> None:
     unit = repository_unit("doc-links", given)
     assert (unit.check, unit.scope) == ("doc-links", "project")
     assert (unit.tools, unit.paths, unit.version) == ((), (), None)
-    assert ran(unit, given=given) == Verdict(status="failed")
+    assert ran(unit, given=given) == Verdict(status=Failed())
     assert log(given, check="doc-links").splitlines() == [
         "README.md: docs/other.md#nope; fix: use an existing heading anchor",
         "README.md: gone.md; fix: link to an existing project path",
@@ -339,7 +340,7 @@ def test_doc_links_checks_the_documents_of_a_project_in_a_subfolder(
     )
     given = context(root / "part")
     unit = repository_unit("doc-links", given)
-    assert ran(unit, given=given) == Verdict(status="failed")
+    assert ran(unit, given=given) == Verdict(status=Failed())
     assert log(given, check="doc-links").splitlines() == [
         "README.md: gone.md; fix: link to an existing project path",
         "Found 1 issues",
@@ -364,8 +365,8 @@ def test_the_markdown_unit_judges_a_part_by_its_own_paths(root: Path) -> None:
         }),
     )
     given = context(root / "part")
-    assert (
-        ran(repository_unit("markdown", given), given=given).status == "failed"
+    assert isinstance(
+        ran(repository_unit("markdown", given), given=given).status, Failed
     )
     assert log(given, check="markdown").splitlines() == [
         (
@@ -390,13 +391,13 @@ def test_glossary_reports_a_term_the_glossary_avoids(root: Path) -> None:
     given = context(root)
     unit = repository_unit("glossary", given)
     assert unit.check == "glossary"
-    assert ran(unit, given=given) == Verdict(status="failed")
+    assert ran(unit, given=given) == Verdict(status=Failed())
     assert log(given, check="glossary").splitlines() == [
         'README.md:1: "pipeline"; fix: use "Run"',
         "Found 1 issues",
     ]
     assert ran(repository_unit("doc-links", given), given=given) == Verdict(
-        status="passed"
+        status=Passed()
     )
     assert log(given, check="doc-links") == PASSED
 
@@ -409,7 +410,7 @@ def test_the_document_and_mode_units_need_a_git_worktree(
         files=FrozenOrderedDict({"README.md": "[gone](gone.md)\n"}),
     )
     given = replace(context(tmp_path / "work"), snapshot=None)
-    skipped = Verdict(status="skipped", reason=Reason(text="no Git worktree"))
+    skipped = Verdict(status=Skipped(reason=Reason(text="no Git worktree")))
     for unit in (
         repository_unit("doc-links", given),
         repository_unit("glossary", given),
@@ -438,7 +439,7 @@ def test_mode_reports_a_script_that_is_not_executable(root: Path) -> None:
     unit = repository_unit("mode", given)
     assert (unit.check, unit.scope) == ("mode", "project")
     assert (unit.tools, unit.paths) == ((), ())
-    assert ran(unit, given=given).status == "failed"
+    assert isinstance(ran(unit, given=given).status, Failed)
     finding, summary = log(given, check="mode").splitlines()
     assert finding.startswith("run.py: starts with `#!/`")
     assert "`chmod +x -- run.py` and" in finding
@@ -460,7 +461,7 @@ def test_mode_passes_rust_inner_attributes_and_executable_scripts(
     tracked(root)
     given = context(root)
     assert ran(repository_unit("mode", given), given=given) == Verdict(
-        status="passed"
+        status=Passed()
     )
     assert log(given, check="mode") == PASSED
 
@@ -472,7 +473,7 @@ def test_mode_tells_the_index_from_the_worktree(root: Path) -> None:
     (root / "run.py").chmod(0o755)
     given = context(root / "part")
     unit = repository_unit("mode", given)
-    assert ran(unit, given=given).status == "failed"
+    assert isinstance(ran(unit, given=given).status, Failed)
     finding, _ = log(given, check="mode").splitlines()
     assert "chmod +x" not in finding
     assert "`git update-index --chmod=+x -- run.py`" in finding
@@ -489,7 +490,9 @@ def test_mode_reports_a_shebang_only_the_worktree_holds(root: Path) -> None:
         files=FrozenOrderedDict({"run.py": SCRIPT, "untracked.py": SCRIPT}),
     )
     given = context(root)
-    assert ran(repository_unit("mode", given), given=given).status == "failed"
+    assert isinstance(
+        ran(repository_unit("mode", given), given=given).status, Failed
+    )
     finding, summary = log(given, check="mode").splitlines()
     assert finding.startswith("run.py: starts with `#!/`")
     assert "fix: run `chmod +x -- run.py` from" in finding
@@ -509,13 +512,13 @@ def test_mode_reads_no_worktree_mode_where_git_does_not_track_it(
     write(root, files=FrozenOrderedDict({"later.py": SCRIPT}))
     given = context(root)
     unit = repository_unit("mode", given)
-    assert ran(unit, given=given).status == "failed"
+    assert isinstance(ran(unit, given=given).status, Failed)
     tracking = read(given, unit)
     pygit2.Repository(str(root)).config.set_multivar(
         "core.filemode", "^", "false"
     )
     untracking = context(root)
-    assert ran(unit, given=untracking) == Verdict(status="passed")
+    assert ran(unit, given=untracking) == Verdict(status=Passed())
     assert read(untracking, unit) != tracking
 
 
@@ -532,11 +535,11 @@ def test_mode_passes_a_script_the_repository_excepts(root: Path) -> None:
         }),
     )
     excepted = context(root / "part")
-    assert ran(unit, given=excepted) == Verdict(status="passed")
+    assert ran(unit, given=excepted) == Verdict(status=Passed())
     assert log(excepted, check="mode") == PASSED
     assert read(excepted, unit) != bare
     write(root, files=FrozenOrderedDict({"exceptions.toml": "[[exception]]\n"}))
-    assert ran(unit, given=context(root / "part")).status == "failed"
+    assert isinstance(ran(unit, given=context(root / "part")).status, Failed)
     *_, finding, summary = log(given, check="mode").splitlines()
     assert finding.startswith("run.py: starts with `#!/`")
     assert summary == "Found 1 issues"
@@ -610,7 +613,7 @@ def test_accepted_passes_a_clean_outcome_and_tells_a_failed_one(
         given,
         check="lint",
         judge=lambda: Ok(value=Outcome(lines=FrozenList(("bad",)), status=1)),
-    ) == Verdict(status="failed")
+    ) == Verdict(status=Failed())
     assert log(given, check="lint") == "bad\n"
 
 
@@ -628,7 +631,7 @@ def test_a_malformed_record_fails_the_check_with_its_message(
         given,
         check="lint",
         judge=lambda: Err(error=Malformed(message="a.json: bad")),
-    ) == Verdict(status="failed")
+    ) == Verdict(status=Failed())
     assert log(given, check="lint") == "lint: a.json: bad\n"
 
 
@@ -652,7 +655,9 @@ def test_mode_reports_a_shell_script_by_its_suffix_or_its_shebang(
         (root / "tools" / name).chmod(0o755)
     tracked(root)
     given = context(root)
-    assert ran(repository_unit("mode", given), given=given).status == "failed"
+    assert isinstance(
+        ran(repository_unit("mode", given), given=given).status, Failed
+    )
     *findings, summary = log(given, check="mode").splitlines()
     fix = (
         "is a shell script; fix: rewrite it in Python, or, if it can't apply,"
@@ -673,12 +678,14 @@ def test_mode_passes_a_shell_script_the_repository_excepts(root: Path) -> None:
     tracked(root)
     given = context(root)
     assert ran(repository_unit("mode", given), given=given) == Verdict(
-        status="passed"
+        status=Passed()
     )
     (root / "tools/build.sh").unlink()
     tracked(root)
     stale = context(root)
-    assert ran(repository_unit("mode", stale), given=stale).status == "failed"
+    assert isinstance(
+        ran(repository_unit("mode", stale), given=stale).status, Failed
+    )
     assert "matches no finding" in log(stale, check="mode")
 
 
@@ -699,7 +706,9 @@ def test_mode_reports_yaml_outside_the_places_its_tool_reads_only_yaml(
     write(root, files=FrozenOrderedDict({**allowed, **found}))
     tracked(root)
     given = context(root)
-    assert ran(repository_unit("mode", given), given=given).status == "failed"
+    assert isinstance(
+        ran(repository_unit("mode", given), given=given).status, Failed
+    )
     *findings, summary = log(given, check="mode").splitlines()
     fix = (
         "is YAML; fix: rewrite it as TOML, or, if its tool reads only YAML,"
@@ -720,12 +729,14 @@ def test_mode_passes_yaml_the_repository_excepts(root: Path) -> None:
     tracked(root)
     given = context(root)
     assert ran(repository_unit("mode", given), given=given) == Verdict(
-        status="passed"
+        status=Passed()
     )
     (root / "compose.yaml").unlink()
     tracked(root)
     stale = context(root)
-    assert ran(repository_unit("mode", stale), given=stale).status == "failed"
+    assert isinstance(
+        ran(repository_unit("mode", stale), given=stale).status, Failed
+    )
     assert "matches no finding" in log(stale, check="mode")
 
 
@@ -750,7 +761,7 @@ def test_workflows_checks_the_steps_of_an_action_without_actionlint(
     (uvx / WORKFLOW).unlink()
     write(uvx, files=FrozenOrderedDict({ACTION: SCRIPTED}))
     given = linting(uvx)
-    assert ran(workflow(given), given=given).status == "failed"
+    assert isinstance(ran(workflow(given), given=given).status, Failed)
     first, second, summary = log(given, check="workflows").splitlines()
     assert first.startswith(f"{ACTION}: step 1 uses `for`, `;` [workflows/run]")
     assert second.startswith(f"{ACTION}: step 2 uses `shell: python`")
@@ -762,7 +773,7 @@ def test_workflows_checks_the_steps_of_an_action_without_actionlint(
         }),
     )
     excepted = linting(uvx)
-    assert ran(workflow(excepted), given=excepted) == Verdict(status="passed")
+    assert ran(workflow(excepted), given=excepted) == Verdict(status=Passed())
 
 
 PARTS: Final = """\
@@ -798,7 +809,7 @@ def test_parts_reports_source_that_no_full_part_of_its_language_holds(
     unit = repository_unit("parts", given)
     assert (unit.check, unit.scope) == ("parts", "project")
     assert unit.paths == ()
-    assert ran(unit, given=given).status == "failed"
+    assert isinstance(ran(unit, given=given).status, Failed)
     web, run, summary = log(given, check="parts").splitlines()
     assert web.startswith("crates/web/index.ts: is typescript source that no")
     assert run.startswith("tools/run.py: is python source that no")
@@ -823,7 +834,7 @@ def test_parts_passes_source_the_repository_excepts_and_flags_stale_entries(
     tracked(root)
     given = context(root)
     assert ran(repository_unit("parts", given), given=given) == Verdict(
-        status="passed"
+        status=Passed()
     )
     assert log(given, check="parts") == PASSED
     write(
@@ -834,7 +845,9 @@ def test_parts_passes_source_the_repository_excepts_and_flags_stale_entries(
     )
     (root.parent / "stale").mkdir()
     stale = context(root, logs=root.parent / "stale")
-    assert ran(repository_unit("parts", stale), given=stale).status == "failed"
+    assert isinstance(
+        ran(repository_unit("parts", stale), given=stale).status, Failed
+    )
     finding, _ = log(stale, check="parts").splitlines()
     assert finding.startswith(
         "exceptions.toml (app/main.py, parts): matches no"
@@ -846,7 +859,7 @@ def test_parts_passes_a_project_that_declares_no_parts(root: Path) -> None:
     tracked(root)
     given = context(root)
     assert ran(repository_unit("parts", given), given=given) == Verdict(
-        status="passed"
+        status=Passed()
     )
     assert log(given, check="parts") == "No parts declared\n"
 
@@ -861,7 +874,7 @@ def test_parts_fails_on_a_part_it_cannot_read(root: Path) -> None:
     tracked(root)
     given = context(root)
     assert ran(repository_unit("parts", given), given=given) == Verdict(
-        status="failed"
+        status=Failed()
     )
     problem, _ = log(given, check="parts").splitlines()
     assert "has no known language" in problem
@@ -891,11 +904,11 @@ def test_parts_keys_each_language_by_the_part_folder_that_holds_it(
     assert read(after, unit) != read(before, unit)
     bare = replace(after, snapshot=None)
     assert repository_unit("parts", bare).run == Verdict(
-        status="skipped", reason=Reason(text="no Git worktree")
+        status=Skipped(reason=Reason(text="no Git worktree"))
     )
     assert read(bare, unit) is None
     assert ran(unit, given=bare) == Verdict(
-        status="skipped", reason=Reason(text="no Git worktree")
+        status=Skipped(reason=Reason(text="no Git worktree"))
     )
 
 
@@ -1194,7 +1207,7 @@ def test_rule_cases_test_the_selected_rules_of_each_config(root: Path) -> None:
     )
     chosen = ("a/rules/x.y.yml", "a/rules/w.yml", "b/rules/z.yml", "gone.yml")
     assert ran(unit, given=given, selected=chosen) == Verdict(
-        status="failed", passed=FrozenList(chosen[:2])
+        status=Failed(), passed=FrozenList(chosen[:2])
     )
     pinned = f"-q --from ast-grep-cli=={PINS.AST_GREP} ast-grep test"
     tested = f"{pinned} --config {{}}/sgconfig.yml --skip-snapshot-tests"
@@ -1203,12 +1216,13 @@ def test_rule_cases_test_the_selected_rules_of_each_config(root: Path) -> None:
         f"{tested.format('b')} --filter ^(?:z)$",
     ]
     assert ran(unit, given=given, selected=chosen[:2]) == Verdict(
-        status="passed"
+        status=Passed()
     )
     missing = context(root, tools=faked(printed(status=NOT_STARTED)))
     assert ran(unit, given=missing, selected=chosen) == Verdict(
-        status="skipped",
-        reason=Reason(text="uvx not installed", fix="install uvx"),
+        status=Skipped(
+            reason=Reason(text="uvx not installed", fix="install uvx")
+        )
     )
 
 

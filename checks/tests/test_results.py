@@ -9,14 +9,17 @@ from standards_runtime.results import Err
 from standards_testkit.fakes import Spy
 from standards_testkit.helpers import decode_json
 
-from checks.base.values import Finding, Reason
+from checks.base.values import Finding, Reason, Skipped
 from checks.plan.results import (
+    CheckResult,
+    Judged,
     Logged,
     RunResult,
     Status,
-    UnitResult,
+    UnitLine,
     exit_code,
     run_status,
+    unit_line,
 )
 from checks.runtime import decoder
 from checks.runtime.stream import emit
@@ -30,8 +33,8 @@ SKIPPED: Final = (
 )
 
 
-def unit(status: Status, *findings: Finding) -> UnitResult:
-    return UnitResult(
+def unit(status: Status, *findings: Finding) -> UnitLine:
+    return UnitLine(
         language="rust",
         kind="check",
         unit="unused-dependencies",
@@ -46,13 +49,32 @@ def unit(status: Status, *findings: Finding) -> UnitResult:
     )
 
 
-def compact(record: UnitResult) -> str:
+def compact(record: UnitLine) -> str:
     return dumps(asdict(record), separators=(",", ":"))
 
 
 def test_a_unit_result_is_the_json_line_of_the_decision() -> None:
     assert compact(unit("skipped")) == SKIPPED
-    assert compact(decode_json(SKIPPED, schema=UnitResult)) == SKIPPED
+    assert compact(decode_json(SKIPPED, schema=UnitLine)) == SKIPPED
+
+
+def test_a_judged_result_writes_its_status_and_reason_as_the_line() -> None:
+    judged = CheckResult(
+        language="rust",
+        unit="unused-dependencies",
+        scope=".",
+        key="3f9c",
+        decision=Judged(
+            status=Skipped(
+                reason=Reason(
+                    text="cargo-machete not installed",
+                    fix="install cargo-machete",
+                )
+            )
+        ),
+        findings=(),
+    )
+    assert compact(unit_line(judged)) == SKIPPED
 
 
 def test_a_finding_keeps_its_place_in_the_line() -> None:
@@ -67,7 +89,7 @@ def test_a_finding_keeps_its_place_in_the_line() -> None:
         '"path":"README.md","line":3},{"rule":"mode",'
         '"message":"not executable","path":null,"line":null}]'
     ) in line
-    assert FrozenList(decode_json(line, schema=UnitResult).findings) == (
+    assert FrozenList(decode_json(line, schema=UnitLine).findings) == (
         finding,
         Finding(rule="mode", message="not executable"),
     )
@@ -76,7 +98,7 @@ def test_a_finding_keeps_its_place_in_the_line() -> None:
 def test_a_field_the_record_does_not_declare_is_an_error() -> None:
     assert isinstance(
         decoder.decode_json(
-            SKIPPED.replace("{", '{"extra":1,', 1), schema=UnitResult
+            SKIPPED.replace("{", '{"extra":1,', 1), schema=UnitLine
         ),
         Err,
     )
@@ -86,7 +108,7 @@ def test_the_record_field_marks_a_unit_line() -> None:
     assert isinstance(
         decoder.decode_json(
             SKIPPED.replace('"record":"unit"', '"record":"run"'),
-            schema=UnitResult,
+            schema=UnitLine,
         ),
         Err,
     )
@@ -95,11 +117,11 @@ def test_the_record_field_marks_a_unit_line() -> None:
 def test_a_unit_that_ran_has_a_log_and_its_seconds() -> None:
     logged = Logged(log="/logs/lint.log", seconds=1.5)
     ran = replace(unit("passed"), logged=logged)
-    assert compact(decode_json(compact(ran), schema=UnitResult)) == compact(ran)
+    assert compact(decode_json(compact(ran), schema=UnitLine)) == compact(ran)
     assert isinstance(
         decoder.decode_json(
             SKIPPED.replace('"logged":null', '"logged":{"log":"/logs/a.log"}'),
-            schema=UnitResult,
+            schema=UnitLine,
         ),
         Err,
     )

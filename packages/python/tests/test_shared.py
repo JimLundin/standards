@@ -3,7 +3,7 @@ from typing import Final
 lazy from pathlib import Path
 
 import pytest
-from checks.base.values import Verdict
+from checks.base.values import Failed, Passed, Verdict
 from checks.gates.shared import policed, repository_units
 from checks.plan.declaration import UnreadableError
 from standards_runtime.collections import FrozenOrderedDict
@@ -48,7 +48,7 @@ def test_exceptions_passes_a_project_that_keeps_the_policy(
     unit = exceptions(given)
     assert (unit.check, unit.scope) == ("exceptions", "project")
     assert (unit.tools, unit.version, unit.paths) == ((), None, ())
-    assert ran(unit, given=given) == Verdict(status="passed")
+    assert ran(unit, given=given) == Verdict(status=Passed())
     assert log(given, check="exceptions") == PASSED
 
 
@@ -63,7 +63,7 @@ def test_exceptions_reads_the_sources_and_the_exceptions_of_the_project(
         }),
     )
     given = context(root)
-    assert ran(exceptions(given), given=given).status == "failed"
+    assert isinstance(ran(exceptions(given), given=given).status, Failed)
     found = log(given, check="exceptions")
     assert "app.py:1: " in found
     assert "exceptions.toml (gone.py, comment)" in found
@@ -72,7 +72,7 @@ def test_exceptions_reads_the_sources_and_the_exceptions_of_the_project(
 def test_exceptions_reports_a_file_it_cannot_decode(root: Path) -> None:
     write(root, files=FrozenOrderedDict({"pyproject.toml": "[tool\n"}))
     given = context(root)
-    assert ran(exceptions(given), given=given) == Verdict(status="failed")
+    assert ran(exceptions(given), given=given) == Verdict(status=Failed())
     (line,) = log(given, check="exceptions").splitlines()
     assert line.startswith("exceptions: ")
 

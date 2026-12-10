@@ -1,14 +1,14 @@
 from dataclasses import replace
-from typing import Final
+from typing import Final, assert_never
 lazy from collections.abc import Sequence
 
 from standards_runtime.collections import FrozenList
 
-from checks.base.values import Reason, Verdict
+from checks.base.values import Failed, Flaky, Passed, Reason, Skipped, Verdict
 lazy from checks.base.values import Finding
 
 NOT_STARTED: Final = 127
-FAILED: Final = Verdict(status="failed")
+FAILED: Final = Verdict(status=Failed())
 
 
 def stopped(
@@ -25,7 +25,7 @@ def stopped(
 
 def verdict_of(status: int, *, findings: Sequence[Finding] = ()) -> Verdict:
     return Verdict(
-        status="passed" if status == 0 else "failed",
+        status=Passed() if status == 0 else Failed(),
         findings=FrozenList(findings),
     )
 
@@ -39,8 +39,18 @@ def exited(
 
 
 def explained(verdict: Verdict, *, log: str) -> Verdict:
-    if verdict.status != "failed" or verdict.reason or verdict.findings:
-        return verdict
-    *_, ending = ("", *(line for line in log.splitlines() if line.strip()))
-    told = ending.strip()
-    return replace(verdict, reason=Reason(text=told) if told else None)
+    match verdict.status:
+        case Failed(reason=None) if not verdict.findings:
+            *_, ending = (
+                "",
+                *(line for line in log.splitlines() if line.strip()),
+            )
+            told = ending.strip()
+            return replace(
+                verdict,
+                status=Failed(reason=Reason(text=told) if told else None),
+            )
+        case Passed() | Failed() | Flaky() | Skipped():
+            return verdict
+        case _:
+            assert_never(verdict.status)

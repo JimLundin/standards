@@ -7,8 +7,16 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from checks.base.exceptions import UNNAMED
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
+from checks.base.values import (
+    Failed,
+    Outcome,
+    Passed,
+    Reason,
+    Skipped,
+    Verdict,
+    text,
+)
 from checks.base.values import Finding as Reported
-from checks.base.values import Outcome, Reason, Verdict, text
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -26,27 +34,28 @@ TEST_FOLDERS: Final = FrozenOrderedSet(("tests", "benches"))
 NOT_STARTED: Final = 127
 UNKNOWN_BINARY: Final = "Unknown binary 'rust-analyzer'"
 NO_CARGO: Final = Verdict(
-    status="skipped",
-    reason=Reason(text="cargo not installed", fix="install cargo"),
+    status=Skipped(
+        reason=Reason(text="cargo not installed", fix="install cargo")
+    )
 )
 NO_ANALYZER: Final = Verdict(
-    status="skipped",
-    reason=Reason(
-        text="rust-analyzer not installed",
-        fix="rustup component add rust-analyzer",
-    ),
-)
-NO_LIBRARIES: Final = Verdict(
-    status="passed", reason=Reason(text="no unpublished libraries")
-)
-UNINDEXED: Final = Verdict(
-    status="failed",
-    reason=Reason(
-        text=(
-            "rust-analyzer could not index the workspace, or rustdoc could not"
-            " document a library; see the log"
+    status=Skipped(
+        reason=Reason(
+            text="rust-analyzer not installed",
+            fix="rustup component add rust-analyzer",
         )
-    ),
+    )
+)
+NO_LIBRARIES: Final = Verdict(status=Passed())
+UNINDEXED: Final = Verdict(
+    status=Failed(
+        reason=Reason(
+            text=(
+                "rust-analyzer could not index the workspace, or rustdoc could not"
+                " document a library; see the log"
+            )
+        )
+    )
 )
 
 

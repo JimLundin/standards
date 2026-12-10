@@ -7,7 +7,7 @@ lazy from collections.abc import Mapping
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING, JsonValue
-from checks.base.values import Reason, Verdict
+from checks.base.values import Failed, Reason, Skipped, Verdict
 from checks.cli import checked
 from checks.plan.declaration import Context, Finished, Invocation
 from checks.plan.parts import Part
@@ -224,7 +224,7 @@ def test_a_failed_install_leaves_no_folder_behind(
     given = npm.at(home, tmp_path / "cache")
     log = tmp_path / "npm.log"
     assert installed_tools(given, log=str(log)) == Verdict(
-        status="failed", reason=Reason(text=f"npm ci of {TOOLS} failed")
+        status=Failed(reason=Reason(text=f"npm ci of {TOOLS} failed"))
     )
     assert calls(tmp_path / "cache")
     assert log.read_text(encoding="utf-8") == "npm said 3\n"
@@ -249,10 +249,9 @@ def test_without_npm_the_install_is_skipped_with_a_fix(
     given = Npm().at(home, tmp_path / "cache", "npm")
     found = installed_tools(given, log=str(tmp_path / "log"))
     assert isinstance(found, Verdict)
-    assert found.status == "skipped"
-    assert found.reason is not None
-    assert found.reason.text == "npm not installed"
-    assert found.reason.fix
+    assert isinstance(found.status, Skipped)
+    assert found.status.reason.text == "npm not installed"
+    assert found.status.reason.fix
     assert not (tmp_path / "cache").exists()
 
 
