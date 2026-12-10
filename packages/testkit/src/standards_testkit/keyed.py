@@ -2,11 +2,11 @@ from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.base.git_index import Entry, File, Snapshot, project
+from checks.base.pins import PinName, Pins
 from checks.plan import units
 from checks.plan.declaration import Command, Context, Unit
 from checks.plan.suites import Suites
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.sides import Language
 lazy from checks.plan.keys import Keys
 
