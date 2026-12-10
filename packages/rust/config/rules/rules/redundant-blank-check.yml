@@ -1,0 +1,41 @@
+id: redundant-blank-check
+language: rust
+severity: error
+message: "this condition tests a string for empty and for blank, and the blank test already covers the empty one"
+note: "test only `text.trim().is_empty()`"
+utils:
+  empty:
+    pattern: $S.is_empty()
+  blank:
+    any:
+      - pattern: $S.trim().is_empty()
+      - pattern: $S.chars().all($P)
+  filled:
+    kind: unary_expression
+    regex: ^!
+    has: { matches: empty }
+  not-blank:
+    kind: unary_expression
+    regex: ^!
+    has: { matches: blank }
+rule:
+  kind: binary_expression
+  any:
+    - all:
+        - has: { field: operator, regex: ^\|\|$ }
+        - any:
+            - all:
+                - has: { field: left, matches: empty }
+                - has: { field: right, matches: blank }
+            - all:
+                - has: { field: left, matches: blank }
+                - has: { field: right, matches: empty }
+    - all:
+        - has: { field: operator, regex: ^&&$ }
+        - any:
+            - all:
+                - has: { field: left, matches: filled }
+                - has: { field: right, matches: not-blank }
+            - all:
+                - has: { field: left, matches: not-blank }
+                - has: { field: right, matches: filled }

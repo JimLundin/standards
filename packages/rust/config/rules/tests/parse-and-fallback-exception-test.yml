@@ -1,0 +1,10 @@
+id: parse-and-fallback-exception
+valid:
+  - "fn port(text: &str) -> Result<Port, ConfigError> { text.parse::<u16>().map(Port).map_err(ConfigError::Port) }"
+  - "fn port(text: &str) -> Result<Port, ConfigError> { match text.parse::<u16>() { Ok(port) => Ok(Port(port)), Err(_) => Err(ConfigError::Port) } }"
+  - "fn port(text: Option<Port>) -> Port { text.unwrap_or(Port::DEFAULT) }"
+invalid:
+  - "fn port(text: &str) -> u16 { text.parse().unwrap_or(DEFAULT_PORT) }"
+  - "fn port(text: &str) -> u16 { text.parse::<u16>().ok().unwrap_or_default() }"
+  - "fn config(text: &str) -> Config { serde_json::from_str(text).unwrap_or_default() }"
+  - "fn port(text: &str) -> u16 { match text.parse::<u16>() { Ok(port) => port, Err(_) => DEFAULT_PORT } }"

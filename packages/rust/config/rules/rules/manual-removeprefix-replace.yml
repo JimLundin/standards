@@ -1,0 +1,19 @@
+id: manual-removeprefix-replace
+language: rust
+severity: error
+message: "this `if` checks for a prefix or suffix and then removes it with `replace`, which also removes it anywhere else in the string"
+note: "match `strip_prefix` or `strip_suffix`, `match line.strip_prefix(MARK) { Some(rest) => rest, None => line }`"
+utils:
+  removal:
+    any:
+      - pattern: '$S.replace($P, "")'
+      - pattern: '$S.replacen($P, "", $N)'
+rule:
+  kind: if_expression
+  all:
+    - has:
+        field: condition
+        any:
+          - pattern: $S.starts_with($P)
+          - pattern: $S.ends_with($P)
+    - has: { stopBy: end, matches: removal }

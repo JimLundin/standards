@@ -1,0 +1,8 @@
+id: len-arity-raise
+valid:
+  - "fn pair(args: &[Arg]) -> Result<Pair, ArgError> { match args { [name, value] => Ok(Pair::new(name, value)), _ => Err(ArgError::Count) } }"
+  - "fn wide(row: &Row) -> Width { if row.cells.len() > 8 { Width::Wide } else { Width::Narrow } }"
+  - "fn digest(digits: &str) -> Result<Digest, DigestError> { if digits.len() != 64 { Err(DigestError::Length) } else { Digest::from_hex(digits) } }"
+invalid:
+  - "fn pair(args: &[Arg]) -> Result<Pair, ArgError> { if args.len() != 2 { Err(ArgError::Count) } else { Pair::from_slice(args) } }"
+  - "fn pair(args: &[Arg]) -> Result<Pair, ArgError> { if args.len() == 2 { Pair::from_slice(args) } else { Err(ArgError::Count) } }"

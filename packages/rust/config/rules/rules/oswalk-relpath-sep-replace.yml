@@ -1,0 +1,26 @@
+id: oswalk-relpath-sep-replace
+language: rust
+severity: error
+message: "this `replace` rewrites path separators in a string, which treats a path as text"
+note: "keep the relative path a `Path` from `strip_prefix`, and join its `components()` with `/` where text is needed"
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: field_expression
+        has: { field: field, regex: ^(replace|replacen)$ }
+    - has:
+        field: arguments
+        has:
+          nthChild: 1
+          any:
+            - regex: (^|::)MAIN_SEPARATOR(_STR)?$
+            - regex: ^('\\\\'|"\\\\"|'/'|"/")$
+    - has:
+        field: arguments
+        has:
+          nthChild: 2
+          any:
+            - regex: (^|::)MAIN_SEPARATOR(_STR)?$
+            - regex: ^('\\\\'|"\\\\"|'/'|"/")$
