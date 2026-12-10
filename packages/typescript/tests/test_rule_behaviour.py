@@ -43,12 +43,12 @@ NAMED_HELPER: Final = "packages/core/test/named.ts"
 CORE_MANIFEST: Final = "packages/core/package.json"
 
 
-def outcome(name: str, unit: str = "") -> Outcome:
+def outcome(name: str, check: str = "") -> Outcome:
     case = BEHAVIOURS.get(name)
     assert case is not None
-    if not unit:
+    if not check:
         return judged(case, laid(case))
-    judge = JUDGES.get(unit)
+    judge = JUDGES.get(check)
     assert judge is not None
     return ok(judge(case, laid(case)))
 
@@ -591,7 +591,7 @@ def test_oxlint_reports_an_unused_native_disable_as_an_error() -> None:
     ), shown(found)
 
 
-def test_untyped_lint_audit_uses_the_gate_config() -> None:
+def test_untyped_lint_audit_uses_the_standard_config() -> None:
     found = outcome("untyped-audit")
     assert passes(found), shown(found)
 

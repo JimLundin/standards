@@ -12,8 +12,14 @@ from checks.base.pins import PinName
 from checks.base.schema import EMPTY_MAPPING, Malformed, Records
 from checks.base.sides import files_of
 from checks.base.values import Failed, Outcome, Passed, Reason, Skipped, Verdict
-from checks.gates.judging import exceptions_at, read, ruled, texts, undecoded
-from checks.gates.shared import (
+from checks.languages.judging import (
+    exceptions_at,
+    read,
+    ruled,
+    texts,
+    undecoded,
+)
+from checks.languages.shared import (
     SCC,
     ConfigReads,
     Scan,
@@ -22,16 +28,16 @@ from checks.gates.shared import (
     files,
     logged_text,
     policed,
-    repository_units,
+    repository_checks,
     scanned,
     sha256,
     volume,
     written_in,
 )
-from checks.plan.declaration import Command, Unit
-from checks.plan.suites import SUITES, SuiteDocument, load
+from checks.plan.command_checks import CHECKS_TOML, ChecksDocument, load
+from checks.plan.declaration import Check, Command
+from checks.plan.digests import project_inputs
 from checks.plan.tools import Tool
-from checks.plan.units import project_inputs
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
@@ -53,7 +59,7 @@ lazy from checks.plan.declaration import Context, Selected, Step
 lazy from checks.runtime.schemas import Kinds
 
 import standards_rust.rules.cargo
-from standards_rust.gates.manifests import described
+from standards_rust.languages.manifests import described
 from standards_rust.rules import (
     api,
     cargo_commands,
@@ -351,8 +357,8 @@ def project_files(context: Context) -> ProjectFiles | None:
     loaded = load(
         optional(
             decode_toml,
-            text=read(context.project, path=SUITES),
-            schema=SuiteDocument,
+            text=read(context.project, path=CHECKS_TOML),
+            schema=ChecksDocument,
         ),
         language="rust",
         packages=FrozenList(package.name for package in packages),
@@ -366,7 +372,7 @@ def project_files(context: Context) -> ProjectFiles | None:
     )
 
 
-def suite_scoped_inputs(context: Context) -> str | None:
+def command_check_scoped_inputs(context: Context) -> str | None:
     found = project_files(context)
     return (
         project_inputs(found.rust_inputs, side=None, shared=found.shared)
@@ -993,10 +999,10 @@ def has_library(context: Context) -> bool:
     )
 
 
-def tests(context: Context) -> FrozenList[Unit]:
+def tests(context: Context) -> FrozenList[Check]:
     return FrozenList((
-        Unit(
-            check="test",
+        Check(
+            name="test",
             scope="packages",
             run=partial(nextested, check="test"),
             version=runner_version,
@@ -1006,9 +1012,9 @@ def tests(context: Context) -> FrozenList[Unit]:
     ))
 
 
-def doctests(context: Context) -> FrozenList[Unit]:
+def doctests(context: Context) -> FrozenList[Check]:
     return FrozenList(
-        (Unit(check="doctest", scope="project", run=doctested, parallel=True),)
+        (Check(name="doctest", scope="project", run=doctested, parallel=True),)
         if has_library(context)
         else ()
     )
@@ -1133,22 +1139,22 @@ def unused_dependencies(context: Context, **_: Unpack[Selected]) -> Verdict:
     return Verdict(status=Passed() if status == 0 else Failed())
 
 
-def releases(context: Context) -> FrozenList[Unit]:
+def releases(context: Context) -> FrozenList[Check]:
     return FrozenList((
-        Unit(
-            check="mutation",
+        Check(
+            name="mutation",
             scope="packages",
             run=mutated,
             tools=FrozenList(("CARGO_MUTANTS",)),
             parallel=True,
         ),
-        Unit(
-            check="unused-dependencies",
+        Check(
+            name="unused-dependencies",
             scope="project",
             run=unused_dependencies,
             tools=FrozenList(("CARGO_MACHETE",)),
         ),
-        Unit(check=UNUSED_PUBLIC, scope="project", run=unused_public_items),
+        Check(name=UNUSED_PUBLIC, scope="project", run=unused_public_items),
         duplication(context, formats="rust"),
         volume("rs"),
     ))
@@ -1307,14 +1313,14 @@ def unused_public_items(context: Context, **_: Unpack[Selected]) -> Verdict:
     return unused_public.settled(checked, statuses=statuses)
 
 
-def libraries_units(layered: Layers | Verdict) -> FrozenList[Unit]:
+def libraries_checks(layered: Layers | Verdict) -> FrozenList[Check]:
     libraries = libraries_of(layered)
     steps: FrozenOrderedDict[str, Step | Verdict] = FrozenOrderedDict({
         "core": partial(cored, libraries=libraries),
         "api": partial(apis, libraries=libraries),
     })
     return FrozenList(
-        Unit(check=check, scope="packages", run=run, packages=libraries)
+        Check(name=check, scope="packages", run=run, packages=libraries)
         for check, run in (steps | library_verdicts(layered)).items()
     )
 
@@ -1347,24 +1353,24 @@ def rule_scans(context: Context) -> FrozenList[Scan] | Verdict:
     ))
 
 
-def units(context: Context) -> FrozenList[Unit]:
+def checks(context: Context) -> FrozenList[Check]:
     return FrozenList((
-        *repository_units(
+        *repository_checks(
             context,
             policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
             scan=partial(scanned, scans=rule_scans),
             rules=(*files_of("rust").files, f"**/{MANIFEST}"),
             reads=READS,
         ),
-        Unit(
-            check="format",
+        Check(
+            name="format",
             scope="project",
             run=rustfmt(context, flags=("--check",)),
-            inputs=suite_scoped_inputs,
+            inputs=command_check_scoped_inputs,
             fix=rustfmt(context),
         ),
-        Unit(check="lint", scope="packages", run=linted),
-        *libraries_units(layers(context)),
+        Check(name="lint", scope="packages", run=linted),
+        *libraries_checks(layers(context)),
         *tests(context),
         *releases(context),
     ))
@@ -1384,9 +1390,9 @@ READS: Final = ConfigReads(
 LANGUAGE: Final = Package(
     language="rust",
     tools=tools,
-    units=units,
+    checks=checks,
     toolchain=toolchain,
     packages=workspace_packages,
-    suite_packages=True,
+    command_check_packages=True,
     config=READS.rules,
 )

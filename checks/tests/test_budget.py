@@ -46,7 +46,7 @@ def test_a_span_reads_as_hours_minutes_and_seconds(
     assert span(seconds) == told
 
 
-def test_a_unit_over_its_budget_names_its_time_budget_and_log() -> None:
+def test_a_check_over_its_budget_names_its_time_budget_and_log() -> None:
     assert over_budget(1300, budget=1200, log="/logs/test.log") == (
         "over budget: 21m 40s of 20m 00s; log: /logs/test.log"
     )
@@ -80,7 +80,7 @@ def test_the_family_of_a_process_is_its_descendants() -> None:
     assert descendants(parents, root=12) == FrozenList()
 
 
-def test_a_unit_past_its_budget_has_its_processes_ended() -> None:
+def test_a_check_past_its_budget_has_its_processes_ended() -> None:
     with pytest.raises(OverBudgetError) as over, bounded(0.5):
         _ = run(executable, "-c", "import time; time.sleep(30)")
     assert over.value.ended

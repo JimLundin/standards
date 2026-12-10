@@ -12,7 +12,7 @@ from checks.base.package_json import (
 )
 from checks.base.schema import Malformed
 from checks.base.values import matches
-from checks.plan import units
+from checks.plan import digests
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -146,16 +146,16 @@ def workspace_format(
     owners = FrozenOrderedDict(
         (file.path, owner(file.path, scopes=found)) for file in scripts
     )
-    common = units.fingerprint(
+    common = digests.fingerprint(
         FrozenList(file for file in files if file.path not in owners)
     )
     fingerprints = FrozenOrderedDict(
         (
             scope,
-            units.digest((
+            digests.digest((
                 "workspace format",
                 common,
-                units.fingerprint(
+                digests.fingerprint(
                     FrozenList(
                         file
                         for file in scripts
@@ -164,7 +164,7 @@ def workspace_format(
                 ),
             )),
         )
-        for scope in (units.PROJECT, *found)
-        if scope != units.PROJECT or units.PROJECT in owners.values()
+        for scope in (digests.PROJECT, *found)
+        if scope != digests.PROJECT or digests.PROJECT in owners.values()
     )
     return Formatting(scopes=fingerprints, owners=owners)

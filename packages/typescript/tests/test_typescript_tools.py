@@ -17,14 +17,14 @@ from checks.runtime.cache import cache_root
 from checks.runtime.pins import read_pins
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
-from standards_testkit import gates
+from standards_testkit import shells
 from standards_testkit.fixes import assert_names_the_fix
-from standards_testkit.gates import CALLS, calls
 from standards_testkit.helpers import PINS, STANDARDS, decode_json, ok, pinned
 from standards_testkit.runner import appended
+from standards_testkit.shells import CALLS, calls
 from standards_testkit.worktrees import write
 
-from standards_typescript.gates.typescript import (
+from standards_typescript.languages.typescript import (
     LOCK,
     MANIFEST,
     TOOLS,
@@ -61,9 +61,9 @@ class Npm:
         )
 
     def at(self, home: Path, cache: Path, *missing: str) -> Context:
-        found = gates.context(
+        found = shells.context(
             cache.parent,
-            tools=gates.faked(
+            tools=shells.faked(
                 partial(self.run, cache.parent / CALLS), *missing
             ),
             environment=FrozenOrderedDict({"XDG_CACHE_HOME": str(cache)}),
@@ -267,7 +267,7 @@ def test_an_install_into_a_cache_it_cannot_write_names_the_cache(
     assert not calls(tmp_path / "cache")
 
 
-def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
+def test_the_typescript_language_fails_a_lock_off_its_pins_before_any_check_runs(
     home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / "project").mkdir()
@@ -278,7 +278,7 @@ def test_the_typescript_gate_fails_a_lock_off_its_pins_before_any_unit(
             "tools.env": pins.replace("\nKNIP=", "\nKNIP=0.0.1\n#")
         }),
     )
-    shell = gates.shell(
+    shell = shells.shell(
         tmp_path / "project",
         environment=FrozenOrderedDict({"UV_PYTHON": "unset"}),
     )

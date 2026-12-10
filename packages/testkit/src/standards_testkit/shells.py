@@ -15,7 +15,7 @@ lazy from checks.plan.declaration import Environment, Invocation
 lazy from checks.runtime.package import Package
 
 from standards_testkit.contexts import logs_of
-from standards_testkit.helpers import NO_ENVIRONMENT, PINS, STANDARDS, gated
+from standards_testkit.helpers import NO_ENVIRONMENT, PINS, STANDARDS, run_part
 from standards_testkit.worktrees import held, tracked_project
 
 CALLS: Final = "calls"
@@ -103,7 +103,7 @@ def reported_findings(
     rules: Container[str],
 ) -> FrozenList[str]:
     project = tracked_project(root, files=files)
-    (result,) = gated(language, "rules", project=project).units
+    (result,) = run_part(language, "rules", project=project).checks
     return FrozenList(
         f"{found.path}:{found.line}: {found.rule}"
         for found in result.findings

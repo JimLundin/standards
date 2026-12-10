@@ -34,20 +34,20 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_testkit.gates import CALLS, calls, context, faked, log
 from standards_testkit.helpers import NO_REPOSITORY, PINS, STANDARDS, entry, ok
 from standards_testkit.planned import config_keys
+from standards_testkit.shells import CALLS, calls, context, faked, log
 from standards_testkit.worktrees import repository, write
 lazy from checks.base.pins import PinName
-lazy from checks.plan.declaration import Unit
+lazy from checks.plan.declaration import Check
 
-from standards_rust.gates.rust import (
+from standards_rust.languages.rust import (
     BANS,
     CORE_TARGET,
     LANGUAGE,
     NO_CARGO,
+    checks,
     lints,
-    units,
 )
 from standards_rust.rules.layering import UNLISTED
 from standards_rust.rules.rustdoc import FORMATS
@@ -133,12 +133,12 @@ def junit_path(words: Sequence[str]) -> Path:
     return Path(config).with_name("test.junit.xml")
 
 
-def unit(given: Context, check: str) -> Unit:
-    return next(found for found in units(given) if found.check == check)
+def named(given: Context, name: str) -> Check:
+    return next(found for found in checks(given) if found.name == name)
 
 
 def ran(given: Context, check: str, selected: Sequence[str] = ()) -> Verdict:
-    match unit(given, check).run:
+    match named(given, check).run:
         case Command() as command:
             raise AssertionError(command)
         case Verdict() as verdict:
@@ -403,7 +403,7 @@ def artifact(root: Path, name: str) -> str:
     )
 
 
-def test_the_rust_gate_is_declared() -> None:
+def test_the_rust_language_is_declared() -> None:
     loaded = languages().get("rust")
     assert loaded is not None
     assert ok(loaded()) is LANGUAGE
@@ -411,13 +411,11 @@ def test_the_rust_gate_is_declared() -> None:
     assert LANGUAGE.unready("home", pins=PINS) is None
 
 
-def test_the_gate_declares_its_units_in_the_bash_gate_order(
-    cargo: Cargo,
-) -> None:
+def test_the_language_declares_its_checks_in_order(cargo: Cargo) -> None:
     given = cargo.context()
-    declared = units(given)
-    assert FrozenList(found.check for found in declared) == ORDER
-    scopes = FrozenOrderedDict({found.check: found.scope for found in declared})
+    declared = checks(given)
+    assert FrozenList(found.name for found in declared) == ORDER
+    scopes = FrozenOrderedDict({found.name: found.scope for found in declared})
     assert scopes == FrozenOrderedDict({
         **FrozenOrderedDict((check, "project") for check in ORDER[:9]),
         **FrozenOrderedDict((check, "packages") for check in ORDER[9:12]),
@@ -427,16 +425,16 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(
         "mutation": "packages",
         **FrozenOrderedDict((check, "project") for check in ORDER[15:]),
     })
-    assert unit(given, "lint").packages == ()
-    assert unit(given, "core").packages == ("core",)
-    assert unit(given, "api").packages == ("core",)
+    assert named(given, "lint").packages == ()
+    assert named(given, "core").packages == ("core",)
+    assert named(given, "api").packages == ("core",)
     assert not any(
-        found.tools for found in declared if found.check in ORDER[8:12]
+        found.tools for found in declared if found.name in ORDER[8:12]
     )
-    assert unit(given, "rules").tools == ("AST_GREP",)
-    assert unit(given, "mutation").tools == ("CARGO_MUTANTS",)
-    assert unit(given, "unused-dependencies").tools == ("CARGO_MACHETE",)
-    assert unit(given, "volume").tools == ("SCC",)
+    assert named(given, "rules").tools == ("AST_GREP",)
+    assert named(given, "mutation").tools == ("CARGO_MUTANTS",)
+    assert named(given, "unused-dependencies").tools == ("CARGO_MACHETE",)
+    assert named(given, "volume").tools == ("SCC",)
 
 
 def test_core_and_api_report_the_libraries_they_cannot_check(
@@ -499,7 +497,7 @@ def test_packages_and_format_inputs_need_metadata_and_a_worktree(
     root: Path,
 ) -> None:
     given = context(root)
-    inputs = unit(given, "format").inputs
+    inputs = named(given, "format").inputs
     assert inputs is not None
     assert inputs(given)
     write(root, files=FrozenOrderedDict({"Cargo.toml": "not toml ["}))
@@ -515,7 +513,9 @@ def test_packages_and_format_inputs_need_metadata_and_a_worktree(
     assert not LANGUAGE.packages(outside)
 
 
-def test_format_inputs_leave_out_the_files_a_suite_owns(root: Path) -> None:
+def test_format_inputs_leave_out_the_files_a_command_check_owns(
+    root: Path,
+) -> None:
     write(
         root,
         files=FrozenOrderedDict({
@@ -526,7 +526,7 @@ def test_format_inputs_leave_out_the_files_a_suite_owns(root: Path) -> None:
         }),
     )
     given = context(root)
-    inputs = unit(given, "format").inputs
+    inputs = named(given, "format").inputs
     assert inputs is not None
     before = inputs(given)
     write(root, files=FrozenOrderedDict({"docs/a.txt": "b\n"}))
@@ -540,7 +540,7 @@ def test_format_runs_cargo_fmt_with_the_standard_config_unless_one_is_kept(
 ) -> None:
     given = context(root)
     config = (STANDARDS / "packages/rust/config/rustfmt.toml").as_posix()
-    assert unit(given, "format").run == Command(
+    assert named(given, "format").run == Command(
         argv=FrozenList((
             "cargo",
             TOOLCHAIN,
@@ -555,7 +555,7 @@ def test_format_runs_cargo_fmt_with_the_standard_config_unless_one_is_kept(
         root,
         files=FrozenOrderedDict({".rustfmt.toml": "", "rust-toolchain": ""}),
     )
-    assert unit(given, "format").run == Command(
+    assert named(given, "format").run == Command(
         argv=FrozenList(("cargo", "fmt", "--check"))
     )
 
@@ -563,7 +563,7 @@ def test_format_runs_cargo_fmt_with_the_standard_config_unless_one_is_kept(
 def test_the_format_fix_runs_cargo_fmt_as_the_check_without_check(
     root: Path,
 ) -> None:
-    found = unit(context(root), "format")
+    found = named(context(root), "format")
     assert isinstance(found.run, Command)
     checked = found.run.argv
     assert found.fix == Command(
@@ -873,7 +873,7 @@ def test_api_fails_when_a_library_cannot_be_documented(cargo: Cargo) -> None:
         }),
     )
     undocumented = replace(cargo, undocumented="base")
-    assert unit(undocumented.context(), "api").packages == ("core", "base")
+    assert named(undocumented.context(), "api").packages == ("core", "base")
     assert undocumented.ran("api", ("core", "base")) == Verdict(
         status=Failed(), passed=FrozenList(("core",))
     )
@@ -909,7 +909,7 @@ def test_core_and_api_check_a_real_workspace(root: Path) -> None:
         }),
     )
     given = real(root)
-    assert unit(given, "core").packages == ("kernel",)
+    assert named(given, "core").packages == ("kernel",)
     assert ran(given, "core", ("kernel",)) == Verdict(status=Passed())
     assert ran(given, "api", ("kernel",)) == Verdict(status=Passed())
     write(
@@ -924,7 +924,7 @@ def test_core_and_api_check_a_real_workspace(root: Path) -> None:
 
 
 def checks_of(given: Context) -> FrozenList[str]:
-    return FrozenList(found.check for found in units(given))
+    return FrozenList(found.name for found in checks(given))
 
 
 def last_line(cargo: Cargo, check: str) -> str:
@@ -976,9 +976,9 @@ def run_call(given: Context, *extra: str) -> str:
     ))
 
 
-def test_the_test_units_run_nextest_and_skip_without_it(cargo: Cargo) -> None:
+def test_the_test_checks_run_nextest_and_skip_without_it(cargo: Cargo) -> None:
     given = cargo.context()
-    version = unit(given, "test").version
+    version = named(given, "test").version
     assert version is not None
     assert version(given) == f"nextest {PINS.NEXTEST}"
     assert "doctest" in checks_of(given)
@@ -992,10 +992,10 @@ def test_nextest_keys_its_version_and_doctest_needs_a_library(
     nextest: Cargo,
 ) -> None:
     given = nextest.context()
-    version = unit(given, "test").version
+    version = named(given, "test").version
     assert version is not None
     assert version(given) == f"nextest {PINS.NEXTEST}"
-    doctest = unit(given, "doctest")
+    doctest = named(given, "doctest")
     assert doctest.scope == "project"
     assert checks_of(given)[12:15] == ("test", "doctest", "mutation")
     root = nextest.root
@@ -1446,7 +1446,7 @@ def test_mutation_mutates_the_selected_packages_and_credits_the_clean_ones(
     assert (verdict.status, verdict.passed) == (Failed(), ("core",))
     options, _ = mutants_call(mutated)
     assert " --package core --package app " in f"{options} "
-    assert unit(mutated.context(), "mutation").scope == "packages"
+    assert named(mutated.context(), "mutation").scope == "packages"
 
 
 def analyzer_installed() -> bool:

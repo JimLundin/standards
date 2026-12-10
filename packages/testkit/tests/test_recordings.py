@@ -8,25 +8,25 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.catalogued import Case, Recorded
 from standards_testkit.fakes import Spy
-from standards_testkit.gates import AT_PINS, faked
 from standards_testkit.helpers import PINS
 from standards_testkit.recorded import Output, Recording, encoded, named
 from standards_testkit.recordings import (
-    Gate,
+    CheckRun,
     Recorder,
     Watch,
+    check_run,
     decoded,
-    gated,
     record,
     recorded,
     stale,
     statuses_of,
 )
+from standards_testkit.shells import AT_PINS, faked
 from standards_testkit.worktrees import repository, write
 
 CASE: Final = Case(
     rule="F401",
-    unit="lint",
+    check="lint",
     files=FrozenOrderedDict({"src/a.py": "import os\n"}),
     record="unused-import",
 )
@@ -78,8 +78,8 @@ def test_only_a_recording_made_with_another_version_is_stale(
 
 
 def ruffed(invocation: Invocation) -> Finished:
-    *_, path, unit = invocation.argv
-    return Finished(status=1, stdout=f"{path} {unit}".encode())
+    *_, path, check = invocation.argv
+    return Finished(status=1, stdout=f"{path} {check}".encode())
 
 
 def test_watching_keeps_each_run_under_the_files_its_argv_names() -> None:
@@ -114,22 +114,22 @@ def test_watching_keeps_each_run_under_the_output_it_writes() -> None:
     assert found.get("ast-grep-0.jsonl") == done.status
 
 
-def test_the_gate_runs_the_unit_in_process_through_its_tools(
+def test_the_language_runs_the_check_in_process_through_its_tools(
     tmp_path: Path,
 ) -> None:
     work = repository(tmp_path)
     write(work, files=FrozenOrderedDict({"pyproject.toml": "[project]\n"}))
     watch = Watch(AT_PINS)
-    logs = gated("python")(work, unit="lint", tools=watch.tools())
+    logs = check_run("python")(work, check="lint", tools=watch.tools())
     assert Path(logs).is_dir()
     assert any(names == ("uv", "--version") for names, _ in watch.seen)
 
 
-def logging(tmp_path: Path, edit: str = "") -> Gate:
-    def gate(project: Path, unit: str, tools: Tools) -> str:
+def logging(tmp_path: Path, edit: str = "") -> CheckRun:
+    def run_check(project: Path, check: str, tools: Tools) -> str:
         logs = tmp_path / "logs"
         logs.mkdir(exist_ok=True)
-        argv = FrozenList(("ruff", f"{project}/src/a.py", unit))
+        argv = FrozenList(("ruff", f"{project}/src/a.py", check))
         done = tools.run(
             Invocation(argv=argv, cwd=str(project), env=FrozenOrderedDict())
         )
@@ -142,7 +142,7 @@ def logging(tmp_path: Path, edit: str = "") -> Gate:
         )
         return str(logs)
 
-    return gate
+    return run_check
 
 
 def test_recording_a_case_keeps_its_outputs_with_the_pinned_versions(
@@ -166,9 +166,9 @@ def test_recording_a_case_keeps_its_outputs_with_the_pinned_versions(
 
     names = record(
         recorder,
-        cases=(CASE, Case(rule="F401", unit="lint")),
+        cases=(CASE, Case(rule="F401", check="lint")),
         scratch=tmp_path / "s",
-        gate=logging(tmp_path),
+        run_check=logging(tmp_path),
     )
 
     assert names == ("unused-import",)
@@ -181,7 +181,7 @@ def test_recording_a_case_keeps_its_outputs_with_the_pinned_versions(
     )
 
 
-def test_a_gate_that_changes_a_tracked_file_fails_the_recording(
+def test_a_run_that_changes_a_tracked_file_fails_the_recording(
     tmp_path: Path,
 ) -> None:
     work = repository(tmp_path)
@@ -197,5 +197,5 @@ def test_a_gate_that_changes_a_tracked_file_fails_the_recording(
             recorder,
             cases=(CASE,),
             scratch=tmp_path / "s",
-            gate=logging(tmp_path, "src/a.py"),
+            run_check=logging(tmp_path, "src/a.py"),
         )

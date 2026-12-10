@@ -2,7 +2,7 @@ from typing import Final
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
-from standards_python.gates.unused import findings
+from standards_python.languages.unused import findings
 
 CORE: Final = "src/app/core.py"
 TESTS: Final = "tests/test_core.py"

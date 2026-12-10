@@ -108,7 +108,7 @@ def yaml_modes(*paths: str) -> Modes:
 
 def test_yaml_outside_the_places_only_yaml_is_read_is_a_finding() -> None:
     modes = yaml_modes(
-        ".github/workflows/gate.yml",
+        ".github/workflows/checks.yml",
         "action.yaml",
         "lint/sgconfig.yml",
         "lint/rules/rule.yml",

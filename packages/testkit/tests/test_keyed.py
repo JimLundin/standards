@@ -4,8 +4,8 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.git_index import Entry, File, Snapshot
 from checks.base.schema import EMPTY_MAPPING
-from checks.plan import units
-from checks.plan.declaration import Context, Unit
+from checks.plan import digests
+from checks.plan.declaration import Check, Context
 from checks.plan.keys import Facts, Keys
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Ok
@@ -13,12 +13,12 @@ from standards_runtime.results import Ok
 from standards_testkit.helpers import PINS, entry, exception_document
 from standards_testkit.keyed import (
     TRUE,
+    check,
     context,
     derived,
     files,
     labelled,
     snapshot,
-    unit,
 )
 from standards_testkit.planned import facts
 
@@ -108,9 +108,9 @@ def test_facts_are_of_the_tree_with_what_is_given() -> None:
     )
 
 
-def test_a_unit_runs_true_on_the_project_with_its_tools() -> None:
-    assert unit("lint", "RUFF") == Unit(
-        check="lint", scope="project", run=TRUE, tools=FrozenList(("RUFF",))
+def test_a_check_runs_true_on_the_project_with_its_tools() -> None:
+    assert check("lint", "RUFF") == Check(
+        name="lint", scope="project", run=TRUE, tools=FrozenList(("RUFF",))
     )
     assert TRUE.argv == ("true",)
 
@@ -135,8 +135,8 @@ def test_files_are_the_tracked_entries_with_mode_and_blob() -> None:
 
 def test_a_derived_key_is_of_the_project_with_its_tool_and_input() -> None:
     def keyed(tools: Mapping[str, str], generated: str) -> str:
-        return units.key(
-            units.Context(
+        return digests.key(
+            digests.Context(
                 language="python",
                 standards="tree",
                 toolchain="uv 0.13.8",
@@ -144,7 +144,7 @@ def test_a_derived_key_is_of_the_project_with_its_tool_and_input() -> None:
                 input_key=generated,
             ),
             check="lint",
-            scope=units.PROJECT,
+            scope=digests.PROJECT,
             inputs="inputs",
         )
 

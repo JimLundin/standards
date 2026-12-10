@@ -8,12 +8,12 @@ from checks.plan.declaration import Finished, Invocation
 from checks.runtime.pins import RUNTIME, unpinned
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
-from standards_testkit import gates
+from standards_testkit import shells
 from standards_testkit.helpers import PINS, STANDARDS, decode_json, ok
 from standards_testkit.worktrees import write
 lazy from checks.base.sides import Language
 
-from standards_typescript.gates import typescript
+from standards_typescript.languages import typescript
 
 FIXTURE: Final = (
     STANDARDS / "packages/typescript/config/fixtures/compliant"
@@ -59,7 +59,7 @@ def probed(project: Path, pin: str) -> str:
         )
         if tool.pin == pin
     )
-    shell = gates.shell(project, tools=gates.faked(required_version))
+    shell = shells.shell(project, tools=shells.faked(required_version))
     return unpinned(shell, tools=probes, pins=PINS, home=STANDARDS) or ""
 
 
@@ -81,7 +81,7 @@ def test_the_run_checks_the_pins_of_every_tool() -> None:
     )
 
 
-def test_the_gate_names_the_command_that_installs_each_tool() -> None:
+def test_the_language_names_the_command_that_installs_each_tool() -> None:
     assert FrozenList(
         tool.install for tool in ok(typescript.tools("/s", project=FIXTURE))
     ) == (
@@ -94,7 +94,7 @@ def test_the_gate_names_the_command_that_installs_each_tool() -> None:
     )
 
 
-def test_the_gate_probes_each_tool_for_its_version() -> None:
+def test_the_language_probes_each_tool_for_its_version() -> None:
     vitest = "require('./node_modules/vitest/package.json')"
     effect = "require('./node_modules/effect/package.json')"
     bridge = "require('./node_modules/@effect/vitest/package.json')"

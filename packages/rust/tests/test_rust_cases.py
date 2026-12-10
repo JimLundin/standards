@@ -7,7 +7,7 @@ import pytest
 from checks.base.schema import EMPTY_MAPPING
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
-from standards_testkit.helpers import gated
+from standards_testkit.helpers import run_part
 
 
 @final
@@ -376,7 +376,7 @@ def laid(project: Path) -> Path:
 
 
 @pytest.fixture(scope="module")
-def units(
+def crate_findings(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> FrozenOrderedDict[str, FrozenList[str]]:
     project = laid(tmp_path_factory.mktemp("cases") / "project")
@@ -401,18 +401,18 @@ def units(
                 for found in result.findings
             ),
         )
-        for result in gated("rust", "lint", project=project).units
+        for result in run_part("rust", "lint", project=project).checks
     )
 
 
 def test_every_finding_belongs_to_a_case(
-    units: Mapping[str, FrozenList[str]],
+    crate_findings: Mapping[str, FrozenList[str]],
 ) -> None:
-    assert FrozenList(units) == FrozenList(CASES)
+    assert FrozenList(crate_findings) == FrozenList(CASES)
     cases = FrozenList(f"{name}/src/" for name in CASES)
     assert [
         finding
-        for findings in units.values()
+        for findings in crate_findings.values()
         for finding in findings
         if not finding.startswith(cases)
     ] == []
@@ -420,11 +420,11 @@ def test_every_finding_belongs_to_a_case(
 
 @pytest.mark.parametrize(("name", "case"), CASES.items())
 def test_the_profile_reports_each_case_only_in_its_failing_file(
-    name: str, case: Case, units: Mapping[str, FrozenList[str]]
+    name: str, case: Case, crate_findings: Mapping[str, FrozenList[str]]
 ) -> None:
     reported = sorted(
         finding.removeprefix(f"{name}/")
-        for finding in units.get(name, ())
+        for finding in crate_findings.get(name, ())
         if finding.startswith(f"{name}/")
     )
     assert reported == sorted(case.findings)

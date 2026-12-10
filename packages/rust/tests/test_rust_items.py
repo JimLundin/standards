@@ -2,8 +2,8 @@ from typing import Final
 lazy from pathlib import Path
 
 from standards_runtime.collections import FrozenOrderedDict
-from standards_testkit.gates import reported_findings
 from standards_testkit.helpers import entry
+from standards_testkit.shells import reported_findings
 
 LIBRARY: Final = """\
 #[derive(Debug, Display)]

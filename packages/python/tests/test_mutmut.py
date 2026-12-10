@@ -18,7 +18,7 @@ from standards_runtime.results import Err
 from standards_testkit.helpers import entry, excepted, lines, load, ok
 lazy from checks.base.exceptions import Exceptions
 
-from standards_python.gates.lexing import reworded, reworded_keys
+from standards_python.languages.lexing import reworded, reworded_keys
 from standards_python.rules.mutmut import (
     MutmutJudgement,
     MutmutMetadata,
@@ -36,7 +36,7 @@ from standards_python.rules.mutmut import (
 KEY: Final = "app.core.x_f__mutmut_1"
 RECORDED: Final = Path(__file__).parent / "mutmut"
 TESTKIT: Final = "src/standards_testkit/recorded.py"
-GATE_ONCE: Final = "src/checks/rules/repository/gate_once.py"
+REPOSITORY_RULE: Final = "src/checks/rules/repository/gate_once.py"
 
 
 def judged_mutmut(
@@ -162,19 +162,21 @@ def test_the_testkit_recording_module_scores_below_the_threshold() -> None:
     )
 
 
-def test_the_gate_once_rule_scores_above_the_threshold() -> None:
-    ran = recorded_run("gate_once", GATE_ONCE)
-    judged = judged_mutmut(ran, paths=(GATE_ONCE,), exceptions=load(None))
+def test_a_recorded_repository_rule_scores_above_the_threshold() -> None:
+    ran = recorded_run("repository_rule", REPOSITORY_RULE)
+    judged = judged_mutmut(ran, paths=(REPOSITORY_RULE,), exceptions=load(None))
     (score,) = judged.scores
     assert score.tally == Tally(killed=176, survived=7)
     outcome = mutmut_outcome(judged)
     assert outcome.status == 0
     first, *_ = lines(outcome)
     assert first == (
-        f"{GATE_ONCE}: kill score 96% (176 of 183 counted mutants killed) passes"
+        f"{REPOSITORY_RULE}: kill score 96% (176 of 183 counted mutants killed) passes"
     )
     assert len(outcome.findings) == 7
-    assert passing_modules(judged, modules=(GATE_ONCE,)) == (GATE_ONCE,)
+    assert passing_modules(judged, modules=(REPOSITORY_RULE,)) == (
+        REPOSITORY_RULE,
+    )
 
 
 @pytest.mark.parametrize(

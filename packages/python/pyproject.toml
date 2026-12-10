@@ -1,7 +1,7 @@
 [project]
 name = "standards-python"
 version = "0.1.0"
-description = "The standards' Python language: its gate, rules and units"
+description = "The standards' Python language: its checks and rules"
 requires-python = ">=3.15"
 dependencies = [
     "checks",
@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 [project.entry-points."standards.languages"]
-python = "standards_python.gates.python:LANGUAGE"
+python = "standards_python.languages.python:LANGUAGE"
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
@@ -37,17 +37,17 @@ standards-testkit = { workspace = true }
 root_packages = ["standards_python", "checks"]
 
 [[tool.importlinter.contracts]]
-name = "the gate is above the rules"
+name = "the language is above the rules"
 type = "layers"
 containers = ["standards_python"]
-layers = ["gates", "rules"]
+layers = ["languages", "rules"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
 name = "the rules import the core at the rules layer or below"
 type = "forbidden"
 source_modules = ["standards_python.rules"]
-forbidden_modules = ["checks.gates", "checks.runtime", "checks.cli"]
+forbidden_modules = ["checks.languages", "checks.runtime", "checks.cli"]
 
 [tool.pytest]
 strict = true

@@ -1,7 +1,7 @@
 [project]
 name = "standards-rust"
 version = "0.1.0"
-description = "The standards' Rust language: its gate, rules and units"
+description = "The standards' Rust language: its checks and rules"
 requires-python = ">=3.15"
 dependencies = [
     "checks",
@@ -12,7 +12,7 @@ dependencies = [
 ]
 
 [project.entry-points."standards.languages"]
-rust = "standards_rust.gates.rust:LANGUAGE"
+rust = "standards_rust.languages.rust:LANGUAGE"
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
@@ -38,17 +38,17 @@ standards-testkit = { workspace = true }
 root_packages = ["standards_rust", "checks"]
 
 [[tool.importlinter.contracts]]
-name = "the gate is above the rules"
+name = "the language is above the rules"
 type = "layers"
 containers = ["standards_rust"]
-layers = ["gates", "rules"]
+layers = ["languages", "rules"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
 name = "the rules import the core at the rules layer or below"
 type = "forbidden"
 source_modules = ["standards_rust.rules"]
-forbidden_modules = ["checks.gates", "checks.runtime", "checks.cli"]
+forbidden_modules = ["checks.languages", "checks.runtime", "checks.cli"]
 
 [[tool.importlinter.contracts]]
 name = "the rules import no other language's rules"

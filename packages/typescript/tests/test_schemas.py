@@ -5,12 +5,12 @@ from standards_runtime.collections import FrozenOrderedSet
 from standards_testkit.declarations import declared_schemas
 
 import standards_typescript.rules
-from standards_typescript.gates.typescript import KINDS
+from standards_typescript.languages.typescript import KINDS
 
 PACKAGES: Final = (standards_typescript.rules,)
 
 
-def test_the_gate_adds_every_schema_its_rules_declare() -> None:
+def test_the_language_adds_every_schema_its_rules_declare() -> None:
     declared = FrozenOrderedSet(
         schema
         for schema in declared_schemas(*PACKAGES)

@@ -7,8 +7,8 @@ from checks.base.exceptions import UNUSED
 from checks.base.git_index import matching
 from checks.base.schema import Malformed
 from checks.base.values import Outcome
-from checks.gates.judging import read
-from checks.gates.shared import policy_judged
+from checks.languages.judging import read
+from checks.languages.shared import policy_judged
 from checks.rules.repository import policy
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json
@@ -17,7 +17,7 @@ from standards_runtime.results import Err, Ok, Result, collected
 from standards_testkit.helpers import STANDARDS, excepted, ok
 lazy from standards_testkit.catalogued import Case, Recorded
 
-from standards_typescript.gates import typescript
+from standards_typescript.languages import typescript
 from standards_typescript.rules import knip, staleness, tool_output
 from standards_typescript.rules.config import OxlintInspection
 from standards_typescript.rules.drift import oxlint_validate
@@ -232,6 +232,6 @@ JUDGES: Final = FrozenOrderedDict[str, Judge]({
 
 
 def judged(case: Case, project: Project) -> Outcome:
-    judge = JUDGES.get(case.unit)
+    judge = JUDGES.get(case.check)
     assert judge is not None
     return ok(judge(case, project))

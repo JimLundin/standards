@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 from standards_runtime.collections import FrozenOrderedDict
-from standards_testkit.helpers import entry, gated
+from standards_testkit.helpers import entry, run_part
 from standards_testkit.worktrees import write
 
 from checks.runtime.git import git
@@ -63,13 +63,13 @@ def verdict(
     _ = git(
         FrozenOrderedDict({"PATH": path}), "add", "-A", directory=str(project)
     )
-    run = gated(
+    run = run_part(
         "python",
         "workflows",
         project=project,
         environment=FrozenOrderedDict({"PATH": path}),
     )
-    (result,) = run.units
+    (result,) = run.checks
     issues = f"\n{run.log('workflows')}".count("\n.github/workflows/")
     return result.status, issues
 

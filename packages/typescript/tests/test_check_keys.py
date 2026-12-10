@@ -7,8 +7,8 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_testkit.check_keys import files_of
 from standards_testkit.helpers import manifests
-from standards_testkit.unit_keys import files_of
 
 from standards_typescript.rules.format_scopes import workspace_format
 

@@ -31,7 +31,7 @@ from checks.base.values import (
     matches,
     summarized,
 )
-from checks.gates.judging import (
+from checks.languages.judging import (
     Judge,
     applied,
     exceptions_at,
@@ -40,11 +40,11 @@ from checks.gates.judging import (
     texts,
     told,
 )
-from checks.plan.declaration import Command, Unit
+from checks.plan.command_checks import CHECKS_TOML
+from checks.plan.declaration import Check, Command
+from checks.plan.digests import digest, fingerprint, read_by_globs
 from checks.plan.parts import PartDocument, coverage, load
-from checks.plan.suites import SUITES
 from checks.plan.tools import Tool
-from checks.plan.units import digest, fingerprint, read_by_globs
 from checks.plan.verdicts import FAILED, NOT_STARTED, stopped
 from checks.rules.docs import doc_links, glossary
 from checks.rules.docs.doc_links import scope_of
@@ -314,9 +314,9 @@ def actionlint(context: Context, **_: Unpack[Selected]) -> Verdict:
     )
 
 
-def workflow(context: Context) -> Unit:
-    return Unit(
-        check="workflows",
+def workflow(context: Context) -> Check:
+    return Check(
+        name="workflows",
         scope="project",
         run=actionlint
         if listed(context.snapshot, globs=STEP_FILES)
@@ -338,7 +338,9 @@ def sha256(data: bytes) -> str:
 def parts_of(folder: str) -> FrozenList[str]:
     loaded = load(
         optional(
-            decode_toml, text=read(folder, path=SUITES), schema=PartDocument
+            decode_toml,
+            text=read(folder, path=CHECKS_TOML),
+            schema=PartDocument,
         ),
         languages=FrozenList(LANGUAGES),
     )
@@ -556,7 +558,7 @@ def parts_key(context: Context) -> str | None:
     taken = snapshot.value
     folders = parts_of(context.project)
     return digest((
-        read_by_globs(files(project(taken)), globs=(EXCEPTIONS, SUITES)),
+        read_by_globs(files(project(taken)), globs=(EXCEPTIONS, CHECKS_TOML)),
         *FrozenOrderedSet(
             f"{language_of(path)} {holder(folders, path=path)}"
             for path in project_paths(taken)
@@ -574,10 +576,10 @@ def declared_coverage(
     return coverage(loaded, paths=paths, exceptions=excepted)
 
 
-def gated(context: Context, *, taken: Snapshot) -> Outcome:
+def coverage_outcome(context: Context, *, taken: Snapshot) -> Outcome:
     return declared_coverage(
         project_paths(taken),
-        declared=read(context.project, path=SUITES),
+        declared=read(context.project, path=CHECKS_TOML),
         excepted=exceptions_at(context.project),
     )
 
@@ -590,7 +592,7 @@ def covered(context: Context, **_: Unpack[Selected]) -> Verdict:
     return ruled(
         context,
         check="parts",
-        judge=lambda: Ok(value=gated(context, taken=taken)),
+        judge=lambda: Ok(value=coverage_outcome(context, taken=taken)),
     )
 
 
@@ -598,9 +600,9 @@ def duplication_version(context: Context) -> str:
     return context.pins.JSCPD
 
 
-def duplication(context: Context, *, formats: str) -> Unit:
-    return Unit(
-        check="duplication",
+def duplication(context: Context, *, formats: str) -> Check:
+    return Check(
+        name="duplication",
         scope="project",
         run=Command(
             argv=FrozenList((
@@ -619,9 +621,9 @@ def duplication(context: Context, *, formats: str) -> Unit:
     )
 
 
-def volume(extensions: str) -> Unit:
-    return Unit(
-        check="volume",
+def volume(extensions: str) -> Check:
+    return Check(
+        name="volume",
         scope="project",
         run=Command(
             argv=FrozenList((
@@ -915,13 +917,13 @@ def cased(context: Context, *, selected: Sequence[str]) -> Verdict:
     )
 
 
-def rule_cases(context: Context) -> FrozenList[Unit]:
+def rule_cases(context: Context) -> FrozenList[Check]:
     rules = FrozenList(ruled_files(context).configs)
     if not rules:
         return FrozenList()
     return FrozenList((
-        Unit(
-            check=RULE_CASES,
+        Check(
+            name=RULE_CASES,
             scope="files",
             run=cased,
             tools=FrozenList(("AST_GREP",)),
@@ -940,14 +942,14 @@ def into(
     )
 
 
-def repository_units(
+def repository_checks(
     context: Context,
     *,
     policy: Step,
     scan: Step,
     rules: Sequence[str],
     reads: ConfigReads = NO_READS,
-) -> FrozenList[Unit]:
+) -> FrozenList[Check]:
     worktree_checks = FrozenOrderedDict[str, tuple[Step, Fingerprint]]({
         "doc-links": (
             partial(documented, check="doc-links", judge=linked),
@@ -965,14 +967,14 @@ def repository_units(
         "parts": (covered, parts_key),
     })
     return FrozenList((
-        Unit(
-            check="exceptions",
+        Check(
+            name="exceptions",
             scope="project",
             run=policy,
             config=reads.exceptions,
         ),
-        Unit(
-            check=RULES,
+        Check(
+            name=RULES,
             scope="project",
             run=scan,
             tools=FrozenList(("AST_GREP",)),
@@ -982,8 +984,8 @@ def repository_units(
         workflow(context),
         *rule_cases(context),
         *(
-            Unit(
-                check=check,
+            Check(
+                name=check,
                 scope="project",
                 run=worktree_step(context, step=step),
                 inputs=inputs,

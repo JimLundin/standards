@@ -19,8 +19,8 @@ from checks.base.pins import PinName, is_pin
 from checks.base.schema import Malformed, Recoverable, TomlValue
 lazy from checks.base.pins import Pins
 
-SUITES: Final = "checks.toml"
-SUITE_KEYS: Final = FrozenOrderedSet((
+CHECKS_TOML: Final = "checks.toml"
+COMMAND_CHECK_KEYS: Final = FrozenOrderedSet((
     "name",
     "command",
     "tools",
@@ -31,9 +31,11 @@ SUITE_KEYS: Final = FrozenOrderedSet((
 ))
 NAME: Final = re.compile(r"[a-z][a-z0-9-]*")
 PIN: Final = re.compile(r"\$([A-Z][A-Z0-9_]*)")
-SUITE: Final = "[[check]]"
+CHECK_TABLE: Final = "[[check]]"
 TABLES: Final = FrozenOrderedSet(("check", "part", "docs", "generated"))
-SUITE_KEY_NAMES: Final = ", ".join(f"`{key}`" for key in SUITE_KEYS)
+COMMAND_CHECK_KEY_NAMES: Final = ", ".join(
+    f"`{key}`" for key in COMMAND_CHECK_KEYS
+)
 STRINGS: Final = (
     "must be a list of strings; fix: write it as a list of non-empty strings"
 )
@@ -41,7 +43,7 @@ STRINGS: Final = (
 
 @final
 @record
-class Suite:
+class CommandCheck:
     name: str
     command: FrozenList[str]
     tools: FrozenList[PinName] = field(default_factory=FrozenList)
@@ -53,8 +55,8 @@ class Suite:
 
 @final
 @record
-class Suites:
-    entries: FrozenList[Suite]
+class CommandChecks:
+    entries: FrozenList[CommandCheck]
     problems: FrozenList[str]
 
 
@@ -75,7 +77,7 @@ def texts(value: Sequence[str] | None) -> FrozenList[str] | None:
 def package_problems(
     where: str,
     *,
-    fields: SuiteFields,
+    fields: CommandCheckFields,
     language: str,
     packages: Sequence[str] | None,
 ) -> Iterator[str]:
@@ -131,15 +133,17 @@ def command_problems(
         )
 
 
-def suite_problems(
+def command_check_problems(
     where: str,
     *,
-    fields: SuiteFields,
+    fields: CommandCheckFields,
     language: str,
     packages: Sequence[str] | None,
 ) -> Iterator[str]:
-    if unknown := unknown_keys(fields, known=SUITE_KEYS):
-        yield unknown_problem(where, unknown=unknown, known=SUITE_KEY_NAMES)
+    if unknown := unknown_keys(fields, known=COMMAND_CHECK_KEYS):
+        yield unknown_problem(
+            where, unknown=unknown, known=COMMAND_CHECK_KEY_NAMES
+        )
         return
     name, command = fields.get("name"), fields.get("command")
     if name is None or not NAME.fullmatch(name):
@@ -162,8 +166,8 @@ def suite_problems(
     )
 
 
-def parse_suite(fields: SuiteFields) -> Suite:
-    return Suite(
+def parse_command_check(fields: CommandCheckFields) -> CommandCheck:
+    return CommandCheck(
         name=str(fields.get("name")),
         command=texts(fields.get("command")) or FrozenList(),
         tools=FrozenList(
@@ -176,7 +180,7 @@ def parse_suite(fields: SuiteFields) -> Suite:
     )
 
 
-class SuiteFields(TypedDict, total=False, extra_items=TomlValue):
+class CommandCheckFields(TypedDict, total=False, extra_items=TomlValue):
     name: Recoverable[str]
     command: Recoverable[Sequence[str]]
     tools: Recoverable[Sequence[str]]
@@ -186,13 +190,13 @@ class SuiteFields(TypedDict, total=False, extra_items=TomlValue):
     packages: Recoverable[Sequence[str]]
 
 
-class SuiteDocument(TypedDict, total=False, extra_items=TomlValue):
-    check: Sequence[Recoverable[SuiteFields]]
+class ChecksDocument(TypedDict, total=False, extra_items=TomlValue):
+    check: Sequence[Recoverable[CommandCheckFields]]
     generated: Recoverable[str]
 
 
 def repeats(
-    where: str, *, fields: SuiteFields, earlier: Sequence[str]
+    where: str, *, fields: CommandCheckFields, earlier: Sequence[str]
 ) -> FrozenList[str]:
     repeat = (
         f"{where} repeats the name `{fields.get('name')}`; fix:"
@@ -202,32 +206,32 @@ def repeats(
 
 
 def load(
-    document: Result[SuiteDocument, Malformed] | None,
+    document: Result[ChecksDocument, Malformed] | None,
     *,
     language: str,
     packages: Sequence[str] | None,
-) -> Suites:
+) -> CommandChecks:
     if isinstance(document, Err):
-        problem = (
-            f"{SUITES}: {document.error.message}; fix: correct the TOML there"
+        problem = f"{CHECKS_TOML}: {document.error.message}; fix: correct the TOML there"
+        return CommandChecks(
+            entries=FrozenList(), problems=FrozenList((problem,))
         )
-        return Suites(entries=FrozenList(), problems=FrozenList((problem,)))
-    data = document.value if document is not None else SuiteDocument()
+    data = document.value if document is not None else ChecksDocument()
     problems = FrozenList(
-        f"{SUITES}: unknown table `{key}`; fix: remove it, or make it a {SUITE}"
+        f"{CHECKS_TOML}: unknown table `{key}`; fix: remove it, or make it a {CHECK_TABLE}"
         for key in data
         if key not in TABLES
     )
     entries = FrozenList(
-        entry or SuiteFields() for entry in data.get("check", ())
+        entry or CommandCheckFields() for entry in data.get("check", ())
     )
     names = FrozenList(str(fields.get("name")) for fields in entries)
     checked = FrozenList(
         (
             fields,
             FrozenList((
-                *suite_problems(
-                    where := f"{SUITES}: check {index + 1}",
+                *command_check_problems(
+                    where := f"{CHECKS_TOML}: check {index + 1}",
                     fields=fields,
                     language=language,
                     packages=packages,
@@ -237,9 +241,11 @@ def load(
         )
         for index, fields in enumerate(entries)
     )
-    return Suites(
+    return CommandChecks(
         entries=FrozenList(
-            parse_suite(fields) for fields, found in checked if not found
+            parse_command_check(fields)
+            for fields, found in checked
+            if not found
         ),
         problems=FrozenList((
             *problems,
@@ -248,28 +254,28 @@ def load(
     )
 
 
-def line(suite: Suite) -> str:
-    return join(suite.command)
+def line(check: CommandCheck) -> str:
+    return join(check.command)
 
 
-def pin(found: Match[str], *, suite: Suite, pins: Pins) -> str:
+def pin(found: Match[str], *, check: CommandCheck, pins: Pins) -> str:
     name = found.group(1)
-    if is_pin(name) and name in suite.tools:
+    if is_pin(name) and name in check.tools:
         return pins.version(name)
     return found.group()
 
 
-def argv(suite: Suite, *, pins: Pins) -> FrozenList[str]:
+def argv(check: CommandCheck, *, pins: Pins) -> FrozenList[str]:
     return FrozenList(
-        PIN.sub(partial(pin, suite=suite, pins=pins), word)
-        for word in suite.command
+        PIN.sub(partial(pin, check=check, pins=pins), word)
+        for word in check.command
     )
 
 
-def owned_by_suites(loaded: Suites) -> FrozenList[str]:
+def owned_by_command_checks(loaded: CommandChecks) -> FrozenList[str]:
     if loaded.problems:
         return FrozenList()
-    return FrozenList(glob for suite in loaded.entries for glob in suite.owns)
+    return FrozenList(glob for check in loaded.entries for glob in check.owns)
 
 
 def nameable(packages: Sequence[str], *, named: bool) -> FrozenList[str] | None:

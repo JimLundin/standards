@@ -8,7 +8,7 @@ from standards_runtime.results import Err
 from standards_testkit.helpers import ok
 from standards_testkit.worktrees import write
 
-from standards_rust.gates.manifests import described
+from standards_rust.languages.manifests import described
 from standards_rust.rules.cargo import (
     CargoDependency,
     MetadataPayload,

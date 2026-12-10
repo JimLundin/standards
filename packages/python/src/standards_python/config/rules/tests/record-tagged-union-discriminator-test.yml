@@ -86,8 +86,8 @@ valid:
 
     @closed_record
     @record
-    class UnitLine:
-        kind: Literal["check", "suite"]
+    class CheckLine:
+        kind: Literal["check", "command"]
         key: str | None
 invalid:
   - |

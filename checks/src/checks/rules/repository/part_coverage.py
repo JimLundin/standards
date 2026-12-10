@@ -17,38 +17,38 @@ lazy from checks.base.values import Outcome
 
 @final
 @record
-class Gated:
+class Covering:
     language: str
     path: str
 
 
-def gates(part: Gated, *, path: str) -> bool:
+def covers(part: Covering, *, path: str) -> bool:
     return part.language == language_of(path) and PurePosixPath(
         path
     ).is_relative_to(part.path)
 
 
 def uncovered(
-    paths: Sequence[str], *, parts: Sequence[Gated]
+    paths: Sequence[str], *, parts: Sequence[Covering]
 ) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         path
         for path in paths
         if language_of(path) is not None
-        and not any(gates(part, path=path) for part in parts)
+        and not any(covers(part, path=path) for part in parts)
     )
 
 
 def advice(path: str) -> str:
     return (
         f"is {language_of(path)} source that no `[[part]]` in"
-        " checks.toml gates; fix: declare a part of that language whose"
+        " checks.toml covers; fix: declare a part of that language whose"
         " `path` holds it, or move it into one"
     )
 
 
 def checked(
-    paths: Sequence[str], *, parts: Sequence[Gated], exceptions: Exceptions
+    paths: Sequence[str], *, parts: Sequence[Covering], exceptions: Exceptions
 ) -> Outcome:
     found = uncovered(paths, parts=parts)
     return reported(

@@ -11,7 +11,7 @@ manual-set-union-loop, verbose-missing-remove-loop and
 init-populate-iterate-dict, rewritten to advice the standard allows, and the
 rule body of dict-get-empty-string-default, which matches an assignment
 statement where the release's never matched. Every rule has severity warning
-and no metadata.weight, since neither decides whether a rule gates.
+and no metadata.weight, since neither decides whether a rule fails its check.
 
 Dropped since they were copied: consecutive-append-calls,
 set-add-loop and dict-from-pairs-loop, which Ruff reads as FURB113, FURB142

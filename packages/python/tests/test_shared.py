@@ -4,16 +4,16 @@ lazy from pathlib import Path
 
 import pytest
 from checks.base.values import Failed, Passed, Verdict
-from checks.gates.shared import policed, repository_units
+from checks.languages.shared import policed, repository_checks
 from checks.plan.declaration import UnreadableError
 from standards_runtime.collections import FrozenOrderedDict
-from standards_testkit.gates import context, log
 from standards_testkit.helpers import STANDARDS, entry
+from standards_testkit.shells import context, log
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, write
-lazy from checks.plan.declaration import Context, Unit
+lazy from checks.plan.declaration import Check, Context
 
-from standards_python.gates import python
+from standards_python.languages import python
 from tests.texts import KINDS
 
 PASSED: Final = "All checks passed\n"
@@ -30,9 +30,9 @@ def root(tmp_path: Path) -> Path:
     return repository(tmp_path)
 
 
-def exceptions(given: Context) -> Unit:
+def exceptions(given: Context) -> Check:
     policy = partial(policed, standard=python.STANDARD_POLICY, kinds=KINDS)
-    first, *_ = repository_units(
+    first, *_ = repository_checks(
         given, policy=policy, scan=partial(python.scanned, files=()), rules=()
     )
     return first
@@ -42,10 +42,10 @@ def test_exceptions_passes_a_project_that_keeps_the_policy(
     tmp_path: Path,
 ) -> None:
     given = context(STANDARDS / "packages/runtime", logs=tmp_path)
-    unit = exceptions(given)
-    assert (unit.check, unit.scope) == ("exceptions", "project")
-    assert (unit.tools, unit.version, unit.paths) == ((), None, ())
-    assert ran(unit, given=given) == Verdict(status=Passed())
+    check = exceptions(given)
+    assert (check.name, check.scope) == ("exceptions", "project")
+    assert (check.tools, check.version, check.paths) == ((), None, ())
+    assert ran(check, given=given) == Verdict(status=Passed())
     assert log(given, check="exceptions") == PASSED
 
 

@@ -11,26 +11,26 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_testkit.check_keys import changed_keys
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import NO_REPOSITORY, PINS, load_suites
+from standards_testkit.helpers import NO_REPOSITORY, PINS, load_command_checks
 from standards_testkit.keyed import (
-    NO_SUITES,
+    NO_COMMAND_CHECKS,
     TRUE,
+    check,
     context,
     derived,
     files,
     labelled,
-    unit,
 )
 from standards_testkit.planned import facts
-from standards_testkit.unit_keys import changed_keys
 from standards_testkit.worktrees import repository, write
 
 from checks import cli
 from checks.base.imports import Module, Source, scanned, source
 from checks.base.values import Passed, Reason, Skipped, Verdict
-from checks.plan import units
-from checks.plan.declaration import Context, Sources, Unit, UnreadableError
+from checks.plan import digests
+from checks.plan.declaration import Check, Context, Sources, UnreadableError
 from checks.plan.keys import Keys, callables, keys, modules_of
 from checks.runtime import keying
 
@@ -48,7 +48,7 @@ NAMED: Final = (
     '[[exception]]\npath = "tests/test_core.py"\nrule = "unused"\n'
     'names = ["helper"]\nreason = "r"\n'
 )
-READING_SUITES: Final = """
+READING_COMMAND_CHECKS: Final = """
 [[check]]
 name = "cases"
 command = ["true"]
@@ -68,28 +68,28 @@ def python_keys(
         "format .": derived(
             "python",
             check="format",
-            inputs=units.fingerprint(listed),
+            inputs=digests.fingerprint(listed),
             tool=PINS.RUFF,
         ),
         "lint .": derived(
-            "python", check="lint", inputs=units.fingerprint(listed)
+            "python", check="lint", inputs=digests.fingerprint(listed)
         ),
         "unused .": derived(
             "python",
             check="unused",
-            inputs=units.project_inputs(
+            inputs=digests.project_inputs(
                 listed, side=None if paired else "sources", shared=shared
             ),
         ),
         "unused-tests .": derived(
             "python",
             check="unused-tests",
-            inputs=units.project_inputs(listed, side="tests", shared=shared),
+            inputs=digests.project_inputs(listed, side="tests", shared=shared),
         ),
         "workflows .": derived(
             "python",
             check="workflows",
-            inputs=units.read_by_globs(
+            inputs=digests.read_by_globs(
                 listed, globs=(".github/**", "exceptions.toml")
             ),
             tool=f"{PINS.ACTIONLINT},{PINS.SHELLCHECK}",
@@ -97,13 +97,13 @@ def python_keys(
     })
 
 
-PYTHON_UNITS: Final = (
-    unit("format", "RUFF"),
-    unit("lint"),
-    Unit(check="unused", scope="project", run=TRUE, side="sources"),
-    Unit(check="unused-tests", scope="project", run=TRUE, side="tests"),
-    Unit(
-        check="workflows",
+PYTHON_CHECKS: Final = (
+    check("format", "RUFF"),
+    check("lint"),
+    Check(name="unused", scope="project", run=TRUE, side="sources"),
+    Check(name="unused-tests", scope="project", run=TRUE, side="tests"),
+    Check(
+        name="workflows",
         scope="project",
         run=TRUE,
         tools=FrozenList(("ACTIONLINT", "SHELLCHECK")),
@@ -112,17 +112,17 @@ PYTHON_UNITS: Final = (
 )
 
 
-def test_project_units_key_their_tools_side_and_paths() -> None:
+def test_project_checks_key_their_tools_side_and_paths() -> None:
     found = labelled(
         keys(
             facts(),
             context=context(PYTHON_FILES),
-            declared=PYTHON_UNITS,
-            suites=NO_SUITES,
+            declared=PYTHON_CHECKS,
+            command_checks=NO_COMMAND_CHECKS,
         )
     )
     assert found == python_keys()
-    assert len(FrozenList(found.values())) == len(PYTHON_UNITS)
+    assert len(FrozenList(found.values())) == len(PYTHON_CHECKS)
     assert found.get("unused .") != found.get("lint .")
 
 
@@ -130,8 +130,8 @@ def test_the_keys_read_the_project_files_without_their_folder() -> None:
     inside = keys(
         facts(),
         context=context(PYTHON_FILES, prefix="part/"),
-        declared=PYTHON_UNITS,
-        suites=NO_SUITES,
+        declared=PYTHON_CHECKS,
+        command_checks=NO_COMMAND_CHECKS,
     )
     assert labelled(inside) == python_keys()
 
@@ -144,41 +144,43 @@ def test_exceptions_pair_the_unused_sides_and_share_named_files() -> None:
         found = keys(
             facts(exceptions=exceptions),
             context=context(PYTHON_FILES),
-            declared=PYTHON_UNITS,
-            suites=NO_SUITES,
+            declared=PYTHON_CHECKS,
+            command_checks=NO_COMMAND_CHECKS,
         )
         assert labelled(found) == expected
     plain = keys(
         facts(),
         context=context(PYTHON_FILES),
-        declared=PYTHON_UNITS,
-        suites=NO_SUITES,
+        declared=PYTHON_CHECKS,
+        command_checks=NO_COMMAND_CHECKS,
     )
     mixed = keys(
         facts(exceptions=MIXED),
         context=context(PYTHON_FILES),
-        declared=PYTHON_UNITS,
-        suites=NO_SUITES,
+        declared=PYTHON_CHECKS,
+        command_checks=NO_COMMAND_CHECKS,
     )
     assert plain.keys.get(("unused", ".")) != mixed.keys.get(("unused", "."))
 
 
-def test_a_suite_s_key_holds_the_repository_files_it_reads() -> None:
-    loaded = load_suites(READING_SUITES, language="python", packages=None)
+def test_a_command_check_s_key_holds_the_repository_files_it_reads() -> None:
+    loaded = load_command_checks(
+        READING_COMMAND_CHECKS, language="python", packages=None
+    )
 
-    def suite_keys(outside_blob: str) -> FrozenOrderedDict[str, str]:
+    def command_check_keys(outside_blob: str) -> FrozenOrderedDict[str, str]:
         found = keys(
             facts(),
             context=context(
                 PYTHON_FILES, prefix="app/", outside_blob=outside_blob
             ),
             declared=(),
-            suites=loaded,
+            command_checks=loaded,
         )
         return labelled(found)
 
-    before, after = suite_keys("f"), suite_keys("e")
-    assert changed_keys(before, after=after) == ("suite cases",)
+    before, after = command_check_keys("f"), command_check_keys("e")
+    assert changed_keys(before, after=after) == ("command cases",)
 
 
 def base(given: Context) -> str | None:
@@ -194,26 +196,26 @@ def untaken(_: Context) -> str | None:
 
 
 def test_a_fingerprint_takes_the_place_of_the_pins_or_the_listing() -> None:
-    versioned = Unit(
-        check="duplication",
+    versioned = Check(
+        name="duplication",
         scope="project",
         run=TRUE,
         tools=FrozenList(("RUFF",)),
         version=base,
     )
-    fed = Unit(check="format", scope="project", run=TRUE, inputs=owned)
+    fed = Check(name="format", scope="project", run=TRUE, inputs=owned)
     found = labelled(
         keys(
             facts(),
             context=context(PYTHON_FILES),
             declared=(versioned, fed),
-            suites=NO_SUITES,
+            command_checks=NO_COMMAND_CHECKS,
         )
     )
     assert found.get("duplication .") == derived(
         "python",
         check="duplication",
-        inputs=units.fingerprint(files(PYTHON_FILES)),
+        inputs=digests.fingerprint(files(PYTHON_FILES)),
         tool="jscpd 4 /standards",
     )
     other = labelled(
@@ -221,7 +223,7 @@ def test_a_fingerprint_takes_the_place_of_the_pins_or_the_listing() -> None:
             facts(),
             context=context(FrozenOrderedDict()),
             declared=(versioned, fed),
-            suites=NO_SUITES,
+            command_checks=NO_COMMAND_CHECKS,
         )
     )
     assert found.get("format .") == other.get("format .")
@@ -230,20 +232,20 @@ def test_a_fingerprint_takes_the_place_of_the_pins_or_the_listing() -> None:
 
 def test_a_fingerprint_that_cannot_be_taken_is_an_error_with_no_keys() -> None:
     for broken in (
-        Unit(check="mode", scope="project", run=TRUE, version=untaken),
-        Unit(check="format", scope="project", run=TRUE, inputs=untaken),
+        Check(name="mode", scope="project", run=TRUE, version=untaken),
+        Check(name="format", scope="project", run=TRUE, inputs=untaken),
     ):
         found = keys(
             facts(),
             context=context(PYTHON_FILES),
-            declared=(unit("lint"), broken),
-            suites=NO_SUITES,
+            declared=(check("lint"), broken),
+            command_checks=NO_COMMAND_CHECKS,
         )
         assert not found.keys
         (error,) = found.errors
         assert error == (
-            f"could not fingerprint what {broken.check} reads; fix: read what"
-            " its gate printed, and run the gate again"
+            f"could not fingerprint what {broken.name} reads; fix: read what"
+            " its check printed, and run the check again"
         )
         assert_lines_name_the_fix(found.errors)
 
@@ -253,15 +255,15 @@ def unreadable(_: Context) -> str | None:
     raise UnreadableError(path="app.py", cause=cause)
 
 
-def test_a_unit_that_meets_a_file_not_in_utf8_has_no_key() -> None:
+def test_a_check_that_meets_a_file_not_in_utf8_has_no_key() -> None:
     found = keys(
         facts(),
         context=context(PYTHON_FILES),
         declared=(
-            unit("lint"),
-            Unit(check="format", scope="project", run=TRUE, inputs=unreadable),
+            check("lint"),
+            Check(name="format", scope="project", run=TRUE, inputs=unreadable),
         ),
-        suites=NO_SUITES,
+        command_checks=NO_COMMAND_CHECKS,
     )
     assert not found.errors
     assert FrozenList(labelled(found)) == ("lint .",)
@@ -270,16 +272,16 @@ def test_a_unit_that_meets_a_file_not_in_utf8_has_no_key() -> None:
 def test_a_declared_verdict_has_no_key_and_a_project_out_of_git_names_why() -> (
     None
 ):
-    declared = Unit(
-        check="types",
+    declared = Check(
+        name="types",
         scope="project",
         run=Verdict(status=Skipped(reason=Reason(text="none"))),
     )
     found = keys(
         facts(),
         context=context(PYTHON_FILES),
-        declared=(declared, unit("lint")),
-        suites=NO_SUITES,
+        declared=(declared, check("lint")),
+        command_checks=NO_COMMAND_CHECKS,
     )
     assert FrozenList(labelled(found)) == ("lint .",)
     outside = Context(
@@ -290,7 +292,10 @@ def test_a_declared_verdict_has_no_key_and_a_project_out_of_git_names_why() -> (
         logs="/logs",
     )
     assert keys(
-        facts(), context=outside, declared=(unit("lint"),), suites=NO_SUITES
+        facts(),
+        context=outside,
+        declared=(check("lint"),),
+        command_checks=NO_COMMAND_CHECKS,
     ) == Keys(errors=FrozenList((NO_REPOSITORY.error.message,)))
 
 
@@ -305,7 +310,7 @@ HOST_INTERPRETER: Final = "pins.py"
 def test_planning_the_runtime_and_the_command_line_name_no_language() -> None:
     runtime = Path(keying.__file__).parent
     core = (
-        *sorted(Path(units.__file__).parent.glob("*.py")),
+        *sorted(Path(digests.__file__).parent.glob("*.py")),
         *sorted(
             path
             for path in runtime.glob("*.py")
@@ -321,9 +326,9 @@ def test_planning_the_runtime_and_the_command_line_name_no_language() -> None:
     assert not named
 
 
-def test_module_units_key_each_module_with_their_tools() -> None:
-    mutation = Unit(
-        check="mutation",
+def test_module_checks_key_each_module_with_their_tools() -> None:
+    mutation = Check(
+        name="mutation",
         scope="modules",
         run=TRUE,
         tools=FrozenList(("RUFF",)),
@@ -334,15 +339,15 @@ def test_module_units_key_each_module_with_their_tools() -> None:
             facts(),
             context=context(PYTHON_FILES),
             declared=(mutation,),
-            suites=NO_SUITES,
+            command_checks=NO_COMMAND_CHECKS,
         )
     )
-    inputs = units.module_inputs(
+    inputs = digests.module_inputs(
         files(PYTHON_FILES), names=("pkg/core.py",), reached=FrozenOrderedDict()
     )
     assert found == FrozenOrderedDict({
-        "mutation pkg/core.py": units.key(
-            units.Context(
+        "mutation pkg/core.py": digests.key(
+            digests.Context(
                 language="python",
                 standards="tree",
                 toolchain="uv 0.13.8",
@@ -355,9 +360,9 @@ def test_module_units_key_each_module_with_their_tools() -> None:
     })
 
 
-def sourced(inputs: str | None) -> Unit:
-    return Unit(
-        check="api",
+def sourced(inputs: str | None) -> Check:
+    return Check(
+        name="api",
         scope="project",
         run=TRUE,
         tools=FrozenList(("NODE",)),
@@ -372,16 +377,16 @@ def sourced(inputs: str | None) -> Unit:
     )
 
 
-def test_a_sources_unit_gets_a_second_key_from_its_source_inputs() -> None:
+def test_a_sources_check_gets_a_second_key_from_its_source_inputs() -> None:
     found = labelled(
         keys(
             facts(generated="generated"),
             context=context(PYTHON_FILES),
-            declared=(sourced("candidate inputs"), unit("lint")),
-            suites=NO_SUITES,
+            declared=(sourced("candidate inputs"), check("lint")),
+            command_checks=NO_COMMAND_CHECKS,
         )
     )
-    whole = units.fingerprint(files(PYTHON_FILES))
+    whole = digests.fingerprint(files(PYTHON_FILES))
     assert found == FrozenOrderedDict({
         "api .": derived(
             "python",
@@ -390,8 +395,8 @@ def test_a_sources_unit_gets_a_second_key_from_its_source_inputs() -> None:
             tool=PINS.NODE,
             generated="generated",
         ),
-        "api @sources": units.key(
-            units.Context(
+        "api @sources": digests.key(
+            digests.Context(
                 language="python",
                 standards="tree",
                 toolchain="uv 0.13.8",
@@ -399,8 +404,11 @@ def test_a_sources_unit_gets_a_second_key_from_its_source_inputs() -> None:
                 input_key="generated",
             ),
             check="api",
-            scope=units.SOURCE_CANDIDATE,
-            inputs=units.digest(("linux sensitive", "candidate inputs /work")),
+            scope=digests.SOURCE_CANDIDATE,
+            inputs=digests.digest((
+                "linux sensitive",
+                "candidate inputs /work",
+            )),
         ),
         "lint .": derived(
             "python", check="lint", inputs=whole, tool="", generated="generated"
@@ -408,14 +416,14 @@ def test_a_sources_unit_gets_a_second_key_from_its_source_inputs() -> None:
     })
 
 
-def test_a_sources_unit_without_source_inputs_has_only_its_project_key() -> (
+def test_a_sources_check_without_source_inputs_has_only_its_project_key() -> (
     None
 ):
     found = keys(
         facts(),
         context=context(PYTHON_FILES),
         declared=(sourced(None),),
-        suites=NO_SUITES,
+        command_checks=NO_COMMAND_CHECKS,
     )
     assert FrozenList(labelled(found)) == ("api .",)
 
@@ -425,7 +433,7 @@ PACKAGES: Final = FrozenOrderedDict({
     "client": "client inputs",
     "app": "app inputs",
 })
-PACKAGE_SUITES: Final = """
+PACKAGE_COMMAND_CHECKS: Final = """
 [[check]]
 name = "wasm"
 command = ["tools/wasm.sh"]
@@ -435,19 +443,18 @@ packages = ["client"]
 """
 
 
-def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
-    loaded = load_suites(
-        PACKAGE_SUITES, language="rust", packages=FrozenList(PACKAGES)
+def test_packages_and_command_checks_key_the_package_inputs_they_are_given() -> (
+    None
+):
+    loaded = load_command_checks(
+        PACKAGE_COMMAND_CHECKS, language="rust", packages=FrozenList(PACKAGES)
     )
     declared = (
-        Unit(
-            check="lint",
-            scope="packages",
-            run=TRUE,
-            tools=FrozenList(("NODE",)),
+        Check(
+            name="lint", scope="packages", run=TRUE, tools=FrozenList(("NODE",))
         ),
-        Unit(
-            check="core",
+        Check(
+            name="core",
             scope="packages",
             run=TRUE,
             packages=FrozenList(("proto",)),
@@ -459,13 +466,13 @@ def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
             given,
             context=context(PYTHON_FILES),
             declared=declared,
-            suites=loaded,
+            command_checks=loaded,
         )
     )
-    plain = units.Context(
+    plain = digests.Context(
         language="rust", standards="tree", toolchain="uv 0.13.8"
     )
-    linted = units.Context(
+    linted = digests.Context(
         language="rust",
         standards="tree",
         toolchain="uv 0.13.8",
@@ -475,26 +482,26 @@ def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
     (wasm,) = loaded.entries
     assert found == FrozenOrderedDict({
         **{
-            f"lint {name}": units.key(
+            f"lint {name}": digests.key(
                 linted, check="lint", scope=name, inputs=inputs
             )
             for name, inputs in PACKAGES.items()
         },
-        "core proto": units.key(
+        "core proto": digests.key(
             plain, check="core", scope="proto", inputs="proto inputs"
         ),
-        "suite wasm": units.key(
+        "command wasm": digests.key(
             plain,
-            check="suite tools/wasm.sh",
+            check="command tools/wasm.sh",
             scope="wasm",
-            inputs=units.digest((
-                units.suite_inputs(
+            inputs=digests.digest((
+                digests.command_check_inputs(
                     wasm,
                     files=listed,
                     packages=PACKAGES,
                     tools=("NODE=26.13.1",),
                 ),
-                units.read_by_globs(listed, globs=()),
+                digests.read_by_globs(listed, globs=()),
             )),
         ),
     })
@@ -506,7 +513,9 @@ RULE: Final = "packages/python/src/standards_python/rules/rule.py"
 RUNNER: Final = "checks/src/checks/runtime/runner.py"
 TEST: Final = "tests/test_core.py"
 IMPORTS_SHARED: Final = "from checks.base import shared\n"
-OWN_SUITE: Final = load_suites(READING_SUITES, language="python", packages=None)
+OWN_COMMAND_CHECK: Final = load_command_checks(
+    READING_COMMAND_CHECKS, language="python", packages=None
+)
 
 
 def ruled(_: Context) -> str | None:
@@ -532,7 +541,7 @@ def coded(
             path=APART, origin=source("src/checks/base/apart.py"), text=""
         ): "a",
     })
-    code = units.code(
+    code = digests.code(
         FrozenOrderedDict(
             (module, blobs.get(module.path, blob))
             for module, blob in standards.items()
@@ -543,20 +552,22 @@ def coded(
         tests=FrozenOrderedSet((TEST,)),
         always=("checks.runtime.runner",),
     )
-    rule = Unit(check="rule", scope="project", run=TRUE, inputs=ruled)
-    tool = Unit(check="tool", scope="project", run=TRUE)
+    rule = Check(name="rule", scope="project", run=TRUE, inputs=ruled)
+    tool = Check(name="tool", scope="project", run=TRUE)
     found = keys(
-        replace(facts(), code=code, gate=FrozenList((ruled.__module__,))),
+        replace(
+            facts(), code=code, language_modules=FrozenList((ruled.__module__,))
+        ),
         context=context(PYTHON_FILES),
         declared=(rule, tool),
-        suites=OWN_SUITE,
+        command_checks=OWN_COMMAND_CHECK,
     )
     return labelled(found)
 
 
 def test_a_key_holds_only_the_standard_modules_its_code_imports() -> None:
     before = coded(FrozenOrderedDict())
-    everything = ("rule .", "tool .", "suite cases", "suite own")
+    everything = ("rule .", "tool .", "command cases", "command own")
     assert coded(FrozenOrderedDict({APART: "edited"})) == before
     assert (
         changed_keys(before, after=coded(FrozenOrderedDict({SHARED: "edited"})))
@@ -576,7 +587,7 @@ def test_a_project_test_that_launches_a_module_reaches_every_module() -> None:
     assert changed_keys(
         coded(FrozenOrderedDict(), launching),
         after=coded(FrozenOrderedDict({APART: "edited"}), launching),
-    ) == ("rule .", "tool .", "suite cases", "suite own")
+    ) == ("rule .", "tool .", "command cases", "command own")
 
 
 def stepped(_context: Context, **_: Sequence[str]) -> Verdict:
@@ -609,15 +620,15 @@ def test_a_partial_s_modules_include_the_functions_it_is_given() -> None:
     assert FrozenList(modules_of(given)) == (__name__, "re")
 
 
-def test_a_unit_s_callables_are_its_step_and_every_function_it_names() -> None:
+def test_a_check_s_callables_are_its_step_and_every_function_it_names() -> None:
     sources = Sources(
         host="host",
         available=probed,
         proven=partial(probed),
         inputs=partial(ruled),
     )
-    full = Unit(
-        check="rule",
+    full = Check(
+        name="rule",
         scope="project",
         run=stepped,
         version=partial(ruled),
@@ -635,11 +646,11 @@ def test_a_unit_s_callables_are_its_step_and_every_function_it_names() -> None:
         sources.inputs,
     )
     assert (
-        FrozenList(callables(Unit(check="rule", scope="project", run=TRUE)))
+        FrozenList(callables(Check(name="rule", scope="project", run=TRUE)))
         == ()
     )
-    verdict = Unit(
-        check="rule",
+    verdict = Check(
+        name="rule",
         scope="project",
         run=Verdict(status=Skipped(reason=Reason(text="none"))),
         inputs=ruled,
@@ -681,7 +692,7 @@ def mutation_keys(
             path=SHARED, origin=source("src/checks/base/shared.py"), text=""
         ): "s",
     })
-    code = units.code(
+    code = digests.code(
         FrozenOrderedDict(
             (module, standard.get(module.path, blob))
             for module, blob in standards.items()
@@ -692,8 +703,8 @@ def mutation_keys(
         tests=FrozenOrderedSet((TEST,)),
         always=("checks.runtime.runner",),
     )
-    mutation = Unit(
-        check="mutation",
+    mutation = Check(
+        name="mutation",
         scope="modules",
         run=TRUE,
         packages=FrozenList((MAIN, CLI, CORE)),
@@ -703,8 +714,8 @@ def mutation_keys(
         keys(
             replace(facts(), code=code),
             context=context(FrozenOrderedDict({**CLI_FILES, **edited})),
-            declared=(mutation, Unit(check="tool", scope="project", run=TRUE)),
-            suites=NO_SUITES,
+            declared=(mutation, Check(name="tool", scope="project", run=TRUE)),
+            command_checks=NO_COMMAND_CHECKS,
         )
     )
 

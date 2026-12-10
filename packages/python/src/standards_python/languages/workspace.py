@@ -5,9 +5,9 @@ lazy from collections.abc import Sequence
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import project_entries
 from checks.base.sides import language_of
-from checks.gates.judging import texts
+from checks.languages.judging import texts
+from checks.plan.digests import digest, fingerprint
 from checks.plan.keys import filed
-from checks.plan.units import digest, fingerprint
 from checks.runtime.process import invoked
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok, Result, collected
@@ -15,7 +15,7 @@ lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Outcome
 lazy from checks.plan.declaration import Context
 
-from standards_python.gates.sourced import (
+from standards_python.languages.sourced import (
     PYPROJECT,
     declared_exceptions,
     pyproject_loaded,

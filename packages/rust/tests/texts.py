@@ -2,7 +2,7 @@ from functools import partial
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.gates.shared import standard_run, standard_wanted
+from checks.languages.shared import standard_run, standard_wanted
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.markup import decode_xml
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
@@ -13,7 +13,7 @@ lazy from checks.base.schema import Malformed, Records
 lazy from checks.base.values import Outcome
 lazy from checks.rules.repository.policy import Policy
 
-from standards_rust.gates import rust
+from standards_rust.languages import rust
 from standards_rust.rules import (
     api,
     cargo,

@@ -16,9 +16,9 @@ from standards_runtime.results import Err, Ok, Result
 import checks.plan.parts
 from checks.base.schema import Malformed
 from checks.base.values import Passed, reason_of, status_name
+from checks.plan.command_checks import CHECKS_TOML
 from checks.plan.parts import PartDocument, failures
 from checks.plan.selection import Selection, stages_of
-from checks.plan.suites import SUITES
 from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.fixing import fixes
 from checks.runtime.forks import UNFINISHED, concurrently
@@ -236,7 +236,7 @@ def fixed(shell: Shell, *, given: Sequence[str]) -> int:
 
 
 def read_parts(shell: Shell) -> Parts | None:
-    path = Path(shell.folder, SUITES)
+    path = Path(shell.folder, CHECKS_TOML)
     text = path.read_text(encoding="utf-8") if path.is_file() else None
     found = checks.plan.parts.load(
         optional(decode_toml, text=text, schema=PartDocument),
@@ -254,7 +254,7 @@ def chosen(loaded: Parts, *, given: Sequence[str]) -> FrozenList[Part] | None:
         complain(
             FrozenList(
                 (
-                    f"checks run: {path} is no part of {SUITES}; fix: name"
+                    f"checks run: {path} is no part of {CHECKS_TOML}; fix: name"
                     f" one of {', '.join(paths)}"
                 )
                 for path in unknown
@@ -391,7 +391,7 @@ def all_checked(shell: Shell, *, mode: Mode, parts: Sequence[Part]) -> int:
 def parser() -> ArgumentParser:
     found = ArgumentParser(
         prog="checks",
-        description=f"Run, verify or fix the checks of the parts in {SUITES}.",
+        description=f"Run, verify or fix the checks of the parts in {CHECKS_TOML}.",
         allow_abbrev=False,
     )
     commands = found.add_subparsers(dest="command", required=True)

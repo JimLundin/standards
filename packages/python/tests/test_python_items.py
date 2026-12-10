@@ -5,8 +5,8 @@ import pytest
 from checks.base.ast_grep import Match, item_name
 from checks.base.items import UNNAMED
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.gates import reported_findings
 from standards_testkit.helpers import dotted, entry
+from standards_testkit.shells import reported_findings
 lazy from checks.base.items import FindingItem
 
 from standards_python.rules.items import python_items

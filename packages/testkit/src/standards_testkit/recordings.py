@@ -47,9 +47,9 @@ type Statuses = Mapping[str, int]
 type Watched = Sequence[tuple[FrozenList[str], Finished]]
 
 
-class Gate(Protocol):
+class CheckRun(Protocol):
     @staticmethod
-    def __call__(project: Path, /, *, unit: str, tools: Tools) -> str: ...
+    def __call__(project: Path, /, *, check: str, tools: Tools) -> str: ...
 
 
 def unprepared(_: Path) -> None:
@@ -150,11 +150,11 @@ def written_by(
     )
 
 
-def gated(language: str) -> Gate:
-    def gate(project: Path, *, unit: str, tools: Tools) -> str:
+def check_run(language: str) -> CheckRun:
+    def run_check(project: Path, *, check: str, tools: Tools) -> str:
         printed = StringIO()
         part = Part(
-            language=language, path=str(project), checks=FrozenList((unit,))
+            language=language, path=str(project), checks=FrozenList((check,))
         )
         shell = Shell(
             folder=str(project),
@@ -174,7 +174,7 @@ def gated(language: str) -> Gate:
         )
         return run_logs(printed.getvalue())
 
-    return gate
+    return run_check
 
 
 def unchanged(project: Path) -> None:
@@ -196,13 +196,15 @@ def logged(recorder: Recorder, *, logs: Path) -> FrozenOrderedDict[str, str]:
     )
 
 
-def made(recorder: Recorder, *, case: Case, project: Path, gate: Gate) -> str:
+def made(
+    recorder: Recorder, *, case: Case, project: Path, run_check: CheckRun
+) -> str:
     write(project, files=recorder.laid(case))
     _ = pygit2.init_repository(str(project))
     tracked(project)
     recorder.prepare(project)
     watch = Watch(recorder.tools)
-    logs = Path(gate(project, unit=case.unit, tools=watch.tools()))
+    logs = Path(run_check(project, check=case.check, tools=watch.tools()))
     unchanged(project)
     places = FrozenOrderedDict({
         str(logs.resolve()): LOGS,
@@ -232,7 +234,11 @@ def made(recorder: Recorder, *, case: Case, project: Path, gate: Gate) -> str:
 
 
 def record(
-    recorder: Recorder, *, cases: Sequence[Case], scratch: Path, gate: Gate
+    recorder: Recorder,
+    *,
+    cases: Sequence[Case],
+    scratch: Path,
+    run_check: CheckRun,
 ) -> FrozenList[str]:
     chosen = FrozenOrderedDict(
         (case.record, case) for case in cases if case.record
@@ -244,7 +250,7 @@ def record(
                 recorder,
                 case=case,
                 project=scratch / name / "project",
-                gate=gate,
+                run_check=run_check,
             )
             for name, case in chosen.items()
         }),

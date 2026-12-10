@@ -2,7 +2,7 @@ from functools import partial
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.gates.shared import standard_run, standard_wanted
+from checks.languages.shared import standard_run, standard_wanted
 from checks.runtime.decoder import decode_json, optional
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Result
@@ -12,7 +12,7 @@ lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository.policy import Policy
 
-from standards_typescript.gates import typescript
+from standards_typescript.languages import typescript
 from standards_typescript.rules import (
     layering,
     mutation,

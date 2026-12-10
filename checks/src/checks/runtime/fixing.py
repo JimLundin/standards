@@ -10,12 +10,12 @@ from standards_runtime.collections import (
 from standards_runtime.records import record
 
 from checks.base.git_index import project_entries
-from checks.plan.selection import chosen_units
+from checks.plan.selection import chosen_checks
 from checks.runtime.git import worktree
 from checks.runtime.keying import context_of
 from checks.runtime.runner import executed
 lazy from checks.base.values import Verdict
-lazy from checks.plan.declaration import Context, Unit
+lazy from checks.plan.declaration import Check, Context
 lazy from checks.runtime.package import Run
 lazy from checks.runtime.runner import Host
 
@@ -35,12 +35,12 @@ def blobs(project: str) -> FrozenOrderedDict[str, str]:
     )
 
 
-def fixed(host: Host, *, context: Context, unit: Unit) -> Fixed:
+def fixed(host: Host, *, context: Context, check: Check) -> Fixed:
     before = blobs(context.project)
     ran = executed(
         host,
         context=context,
-        unit=replace(unit, run=unit.fix),
+        check=replace(check, run=check.fix),
         selected=FrozenList(),
     )
     after = blobs(context.project)
@@ -48,7 +48,7 @@ def fixed(host: Host, *, context: Context, unit: Unit) -> Fixed:
         path for path, blob in after.items() if before.get(path) != blob
     )
     return Fixed(
-        check=unit.check,
+        check=check.name,
         changed=changed,
         verdict=ran.verdict,
         log=ran.logged.log if ran.logged is not None else None,
@@ -56,9 +56,9 @@ def fixed(host: Host, *, context: Context, unit: Unit) -> Fixed:
 
 
 def refixed(
-    host: Host, *, context: Context, unit: Unit, earlier: Fixed
+    host: Host, *, context: Context, check: Check, earlier: Fixed
 ) -> Fixed:
-    later = fixed(host, context=context, unit=unit)
+    later = fixed(host, context=context, check=check)
     return replace(
         later,
         changed=FrozenList(
@@ -68,26 +68,26 @@ def refixed(
 
 
 def settled(
-    host: Host, *, context: Context, units: Sequence[Unit]
+    host: Host, *, context: Context, checks: Sequence[Check]
 ) -> FrozenList[Fixed]:
     first = FrozenList(
-        (unit, fixed(host, context=context, unit=unit)) for unit in units
+        (check, fixed(host, context=context, check=check)) for check in checks
     )
     if not any(found.changed for _, found in first[1:]):
         return FrozenList(found for _, found in first)
     return FrozenList(
-        refixed(host, context=context, unit=unit, earlier=earlier)
-        for unit, earlier in first
+        refixed(host, context=context, check=check, earlier=earlier)
+        for check, earlier in first
     )
 
 
 def fixes(started: Run, *, host: Host) -> FrozenList[Fixed]:
     context = context_of(started)
-    declared = chosen_units(
-        started.selection, units=started.package.units(context)
+    declared = chosen_checks(
+        started.selection, checks=started.package.checks(context)
     )
     return settled(
         host,
         context=context,
-        units=FrozenList(unit for unit in declared if unit.fix),
+        checks=FrozenList(check for check in declared if check.fix),
     )

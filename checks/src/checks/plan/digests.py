@@ -17,7 +17,7 @@ from checks.base.sides import OTHER, Side, side_of
 from checks.base.values import any_match, reach
 lazy from checks.base.git_index import File
 lazy from checks.base.imports import Module
-lazy from checks.plan.suites import Suite
+lazy from checks.plan.command_checks import CommandCheck
 
 VERSION: Final = "1"
 PROJECT: Final = "."
@@ -214,21 +214,21 @@ def package_inputs(
     )
 
 
-def suite_inputs(
-    suite: Suite,
+def command_check_inputs(
+    check: CommandCheck,
     *,
     files: Sequence[File],
     packages: Mapping[str, str],
     tools: Sequence[str],
 ) -> str:
-    if not suite.paths and not suite.packages:
+    if not check.paths and not check.packages:
         return digest((fingerprint(files), *tools))
     return digest((
-        read_by_globs(files, globs=(*suite.owns, *suite.paths)),
+        read_by_globs(files, globs=(*check.owns, *check.paths)),
         *(
             inputs
             for name, inputs in packages.items()
-            if name in suite.packages
+            if name in check.packages
         ),
         *tools,
     ))

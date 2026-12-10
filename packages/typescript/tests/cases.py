@@ -173,14 +173,14 @@ def laid(case: Case) -> FrozenOrderedDict[str, str]:
 
 def case(
     rule: str,
-    unit: str,
+    check: str,
     files: Mapping[str, str],
     record: str = "",
     *findings: Found,
 ) -> Case:
     return Case(
         rule=rule,
-        unit=unit,
+        check=check,
         files=FrozenOrderedDict(files),
         findings=FrozenList(findings),
         recorded=recorded(RECORDED, name=record),

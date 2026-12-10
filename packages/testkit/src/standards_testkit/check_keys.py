@@ -38,7 +38,7 @@ FILES: Final = FrozenOrderedDict({
     "crates/app/web/data.json": "f6",
     "web/rust-target.inc": "f7",
 })
-SUITES: Final = """
+CHECKS_TEXT: Final = """
 [[check]]
 name = "scrub"
 command = ["tools/scrub.py", "--check"]
@@ -95,12 +95,12 @@ class Given:
     exceptions: str | None = None
     config: str = ""
     pins: Pins = PINS
-    suites: str = SUITES
+    command_checks: str = CHECKS_TEXT
 
 
 def changed_keys(
     before: Mapping[str, str], *, after: Mapping[str, str]
 ) -> FrozenList[str]:
     return FrozenList(
-        unit for unit in before if before.get(unit) != after.get(unit)
+        check for check in before if before.get(check) != after.get(check)
     )

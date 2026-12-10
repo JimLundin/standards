@@ -76,7 +76,7 @@ def test_the_file_count_is_per_file_and_per_rule() -> None:
     assert outcome.lines == ("All checks passed",)
 
 
-def test_a_rule_gates_whatever_its_severity() -> None:
+def test_a_rule_fails_its_check_whatever_its_severity() -> None:
     outcome = scanned(
         finding("src/a.py", 2, GUARD, severity="info"),
         finding("src/a.py", 9, GUARD, severity="info"),

@@ -4,7 +4,7 @@ from standards_runtime.collections import FrozenList
 from checks.base.mutation import MUTATION_SCORE, Tally, tallied
 
 
-def test_a_unit_passes_at_the_score_and_fails_below_it() -> None:
+def test_a_check_passes_at_the_score_and_fails_below_it() -> None:
     assert MUTATION_SCORE == 80
     assert Tally(killed=4, survived=1).passes()
     assert not Tally(killed=79, survived=20, uncovered=1).passes()
@@ -14,7 +14,7 @@ def test_a_unit_passes_at_the_score_and_fails_below_it() -> None:
 @pytest.mark.parametrize(
     "tally", FrozenList((Tally(), Tally(killed=4), Tally(killed=1)))
 )
-def test_a_small_unit_without_survivors_passes(tally: Tally) -> None:
+def test_a_small_check_without_survivors_passes(tally: Tally) -> None:
     assert tally.passes()
 
 
@@ -26,7 +26,7 @@ def test_a_small_unit_without_survivors_passes(tally: Tally) -> None:
         Tally(killed=2, uncovered=1),
     )),
 )
-def test_a_small_unit_with_survivors_is_scored(tally: Tally) -> None:
+def test_a_small_check_with_survivors_is_scored(tally: Tally) -> None:
     assert not tally.passes()
 
 

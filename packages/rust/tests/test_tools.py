@@ -9,7 +9,7 @@ from standards_testkit.helpers import PINS, STANDARDS, ok, pinned
 from standards_testkit.worktrees import write
 lazy from checks.base.sides import Language
 
-from standards_rust.gates import rust
+from standards_rust.languages import rust
 from standards_rust.rules.cargo_commands import install_fix, program_of
 
 NODE: Final = Tool(
@@ -97,7 +97,7 @@ RUSTUP: Final = (
 )
 
 
-def test_the_gate_names_the_command_that_installs_each_tool() -> None:
+def test_the_language_names_the_command_that_installs_each_tool() -> None:
     assert FrozenList(
         tool.install for tool in ok(rust.tools("/s", project="/p"))
     ) == (
@@ -110,7 +110,7 @@ def test_the_gate_names_the_command_that_installs_each_tool() -> None:
     )
 
 
-def test_the_gate_probes_each_tool_for_its_version() -> None:
+def test_the_language_probes_each_tool_for_its_version() -> None:
     assert FrozenList(
         tool.version for tool in ok(rust.tools("/s", project="/p"))
     ) == (

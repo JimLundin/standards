@@ -23,9 +23,8 @@ from checks.plan.declaration import (
 )
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
-from standards_testkit import gates, verdicts
+from standards_testkit import shells, verdicts
 from standards_testkit.fixes import assert_names_the_fix
-from standards_testkit.gates import CALLS, calls, context
 from standards_testkit.helpers import (
     NO_REPOSITORY,
     PINS,
@@ -35,10 +34,11 @@ from standards_testkit.helpers import (
     ok,
 )
 from standards_testkit.runner import appended
+from standards_testkit.shells import CALLS, calls, context
 from standards_testkit.worktrees import repository, write
-lazy from checks.plan.declaration import Unit
+lazy from checks.plan.declaration import Check
 
-from standards_typescript.gates.typescript import (
+from standards_typescript.languages.typescript import (
     LANGUAGE,
     NO_MANIFEST,
     NO_NODE,
@@ -47,11 +47,11 @@ from standards_typescript.gates.typescript import (
     NO_VITEST,
     TSGOLINT,
     TSGOLINT_PATH,
+    checks,
     format_inputs,
     generated_key,
     project_paths,
     tools_folder,
-    units,
 )
 
 ORDER: Final = (
@@ -323,7 +323,7 @@ class Node:
 
 def given(project: Path, node: Node | None = None) -> Context:
     found = partial((node or Node()).run, project.parent)
-    return nowhere(project, gates.faked(found))
+    return nowhere(project, shells.faked(found))
 
 
 def nowhere(project: Path, tools: Tools = NO_TOOLS) -> Context:
@@ -346,22 +346,22 @@ def tools(root: Path) -> Path:
     return root
 
 
-def unit(context: Context, check: str) -> Unit:
-    return next(found for found in units(context) if found.check == check)
+def named(context: Context, name: str) -> Check:
+    return next(found for found in checks(context) if found.name == name)
 
 
 def ran(context: Context, check: str, selected: Sequence[str]) -> Verdict:
-    return verdicts.ran(unit(context, check), given=context, selected=selected)
+    return verdicts.ran(named(context, check), given=context, selected=selected)
 
 
-def test_the_typescript_gate_is_declared() -> None:
+def test_the_typescript_language_is_declared() -> None:
     loaded = languages().get("typescript")
     assert loaded is not None
     assert ok(loaded()) is LANGUAGE
     assert LANGUAGE.language == "typescript"
 
 
-def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
+def test_the_language_declares_its_checks_in_order(root: Path) -> None:
     write(
         root,
         files=FrozenOrderedDict({
@@ -370,10 +370,10 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
             "src/a.ts": "",
         }),
     )
-    declared = units(context(root))
-    assert FrozenList(found.check for found in declared) == ORDER
+    declared = checks(context(root))
+    assert FrozenList(found.name for found in declared) == ORDER
     tools = FrozenOrderedDict({
-        found.check: found.tools for found in declared if found.tools
+        found.name: found.tools for found in declared if found.tools
     })
     assert tools == FrozenOrderedDict({
         "workflows": ("ACTIONLINT", "SHELLCHECK"),
@@ -395,7 +395,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
     })
     (root / "tsconfig.json").unlink()
     (root / "package.json").unlink()
-    names = FrozenList(found.check for found in units(context(root)))
+    names = FrozenList(found.name for found in checks(context(root)))
     for check in ("types", "unused", "unused-tests", "test"):
         assert check not in names
     assert "mutation" in names
@@ -417,10 +417,10 @@ def test_format_is_scoped_by_the_workspaces_unless_a_config_is_kept(
     write(root, files=WORKSPACE)
     scoped = LANGUAGE.packages(context(root))
     assert FrozenList(scoped) == (".", "packages/a")
-    assert unit(context(root), "format").scope == "packages"
+    assert named(context(root), "format").scope == "packages"
     write(root, files=FrozenOrderedDict({".oxfmtrc.json": "{}\n"}))
     assert not LANGUAGE.packages(context(root))
-    assert unit(context(root), "format").scope == "project"
+    assert named(context(root), "format").scope == "project"
     kept = format_inputs(context(root))
     write(root, files=FrozenOrderedDict({".oxfmtrc.json": '{"semi": false}\n'}))
     changed = format_inputs(context(root))
@@ -429,7 +429,7 @@ def test_format_is_scoped_by_the_workspaces_unless_a_config_is_kept(
     assert kept != changed
 
 
-def test_mutation_is_a_unit_for_each_script_the_stryker_config_mutates(
+def test_mutation_is_a_check_for_each_script_the_stryker_config_mutates(
     root: Path,
 ) -> None:
     write(
@@ -440,7 +440,7 @@ def test_mutation_is_a_unit_for_each_script_the_stryker_config_mutates(
             "main.ts": "export {};\n",
         }),
     )
-    declared = unit(context(root), "mutation")
+    declared = named(context(root), "mutation")
     assert (declared.scope, declared.packages) == (
         "modules",
         ("packages/a/src/x.ts", "src/y.ts"),
@@ -458,21 +458,21 @@ def test_mutation_is_a_unit_for_each_script_the_stryker_config_mutates(
         root,
         files=FrozenOrderedDict({"stryker.config.mjs": "export default {};\n"}),
     )
-    assert unit(context(root), "mutation").packages == declared.packages
+    assert named(context(root), "mutation").packages == declared.packages
     write(
         root,
         files=FrozenOrderedDict({
             "stryker.config.json": '{"mutate": ["src/**/*.ts"]}\n'
         }),
     )
-    assert unit(context(root), "mutation").packages == ("src/y.ts",)
+    assert named(context(root), "mutation").packages == ("src/y.ts",)
     write(
         root,
         files=FrozenOrderedDict({
             "stryker.config.json": '{"mutate": ["lib/**"]}\n'
         }),
     )
-    assert unit(context(root), "mutation").run == NO_SCRIPTS
+    assert named(context(root), "mutation").run == NO_SCRIPTS
 
 
 def test_format_checks_the_selected_packages_with_the_standard_config(
@@ -524,7 +524,7 @@ def test_the_format_fix_runs_oxfmt_as_the_check_with_write(tools: Path) -> None:
     write(tools, files=WORKSPACE)
     found = given(tools, Node())
     assert ran(found, "format", FrozenList()) == Verdict(status=Passed())
-    declared = unit(found, "format")
+    declared = named(found, "format")
     fixed = verdicts.ran(replace(declared, run=declared.fix), given=found)
     assert fixed == Verdict(status=Passed())
     checked, written = calls(tools)
@@ -595,7 +595,7 @@ def test_types_reports_the_errors_effect_tsgo_found(tools: Path) -> None:
     assert ran(given(tools), "types", FrozenList()) == Verdict(status=Passed())
 
 
-def test_each_unit_that_needs_node_is_skipped_with_a_fix_without_it(
+def test_each_check_that_needs_node_is_skipped_with_a_fix_without_it(
     tools: Path,
 ) -> None:
     write(
@@ -695,7 +695,7 @@ def test_the_standards_own_exceptions_run_policy_without_oxlint(
     node = Node()
     defaults = nowhere(
         STANDARDS / "packages/typescript/config",
-        gates.faked(partial(node.run, tools.parent)),
+        shells.faked(partial(node.run, tools.parent)),
     )
     own = replace(defaults, logs=str(tools.parent / "logs"))
     assert ran(own, "exceptions", FrozenList()) == Verdict(status=Passed())
@@ -707,7 +707,7 @@ def test_the_standards_own_check_leaves_out_their_parts() -> None:
     paths = project_paths(own)
     assert "tsconfig.base.json" in paths
     assert not any(path.startswith("fixtures/") for path in paths)
-    assert unit(own, "format").scope == "project"
+    assert named(own, "format").scope == "project"
 
 
 def summed(root: Path, names: Sequence[str]) -> str:
@@ -802,7 +802,7 @@ def test_lint_reports_the_problems_in_oxlint_json(tools: Path) -> None:
     assert "README.md" not in linted
     generated = tools / "node_modules/.cache/standards/oxlint.config.mjs"
     assert "typeAware: false" in generated.read_text(encoding="utf-8")
-    assert gates.recorded(tools, name="linted") == ("/tools/tsgolint",)
+    assert shells.recorded(tools, name="linted") == ("/tools/tsgolint",)
     assert FrozenList(tools_folder(given(tools)).iterdir()) == ()
 
 
@@ -835,7 +835,7 @@ def test_type_aware_lint_runs_tsgolint_through_the_checks_script(
     )
     wrapper = tools.parent / "logs/tsgolint"
     settings = tools.parent / "logs/tsgolint.json"
-    assert gates.recorded(tools, name="linted") == (wrapper.as_posix(),)
+    assert shells.recorded(tools, name="linted") == (wrapper.as_posix(),)
     assert wrapper.read_text(encoding="utf-8") == f"#!{TSGOLINT}\n"
     assert '"binary": "/tools/tsgolint"' in settings.read_text(encoding="utf-8")
     assert (tools.parent / "logs/tsconfig.json").is_file()
@@ -1438,7 +1438,7 @@ def test_mutation_is_declared_skipped_without_a_package_manifest(
 ) -> None:
     (npx / "package.json").unlink()
     node = Node()
-    assert unit(given(npx, node), "mutation").run == NO_MANIFEST
+    assert named(given(npx, node), "mutation").run == NO_MANIFEST
     assert isinstance(NO_MANIFEST.status, Skipped)
     assert NO_MANIFEST.status.reason.fix is None
     assert not npx_calls(npx)

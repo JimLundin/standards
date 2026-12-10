@@ -40,7 +40,7 @@ NO_RECORDS: Final[FrozenOrderedDict[str, Recorded]] = FrozenOrderedDict()
 @record
 class Case:
     rule: str
-    unit: str
+    check: str
     files: Mapping[str, str] = NO_FILES
     findings: FrozenList[Found] = field(default_factory=FrozenList)
     recorded: Mapping[str, Recorded] = NO_RECORDS

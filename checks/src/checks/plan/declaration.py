@@ -140,8 +140,8 @@ class Rule[Judge]:
 
 @final
 @record
-class Unit:
-    check: str
+class Check:
+    name: str
     scope: Scope
     run: Command | Step | Verdict
     tools: FrozenList[PinName] = field(default_factory=FrozenList)

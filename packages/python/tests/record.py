@@ -7,7 +7,7 @@ lazy from collections.abc import Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.recorded import overlaid
-from standards_testkit.recordings import Recorder, gated, record
+from standards_testkit.recordings import Recorder, check_run, record
 lazy from standards_testkit.catalogued import Case
 
 from tests.cases import CASES, EXAMPLE, RECORDED, SCANS
@@ -32,7 +32,9 @@ def main(chosen: Sequence[str]) -> int:
     cases = FrozenList(
         case for case in CASES if not chosen or case.record in chosen
     )
-    names = record(recorder, cases=cases, scratch=scratch, gate=gated("python"))
+    names = record(
+        recorder, cases=cases, scratch=scratch, run_check=check_run("python")
+    )
     _ = sys.stdout.write(f"recorded {len(names)} cases in {RECORDED}\n")
     rmtree(scratch)
     return 0

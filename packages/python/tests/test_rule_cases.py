@@ -7,9 +7,9 @@ from checks.base import ast_grep
 from checks.base.git_index import File, matching
 from checks.base.sides import language_of, side_of
 from checks.base.values import Outcome
-from checks.gates.judging import read
-from checks.gates.shared import STEP_FILES, declared_coverage, policy_judged
-from checks.plan.suites import SUITES
+from checks.languages.judging import read
+from checks.languages.shared import STEP_FILES, declared_coverage, policy_judged
+from checks.plan.command_checks import CHECKS_TOML
 from checks.rules.repository import markdown, policy, script_mode, workflows
 from checks.rules.repository.script_mode import Modes
 from checks.runtime import schemas
@@ -25,8 +25,8 @@ from standards_testkit.helpers import STANDARDS, excepted, ok
 from standards_testkit.recorded import overlaid
 lazy from standards_testkit.catalogued import Case
 
-from standards_python.gates import python, unused
-from standards_python.gates.sourced import PYPROJECT
+from standards_python.languages import python, unused
+from standards_python.languages.sourced import PYPROJECT
 from standards_python.rules import (
     banned,
     immutability,
@@ -195,7 +195,7 @@ def executable(_: Case, project: Project) -> Outcome:
 def covered(_: Case, project: Project) -> Outcome:
     return declared_coverage(
         FrozenList(project),
-        declared=project.get(SUITES),
+        declared=project.get(CHECKS_TOML),
         excepted=excepted(project),
     )
 
@@ -238,7 +238,7 @@ JUDGES: Final = FrozenOrderedDict[str, Judge]({
 
 
 def judged(case: Case, project: Project) -> Outcome:
-    judge = JUDGES.get(case.unit)
+    judge = JUDGES.get(case.check)
     assert judge is not None
     return judge(case, project)
 

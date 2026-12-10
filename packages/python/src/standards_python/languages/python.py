@@ -24,8 +24,8 @@ from checks.base.values import (
     Verdict,
     posix,
 )
-from checks.gates import shared
-from checks.gates.judging import (
+from checks.languages import shared
+from checks.languages.judging import (
     exceptions_at,
     read,
     ruled,
@@ -33,7 +33,7 @@ from checks.gates.judging import (
     told,
     undecoded,
 )
-from checks.gates.shared import (
+from checks.languages.shared import (
     NO_UVX,
     SCC,
     ConfigReads,
@@ -43,12 +43,12 @@ from checks.gates.shared import (
     duplication,
     into,
     policed,
-    repository_units,
+    repository_checks,
     rules_fixed,
     volume,
 )
-from checks.plan.declaration import Command, Rule, Unit
-from checks.plan.units import digest, fingerprint
+from checks.plan.declaration import Check, Command, Rule
+from checks.plan.digests import digest, fingerprint
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited, stopped
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, validate
@@ -71,9 +71,9 @@ lazy from checks.plan.tools import Tool
 lazy from checks.runtime.package import Project
 lazy from checks.runtime.schemas import Kinds
 
-from standards_python.gates import unused
-from standards_python.gates.lexing import reworded_keys
-from standards_python.gates.sourced import (
+from standards_python.languages import unused
+from standards_python.languages.lexing import reworded_keys
+from standards_python.languages.sourced import (
     PYPROJECT,
     SourceJudge,
     checked,
@@ -82,7 +82,7 @@ from standards_python.gates.sourced import (
     pyproject_loaded,
     sourced,
 )
-from standards_python.gates.workspace import (
+from standards_python.languages.workspace import (
     dependencies,
     pure,
     purity_inputs,
@@ -566,9 +566,9 @@ def typed(
     )
 
 
-def types(context: Context, *, files: Sequence[str]) -> Unit:
-    return Unit(
-        check="types",
+def types(context: Context, *, files: Sequence[str]) -> Check:
+    return Check(
+        name="types",
         scope="project",
         run=partial(typed, files=files) if locked(context) else NO_LOCK,
         tools=FrozenList(("BASEDPYRIGHT",)),
@@ -651,10 +651,10 @@ def measured(context: Context, **_: Unpack[Selected]) -> Verdict:
     return Verdict(status=Passed() if status == 0 else Failed())
 
 
-def tests(context: Context) -> FrozenList[Unit]:
+def tests(context: Context) -> FrozenList[Check]:
     if not locked(context):
-        return FrozenList((Unit(check="test", scope="project", run=NO_LOCK),))
-    return FrozenList((Unit(check="test", scope="project", run=measured),))
+        return FrozenList((Check(name="test", scope="project", run=NO_LOCK),))
+    return FrozenList((Check(name="test", scope="project", run=measured),))
 
 
 def survived(
@@ -831,12 +831,12 @@ def reach_inputs(
     )
 
 
-def mutation(context: Context, *, sources: Sequence[str]) -> FrozenList[Unit]:
+def mutation(context: Context, *, sources: Sequence[str]) -> FrozenList[Check]:
     if not sources:
         return FrozenList()
     return FrozenList((
-        Unit(
-            check="mutation",
+        Check(
+            name="mutation",
             scope="modules",
             run=partial(mutated, sources=sources)
             if locked(context)
@@ -879,9 +879,9 @@ RULES: Final[FrozenOrderedDict[str, Rule[SourceJudge]]] = FrozenOrderedDict({
 })
 
 
-def rule_unit(check: str, *, row: Rule[SourceJudge], found: Sides) -> Unit:
-    return Unit(
-        check=check,
+def rule_check(check: str, *, row: Rule[SourceJudge], found: Sides) -> Check:
+    return Check(
+        name=check,
         scope=row.scope,
         run=partial(checked, check=check, judge=row.judge, files=found.files),
         inputs=row.inputs,
@@ -938,10 +938,10 @@ def rules_rewritten(
     )
 
 
-def rewriting(unit: Unit, *, files: Sequence[str]) -> Unit:
-    if unit.check != "rules":
-        return unit
-    return replace(unit, fix=partial(rules_rewritten, files=files))
+def rewriting(check: Check, *, files: Sequence[str]) -> Check:
+    if check.name != "rules":
+        return check
+    return replace(check, fix=partial(rules_rewritten, files=files))
 
 
 def banned_judged(
@@ -1140,9 +1140,9 @@ def swept(
     )
 
 
-def unused_unit(check: str, *, side: Side, files: Sequence[str]) -> Unit:
-    return Unit(
-        check=check,
+def unused_check(check: str, *, side: Side, files: Sequence[str]) -> Check:
+    return Check(
+        name=check,
         scope="project",
         run=partial(swept, check=check, side=side, files=files),
         tools=FrozenList(("VULTURE",)),
@@ -1151,22 +1151,22 @@ def unused_unit(check: str, *, side: Side, files: Sequence[str]) -> Unit:
     )
 
 
-def unused_units(found: Sides) -> FrozenList[Unit]:
+def unused_checks(found: Sides) -> FrozenList[Check]:
     return FrozenList((
         *(
-            (unused_unit("unused", side="sources", files=found.files),)
+            (unused_check("unused", side="sources", files=found.files),)
             if found.sources
             else ()
         ),
         *(
-            (unused_unit("unused-tests", side="tests", files=found.files),)
+            (unused_check("unused-tests", side="tests", files=found.files),)
             if found.tests
             else ()
         ),
     ))
 
 
-def imports(context: Context) -> FrozenList[Unit]:
+def imports(context: Context) -> FrozenList[Check]:
     if (
         not holds(context, name=PYPROJECT, text=b"tool.importlinter")
         and not Path(context.project, CONTRACTS).is_file()
@@ -1174,8 +1174,8 @@ def imports(context: Context) -> FrozenList[Unit]:
         return FrozenList()
     argv = import_linter(context.pins, locked=locked(context))
     return FrozenList((
-        Unit(
-            check="imports",
+        Check(
+            name="imports",
             scope="project",
             run=Command(argv=argv),
             tools=FrozenList(("IMPORT_LINTER",)),
@@ -1193,12 +1193,12 @@ def toolchain(context: Context) -> str:
     return " ".join((f"UV={context.pins.UV}", f"PYTHON={context.pins.PYTHON}"))
 
 
-def units(context: Context) -> FrozenList[Unit]:
+def checks(context: Context) -> FrozenList[Check]:
     found = sides_of(context)
     return FrozenList((
         *(
-            rewriting(unit, files=found.files)
-            for unit in repository_units(
+            rewriting(check, files=found.files)
+            for check in repository_checks(
                 context,
                 policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
                 scan=partial(scanned, files=found.files),
@@ -1206,16 +1206,16 @@ def units(context: Context) -> FrozenList[Unit]:
                 reads=READS,
             )
         ),
-        Unit(
-            check="format",
+        Check(
+            name="format",
             scope="project",
             run=partial(formatted, flags=("--check",)),
             tools=FrozenList(("RUFF",)),
             config=PROFILE,
             fix=partial(formatted, flags=()),
         ),
-        Unit(
-            check="lint",
+        Check(
+            name="lint",
             scope="project",
             run=partial(linted, sources=found.files),
             tools=FrozenList(("RUFF",)),
@@ -1225,10 +1225,10 @@ def units(context: Context) -> FrozenList[Unit]:
         types(context, files=found.files),
         *tests(context),
         *(
-            rule_unit(check, row=row, found=found)
+            rule_check(check, row=row, found=found)
             for check, row in RULES.items()
         ),
-        *unused_units(found),
+        *unused_checks(found),
         *imports(context),
         *mutation(context, sources=found.sources),
         duplication(context, formats="python"),
@@ -1239,7 +1239,7 @@ def units(context: Context) -> FrozenList[Unit]:
 LANGUAGE: Final = Package(
     language="python",
     tools=tools,
-    units=units,
+    checks=checks,
     toolchain=toolchain,
     generated=workspace_lock,
     config=FrozenList((f"{PACKAGE}/{CONFIG}/**",)),

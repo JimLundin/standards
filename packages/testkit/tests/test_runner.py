@@ -8,27 +8,33 @@ import pytest
 from checks.base.git_index import project
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Passed, Verdict
-from checks.plan.declaration import Command, Context, Finished, Invocation, Unit
+from checks.plan.declaration import (
+    Check,
+    Command,
+    Context,
+    Finished,
+    Invocation,
+)
+from checks.plan.digests import digest
 from checks.plan.selection import Selection
-from checks.plan.units import digest
 from checks.runtime.git import worktree
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
-from standards_testkit.fakes import ABSENT, PASS, installed, unit
+from standards_testkit.fakes import ABSENT, PASS, check, installed
 from standards_testkit.helpers import NO_REPOSITORY, PINS, ok
 from standards_testkit.runner import (
-    FakeGate,
+    FakeLanguage,
     appended,
     batch,
     calls,
     checkout,
     fake_tools,
-    gated,
     gone,
     host,
     packaged,
     read,
     recorded,
+    run_fake,
     started,
     write,
 )
@@ -51,8 +57,8 @@ def given(work: Path) -> Context:
     )
 
 
-def made(context: Context) -> Unit:
-    return unit(f"made-{len(context.pins.versions())}")
+def made(context: Context) -> Check:
+    return check(f"made-{len(context.pins.versions())}")
 
 
 def test_a_checkout_holds_a_home_and_a_project_beside_their_logs(
@@ -68,32 +74,32 @@ def test_a_checkout_holds_a_home_and_a_project_beside_their_logs(
     assert (work / "logs").is_dir()
 
 
-def test_a_fake_gate_declares_its_units_and_digests_its_folders(
+def test_a_fake_language_declares_its_checks_and_digests_its_folders(
     work: Path,
 ) -> None:
-    gate = FakeGate(
-        declared=FrozenList((unit("lint"),)),
+    fake = FakeLanguage(
+        declared=FrozenList((check("lint"),)),
         folders=FrozenList(("a", "b")),
         inputs=None,
         chain="chain",
         made=FrozenList((made,)),
     )
     context = given(work)
-    assert ok(gate.tools("home", project="project")) == ()
-    assert gate.unready("home", pins=PINS) is None
-    assert gate.toolchain(context) == f"chain with {len(PINS.versions())} pins"
-    assert gate.generated(context) is None
-    assert not FakeGate(declared=FrozenList()).generated(context)
+    assert ok(fake.tools("home", project="project")) == ()
+    assert fake.unready("home", pins=PINS) is None
+    assert fake.toolchain(context) == f"chain with {len(PINS.versions())} pins"
+    assert fake.generated(context) is None
+    assert not FakeLanguage(declared=FrozenList()).generated(context)
     assert (
-        FakeGate(declared=FrozenList()).toolchain(context)
+        FakeLanguage(declared=FrozenList()).toolchain(context)
         == f"toolchain with {len(PINS.versions())} pins"
     )
-    assert [found.check for found in gate.units(context)] == [
+    assert [found.name for found in fake.checks(context)] == [
         "lint",
         f"made-{len(PINS.versions())}",
     ]
     files = project(ok(context.snapshot))
-    assert gate.packages(context) == FrozenOrderedDict({
+    assert fake.packages(context) == FrozenOrderedDict({
         name: digest(
             FrozenList(
                 f"{entry.blob} {entry.path}"
@@ -110,32 +116,32 @@ def test_a_fake_gate_declares_its_units_and_digests_its_folders(
         snapshot=NO_REPOSITORY,
         logs="/l",
     )
-    assert gate.packages(bare) == FrozenOrderedDict({
+    assert fake.packages(bare) == FrozenOrderedDict({
         "a": digest(()),
         "b": digest(()),
     })
 
 
-def test_a_package_of_a_fake_gate_runs_its_language_on_it() -> None:
-    gate = FakeGate(declared=FrozenList(), language="rust")
-    package = packaged(gate)
+def test_a_package_of_a_fake_language_runs_its_language_on_it() -> None:
+    fake = FakeLanguage(declared=FrozenList(), language="rust")
+    package = packaged(fake)
     assert package.language == "rust"
-    assert (package.tools, package.units, package.unready) == (
-        gate.tools,
-        gate.units,
-        gate.unready,
+    assert (package.tools, package.checks, package.unready) == (
+        fake.tools,
+        fake.checks,
+        fake.unready,
     )
     assert (package.toolchain, package.packages, package.generated) == (
-        gate.toolchain,
-        gate.packages,
-        gate.generated,
+        fake.toolchain,
+        fake.packages,
+        fake.generated,
     )
 
 
 def test_a_run_starts_on_the_checkout(work: Path) -> None:
-    gate = FakeGate(declared=FrozenList())
-    begun = started(work, gate=gate)
-    assert begun.package == packaged(gate)
+    fake = FakeLanguage(declared=FrozenList())
+    begun = started(work, fake=fake)
+    assert begun.package == packaged(fake)
     assert begun.selection == Selection()
     assert (begun.project, begun.home) == (
         str(work / "project"),
@@ -150,7 +156,7 @@ def test_a_run_starts_on_the_checkout(work: Path) -> None:
     assert (
         started(
             work,
-            gate=gate,
+            fake=fake,
             selection=chosen,
             environment=FrozenOrderedDict({"LANG": "sv"}),
         ).selection
@@ -158,7 +164,7 @@ def test_a_run_starts_on_the_checkout(work: Path) -> None:
     )
     assert (
         started(
-            work, gate=gate, environment=FrozenOrderedDict({"LANG": "sv"})
+            work, fake=fake, environment=FrozenOrderedDict({"LANG": "sv"})
         ).environment.get("LANG")
         == "sv"
     )
@@ -216,8 +222,8 @@ def test_appending_keeps_what_the_file_held(tmp_path: Path) -> None:
     assert read(str(tmp_path / "a/b.txt")) == "one\ntwo\n"
 
 
-def test_a_gated_run_tells_each_unit_and_records_the_passes(work: Path) -> None:
-    found = gated(work, gate=(unit("lint"), unit("bad", command=FAIL)))
+def test_a_fake_run_tells_each_check_and_records_the_passes(work: Path) -> None:
+    found = run_fake(work, fake=(check("lint"), check("bad", command=FAIL)))
     assert found.statuses() == (("lint", ".", "passed"), ("bad", ".", "failed"))
     (lint,) = found.of("lint")
     assert lint.logged is not None
@@ -230,35 +236,32 @@ def test_a_gated_run_tells_each_unit_and_records_the_passes(work: Path) -> None:
     assert not (work / "stdout").exists()
 
 
-def test_a_gated_run_takes_a_gate_a_selection_and_the_environment(
+def test_a_fake_run_takes_a_language_a_selection_and_the_environment(
     work: Path,
 ) -> None:
-    gate = FakeGate(declared=FrozenList((unit("lint"),)), language="rust")
-    found = gated(
+    fake = FakeLanguage(declared=FrozenList((check("lint"),)), language="rust")
+    found = run_fake(
         work,
-        gate=gate,
+        fake=fake,
         selection=Selection(),
         ceiling=3600,
         environment=FrozenOrderedDict({"EXTRA": "given"}),
     )
     assert found.statuses() == (("lint", ".", "passed"),)
     assert read(work / "logs/lint.log") == "pass\n/usr/bin\ngiven\n"
-    (lint,) = found.units
+    (lint,) = found.checks
     assert recorded(work) == FrozenOrderedDict({lint.key: "rust lint ."})
-    again = gated(work, gate=gate, selection=Selection(mode="verify"))
+    again = run_fake(work, fake=fake, selection=Selection(mode="verify"))
     assert again.statuses() == (("lint", ".", "recorded"),)
 
 
-def test_units_run_their_check_over_the_project() -> None:
-    assert unit("lint") == Unit(check="lint", scope="project", run=PASS)
-    assert unit("bad", command=FAIL).run == FAIL
+def test_checks_run_over_the_project() -> None:
+    assert check("lint") == Check(name="lint", scope="project", run=PASS)
+    assert check("bad", command=FAIL).run == FAIL
 
     def step(_context: Context, **_: Sequence[str]) -> Verdict:
         return Verdict(status=Passed())
 
-    assert batch("test", "a", "b", step=step) == Unit(
-        check="test",
-        scope="packages",
-        run=step,
-        packages=FrozenList(("a", "b")),
+    assert batch("test", "a", "b", step=step) == Check(
+        name="test", scope="packages", run=step, packages=FrozenList(("a", "b"))
     )

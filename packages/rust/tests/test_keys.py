@@ -1,11 +1,11 @@
-from checks.plan import units
-from checks.plan.declaration import Unit
+from checks.plan import digests
+from checks.plan.command_checks import line
+from checks.plan.declaration import Check
 from checks.plan.keys import Facts, keys
-from checks.plan.suites import line
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import PINS, load, load_suites
+from standards_testkit.check_keys import CHECKS_TEXT, FILES, files_of
+from standards_testkit.helpers import PINS, load, load_command_checks
 from standards_testkit.keyed import TRUE, context, files, labelled
-from standards_testkit.unit_keys import FILES, SUITES, files_of
 
 from standards_rust.rules.cargo import workspace
 from standards_rust.rules.inputs import workspace_files
@@ -13,10 +13,10 @@ from tests.test_attribution import METADATA
 from tests.texts import read_metadata
 
 
-def test_packages_and_suites_key_their_inputs() -> None:
+def test_packages_and_command_checks_key_their_inputs() -> None:
     metadata = read_metadata(METADATA)
     names = FrozenList(package.name for package in workspace(metadata))
-    loaded = load_suites(SUITES, language="rust", packages=names)
+    loaded = load_command_checks(CHECKS_TEXT, language="rust", packages=names)
     packages = workspace_files(
         files_of(FILES),
         metadata=metadata,
@@ -36,49 +36,49 @@ def test_packages_and_suites_key_their_inputs() -> None:
         given,
         context=context(FILES),
         declared=(
-            Unit(check="lint", scope="packages", run=TRUE),
-            Unit(
-                check="core",
+            Check(name="lint", scope="packages", run=TRUE),
+            Check(
+                name="core",
                 scope="packages",
                 run=TRUE,
                 packages=FrozenList(("proto",)),
             ),
         ),
-        suites=loaded,
+        command_checks=loaded,
     )
-    plain = units.Context(
+    plain = digests.Context(
         language="rust", standards="tree", toolchain="uv 0.13.8"
     )
     listed = files(FILES)
     expected = FrozenOrderedDict({
         **{
-            f"lint {name}": units.key(
+            f"lint {name}": digests.key(
                 plain, check="lint", scope=name, inputs=inputs
             )
             for name, inputs in packages.items()
         },
-        "core proto": units.key(
+        "core proto": digests.key(
             plain, check="core", scope="proto", inputs=packages.get("proto", "")
         ),
         **{
-            f"suite {suite.name}": units.key(
+            f"command {command_check.name}": digests.key(
                 plain,
-                check=f"suite {line(suite)}",
-                scope=suite.name,
-                inputs=units.digest((
-                    units.suite_inputs(
-                        suite,
+                check=f"command {line(command_check)}",
+                scope=command_check.name,
+                inputs=digests.digest((
+                    digests.command_check_inputs(
+                        command_check,
                         files=listed,
                         packages=packages,
                         tools=FrozenList(
                             f"{tool}={PINS.version(tool)}"
-                            for tool in suite.tools
+                            for tool in command_check.tools
                         ),
                     ),
-                    units.read_by_globs(listed, globs=suite.reads),
+                    digests.read_by_globs(listed, globs=command_check.reads),
                 )),
             )
-            for suite in loaded.entries
+            for command_check in loaded.entries
         },
     })
     assert labelled(found) == expected
