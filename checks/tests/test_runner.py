@@ -13,6 +13,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Ok, Result
 from standards_testkit.fakes import ABSENT, PASS, Spy, Told, unit
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import PINS, entry, ok
@@ -33,7 +34,8 @@ from standards_testkit.runner import (
     write,
 )
 
-from checks.base.git_index import File, project
+from checks.base.git_index import File, GitFailure, project_entries
+from checks.base.schema import Malformed
 from checks.base.sides import LANGUAGES
 from checks.base.values import Failed, Flaky, Passed, Reason, Skipped, Verdict
 from checks.gates.shared import repository_units
@@ -53,7 +55,7 @@ from checks.runtime import notes, pool
 from checks.runtime.git import git, repository
 from checks.runtime.package import Package, Run
 from checks.runtime.process import SUBPROCESSES, logged
-from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
+from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run, unkept
 from tests.test_keys import NAMED
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
@@ -464,28 +466,37 @@ def test_a_declared_check_is_keyed_and_recorded(work: Path) -> None:
     )
 
 
-def test_out_of_git_every_unit_runs_and_none_is_keyed(tmp_path: Path) -> None:
+def test_out_of_git_every_unit_runs_unkeyed_and_the_run_says_why(
+    tmp_path: Path,
+) -> None:
     for folder in ("home", "project", "logs"):
         (tmp_path / folder).mkdir()
     found = gated(tmp_path, gate=(unit("lint"),))
     (result,) = found.units
     assert (result.status, result.key) == ("passed", None)
     assert found.status == 0
+    assert found.stderr == unkept(
+        GitFailure(message=f"no Git repository at {tmp_path / 'project'}")
+    )
     verified = gated(
         tmp_path, gate=(unit("lint"),), selection=Selection(mode="verify")
     )
     assert (verified.status, verified.units) == (2, ())
 
 
-def test_a_project_whose_standards_are_out_of_git_is_not_keyed(
+def test_a_project_whose_standards_are_out_of_git_is_not_keyed_and_says_why(
     work: Path,
 ) -> None:
     (work / "plain").mkdir()
     gate = FakeGate(declared=FrozenList((unit("lint"),)))
     plain = replace(started(work, gate=gate), home=str(work / "plain"))
     assert run(plain, host=host(work)) == 0
-    (result,) = told(work, status=0).units
+    found = told(work, status=0)
+    (result,) = found.units
     assert result.key is None
+    assert found.stderr == unkept(
+        GitFailure(message=f"no Git repository at {work / 'plain'}")
+    )
     assert not recorded(work)
 
 
@@ -993,8 +1004,10 @@ class FixtureLanguage:
     edges: FrozenOrderedDict[str, FrozenList[str]]
 
     @staticmethod
-    def tools(_standards: str, /, **_: str) -> FrozenList[Tool]:
-        return FrozenList()
+    def tools(
+        _standards: str, /, **_: str
+    ) -> Result[FrozenList[Tool], Malformed]:
+        return Ok(value=FrozenList())
 
     @staticmethod
     def unready(_: str, _pins: Mapping[str, str], /) -> None:
@@ -1007,7 +1020,7 @@ class FixtureLanguage:
     def packages(self, context: Context, /) -> FrozenOrderedDict[str, str]:
         listed = FrozenList(
             File(path=entry.path, blob=f"{entry.mode} {entry.blob}")
-            for entry in (project(context.snapshot) if context.snapshot else ())
+            for entry in project_entries(context.snapshot)
         )
         owners = FrozenOrderedDict(
             (file.path, folder)

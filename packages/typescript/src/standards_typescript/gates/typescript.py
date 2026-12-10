@@ -27,6 +27,8 @@ from checks.gates.judging import (
     applied,
     exceptions_at,
     read,
+    readable,
+    readable_texts,
     ruled,
     texts,
     told,
@@ -46,7 +48,7 @@ from checks.gates.shared import (
     scanned,
     volume,
 )
-from checks.plan.declaration import Unit
+from checks.plan.declaration import Unit, UnreadableError
 from checks.plan.suites import SUITES, SuiteDocument
 from checks.plan.tools import Tool
 from checks.plan.units import digest, fingerprint
@@ -302,43 +304,55 @@ PROJECT_TOOLS: Final = FrozenOrderedDict({
 })
 
 
-def declared_packages(project: str) -> FrozenList[str]:
+def declared_packages(project: str) -> Result[FrozenList[str], UnreadableError]:
+    text = readable(project, path=package_json.MANIFEST)
+    if isinstance(text, Err):
+        return text
     loaded = load_package_json(
-        optional(
-            decode_json,
-            text=read(project, path=package_json.MANIFEST),
-            schema=PackageManifest,
-        )
+        optional(decode_json, text=text.value, schema=PackageManifest)
     )
     if isinstance(loaded, Err):
-        return FrozenList()
+        return Ok(value=FrozenList())
     found = loaded.value
-    return FrozenList((
-        *(found.get("dependencies") or EMPTY_MAPPING),
-        *(found.get("devDependencies") or EMPTY_MAPPING),
-    ))
-
-
-def project_tools(project: str) -> FrozenList[Tool]:
-    declared = declared_packages(project)
-    return FrozenList(
-        tool
-        for package, tools in PROJECT_TOOLS.items()
-        if package in declared
-        for tool in tools
+    return Ok(
+        value=FrozenList((
+            *(found.get("dependencies") or EMPTY_MAPPING),
+            *(found.get("devDependencies") or EMPTY_MAPPING),
+        ))
     )
 
 
-def tools(_standards: str, *, project: str) -> FrozenList[Tool]:
-    return FrozenList((
-        Tool(
-            pin="NODE",
-            version=FrozenList(("node", "--version")),
-            install="nvm install {}, or another way to put Node {} on PATH",
-        ),
-        *project_tools(project),
-        SCC,
-    ))
+def project_tools(project: str) -> Result[FrozenList[Tool], UnreadableError]:
+    declared = declared_packages(project)
+    if isinstance(declared, Err):
+        return declared
+    return Ok(
+        value=FrozenList(
+            tool
+            for package, tools in PROJECT_TOOLS.items()
+            if package in declared.value
+            for tool in tools
+        )
+    )
+
+
+def tools(
+    _standards: str, *, project: str
+) -> Result[FrozenList[Tool], Malformed]:
+    found = project_tools(project)
+    if isinstance(found, Err):
+        return Err(error=Malformed(message=str(found.error)))
+    return Ok(
+        value=FrozenList((
+            Tool(
+                pin="NODE",
+                version=FrozenList(("node", "--version")),
+                install="nvm install {}, or another way to put Node {} on PATH",
+            ),
+            *found.value,
+            SCC,
+        ))
+    )
 
 
 def tools_source(standards: str) -> Path:
@@ -471,42 +485,51 @@ def format_inputs(context: Context) -> str | None:
     return digest((key, whole)) if key else whole
 
 
-def manifests_at(
-    root: str, *, paths: Iterable[str]
+def decoded_manifests(
+    found: Mapping[str, str],
 ) -> FrozenOrderedDict[str, Result[PackageManifest, Malformed]]:
     return FrozenOrderedDict(
         (path, decode_json(text, schema=PackageManifest))
-        for path, text in texts(root, paths=paths).items()
+        for path, text in found.items()
     )
+
+
+def manifests_at(
+    root: str, *, paths: Iterable[str]
+) -> FrozenOrderedDict[str, Result[PackageManifest, Malformed]]:
+    return decoded_manifests(texts(root, paths=paths))
 
 
 def manifests(
     context: Context, *, listing: Sequence[File]
-) -> FrozenOrderedDict[str, Result[PackageManifest, Malformed]]:
+) -> Result[
+    FrozenOrderedDict[str, Result[PackageManifest, Malformed]], UnreadableError
+]:
     if not any(
         file.path == package_json.MANIFEST and file.mode in REGULAR
         for file in listing
     ):
-        return FrozenOrderedDict()
-    manifest = optional(
-        decode_json,
-        text=read(context.project, path=package_json.MANIFEST),
-        schema=PackageManifest,
-    )
+        return Ok(value=FrozenOrderedDict())
+    text = readable(context.project, path=package_json.MANIFEST)
+    if isinstance(text, Err):
+        return text
+    manifest = optional(decode_json, text=text.value, schema=PackageManifest)
     members = typescript_format.member_manifests(listing, manifest=manifest)
-    return manifests_at(
-        context.project, paths=(package_json.MANIFEST, *members)
-    )
+    found = readable_texts(context.project, paths=(package_json.MANIFEST, *members))
+    if isinstance(found, Err):
+        return found
+    return Ok(value=decoded_manifests(found.value))
 
 
-def formatting(context: Context) -> Formatting:
+def formatting(context: Context) -> Result[Formatting, UnreadableError]:
     taken = context.snapshot
-    if taken is None or own(context) or format_configs(context):
-        return Formatting()
-    listing = files(project(taken))
-    return workspace_format(
-        listing, manifests=manifests(context, listing=listing)
-    )
+    if isinstance(taken, Err) or own(context) or format_configs(context):
+        return Ok(value=Formatting())
+    listing = files(project(taken.value))
+    found = manifests(context, listing=listing)
+    if isinstance(found, Err):
+        return found
+    return Ok(value=workspace_format(listing, manifests=found.value))
 
 
 def prepared_tools(context: Context, *, check: str) -> Path | Verdict:
@@ -604,7 +627,14 @@ def reformatted(context: Context, **_: Unpack[Selected]) -> Verdict:
 
 
 def format_unit(context: Context) -> Unit:
-    scoped = formatting(context)
+    found = formatting(context)
+    if isinstance(found, Err):
+        return Unit(
+            check="format",
+            scope="project",
+            run=Verdict(status=Failed(reason=Reason(text=str(found.error)))),
+        )
+    scoped = found.value
     return Unit(
         check="format",
         scope="packages" if scoped.scopes else "project",
@@ -1778,13 +1808,16 @@ def mutable(context: Context) -> Result[FrozenList[str], Malformed]:
 def mutation_reach(
     context: Context, *, sources: Sequence[str]
 ) -> FrozenOrderedDict[str, FrozenList[str]] | None:
-    taken = context.snapshot
-    if taken is None:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
+        return None
+    read_manifests = manifests(context, listing=files(project(snapshot.value)))
+    if isinstance(read_manifests, Err):
         return None
     scripts = script_paths(context)
     found = typescript_reach.reached(
         texts(context.project, paths=scripts),
-        manifests=manifests(context, listing=files(project(taken))),
+        manifests=read_manifests.value,
         sources=sources,
         tests=FrozenList(path for path in scripts if side_of(path) == "tests"),
     )
@@ -1862,7 +1895,10 @@ def toolchain(context: Context) -> str:
 
 
 def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
-    return formatting(context).scopes
+    found = formatting(context)
+    if isinstance(found, Err):
+        return FrozenOrderedDict()
+    return found.value.scopes
 
 
 def generated_inputs(context: Context) -> str | None:

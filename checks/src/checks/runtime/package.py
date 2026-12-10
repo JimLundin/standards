@@ -4,10 +4,12 @@ lazy from collections.abc import Callable, Iterable, Mapping
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
+lazy from standards_runtime.results import Result
 
 lazy from checks.base.comments import Source
 lazy from checks.base.exceptions import Excepted, Issue
 lazy from checks.base.pins import Pins
+lazy from checks.base.schema import Malformed
 lazy from checks.plan.declaration import Context, Tools, Unit
 lazy from checks.plan.selection import Selection
 lazy from checks.plan.tools import Tool
@@ -41,7 +43,7 @@ class ToolsOf(Protocol):
     @staticmethod
     def __call__(
         standards: str, /, **project: Unpack[Project]
-    ) -> FrozenList[Tool]: ...
+    ) -> Result[FrozenList[Tool], Malformed]: ...
 
 
 class Pinned(TypedDict, closed=True):

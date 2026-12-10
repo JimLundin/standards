@@ -12,7 +12,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import PINS, load_suites
+from standards_testkit.helpers import NO_REPOSITORY, PINS, load_suites
 from standards_testkit.keyed import (
     NO_SUITES,
     TRUE,
@@ -267,7 +267,9 @@ def test_a_unit_that_meets_a_file_not_in_utf8_has_no_key() -> None:
     assert FrozenList(labelled(found)) == ("lint .",)
 
 
-def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
+def test_a_declared_verdict_has_no_key_and_a_project_out_of_git_names_why() -> (
+    None
+):
     declared = Unit(
         check="types",
         scope="project",
@@ -284,15 +286,12 @@ def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
         project="/work",
         standards="/standards",
         pins=PINS,
-        snapshot=None,
+        snapshot=NO_REPOSITORY,
         logs="/logs",
     )
-    assert (
-        keys(
-            facts(), context=outside, declared=(unit("lint"),), suites=NO_SUITES
-        )
-        == Keys()
-    )
+    assert keys(
+        facts(), context=outside, declared=(unit("lint"),), suites=NO_SUITES
+    ) == Keys(errors=FrozenList((NO_REPOSITORY.error.message,)))
 
 
 LANGUAGE_NAMES: Final = re.compile(

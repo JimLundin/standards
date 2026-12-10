@@ -8,7 +8,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok
+from standards_runtime.results import Err, Ok, Result
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
 from checks.base.git_index import project_entries
@@ -22,7 +22,7 @@ from checks.plan.selection import Project, chosen_units
 from checks.plan.suites import SUITES, SuiteDocument, load, nameable
 from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.git import worktree
-lazy from checks.base.git_index import Entry, File
+lazy from checks.base.git_index import Entry, File, GitFailure
 lazy from checks.plan.declaration import Unit
 lazy from checks.runtime.package import Package, Run
 
@@ -44,6 +44,7 @@ class Keyed:
     project: Project
     keys: FrozenOrderedDict[tuple[str, str], str]
     errors: FrozenList[str]
+    unkeyed: GitFailure | None = None
 
 
 def read(folder: str, *, name: str) -> str | None:
@@ -93,7 +94,7 @@ def warmed(folder: str) -> None:
     taken = worktree(folder)
     if isinstance(taken, Err):
         return
-    for module in project_modules(folder, entries=project_entries(taken.value)):
+    for module in project_modules(folder, entries=project_entries(taken)):
         _ = scanned(module.text)
 
 
@@ -131,35 +132,38 @@ def config_split(
     )
 
 
-def standards_of(run: Run, *, context: Context) -> Standards | None:
+def standards_of(
+    run: Run, *, context: Context
+) -> Result[Standards, GitFailure]:
     found = worktree(run.home)
     if isinstance(found, Err):
-        return None
+        return found
     owned = units.owned(
         (CORE, f"{PACKAGES}/{run.package.language}"),
-        files=filed(project_entries(found.value)),
+        files=filed(project_entries(found)),
     )
     inside = project_entries(context.snapshot)
     files, config = config_split(owned.files, globs=run.package.config)
-    return Standards(
-        files=files,
-        code=units.code(
-            standard_modules(run.home, found=owned.modules),
-            project=project_modules(run.project, entries=inside),
-            tests=project_tests(inside),
-            always=(RUNNER,),
-        ),
-        config=config,
+    return Ok(
+        value=Standards(
+            files=files,
+            code=units.code(
+                standard_modules(run.home, found=owned.modules),
+                project=project_modules(run.project, entries=inside),
+                tests=project_tests(inside),
+                always=(RUNNER,),
+            ),
+            config=config,
+        )
     )
 
 
 def context_of(run: Run) -> Context:
-    taken = worktree(run.project)
     return Context(
         project=run.project,
         standards=run.home,
         pins=run.pins,
-        snapshot=taken.value if isinstance(taken, Ok) else None,
+        snapshot=worktree(run.project),
         logs=run.logs,
         tools=run.tools,
         environment=run.environment,
@@ -199,9 +203,22 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
         return Keyed(
             project=project, keys=unkeyed, errors=FrozenList((GENERATED,))
         )
-    standards = standards_of(run, context=context)
-    if standards is None:
-        return Keyed(project=project, keys=unkeyed, errors=FrozenList())
+    if isinstance(context.snapshot, Err):
+        return Keyed(
+            project=project,
+            keys=unkeyed,
+            errors=FrozenList(),
+            unkeyed=context.snapshot.error,
+        )
+    found_standards = standards_of(run, context=context)
+    if isinstance(found_standards, Err):
+        return Keyed(
+            project=project,
+            keys=unkeyed,
+            errors=FrozenList(),
+            unkeyed=found_standards.error,
+        )
+    standards = found_standards.value
     facts = Facts(
         language=language,
         standards=standards.files,

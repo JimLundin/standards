@@ -8,7 +8,6 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err
 
 from checks.base.git_index import project_entries
 from checks.plan.selection import chosen_units
@@ -31,11 +30,8 @@ class Fixed:
 
 
 def blobs(project: str) -> FrozenOrderedDict[str, str]:
-    taken = worktree(project)
-    if isinstance(taken, Err):
-        return FrozenOrderedDict()
     return FrozenOrderedDict(
-        (entry.path, entry.blob) for entry in project_entries(taken.value)
+        (entry.path, entry.blob) for entry in project_entries(worktree(project))
     )
 
 

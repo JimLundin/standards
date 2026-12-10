@@ -7,8 +7,9 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.results import Ok
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import PINS, load_suites
+from standards_testkit.helpers import NO_REPOSITORY, PINS, load_suites
 from standards_testkit.keyed import NO_SUITES, TRUE
 
 import checks.plan.keys
@@ -40,14 +41,14 @@ CONTEXT: Final = Context(
     project="/project",
     standards="/standards",
     pins=PINS,
-    snapshot=None,
+    snapshot=NO_REPOSITORY,
     logs="/logs",
 )
 HERE: Final = Context(
     project="/here",
     standards="/standards",
     pins=PINS,
-    snapshot=None,
+    snapshot=NO_REPOSITORY,
     logs="/logs",
 )
 
@@ -581,7 +582,7 @@ def test_planning_reads_the_keys_and_suites_the_gate_derives() -> None:
     declared = (unit("format"), unit("lint"))
     keys_found = checks.plan.keys.keys(
         facts,
-        context=replace(CONTEXT, snapshot=snapshot),
+        context=replace(CONTEXT, snapshot=Ok(value=snapshot)),
         declared=declared,
         suites=load_suites(
             CHECKS_TOML, language="python", packages=FrozenList()

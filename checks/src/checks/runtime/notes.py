@@ -10,7 +10,14 @@ from standards_runtime.collections import (
 )
 
 from checks.plan.declaration import Invocation
-from checks.runtime.git import IDENTITY, annotate, annotated, has_remote, top
+from checks.runtime.git import (
+    IDENTITY,
+    SWAP_PATIENCE,
+    annotate,
+    annotated,
+    has_remote,
+    top,
+)
 from checks.runtime.process import SUBPROCESSES
 lazy from checks.plan.declaration import Finished, Tools
 lazy from checks.runtime.git import Repository
@@ -81,13 +88,18 @@ def described(repo: Repository, *, key: str) -> str:
 
 
 def record(
-    repo: Repository, *, passes: Iterable[tuple[str, str]]
+    repo: Repository,
+    *,
+    passes: Iterable[tuple[str, str]],
+    patience: float = SWAP_PATIENCE,
 ) -> FrozenList[str]:
     return FrozenList(
         key
         for key, message in passes
         if KEY.fullmatch(key)
-        and annotate(repo, ref=REF, key=key, message=f"{message}\n")
+        and annotate(
+            repo, ref=REF, key=key, message=f"{message}\n", patience=patience
+        )
     )
 
 

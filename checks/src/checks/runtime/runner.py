@@ -12,7 +12,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok
+from standards_runtime.results import Err, Ok, Result
 
 from checks.base.values import (
     Failed,
@@ -66,6 +66,7 @@ from checks.runtime.cache import cache_root
 from checks.runtime.git import repository
 from checks.runtime.keying import context_of, declared, keyed
 from checks.runtime.stream import emit
+lazy from checks.base.git_index import GitFailure
 lazy from checks.plan.declaration import Context, Sources, Step, Tools, Unit
 lazy from checks.plan.results import Status
 lazy from checks.plan.selection import Mode
@@ -88,6 +89,13 @@ UNREAD: Final = (
 )
 
 
+def unkept(failure: GitFailure) -> str:
+    return (
+        f"no pass is recorded: {failure.message}; fix: run the checks in a"
+        " Git worktree\n"
+    )
+
+
 @final
 @record
 class Host:
@@ -104,7 +112,7 @@ class Session:
     run: Run
     host: Host
     declared: Declared
-    repo: Repository | None
+    repo: Result[Repository, GitFailure]
     recorded: FrozenOrderedSet[str]
     durations: Path
 
@@ -389,13 +397,14 @@ def remembered(
     session: Session, *, state: State, reached: Reached, scopes: Sequence[str]
 ) -> State:
     before = state.keyed.keys
-    if not scopes or not before or session.repo is None:
+    repo = session.repo
+    if not scopes or not before or isinstance(repo, Err):
         return state
     fresh = keyed(
         session.run, declared=session.declared, context=context_of(session.run)
     )
     kept = notes.record(
-        session.repo,
+        repo.value,
         passes=passes_of(
             session, reached=reached, scopes=scopes, before=before, fresh=fresh
         ),
@@ -632,11 +641,10 @@ def carried(session: Session, *, state: State) -> State:
 
 
 def run(started: Run, *, host: Host, unfetched: Failure | None = None) -> int:
-    opened = repository(started.project)
-    repo = opened.value if isinstance(opened, Ok) else None
+    repo = repository(started.project)
     found = (
-        Lookup(keys=notes.lookup(repo), fetched=unfetched is None)
-        if repo
+        Lookup(keys=notes.lookup(repo.value), fetched=unfetched is None)
+        if isinstance(repo, Ok)
         else Lookup(keys=None)
     )
     context = context_of(started)
@@ -650,6 +658,8 @@ def run(started: Run, *, host: Host, unfetched: Failure | None = None) -> int:
         durations=kept,
     )
     initial = keyed(started, declared=session.declared, context=context)
+    if initial.unkeyed is not None and started.selection.mode == "run":
+        _ = host.tell(unkept(initial.unkeyed))
     state = State(
         keyed=initial,
         errors=unread(found, run=started) + initial.errors,

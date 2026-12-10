@@ -61,12 +61,12 @@ PROJECT: Final = STANDARDS.as_posix()
 def pins_checked(language: Language, project: str = PROJECT) -> FrozenList[str]:
     loaded = languages().get(language)
     assert loaded is not None
-    declared = ok(loaded()).tools(STANDARDS.as_posix(), project=project)
+    declared = ok(ok(loaded()).tools(STANDARDS.as_posix(), project=project))
     return FrozenList(tool.pin for tool in (*RUNTIME, *declared))
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
-    declared = rust.tools("home", project="home")
+    declared = ok(rust.tools("home", project="home"))
     assert all(PINS.version(tool.pin) for tool in declared)
     assert all(tool.version and tool.install for tool in declared)
 
@@ -99,7 +99,7 @@ RUSTUP: Final = (
 
 def test_the_gate_names_the_command_that_installs_each_tool() -> None:
     assert FrozenList(
-        tool.install for tool in rust.tools("/s", project="/p")
+        tool.install for tool in ok(rust.tools("/s", project="/p"))
     ) == (
         RUSTUP,
         "cargo install --locked cargo-nextest@{}",
@@ -112,7 +112,7 @@ def test_the_gate_names_the_command_that_installs_each_tool() -> None:
 
 def test_the_gate_probes_each_tool_for_its_version() -> None:
     assert FrozenList(
-        tool.version for tool in rust.tools("/s", project="/p")
+        tool.version for tool in ok(rust.tools("/s", project="/p"))
     ) == (
         ("rustup", "which", "--toolchain", "{}", "rust-analyzer"),
         ("cargo", "nextest", "--version"),

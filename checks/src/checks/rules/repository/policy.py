@@ -10,6 +10,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
+from standards_runtime.results import Ok
 
 from checks.base import values
 from checks.base.catalog import validate
@@ -74,14 +75,16 @@ def asked(
     standards: str,
     files: Sequence[str],
     resolved: Mapping[str, str] | None,
-    taken: git_index.Snapshot | None,
+    taken: git_index.Taken,
 ) -> Policy:
     return Policy(
         configuration=configuration,
         standards=standards,
         files=FrozenList(files),
         resolved=FrozenOrderedDict(resolved or ()),
-        ignored=project_ignored(taken) if taken else FrozenList(),
+        ignored=project_ignored(taken.value)
+        if isinstance(taken, Ok)
+        else FrozenList(),
     )
 
 

@@ -35,7 +35,7 @@ from standards_runtime.collections import (
 )
 from standards_runtime.records import record
 from standards_testkit.gates import CALLS, calls, context, faked, log
-from standards_testkit.helpers import PINS, STANDARDS, entry, ok
+from standards_testkit.helpers import NO_REPOSITORY, PINS, STANDARDS, entry, ok
 from standards_testkit.planned import config_keys
 from standards_testkit.worktrees import repository, write
 lazy from checks.base.pins import PinName
@@ -509,7 +509,7 @@ def test_packages_and_format_inputs_need_metadata_and_a_worktree(
         project=str(root),
         standards=str(STANDARDS),
         pins=PINS,
-        snapshot=None,
+        snapshot=NO_REPOSITORY,
         logs=str(root.parent / "logs"),
     )
     assert not LANGUAGE.packages(outside)

@@ -253,7 +253,7 @@ def cargo(pin: PinName, *, command: str) -> Tool:
     )
 
 
-def tools(_standards: str, *, project: str) -> FrozenList[Tool]:
+def rust_tools(project: str) -> FrozenList[Tool]:
     owned = any(Path(project, name).exists() for name in TOOLCHAINS)
     return FrozenList((
         *(() if owned else (RUST_TOOLCHAIN,)),
@@ -269,6 +269,12 @@ def tools(_standards: str, *, project: str) -> FrozenList[Tool]:
     ))
 
 
+def tools(
+    _standards: str, *, project: str
+) -> Result[FrozenList[Tool], Malformed]:
+    return Ok(value=rust_tools(project))
+
+
 def existing(context: Context, *, names: Sequence[str]) -> str | None:
     return next(
         (name for name in names if Path(context.project, name).exists()), None
@@ -277,9 +283,7 @@ def existing(context: Context, *, names: Sequence[str]) -> str | None:
 
 def uninstalled(context: Context, *, program: str) -> Verdict:
     fix = install_fix(
-        program,
-        tools=tools(context.standards, project=context.project),
-        pins=context.pins,
+        program, tools=rust_tools(context.project), pins=context.pins
     )
     return Verdict(
         status=Skipped(reason=Reason(text=f"{program} not installed", fix=fix))
@@ -336,9 +340,10 @@ def layers(context: Context) -> Layers:
 
 
 def project_files(context: Context) -> ProjectFiles | None:
-    taken = context.snapshot
-    if taken is None:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
         return None
+    taken = snapshot.value
     metadata = metadata_of(context)
     if isinstance(metadata, Err):
         return None

@@ -57,7 +57,7 @@ from checks.runtime.runner import log_of
 from checks.runtime.schemas import KINDS, known, staged
 lazy from checks.base.comments import Source
 lazy from checks.base.exceptions import Exceptions, Issue
-lazy from checks.base.git_index import Entry, Snapshot
+lazy from checks.base.git_index import Entry, GitFailure, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context, Fingerprint, Selected, Step
@@ -65,7 +65,6 @@ lazy from checks.rules.docs.doc_links import Scope
 lazy from checks.rules.repository import drift
 lazy from checks.rules.repository.drift import Configuration
 lazy from checks.rules.repository.policy import Policy
-lazy from checks.runtime.git import GitFailure
 lazy from checks.runtime.package import Readers
 lazy from checks.runtime.schemas import Kinds
 
@@ -87,9 +86,6 @@ ACTIONS: Final = FrozenList((
 STEP_FILES: Final = WORKFLOWS + ACTIONS
 NO_WORKFLOWS: Final = Verdict(
     status=Skipped(reason=Reason(text="no workflows in .github/workflows"))
-)
-NO_WORKTREE: Final = Verdict(
-    status=Skipped(reason=Reason(text="no Git worktree"))
 )
 NO_UVX: Final = Verdict(
     status=Skipped(reason=Reason(text="uvx not installed", fix="install uvx"))
@@ -363,6 +359,18 @@ def owned(scope: Scope, *, entries: Sequence[Entry]) -> FrozenList[Entry]:
     return FrozenList(entry for entry in entries if scope.owns(entry.path))
 
 
+def unworked(failure: GitFailure) -> Verdict:
+    return Verdict(status=Skipped(reason=Reason(text=failure.message)))
+
+
+def worktree_step(context: Context, *, step: Step) -> Step | Verdict:
+    match context.snapshot:
+        case Ok():
+            return step
+        case Err(error=failure):
+            return unworked(failure)
+
+
 def link_texts(root: str, *, scope: Scope) -> FrozenOrderedDict[str, str]:
     sources = texts(root, paths=scope.sources)
     return sources | texts(
@@ -373,9 +381,10 @@ def link_texts(root: str, *, scope: Scope) -> FrozenOrderedDict[str, str]:
 def owned_key(
     context: Context, *, reads: Callable[[Scope], Sequence[str]]
 ) -> str | None:
-    taken = context.snapshot
-    if taken is None:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
         return None
+    taken = snapshot.value
     scope = scoped(taken)
     paths = FrozenOrderedSet(reads(scope))
     return fingerprint(
@@ -386,9 +395,10 @@ def owned_key(
 
 
 def links_key(context: Context) -> str | None:
-    taken = context.snapshot
-    if taken is None:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
         return None
+    taken = snapshot.value
     scope = scoped(taken)
     return digest((
         owned_key(context, reads=markdown_files) or "",
@@ -435,9 +445,10 @@ def scope_judged(
 def documented(
     context: Context, *, check: str, judge: ScopeJudge, **_: Unpack[Selected]
 ) -> Verdict:
-    taken = context.snapshot
-    if taken is None:
-        return NO_WORKTREE
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
+        return unworked(snapshot.error)
+    taken = snapshot.value
     return ruled(
         context,
         check=check,
@@ -473,9 +484,10 @@ def modes_of(taken: Snapshot) -> Result[Modes, GitFailure]:
 
 
 def mode_key(context: Context) -> str | None:
-    taken = context.snapshot
-    if taken is None:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
         return None
+    taken = snapshot.value
     modes = modes_of(taken)
     if isinstance(modes, Err):
         return None
@@ -497,9 +509,10 @@ def files(entries: Sequence[Entry]) -> FrozenList[File]:
 
 
 def executable(context: Context, **_: Unpack[Selected]) -> Verdict:
-    taken = context.snapshot
-    if taken is None:
-        return NO_WORKTREE
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
+        return unworked(snapshot.error)
+    taken = snapshot.value
     modes = modes_of(taken)
     if isinstance(modes, Err):
         return Verdict(status=Failed(reason=Reason(text=modes.error.message)))
@@ -535,9 +548,10 @@ def holder(folders: Sequence[str], *, path: str) -> str:
 
 
 def parts_key(context: Context) -> str | None:
-    taken = context.snapshot
-    if taken is None:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
         return None
+    taken = snapshot.value
     folders = parts_of(context.project)
     return digest((
         read_by_globs(files(project(taken)), globs=(EXCEPTIONS, SUITES)),
@@ -567,9 +581,10 @@ def gated(context: Context, *, taken: Snapshot) -> Outcome:
 
 
 def covered(context: Context, **_: Unpack[Selected]) -> Verdict:
-    taken = context.snapshot
-    if taken is None:
-        return NO_WORKTREE
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
+        return unworked(snapshot.error)
+    taken = snapshot.value
     return ruled(
         context,
         check="parts",
@@ -640,9 +655,10 @@ type Scans = Callable[[Context], Sequence[Scan] | Verdict]
 
 
 def written_in(context: Context, *, language: Language) -> FrozenList[str]:
-    taken = context.snapshot
-    if taken is None:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
         return FrozenList()
+    taken = snapshot.value
     return FrozenList(
         entry.path
         for entry in project(taken)
@@ -824,9 +840,10 @@ def scanned(
 
 
 def ruled_files(context: Context) -> ast_grep.Rules:
-    taken = context.snapshot
-    if taken is None:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
         return ast_grep.rules(())
+    taken = snapshot.value
     scope = scoped(taken)
     return ast_grep.rules(
         FrozenList(
@@ -966,7 +983,7 @@ def repository_units(
             Unit(
                 check=check,
                 scope="project",
-                run=step if context.snapshot is not None else NO_WORKTREE,
+                run=worktree_step(context, step=step),
                 inputs=inputs,
             )
             for check, (step, inputs) in worktree_checks.items()

@@ -3,24 +3,26 @@ lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 from standards_runtime.collections import FrozenOrderedDict
+from standards_runtime.results import Err, Result
 
 from checks.plan.budget import durations_of, durations_text, place_of
 from checks.runtime.cache import cache_root
 from checks.runtime.git import origin_of, prefix_of, top
+lazy from checks.base.git_index import GitFailure
 lazy from checks.runtime.git import Repository
 lazy from checks.runtime.package import Run
 
 FOLDER: Final = "durations"
 
 
-def location(repo: Repository | None, *, run: Run) -> Path:
+def location(repo: Result[Repository, GitFailure], *, run: Run) -> Path:
     project, language = run.project, run.package.language
     folder = cache_root(run.environment) / FOLDER
-    if repo is None:
+    if isinstance(repo, Err):
         return folder / place_of(project, prefix="", language=language)
     return folder / place_of(
-        origin_of(repo),
-        prefix=prefix_of(top(repo), directory=project),
+        origin_of(repo.value),
+        prefix=prefix_of(top(repo.value), directory=project),
         language=language,
     )
 

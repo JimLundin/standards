@@ -8,6 +8,7 @@ from checks.plan import units
 from checks.plan.declaration import Context, Unit
 from checks.plan.keys import Facts, Keys
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Ok
 
 from standards_testkit.helpers import PINS, entry, exception_document
 from standards_testkit.keyed import (
@@ -59,20 +60,28 @@ def test_a_context_reads_its_snapshot_at_the_pinned_versions() -> None:
         project="/work",
         standards="/standards",
         pins=PINS,
-        snapshot=snapshot(
-            FrozenOrderedDict({"app.py": "a1"}), prefix="sub/", outside_blob="e"
+        snapshot=Ok(
+            value=snapshot(
+                FrozenOrderedDict({"app.py": "a1"}),
+                prefix="sub/",
+                outside_blob="e",
+            )
         ),
         logs="/logs",
     )
-    assert context(EMPTY_MAPPING).snapshot == snapshot(EMPTY_MAPPING)
+    assert context(EMPTY_MAPPING).snapshot == Ok(value=snapshot(EMPTY_MAPPING))
     assert context(
         FrozenOrderedDict({"app.py": "a1"}), prefix="sub/"
     ) == Context(
         project="/work",
         standards="/standards",
         pins=PINS,
-        snapshot=snapshot(
-            FrozenOrderedDict({"app.py": "a1"}), prefix="sub/", outside_blob="f"
+        snapshot=Ok(
+            value=snapshot(
+                FrozenOrderedDict({"app.py": "a1"}),
+                prefix="sub/",
+                outside_blob="f",
+            )
         ),
         logs="/logs",
     )

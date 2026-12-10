@@ -1,6 +1,7 @@
 import re
 from os import getpid
 from pathlib import Path
+from time import monotonic, sleep, time
 from typing import Final, final
 lazy from collections.abc import Iterable, Mapping, Sequence
 
@@ -14,18 +15,12 @@ from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result
 lazy from pygit2.enums import FileMode, FileStatus, RepositoryOpenFlag
 
-from checks.base.git_index import Entry, Snapshot, path_bytes
+from checks.base.git_index import Entry, GitFailure, Snapshot, path_bytes
 from checks.runtime.process import run
 lazy from checks.runtime.process import ProcessResult
 
 type Repository = pygit2.Repository
 type Sides = Sequence[pygit2.IndexEntry | None]
-
-
-@final
-@record
-class GitFailure:
-    message: str
 
 
 NAME: Final = "standards"
@@ -38,7 +33,12 @@ IDENTITY: Final = FrozenList((
 ))
 OID: Final = re.compile(r"[0-9a-f]{40}")
 FORCE: Final = True
-SWAP_ATTEMPTS: Final = 100
+SWAP_PATIENCE: Final = 30.0
+FIRST_PAUSE: Final = 0.001
+LONGEST_PAUSE: Final = 0.1
+LOCK_SETTLED: Final = 2.0
+PROCESSES: Final = Path("/proc")
+PROCESSES_OPEN: Final = PROCESSES / "self/fd"
 PENDING: Final = "refs/notes/pending/"
 SHEBANG: Final = b"#!/"
 EMPTY_TREE: Final = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -125,6 +125,9 @@ def noted(
     message: str,
 ) -> pygit2.Oid:
     pending = f"{PENDING}{getpid()}"
+    left = repo.references.get(pending)
+    if left is not None:
+        left.delete()
     if old is not None:
         _ = repo.references.create(pending, old.target)
     _ = repo.create_note(message, who, who, key, pending, FORCE)
@@ -154,19 +157,80 @@ def written(repo: Repository, *, ref: str, key: str, message: str) -> bool:
     return True
 
 
+def common_folder(repo: Repository) -> Path:
+    folder = Path(repo.path)
+    linked = folder / "commondir"
+    if not linked.is_file():
+        return folder
+    return (folder / linked.read_text(encoding="utf-8").strip()).resolve()
+
+
+def opened_file(handle: Path) -> str | None:
+    try:
+        return str(handle.readlink())
+    except OSError:
+        return None
+
+
+def open_anywhere(path: Path) -> bool:
+    if not PROCESSES_OPEN.is_dir():
+        return True
+    target = str(path)
+    return any(
+        opened_file(handle) == target
+        for handle in PROCESSES.glob("[0-9]*/fd/*")
+    )
+
+
+def abandoned(lock: Path, *, now: float) -> bool:
+    try:
+        age = now - lock.stat().st_mtime
+    except OSError:
+        return False
+    return age > LOCK_SETTLED and not open_anywhere(lock)
+
+
+def recover(repo: Repository, *, ref: str) -> None:
+    lock = common_folder(repo) / f"{ref}.lock"
+    if abandoned(lock, now=time()):
+        lock.unlink(missing_ok=True)
+
+
+@final
+@record
+class Note:
+    ref: str
+    key: str
+    message: str
+
+
 def annotate(
     repo: Repository,
     *,
     ref: str,
     key: str,
     message: str,
-    attempts: int = SWAP_ATTEMPTS,
+    patience: float = SWAP_PATIENCE,
 ) -> bool:
-    return written(repo, ref=ref, key=key, message=message) or (
-        attempts > 1
-        and annotate(
-            repo, ref=ref, key=key, message=message, attempts=attempts - 1
-        )
+    return retried(
+        repo,
+        note=Note(ref=ref, key=key, message=message),
+        until=monotonic() + patience,
+        pause=FIRST_PAUSE,
+    )
+
+
+def retried(
+    repo: Repository, *, note: Note, until: float, pause: float
+) -> bool:
+    if written(repo, ref=note.ref, key=note.key, message=note.message):
+        return True
+    if monotonic() >= until:
+        return False
+    recover(repo, ref=note.ref)
+    sleep(pause)
+    return retried(
+        repo, note=note, until=until, pause=min(pause * 2, LONGEST_PAUSE)
     )
 
 

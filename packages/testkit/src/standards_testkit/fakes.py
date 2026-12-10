@@ -2,13 +2,13 @@ from typing import Final, NamedTuple, Unpack, final
 lazy from collections.abc import Sequence
 lazy from pathlib import PurePath
 
-from checks.base.git_index import project
+from checks.base.git_index import project_entries
 from checks.plan.declaration import Command, Unit
 from checks.plan.selection import Selection
 from checks.plan.units import digest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
-lazy from checks.base.git_index import Snapshot
+lazy from checks.base.git_index import Taken
 lazy from checks.plan.declaration import Environment
 lazy from checks.plan.results import RunResult, UnitLine
 
@@ -73,9 +73,9 @@ def unit(check: str, *, command: Command = PASS) -> Unit:
 
 
 def digests(
-    snapshot: Snapshot | None, *, folders: Sequence[str]
+    snapshot: Taken, *, folders: Sequence[str]
 ) -> FrozenOrderedDict[str, str]:
-    files = project(snapshot) if snapshot else ()
+    files = project_entries(snapshot)
     return FrozenOrderedDict(
         (
             name,

@@ -816,9 +816,10 @@ def dependency_modules(
 def reach_inputs(
     context: Context,
 ) -> FrozenOrderedDict[str, FrozenList[str]] | None:
-    taken = context.snapshot
-    if taken is None:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
         return None
+    taken = snapshot.value
     found = sides_of(context)
     owned = FrozenList(own_modules(context, paths=found.files))
     others = dependency_modules(context, taken=taken)
@@ -1003,9 +1004,10 @@ def dependents(
 def caller_entries(
     context: Context, *, side: Side
 ) -> Result[FrozenList[Entry], Malformed]:
-    taken = context.snapshot
-    if taken is None:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
         return Ok(value=FrozenList())
+    taken = snapshot.value
     folder = folder_of(taken)
     declared = pyproject_loaded(context.project)
     if isinstance(declared, Err):
@@ -1036,9 +1038,10 @@ def caller_entries(
 def callers(
     context: Context, *, side: Side
 ) -> Result[FrozenList[str], Malformed]:
-    taken = context.snapshot
-    if taken is None:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
         return Ok(value=FrozenList())
+    taken = snapshot.value
     found = caller_entries(context, side=side)
     if isinstance(found, Err):
         return found
@@ -1068,7 +1071,11 @@ def unused_inputs(side: Side) -> Callable[[Context], str | None]:
             return None
         manifests = FrozenList(
             entry
-            for entry in (context.snapshot.worktree if context.snapshot else ())
+            for entry in (
+                context.snapshot.value.worktree
+                if isinstance(context.snapshot, Ok)
+                else ()
+            )
             if basename(entry.path) == PYPROJECT
         )
         return digest((
@@ -1177,8 +1184,10 @@ def imports(context: Context) -> FrozenList[Unit]:
     ))
 
 
-def tools(_standards: str, **_: Unpack[Project]) -> FrozenList[Tool]:
-    return FrozenList((SCC,))
+def tools(
+    _standards: str, **_: Unpack[Project]
+) -> Result[FrozenList[Tool], Malformed]:
+    return Ok(value=FrozenList((SCC,)))
 
 
 def toolchain(context: Context) -> str:
