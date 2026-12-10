@@ -4,9 +4,9 @@ lazy from pathlib import Path
 
 import pytest
 from checks.base.schema import JsonValue
-from checks.plan.units import pins_of
 from standards_runtime.collections import FrozenOrderedDict
-from standards_testkit.helpers import STANDARDS, decode_json
+from standards_testkit.helpers import PINS, STANDARDS, decode_json
+lazy from checks.base.pins import PinName
 
 from standards_typescript.rules.config_data import json_table
 from standards_typescript.rules.tool_lock import LOCKED
@@ -21,9 +21,8 @@ def npm_file(path: str) -> Path:
 
 
 @pytest.mark.parametrize(("package", "pin"), LOCKED.items())
-def test_npm_install_uses_the_tool_pin(package: str, pin: str) -> None:
-    pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-    expected = pins.get(pin)
+def test_npm_install_uses_the_tool_pin(package: str, pin: PinName) -> None:
+    expected = PINS.version(pin)
     lock = decode_json(
         npm_file("tools/package-lock.json").read_text(encoding="utf-8"),
         schema=NpmLock,
@@ -45,20 +44,19 @@ def test_npm_install_uses_the_tool_pin(package: str, pin: str) -> None:
 
 
 def test_package_fragment_uses_the_tool_pins() -> None:
-    pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
     fragment = decode_json(
         npm_file("package.fragment.json").read_text(encoding="utf-8"),
         schema=dict[str, JsonValue],
     )
     assert fragment.get("dependencies") == FrozenOrderedDict({
-        "effect": pins.get("EFFECT")
+        "effect": PINS.EFFECT
     })
     assert fragment.get("devDependencies") == FrozenOrderedDict({
-        "@effect/vitest": pins.get("EFFECT"),
-        "@stryker-mutator/core": pins.get("STRYKER"),
-        "@stryker-mutator/vitest-runner": pins.get("STRYKER"),
-        "@vitest/coverage-v8": pins.get("VITEST"),
-        "knip": pins.get("KNIP"),
-        "typescript": pins.get("TYPESCRIPT"),
-        "vitest": pins.get("VITEST"),
+        "@effect/vitest": PINS.EFFECT,
+        "@stryker-mutator/core": PINS.STRYKER,
+        "@stryker-mutator/vitest-runner": PINS.STRYKER,
+        "@vitest/coverage-v8": PINS.VITEST,
+        "knip": PINS.KNIP,
+        "typescript": PINS.TYPESCRIPT,
+        "vitest": PINS.VITEST,
     })

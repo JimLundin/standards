@@ -220,34 +220,37 @@ def path_of(spec: str | DependencySpec) -> str:
     return "" if isinstance(spec, str) else spec.get("path", "")
 
 
-def dependency_path(
+def located(base: str, *, spec: str | DependencySpec) -> Iterator[str]:
+    if path := path_of(spec):
+        yield normalized(f"{base}/{path}")
+
+
+def dependency_paths(
     root: str,
     *,
     folder: str,
+    name: str,
     spec: str | DependencySpec,
-    shared: str | DependencySpec,
-) -> str:
+    shared: CargoDependencies,
+) -> Iterator[str]:
     inherited = not isinstance(spec, str) and spec.get("workspace", False)
-    base, path = (
-        (root, path_of(shared)) if inherited else (folder, path_of(spec))
-    )
-    return normalized(f"{base}/{path}") if path else ""
+    if not inherited:
+        yield from located(folder, spec=spec)
+    elif name in shared:
+        yield from located(root, spec=shared[name])
 
 
 def dependencies(
     root: str, *, member: Member, shared: CargoDependencies
 ) -> Iterator[CargoDependency]:
     for table in tables(member.manifest):
-        found = (
-            dependency_path(
-                root,
-                folder=member.folder,
-                spec=spec,
-                shared=shared.get(name, ""),
-            )
+        yield from (
+            CargoDependency(path=path)
             for name, spec in table.items()
+            for path in dependency_paths(
+                root, folder=member.folder, name=name, spec=spec, shared=shared
+            )
         )
-        yield from (CargoDependency(path=path) for path in found if path)
 
 
 def shared_package(workspace: CargoWorkspace) -> CargoSharedPackage:

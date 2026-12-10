@@ -1,7 +1,7 @@
 from typing import Final, TypedDict
 lazy from collections.abc import Mapping
 
-from checks.base.pins import PinName, Pins, version_of
+from checks.base.pins import PinName, Pins
 from checks.base.schema import EMPTY_MAPPING, JsonValue
 from standards_runtime.collections import FrozenOrderedDict, FrozenOrderedSet
 
@@ -30,7 +30,7 @@ def lock_mismatch(lock: ToolsLock, *, pins: Pins) -> str | None:
     root = packages.get("", LockedPackage())
     declared = root.get("dependencies", EMPTY_MAPPING)
     for package, name in LOCKED.items():
-        pin = version_of(pins, pin=name)
+        pin = pins.version(name)
         resolved = packages.get(f"node_modules/{package}", LockedPackage())
         found = (declared.get(package), resolved.get("version"))
         if found != (pin, pin):

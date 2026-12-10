@@ -9,15 +9,13 @@ from standards_testkit.fakes import Spy
 from standards_testkit.helpers import decode_json
 
 from checks.base.schema import Malformed
-from checks.base.values import Finding
+from checks.base.values import Finding, Reason
 from checks.plan.results import (
     Logged,
-    Reason,
     RunResult,
     Status,
     UnitResult,
     exit_code,
-    reason_of,
     run_status,
 )
 from checks.runtime import decoder
@@ -104,14 +102,6 @@ def test_a_unit_that_ran_has_a_log_and_its_seconds() -> None:
             schema=UnitResult,
         ),
         Malformed,
-    )
-
-
-def test_a_fix_stands_only_beside_a_reason() -> None:
-    assert reason_of(None, fix="install it") is None
-    assert reason_of("missing", fix=None) == Reason(text="missing", fix=None)
-    assert reason_of("missing", fix="install it") == Reason(
-        text="missing", fix="install it"
     )
 
 

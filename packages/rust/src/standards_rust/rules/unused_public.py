@@ -8,7 +8,7 @@ from checks.base.exceptions import UNNAMED
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding as Reported
-from checks.base.values import Outcome, Verdict, text
+from checks.base.values import Outcome, Reason, Verdict, text
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -26,21 +26,26 @@ TEST_FOLDERS: Final = FrozenOrderedSet(("tests", "benches"))
 NOT_STARTED: Final = 127
 UNKNOWN_BINARY: Final = "Unknown binary 'rust-analyzer'"
 NO_CARGO: Final = Verdict(
-    status="skipped", reason="cargo not installed", fix="install cargo"
+    status="skipped",
+    reason=Reason(text="cargo not installed", fix="install cargo"),
 )
 NO_ANALYZER: Final = Verdict(
     status="skipped",
-    reason="rust-analyzer not installed",
-    fix="rustup component add rust-analyzer",
+    reason=Reason(
+        text="rust-analyzer not installed",
+        fix="rustup component add rust-analyzer",
+    ),
 )
 NO_LIBRARIES: Final = Verdict(
-    status="passed", reason="no unpublished libraries"
+    status="passed", reason=Reason(text="no unpublished libraries")
 )
 UNINDEXED: Final = Verdict(
     status="failed",
-    reason=(
-        "rust-analyzer could not index the workspace, or rustdoc could not"
-        " document a library; see the log"
+    reason=Reason(
+        text=(
+            "rust-analyzer could not index the workspace, or rustdoc could not"
+            " document a library; see the log"
+        )
     ),
 )
 

@@ -6,9 +6,8 @@ from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping
 
 import pytest
-from checks.base.pins import version_of
 from checks.base.schema import EMPTY_MAPPING, JsonValue
-from checks.base.values import Verdict
+from checks.base.values import Reason, Verdict
 from checks.cli import checked
 from checks.plan.declaration import Context, Finished, Invocation
 from checks.plan.parts import Part
@@ -46,8 +45,8 @@ from standards_typescript.rules.tool_lock import (
     lock_mismatch,
 )
 
-OXFMT: Final = PINS.get("OXFMT")
-KNIP: Final = PINS.get("KNIP")
+OXFMT: Final = PINS.OXFMT
+KNIP: Final = PINS.KNIP
 SOURCE: Final = STANDARDS / TOOLS
 
 
@@ -134,7 +133,7 @@ def test_the_tools_manifest_declares_exactly_the_locked_tools() -> None:
         (SOURCE / MANIFEST).read_text(encoding="utf-8"), schema=Manifest
     )
     assert manifest.get("dependencies") == FrozenOrderedDict({
-        package: version_of(PINS, pin=pin) for package, pin in LOCKED.items()
+        package: PINS.version(pin) for package, pin in LOCKED.items()
     })
 
 
@@ -170,7 +169,7 @@ def test_a_tool_missing_from_the_lock_is_locked_at_nothing() -> None:
 
 def test_a_lock_without_its_root_declares_nothing() -> None:
     first = "@cloudflare/oxlint-config"
-    pin = PINS.get("CLOUDFLARE_OXLINT_CONFIG")
+    pin = PINS.CLOUDFLARE_OXLINT_CONFIG
     expected = f"locks {first} at nothing, not CLOUDFLARE_OXLINT_CONFIG={pin}"
     assert (
         lock_mismatch(ToolsLock(packages=EMPTY_MAPPING), pins=PINS) == expected
@@ -231,7 +230,7 @@ def test_a_failed_install_leaves_no_folder_behind(
     given = npm.at(home, tmp_path / "cache")
     log = tmp_path / "npm.log"
     assert installed_tools(given, log=str(log)) == Verdict(
-        status="failed", reason=f"npm ci of {TOOLS} failed"
+        status="failed", reason=Reason(text=f"npm ci of {TOOLS} failed")
     )
     assert calls(tmp_path / "cache")
     assert log.read_text(encoding="utf-8") == "npm said 3\n"
@@ -256,8 +255,10 @@ def test_without_npm_the_install_is_skipped_with_a_fix(
     given = Npm().at(home, tmp_path / "cache", "npm")
     found = installed_tools(given, log=str(tmp_path / "log"))
     assert isinstance(found, Verdict)
-    assert (found.status, found.reason) == ("skipped", "npm not installed")
-    assert found.fix
+    assert found.status == "skipped"
+    assert found.reason is not None
+    assert found.reason.text == "npm not installed"
+    assert found.reason.fix
     assert not (tmp_path / "cache").exists()
 
 

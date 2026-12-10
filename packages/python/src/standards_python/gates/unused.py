@@ -2,7 +2,7 @@ from importlib import import_module
 from pathlib import Path
 from pkgutil import get_data
 from typing import Final, Protocol, final, runtime_checkable
-lazy from collections.abc import Container, Mapping, Sequence
+lazy from collections.abc import Container, Mapping, MutableMapping, Sequence
 
 from checks.base.sides import side_of
 from checks.base.values import Outcome, normalized, posix
@@ -51,11 +51,16 @@ class Scan(Protocol):
     def get_unused_code(self) -> list[Item]: ...
 
 
-CORE: Final = vars(import_module("vulture.core"))
-NOQA: Final = vars(import_module("vulture.noqa"))
+def namespace(module: str) -> MutableMapping[str, object]:
+    return vars(import_module(module))
 
 
-IGNORED: Final = CORE.get("_ignore_variable")
+CORE: Final = namespace("vulture.core")
+NOQA: Final = namespace("vulture.noqa")
+
+
+IGNORED: Final = CORE["_ignore_variable"]
+VULTURE: Final = CORE["Vulture"]
 ARGUMENT_CONFIDENCE: Final = 100
 
 
@@ -64,7 +69,6 @@ def private(name: str) -> bool:
 
 
 def ignored_variable(filename: Path, name: str) -> bool:
-
     return (
         callable(IGNORED)
         and IGNORED(filename, name) is True
@@ -106,8 +110,7 @@ def kept(
 
 
 def scanner() -> Scan | None:
-    found = CORE.get("Vulture")
-    scan = found() if callable(found) else None
+    scan = VULTURE() if callable(VULTURE) else None
     return scan if isinstance(scan, Scan) else None
 
 

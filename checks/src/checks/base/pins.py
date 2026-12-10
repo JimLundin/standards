@@ -1,6 +1,11 @@
-from typing import Final, Literal, TypedDict, TypeIs
+from annotationlib import Format
+from dataclasses import asdict
+from typing import Final, Literal, TypeIs, final, get_args
 
-from standards_runtime.collections import FrozenOrderedSet
+from standards_runtime.collections import FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.records import record
+
+from checks.base.schema import closed_record
 
 type PinName = Literal[
     "UV",
@@ -33,8 +38,19 @@ type PinName = Literal[
     "SHELLCHECK",
 ]
 
+PIN_NAMES: Final[FrozenOrderedSet[PinName]] = FrozenOrderedSet(
+    get_args(PinName.evaluate_value(Format.VALUE))
+)
 
-class Pins(TypedDict, closed=True):
+
+def is_pin(name: str) -> TypeIs[PinName]:
+    return name in PIN_NAMES
+
+
+@final
+@closed_record
+@record
+class Pins:
     UV: str
     PYTHON: str
     NODE: str
@@ -64,42 +80,9 @@ class Pins(TypedDict, closed=True):
     ACTIONLINT: str
     SHELLCHECK: str
 
+    def versions(self) -> FrozenOrderedDict[PinName, str]:
+        found = asdict(self)
+        return FrozenOrderedDict({pin: found[pin] for pin in PIN_NAMES})
 
-PIN_NAMES: Final[FrozenOrderedSet[PinName]] = FrozenOrderedSet((
-    "UV",
-    "PYTHON",
-    "NODE",
-    "RUST",
-    "NEXTEST",
-    "SCCACHE",
-    "DX",
-    "CARGO_MUTANTS",
-    "CARGO_MACHETE",
-    "SCC",
-    "RUFF",
-    "BASEDPYRIGHT",
-    "VULTURE",
-    "IMPORT_LINTER",
-    "AST_GREP",
-    "OXLINT",
-    "OXFMT",
-    "OXLINT_TSGOLINT",
-    "CLOUDFLARE_OXLINT_CONFIG",
-    "TYPESCRIPT",
-    "EFFECT_TSGO",
-    "KNIP",
-    "STRYKER",
-    "VITEST",
-    "EFFECT",
-    "JSCPD",
-    "ACTIONLINT",
-    "SHELLCHECK",
-))
-
-
-def is_pin(name: str) -> TypeIs[PinName]:
-    return name in PIN_NAMES
-
-
-def version_of(pins: Pins, *, pin: PinName) -> str:
-    return next(found for name, found in pins.items() if name == pin)
+    def version(self, pin: PinName) -> str:
+        return self.versions()[pin]

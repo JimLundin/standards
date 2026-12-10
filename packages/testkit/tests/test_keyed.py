@@ -9,10 +9,9 @@ from checks.plan.declaration import Context, Unit
 from checks.plan.keys import Facts, Keys
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
-from standards_testkit.helpers import entry, exception_document
+from standards_testkit.helpers import PINS, entry, exception_document
 from standards_testkit.keyed import (
     TRUE,
-    VERSIONS,
     context,
     derived,
     files,
@@ -59,7 +58,7 @@ def test_a_context_reads_its_snapshot_at_the_pinned_versions() -> None:
     ) == Context(
         project="/work",
         standards="/standards",
-        pins=VERSIONS,
+        pins=PINS,
         snapshot=snapshot(
             FrozenOrderedDict({"app.py": "a1"}), prefix="sub/", outside_blob="e"
         ),
@@ -71,7 +70,7 @@ def test_a_context_reads_its_snapshot_at_the_pinned_versions() -> None:
     ) == Context(
         project="/work",
         standards="/standards",
-        pins=VERSIONS,
+        pins=PINS,
         snapshot=snapshot(
             FrozenOrderedDict({"app.py": "a1"}), prefix="sub/", outside_blob="f"
         ),

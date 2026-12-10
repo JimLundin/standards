@@ -251,7 +251,7 @@ def test_a_project_without_a_lock_tests_or_contracts_declares_less(
     assert unit(given, "mutation").run == NO_LOCK
     imports = unit(given, "imports").run
     assert isinstance(imports, Command)
-    pin = PINS.get("IMPORT_LINTER")
+    pin = PINS.IMPORT_LINTER
     assert imports.argv == (
         "uvx",
         "-q",
@@ -283,7 +283,7 @@ def test_the_toolchain_is_the_uv_and_python_pins_whatever_is_installed(
     )
     chain = LANGUAGE.toolchain(context(root))
     assert LANGUAGE.toolchain(faked(root, Fake(missing=MISSING))) == chain
-    assert chain == (f"UV={PINS.get('UV')} PYTHON={PINS.get('PYTHON')}")
+    assert chain == (f"UV={PINS.UV} PYTHON={PINS.PYTHON}")
     assert not LANGUAGE.packages(context(root))
     generated = LANGUAGE.generated(context(root))
     assert generated is not None
@@ -331,7 +331,7 @@ def test_format_checks_with_the_standard_config_and_the_exceptions(
     assert ran(faked(root, fake), "format") == Verdict(status="passed")
     (call,) = calls(root)
     standard = f"{HOME}/{PYTHON_STANDARD}"
-    ruff = f"-q ruff@{PINS.get('RUFF')}"
+    ruff = f"-q ruff@{PINS.RUFF}"
     excepted = "lint.extend-per-file-ignores"
     assert call.startswith(
         f"{ruff} format --config {standard} --config {excepted}"
@@ -494,7 +494,7 @@ def test_types_reports_the_errors_basedpyright_found(root: Path) -> None:
     )
     (call,) = calls(root)
     assert call == (
-        f"-q basedpyright@{PINS.get('BASEDPYRIGHT')} --project"
+        f"-q basedpyright@{PINS.BASEDPYRIGHT} --project"
         f" {Path(given.logs).as_posix()} --pythonpath /usr/bin/python3"
         " --outputjson src/a.py"
     )

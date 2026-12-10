@@ -1,7 +1,7 @@
 from typing import Final
 lazy from pathlib import Path
 
-from checks.cli import package_of
+from checks.cli import languages
 from checks.plan.tools import Tool
 from checks.runtime.pins import RUNTIME
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
@@ -59,16 +59,15 @@ PROJECT: Final = STANDARDS.as_posix()
 
 
 def pins_checked(language: Language, project: str = PROJECT) -> FrozenList[str]:
-    declared = present(package_of(language)).tools(
-        STANDARDS.as_posix(), project=project
-    )
+    loaded = languages().get(language)
+    assert loaded is not None
+    declared = present(loaded()).tools(STANDARDS.as_posix(), project=project)
     return FrozenList(tool.pin for tool in (*RUNTIME, *declared))
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
-    versions = PINS
     declared = rust.tools("home", project="home")
-    assert all(tool.pin in versions for tool in declared)
+    assert all(PINS.version(tool.pin) for tool in declared)
     assert all(tool.version and tool.install for tool in declared)
 
 

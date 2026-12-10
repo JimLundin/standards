@@ -55,7 +55,7 @@ class FakeGate:
         return None
 
     def toolchain(self, context: Context) -> str:
-        return f"{self.chain} with {len(context.pins)} pins"
+        return f"{self.chain} with {len(context.pins.versions())} pins"
 
     def packages(self, context: Context) -> FrozenOrderedDict[str, str]:
         return digests(context.snapshot, folders=self.folders)

@@ -12,11 +12,11 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_testkit.fixes import assert_lines_name_the_fix
+from standards_testkit.helpers import PINS
 from standards_testkit.helpers import load_suites as load
 from standards_testkit.keyed import (
     NO_SUITES,
     TRUE,
-    VERSIONS,
     context,
     derived,
     files,
@@ -29,7 +29,7 @@ from standards_testkit.worktrees import repository, write
 
 from checks import cli
 from checks.base.imports import Module, Source, scanned, source
-from checks.base.values import Verdict
+from checks.base.values import Reason, Verdict
 from checks.plan import units
 from checks.plan.declaration import Context, Sources, Unit
 from checks.plan.keys import Keys, callables, keys, modules_of
@@ -70,7 +70,7 @@ def python_keys(
             "python",
             check="format",
             inputs=units.fingerprint(listed),
-            tool="0.17.6",
+            tool=PINS.RUFF,
         ),
         "lint .": derived(
             "python", check="lint", inputs=units.fingerprint(listed)
@@ -93,7 +93,7 @@ def python_keys(
             inputs=units.read_by_globs(
                 listed, globs=(".github/**", "exceptions.toml")
             ),
-            tool="1.7.12,0.11.0",
+            tool=f"{PINS.ACTIONLINT},{PINS.SHELLCHECK}",
         ),
     })
 
@@ -253,7 +253,7 @@ def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
     declared = Unit(
         check="types",
         scope="project",
-        run=Verdict(status="skipped", reason="none"),
+        run=Verdict(status="skipped", reason=Reason(text="none")),
     )
     found = keys(
         facts(),
@@ -265,7 +265,7 @@ def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
     outside = Context(
         project="/work",
         standards="/standards",
-        pins=VERSIONS,
+        pins=PINS,
         snapshot=None,
         logs="/logs",
     )
@@ -329,7 +329,7 @@ def test_module_units_key_each_module_with_their_tools() -> None:
                 language="python",
                 standards="tree",
                 toolchain="uv 0.13.8",
-                tools=FrozenOrderedDict({"mutation": "0.17.6"}),
+                tools=FrozenOrderedDict({"mutation": PINS.RUFF}),
             ),
             check="mutation",
             scope="pkg/core.py",
@@ -370,7 +370,7 @@ def test_a_sources_unit_gets_a_second_key_from_its_source_inputs() -> None:
             "python",
             check="api",
             inputs=whole,
-            tool="26.13.1",
+            tool=PINS.NODE,
             generated="generated",
         ),
         "api @sources": units.key(

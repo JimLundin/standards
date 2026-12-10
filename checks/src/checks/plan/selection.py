@@ -9,9 +9,9 @@ from standards_runtime.collections import (
 )
 from standards_runtime.records import record
 
-from checks.base.values import Verdict
+from checks.base.values import Reason, Verdict
 from checks.plan.declaration import Context, Unit
-from checks.plan.results import Kind, Reason, Status, UnitResult, reason_of
+from checks.plan.results import Kind, Status, UnitResult
 from checks.plan.suites import Suite, Suites
 from checks.plan.units import PROJECT, SOURCE_CANDIDATE
 
@@ -153,7 +153,12 @@ def selected(
 
 
 def declared_status(verdict: Verdict) -> Status:
-    if verdict.status == "skipped" and verdict.fix is not None:
+    reason = verdict.reason
+    if (
+        verdict.status == "skipped"
+        and reason is not None
+        and reason.fix is not None
+    ):
         return "failed"
     return verdict.status
 
@@ -233,7 +238,7 @@ def declared_check(
         scope=PROJECT,
         key=None,
         status=declared_status(verdict),
-        reason=reason_of(verdict.reason, fix=verdict.fix),
+        reason=verdict.reason,
         logged=None,
         findings=FrozenList(verdict.findings),
     )

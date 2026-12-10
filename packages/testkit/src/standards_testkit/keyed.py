@@ -2,7 +2,7 @@ from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.base.git_index import Entry, File, Snapshot, project
-from checks.base.pins import PinName, Pins
+from checks.base.pins import PinName
 from checks.plan import units
 from checks.plan.declaration import Command, Context, Unit
 from checks.plan.suites import Suites
@@ -10,40 +10,10 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.sides import Language
 lazy from checks.plan.keys import Keys
 
+from standards_testkit.helpers import PINS
+
 TRUE: Final = Command(argv=FrozenList(("true",)))
 NO_SUITES: Final = Suites(entries=FrozenList(), problems=FrozenList())
-
-
-VERSIONS: Final = Pins(
-    UV="0.13.8",
-    PYTHON="3.15.2",
-    NODE="26.13.1",
-    RUST="nightly-2026-11-25",
-    NEXTEST="0.9.152",
-    SCCACHE="0.19.0",
-    DX="0.7.10",
-    CARGO_MUTANTS="27.1.0",
-    CARGO_MACHETE="0.9.2",
-    SCC="4.1.0",
-    RUFF="0.17.6",
-    BASEDPYRIGHT="1.40.2",
-    VULTURE="2.16",
-    IMPORT_LINTER="2.15",
-    AST_GREP="0.42.1",
-    OXLINT="1.95.0",
-    OXFMT="0.80.0",
-    OXLINT_TSGOLINT="7.0.2008",
-    CLOUDFLARE_OXLINT_CONFIG="0.2.0",
-    TYPESCRIPT="7.0.2",
-    EFFECT_TSGO="0.73.4",
-    KNIP="6.48.0",
-    STRYKER="10.1.1",
-    VITEST="5.1.1",
-    EFFECT="4.1.5",
-    JSCPD="5.4.3",
-    ACTIONLINT="1.7.12",
-    SHELLCHECK="0.11.0",
-)
 
 
 def snapshot(
@@ -71,7 +41,7 @@ def context(
     return Context(
         project="/work",
         standards="/standards",
-        pins=VERSIONS,
+        pins=PINS,
         snapshot=snapshot(files, prefix=prefix, outside_blob=outside_blob),
         logs="/logs",
     )

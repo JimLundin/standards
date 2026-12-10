@@ -1,4 +1,5 @@
 import os
+from dataclasses import replace
 from json import dumps
 from pathlib import Path
 from sys import executable
@@ -125,12 +126,7 @@ PINS: Final = present(read_pins(STANDARDS))
 
 
 def pinned(changed: Mapping[PinName, str], *, base: Pins = PINS) -> Pins:
-    return present(
-        decoder.decode_data(
-            dumps(FrozenOrderedDict({**base, **changed}), default=dict),
-            schema=Pins,
-        )
-    )
+    return replace(base, **changed)
 
 
 def decode_json[T](text: str, *, schema: type[T]) -> T:

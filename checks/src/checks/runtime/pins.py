@@ -10,7 +10,7 @@ from checks.base.schema import Malformed
 from checks.plan.declaration import Finished, Invocation
 from checks.plan.tools import Tool, mismatch, probe
 from checks.plan.units import pins_of
-from checks.runtime.decoder import decode_data
+from checks.runtime.decoder import decode_json
 lazy from checks.runtime.shell import Shell
 
 PINS: Final = "tools.env"
@@ -29,7 +29,7 @@ RUNTIME: Final = FrozenList((
 
 
 def decode_pins(text: str) -> Pins | Malformed:
-    match decode_data(dumps(pins_of(text), default=dict), schema=Pins):
+    match decode_json(dumps(pins_of(text), default=dict), schema=Pins):
         case Malformed(message=message):
             fix = "pin each tool of the standards on its own NAME=version line"
             return Malformed(message=f"{PINS}: {message}; fix: {fix}")
@@ -89,7 +89,7 @@ def unpinned(
 
 def interpreter(shell: Shell, *, pins: Pins) -> str | None:
     found = probed(
-        shell, argv=("uv", "python", "find", "--no-project", pins.get("PYTHON"))
+        shell, argv=("uv", "python", "find", "--no-project", pins.PYTHON)
     )
     path = found.stdout.decode(errors="replace").strip()
     if found.status != 0 or not path:
@@ -98,4 +98,4 @@ def interpreter(shell: Shell, *, pins: Pins) -> str | None:
 
 
 def selected(pins: Pins) -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict({"UV_PYTHON": pins.get("PYTHON")})
+    return FrozenOrderedDict({"UV_PYTHON": pins.PYTHON})

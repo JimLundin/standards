@@ -5,6 +5,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
 
 from checks.base.schema import closed_record
+from checks.base.values import Reason
 lazy from checks.base.values import Finding
 
 type Kind = Literal["check", "suite"]
@@ -31,18 +32,6 @@ EXIT_CODES: Final[FrozenList[RunStatus]] = FrozenList((
 class Logged:
     log: str
     seconds: float
-
-
-@final
-@closed_record
-@record
-class Reason:
-    text: str
-    fix: str | None
-
-
-def reason_of(reason: str | None, *, fix: str | None) -> Reason | None:
-    return Reason(text=reason, fix=fix) if reason is not None else None
 
 
 @final

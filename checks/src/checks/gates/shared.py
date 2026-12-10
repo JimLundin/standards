@@ -17,10 +17,10 @@ from standards_runtime.results import Err, Ok, Result
 from checks.base import ast_grep
 from checks.base.exceptions import EXCEPTIONS, RULES
 from checks.base.git_index import File, listed, project
-from checks.base.pins import PinName, version_of
+from checks.base.pins import PinName
 from checks.base.schema import Malformed, all_decoded
 from checks.base.sides import LANGUAGES, language_of
-from checks.base.values import Outcome, Verdict, summarized
+from checks.base.values import Outcome, Reason, Verdict, summarized
 from checks.gates.judging import (
     Judge,
     applied,
@@ -76,11 +76,13 @@ ACTIONS: Final = FrozenList((
 ))
 STEP_FILES: Final = WORKFLOWS + ACTIONS
 NO_WORKFLOWS: Final = Verdict(
-    status="skipped", reason="no workflows in .github/workflows"
+    status="skipped", reason=Reason(text="no workflows in .github/workflows")
 )
-NO_WORKTREE: Final = Verdict(status="skipped", reason="no Git worktree")
+NO_WORKTREE: Final = Verdict(
+    status="skipped", reason=Reason(text="no Git worktree")
+)
 NO_UVX: Final = Verdict(
-    status="skipped", reason="uvx not installed", fix="install uvx"
+    status="skipped", reason=Reason(text="uvx not installed", fix="install uvx")
 )
 RULE_CASES: Final = "rule-cases"
 FETCHED: Final[FrozenOrderedDict[str, PinName]] = FrozenOrderedDict({
@@ -231,7 +233,7 @@ def policed(
 
 
 def fetch(context: Context, *, name: str, pin: PinName) -> Verdict | None:
-    pinned = version_of(context.pins, pin=pin)
+    pinned = context.pins.version(pin)
     status = captured(
         context,
         argv=("uvx", "-q", "--from", f"{name}-py=={pinned}", name, "--version"),
@@ -243,7 +245,8 @@ def fetch(context: Context, *, name: str, pin: PinName) -> Verdict | None:
         return NO_UVX
     if status:
         return Verdict(
-            status="failed", reason=f"{name} {pinned} not fetched from {source}"
+            status="failed",
+            reason=Reason(text=f"{name} {pinned} not fetched from {source}"),
         )
     return None
 
@@ -268,9 +271,9 @@ def linted(context: Context, *, paths: Sequence[str]) -> str | Verdict:
             "uvx",
             "-q",
             "--from",
-            f"actionlint-py=={context.pins.get('ACTIONLINT')}",
+            f"actionlint-py=={context.pins.ACTIONLINT}",
             "--with",
-            f"shellcheck-py=={context.pins.get('SHELLCHECK')}",
+            f"shellcheck-py=={context.pins.SHELLCHECK}",
             "actionlint",
             "-config-file",
             config.as_posix(),
@@ -554,7 +557,7 @@ def covered(context: Context, **_: Unpack[Selected]) -> Verdict:
 
 
 def duplication_version(context: Context) -> str:
-    return context.pins.get("JSCPD")
+    return context.pins.JSCPD
 
 
 def duplication(context: Context, *, formats: str) -> Unit:
@@ -565,7 +568,7 @@ def duplication(context: Context, *, formats: str) -> Unit:
             argv=FrozenList((
                 "npx",
                 "-y",
-                f"jscpd@{context.pins.get('JSCPD')}",
+                f"jscpd@{context.pins.JSCPD}",
                 "--config",
                 Path(context.standards, "jscpd.json").as_posix(),
                 "--format",
@@ -631,7 +634,7 @@ def ast_grep_cli(context: Context) -> FrozenList[str]:
         "uvx",
         "-q",
         "--from",
-        f"ast-grep-cli=={context.pins.get('AST_GREP')}",
+        f"ast-grep-cli=={context.pins.AST_GREP}",
         "ast-grep",
     ))
 

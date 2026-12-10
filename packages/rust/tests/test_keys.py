@@ -1,4 +1,3 @@
-from checks.base.pins import version_of
 from checks.plan import units
 from checks.plan.declaration import Unit
 from checks.plan.keys import Facts, keys
@@ -73,7 +72,7 @@ def test_packages_and_suites_key_their_inputs() -> None:
                         files=listed,
                         packages=packages,
                         tools=FrozenList(
-                            f"{tool}={version_of(PINS, pin=tool)}"
+                            f"{tool}={PINS.version(tool)}"
                             for tool in suite.tools
                         ),
                     ),

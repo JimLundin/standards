@@ -1,17 +1,13 @@
 from typing import Final
 
 import pytest
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_names_the_fix
-from standards_testkit.helpers import PINS
+from standards_testkit.helpers import PINS, STANDARDS
 
-from checks.base.pins import PIN_NAMES
 from checks.base.schema import Malformed
 from checks.plan.tools import Tool, at_pin, cache_parts, mismatch
+from checks.plan.units import pins_of
 from checks.runtime.pins import decode_pins
 
 NODE: Final = Tool(
@@ -22,16 +18,21 @@ NODE: Final = Tool(
 
 
 def test_tools_env_decodes_into_every_version_it_pins() -> None:
-    lines = "".join(f"{name}={pinned}\n" for name, pinned in PINS.items())
+    lines = "".join(
+        f"{name}={pinned}\n" for name, pinned in PINS.versions().items()
+    )
     assert decode_pins(f"# a comment\n{lines}lower=1\n") == PINS
 
 
-def test_the_pins_name_every_tool_tools_env_pins() -> None:
-    assert FrozenOrderedSet(PINS) == PIN_NAMES
+def test_each_pin_reads_its_own_line_of_tools_env() -> None:
+    text = (STANDARDS / "tools.env").read_text(encoding="utf-8")
+    assert PINS.versions() == pins_of(text)
 
 
 def test_tools_env_pinning_another_tool_is_invalid() -> None:
-    lines = "".join(f"{name}={pinned}\n" for name, pinned in PINS.items())
+    lines = "".join(
+        f"{name}={pinned}\n" for name, pinned in PINS.versions().items()
+    )
     found = decode_pins(f"{lines}GHOST=1\n")
     assert isinstance(found, Malformed)
     assert_names_the_fix(found.message)

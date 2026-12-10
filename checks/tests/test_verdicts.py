@@ -2,11 +2,12 @@ from typing import Final
 
 from standards_runtime.collections import FrozenList
 
-from checks.base.values import Finding, Verdict
+from checks.base.values import Finding, Reason, Verdict
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited, stopped
 
 MISSING: Final = Verdict(
-    status="skipped", reason="tool not installed", fix="install the tool"
+    status="skipped",
+    reason=Reason(text="tool not installed", fix="install the tool"),
 )
 FINDING: Final = Finding(rule="rule", message="message", path="a.ts", line=3)
 

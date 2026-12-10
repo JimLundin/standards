@@ -4,7 +4,7 @@ lazy from collections.abc import Sequence
 
 from standards_runtime.collections import FrozenList
 
-from checks.base.values import Verdict
+from checks.base.values import Reason, Verdict
 lazy from checks.base.values import Finding
 
 NOT_STARTED: Final = 127
@@ -42,4 +42,5 @@ def explained(verdict: Verdict, *, log: str) -> Verdict:
     if verdict.status != "failed" or verdict.reason or verdict.findings:
         return verdict
     *_, ending = ("", *(line for line in log.splitlines() if line.strip()))
-    return replace(verdict, reason=ending.strip() or None)
+    told = ending.strip()
+    return replace(verdict, reason=Reason(text=told) if told else None)
