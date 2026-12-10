@@ -1,7 +1,7 @@
 id: construct-item-enum-discriminant
 language: rust
 severity: error
-message: "an explicit enum discriminant"
+message: "an explicit enum discriminant, which ties each variant to a number that other code can depend on"
 note: "drop the `= value` and map the variant to its value in a `match`"
 rule:
   kind: enum_variant

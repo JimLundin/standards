@@ -1,6 +1,0 @@
-id: in-trait
-language: rust
-rule:
-  inside:
-    kind: declaration_list
-    inside: { kind: trait_item }

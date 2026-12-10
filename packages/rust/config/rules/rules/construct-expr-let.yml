@@ -1,7 +1,13 @@
 id: construct-expr-let
 language: rust
 severity: error
-message: "a `let` inside a condition chain"
-note: "match on a tuple of the values, or nest an `if let` with no `else`"
+message: "a match guard binds with `let`, so the arm's pattern no longer says what the arm matches"
+note: "match on a tuple of the values, or nest an `if let` with no `else` in the arm's body"
 rule:
   kind: let_chain
+  not:
+    inside:
+      field: condition
+      any:
+        - kind: if_expression
+        - kind: while_expression

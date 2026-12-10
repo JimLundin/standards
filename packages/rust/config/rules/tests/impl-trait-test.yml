@@ -4,6 +4,7 @@ valid:
   - "impl fmt::Debug for Guard { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(\"guard\") } }"
   - "impl std::ops::Drop for Guard { fn drop(&mut self) { let _ = self.child.start_kill(); } }"
   - "impl Names { fn add(&mut self, name: String) { self.found.push(name); } }"
+  - "impl Default for Limits { fn default() -> Limits { Limits { hosts: 4 } } }"
 invalid:
   - "impl Display for Guard { fn fmt(&self, f: &mut Formatter) -> fmt::Result { f.write_str(\"guard\") } }"
   - "impl<'ast> Visit<'ast> for Names { fn visit_ident(&mut self, i: &'ast syn::Ident) { self.add(i.to_string()); } }"

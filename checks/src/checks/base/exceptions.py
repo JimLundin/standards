@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from itertools import starmap
 from re import compile as regex
-from typing import Final, TypedDict, final
+from typing import Final, NotRequired, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -331,8 +331,15 @@ def rule_files(
     )
 
 
+class RuleMatcher(TypedDict, total=False, extra_items=JsonValue):
+    kind: str
+    any: Sequence[RuleMatcher]
+    all: Sequence[RuleMatcher]
+
+
 class RuleDefinition(TypedDict, extra_items=JsonValue):
     id: str
+    rule: NotRequired[RuleMatcher]
 
 
 RULE_DEFINITION: Final[Schema[RuleDefinition]] = Schema(

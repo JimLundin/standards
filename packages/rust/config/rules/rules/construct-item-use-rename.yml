@@ -1,7 +1,7 @@
 id: construct-item-use-rename
 language: rust
 severity: error
-message: "an import renamed with `as`"
+message: "an import renamed with `as`, which gives one item two names"
 note: "import the name as it is, or name it by its module path, `module::Name`"
 rule:
   kind: use_as_clause

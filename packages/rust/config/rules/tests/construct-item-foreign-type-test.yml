@@ -1,5 +1,0 @@
-id: construct-item-foreign-type
-valid:
-  - "struct Handle { id: u32 }"
-invalid:
-  - 'extern "C" { type Opaque; }'

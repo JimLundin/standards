@@ -2,12 +2,9 @@ id: cfg-predicate
 language: rust
 severity: error
 message: "this `cfg` builds the code only under a predicate other than `test`"
-note: "build the same code on every target and in every build; a project that must split by platform lists each item it splits, by its dotted item path such as `Listener.socket`, in an `exceptions.toml` entry's `names`"
+note: "build the same code on every target, and branch at run time on `std::env::consts::OS` where behaviour differs by platform"
 rule:
   any:
     - kind: attribute_item
     - kind: inner_attribute_item
-  has:
-    kind: attribute
-    has: { nthChild: 1, regex: ^cfg$ }
-    not: { has: { field: arguments, regex: ^\(\s*test\s*\)$ } }
+  has: { matches: cfg-attribute }

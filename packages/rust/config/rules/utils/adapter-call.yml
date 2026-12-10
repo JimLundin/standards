@@ -1,14 +1,12 @@
-id: closure-method
+id: adapter-call
 language: rust
 rule:
-  kind: call_expression
+  matches: method-call
   has:
     field: function
     any:
-      - kind: field_expression
-        has: { field: field, matches: closure-method-name }
-      - kind: generic_function
-        has: { field: function, kind: field_expression, has: { field: field, matches: closure-method-name } }
+      - has: { field: field, matches: adapter-name }
+      - has: { field: function, has: { field: field, matches: adapter-name } }
 utils:
-  closure-method-name:
+  adapter-name:
     regex: ^(all|and_then|any|filter|filter_map|find|find_map|flat_map|fold|for_each|get_or_insert_with|inspect|inspect_err|is_err_and|is_none_or|is_ok_and|is_some_and|map|map_err|map_or|map_or_else|map_while|max_by|max_by_key|min_by|min_by_key|ok_or_else|or_else|partition|position|reduce|retain|rfind|rposition|scan|skip_while|take_while|try_fold|try_for_each|unwrap_or_else)$

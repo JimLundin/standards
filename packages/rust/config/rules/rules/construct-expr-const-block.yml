@@ -1,7 +1,7 @@
 id: construct-expr-const-block
 language: rust
 severity: error
-message: "a `const` block"
+message: "a `const` block, which computes a value inside an expression without naming it"
 note: "name the value in a `const` item"
 rule:
   kind: const_block

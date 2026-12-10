@@ -1,8 +1,0 @@
-id: construct-item-trait-const
-language: rust
-severity: error
-message: "an associated const in a trait"
-note: "write a `const` item, or a `const fn` over an enum of ours"
-rule:
-  kind: const_item
-  matches: in-trait

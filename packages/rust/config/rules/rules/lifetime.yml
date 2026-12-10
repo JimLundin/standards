@@ -4,9 +4,6 @@ severity: error
 message: "a lifetime is written outside a trait impl"
 note: "leave the lifetime elided, `fn first(name: &str) -> Name`, or own the value; a trait impl writes the lifetimes its trait's signature demands"
 utils:
-  trait-impl:
-    kind: impl_item
-    has: { field: trait, regex: . }
   static-str:
     regex: ^'static$
     inside:

@@ -1,7 +1,7 @@
 id: construct-expr-return
 language: rust
 severity: error
-message: "a `return`"
+message: "a `return`, which leaves the function from its middle instead of at its last expression"
 note: "end the function with its value as the last expression, and branch with `match` or `?`"
 rule:
   kind: return_expression

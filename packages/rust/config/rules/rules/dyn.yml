@@ -2,6 +2,6 @@ id: dyn
 language: rust
 severity: error
 message: "`dyn Trait` hides the concrete type behind a trait object"
-note: "name the cases in an enum of ours and match on it, or take the one concrete type; a library that demands a trait object, such as a wasm `Closure<dyn FnMut(..)>`, takes an `exceptions.toml` entry naming the item"
+note: "name the cases in an enum of ours and match on it, or take the one concrete type"
 rule:
   kind: dynamic_type

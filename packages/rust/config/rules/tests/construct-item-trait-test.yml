@@ -5,3 +5,5 @@ valid:
 invalid:
   - "trait Area { fn area(&self) -> u64; }"
   - "pub(crate) trait Marker {}"
+  - "pub unsafe trait Pod {}"
+  - "trait Sized { const SIZE: u8; type Unit; }"

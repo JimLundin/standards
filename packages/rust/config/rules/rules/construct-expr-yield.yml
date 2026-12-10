@@ -1,7 +1,7 @@
 id: construct-expr-yield
 language: rust
 severity: error
-message: "a `yield`"
+message: "a `yield`, an unstable coroutine form that builds only on nightly"
 note: "build the sequence with an iterator adapter chain"
 rule:
   kind: yield_expression

@@ -1,7 +1,7 @@
 id: construct-stmt-let-else
 language: rust
 severity: error
-message: "a `let … else`"
+message: "a `let ... else`, which handles the failing case in a block apart from the pattern"
 note: "write a `match` with an arm per case"
 rule:
   kind: let_declaration

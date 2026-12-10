@@ -1,8 +1,0 @@
-id: construct-item-foreign-fn
-language: rust
-severity: error
-message: "a function in an `extern` block"
-note: "call a Rust crate that wraps the foreign function"
-rule:
-  kind: function_signature_item
-  matches: in-foreign-block

@@ -1,7 +1,7 @@
 id: construct-expr-while-let
 language: rust
 severity: error
-message: "a `while let` loop"
+message: "a `while let` loop, which pulls values until a pattern fails instead of iterating a sequence"
 note: "iterate with an adapter chain or a `for` over an iterator"
 rule:
   kind: while_expression

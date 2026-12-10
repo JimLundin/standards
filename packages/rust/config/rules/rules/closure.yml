@@ -1,30 +1,23 @@
 id: closure
 language: rust
 severity: error
-message: "this closure is neither passed to a method, nor an argument of `Closure::new`, `unfold`, `ask`, a Dioxus hook or the receiver drain, nor bound by a `let` whose every use is a call of it"
-note: "pass the closure straight to an adapter such as `map`, or bind it with `let row = |value| ..;` and only call it, as `row(value)`, or pass it to an adapter; write a named fn for anything stored, returned or captured, and list a fn that makes another library call under `names` in an `exceptions.toml` entry, by its dotted item path such as `Store.load`"
+message: "this closure is neither passed to a method or `std::iter::from_fn` nor bound by a `let` whose every use is a call of it, so it carries behaviour as an unnamed value"
+note: "pass the closure straight to an adapter such as `map`, or bind it with `let row = |value| ..;` and only call it, as `row(value)`, or pass it to an adapter; write a named fn for anything stored, returned or captured, and pass that fn to a library call that takes a closure, as `register(on_open)`"
 utils:
-  method-call:
-    kind: call_expression
-    has:
-      field: function
-      any:
-        - kind: field_expression
-        - kind: generic_function
-          has: { field: function, kind: field_expression }
+  from-fn:
+    regex: ^(::)?((r#)?std::)?(r#)?iter::(r#)?from_fn$
   closure-call:
     kind: call_expression
     has:
       field: function
       any:
-        - regex: ^(\w+::)*(Closure::new|unfold|ask|use_signal|use_future|use_hook)$
-        - regex: ^(::)?((r#)?std::)?(r#)?iter::(r#)?from_fn$
+        - matches: from-fn
         - kind: generic_function
-          has: { field: function, regex: ^(\w+::)*(Closure::new|unfold|ask|use_signal|use_future|use_hook)$ }
+          has: { field: function, matches: from-fn }
   taker:
     any:
       - matches: closure-call
-      - matches: closure-method
+      - matches: adapter-call
   binds:
     any:
       - { kind: identifier, pattern: $NAME }

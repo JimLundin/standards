@@ -3,11 +3,6 @@ language: rust
 severity: error
 message: "this `cfg` sits on something other than a `mod`, `use`, `fn` or `impl`, or is a `#![cfg]` below the top of a file"
 note: "put the platform code in a `fn`, `impl`, `use` or `mod` of its own under the `cfg`, with its counterpart under the other predicate; a whole file takes `#![cfg]` as its first line"
-utils:
-  cfg-attribute:
-    kind: attribute
-    has: { nthChild: 1, regex: ^cfg$ }
-    not: { has: { field: arguments, regex: ^\(\s*test\s*\)$ } }
 rule:
   any:
     - kind: attribute_item

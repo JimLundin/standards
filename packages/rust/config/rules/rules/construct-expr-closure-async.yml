@@ -1,7 +1,7 @@
 id: construct-expr-closure-async
 language: rust
 severity: error
-message: "an async closure"
+message: "an async closure, a second form for what a closure returning an `async` block already writes"
 note: "pass a closure whose body is an `async` block, or an `async fn`"
 rule:
   kind: closure_expression

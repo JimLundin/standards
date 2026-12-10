@@ -2,6 +2,7 @@ id: construct-item-static
 valid:
   - "const ACTIVE: Code = code(Mode::Active);"
   - "const IDLE: u8 = code(Mode::Idle).value();"
+  - 'extern "C" { static errno: i32; }'
 invalid:
   - "static GREETING: &str = \"hello\";"
   - "pub static LIMIT: u8 = 7;"

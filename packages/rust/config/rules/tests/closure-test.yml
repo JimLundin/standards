@@ -1,8 +1,5 @@
 id: closure
 valid:
-  - "fn on_open(tx: Sender) -> Callback { Closure::new(move |event| { let _ = tx.send(Msg::Open(event)); }) }"
-  - "fn events(rx: Inbox) -> Events { stream::unfold(rx, |rx| async move { next(rx).await }) }"
-  - "fn app() -> Element { let count = use_signal(|| 0); render(count) }"
   - "fn drained(receiver: Receiver) -> Option<Event> { std::iter::from_fn(|| receiver.try_recv().ok()).find_map(|event| event.ready()) }"
   - "fn names(hosts: &[Host]) -> Vec<Name> { hosts.iter().map(|host| host.name()).collect() }"
   - "fn local_calls(prefix: &str) -> (Row, Row) { let row = |value| Row { value: format!(\"{prefix}{value}\") }; (row(\"a\"), row(\"b\")) }"
@@ -27,7 +24,6 @@ valid:
         result
     }
   - "fn shadowed_nested_block() -> (Row, Row) { let row = |value| Row { value }; let first = { let row = |value| Row { value }; row(String::new()) }; (first, row(String::new())) }"
-  - "fn listed_call() -> External { let build = |reply| Msg::Value { reply }; ask(build) }"
   - "fn immutable_capture(value: String) -> Row { let row = move || Row { value }; row() }"
   - "fn typed_parameter(value: &str) -> Row { let row = |value: &str| Row { value: String::from(value) }; row(value) }"
   - "fn calls_in_assertions() { let row = |value| Row { value }; assert_eq!(row(String::new()).value, String::new()); }"
@@ -37,6 +33,10 @@ valid:
   - "fn typed_bool() -> External { let keep = |value: bool| value; keep(external()) }"
   - "fn unlisted(receiver: External) -> External { let build = |value| value; receiver.map(build) }"
 invalid:
+  - "fn on_open(tx: Sender) -> Callback { Closure::new(move |event| { let _ = tx.send(Msg::Open(event)); }) }"
+  - "fn events(rx: Inbox) -> Events { stream::unfold(rx, |rx| async move { next(rx).await }) }"
+  - "fn app() -> Element { let count = use_signal(|| 0); render(count) }"
+  - "fn listed_call() -> External { let build = |reply| Msg::Value { reply }; ask(build) }"
   - "fn on_open(tx: Sender) -> Callback { Callback::wrap(move |event| { let _ = tx.send(Msg::Open(event)); }) }"
   - "fn returned() -> External { let row = |value| Row { value }; row }"
   - "fn aliased() -> Row { let row = |value| Row { value }; let alias = row; alias(String::new()) }"

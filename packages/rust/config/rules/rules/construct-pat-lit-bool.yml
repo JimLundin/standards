@@ -1,7 +1,7 @@
 id: construct-pat-lit-bool
 language: rust
 severity: error
-message: "a `true` or `false` pattern"
+message: "a `true` or `false` pattern, which matches a flag where an enum would name the states"
 note: "match on an enum of ours that names the two states"
 rule:
   kind: boolean_literal

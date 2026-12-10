@@ -1,7 +1,7 @@
 id: construct-expr-continue
 language: rust
 severity: error
-message: "a `continue`"
+message: "a `continue`, which skips the rest of a loop body from its middle"
 note: "skip the item in the iterator, with `filter` or `filter_map`"
 rule:
   kind: continue_expression

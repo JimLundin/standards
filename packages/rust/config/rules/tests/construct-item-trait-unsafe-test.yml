@@ -1,6 +1,0 @@
-id: construct-item-trait-unsafe
-valid:
-  - "impl Code { const fn new(value: u8) -> Self { Self(value) } }"
-invalid:
-  - "unsafe trait Zeroable {}"
-  - "pub unsafe trait Pod {}"

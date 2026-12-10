@@ -1,7 +1,7 @@
 id: construct-item-fn-unsafe
 language: rust
 severity: error
-message: "an `unsafe fn`"
+message: "an `unsafe fn`, whose callers must keep rules the compiler doesn't check"
 note: "write the function without `unsafe`"
 rule:
   kind: function_modifiers

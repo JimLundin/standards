@@ -1,7 +1,7 @@
 id: construct-generics-const-param
 language: rust
 severity: error
-message: "a const generic parameter"
+message: "a const generic parameter, which makes a value part of a type"
 note: "take the value as a function argument, or fix the size in the type"
 rule:
   kind: const_parameter

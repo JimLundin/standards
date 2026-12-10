@@ -1,7 +1,7 @@
-id: construct-unknown-expr
+id: construct-expr-gen
 language: rust
 severity: error
-message: "an expression outside the known constructs, a `gen` block"
+message: "a `gen` block, an unstable form that builds only on nightly"
 note: "build the sequence with an iterator adapter chain"
 rule:
   kind: gen_block

@@ -1,8 +1,8 @@
 id: construct-generics-hrtb
 language: rust
 severity: error
-message: "a higher-ranked bound, `for<'a>`"
-note: "take a concrete type of ours"
+message: "a higher-ranked bound, `for<'a>`, which bounds a type over every lifetime"
+note: "call the named fn of ours directly in place of the parameter the bound constrains, and pass it owned values"
 rule:
   any:
     - kind: higher_ranked_trait_bound

@@ -1,7 +1,7 @@
 id: construct-expr-if-let
 language: rust
 severity: error
-message: "an `if let` with an `else`, or an `if` with a let-chain"
+message: "an `if let` with an `else`, or an `if` with a let-chain, which splits the cases of one value between a condition and its `else`"
 note: "write a `match` with an arm per case; an `if let` with no `else` stays allowed"
 rule:
   kind: if_expression

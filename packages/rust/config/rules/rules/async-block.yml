@@ -1,28 +1,13 @@
 id: async-block
 language: rust
 severity: error
-message: "this `async` block is neither an argument of `spawn` nor the whole body of an `unfold`, `then` or `use_future` closure"
+message: "this `async` block is not the argument of `tokio::spawn`, so its future runs only where some other code polls it"
 note: "write the work as an `async fn` and await its call, or run it alongside with `tokio::spawn(async move { .. })`"
-utils:
-  stream-closure:
-    kind: closure_expression
+rule:
+  kind: async_block
+  not:
     inside:
       kind: arguments
       inside:
         kind: call_expression
-        has:
-          field: function
-          any:
-            - regex: ^(\w+::)*(unfold|use_future)$
-            - kind: field_expression
-              has: { field: field, regex: ^then$ }
-rule:
-  kind: async_block
-  not:
-    any:
-      - inside:
-          kind: arguments
-          inside:
-            kind: call_expression
-            has: { field: function, regex: ^(\w+::)*spawn$ }
-      - inside: { field: body, matches: stream-closure }
+        has: { field: function, regex: '^(::)?(tokio::)?(task::)?spawn$' }

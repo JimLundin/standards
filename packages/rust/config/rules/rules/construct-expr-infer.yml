@@ -1,9 +1,12 @@
 id: construct-expr-infer
 language: rust
 severity: error
-message: "an `_` in expression position"
+message: "an `_` in expression position, an assignment that drops the value without naming it"
 note: "bind the value with `let _ =`, or name it"
 rule:
   kind: identifier
   regex: '^_$'
-  not: { inside: { kind: use_as_clause } }
+  not:
+    any:
+      - inside: { kind: use_as_clause }
+      - inside: { kind: lifetime }

@@ -1,26 +1,8 @@
 id: serde-default
 language: rust
 severity: error
-message: "this `#[serde(default)]` sits on a container, names a function, or marks a field of a type that derives no serde trait"
-note: "write a plain `#[serde(default)]` on each field of a serde-derived type that may be missing, and give the field a type whose `Default` is the missing value, such as `Option<T>` or `bool`"
-utils:
-  serde-derived:
-    follows:
-      kind: attribute_item
-      regex: ^#\[derive\([^)]*\b(Serialize|Deserialize)\b
-      stopBy: { not: { kind: attribute_item } }
-  wire-field:
-    precedes:
-      kind: field_declaration
-      stopBy: { not: { kind: attribute_item } }
-    inside:
-      kind: field_declaration_list
-      inside:
-        stopBy: end
-        any:
-          - kind: struct_item
-          - kind: enum_item
-        matches: serde-derived
+message: "this `#[serde(default)]` sits on a container or names a function"
+note: "write a plain `#[serde(default)]` on each field that may be missing, and give the field a type whose `Default` is the missing value, such as `Option<T>` or `bool`"
 rule:
   kind: attribute_item
   has:
@@ -30,4 +12,7 @@ rule:
       - has: { field: arguments, has: { regex: ^default$ } }
   any:
     - regex: \bdefault\s*=
-    - not: { matches: wire-field }
+    - not:
+        precedes:
+          kind: field_declaration
+          stopBy: { not: { any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }] } }

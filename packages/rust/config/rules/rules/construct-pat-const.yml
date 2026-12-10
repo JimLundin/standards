@@ -1,7 +1,7 @@
 id: construct-pat-const
 language: rust
 severity: error
-message: "a `const` block in a pattern"
+message: "a `const` block in a pattern, an unstable form that builds only on nightly"
 note: "name the value in a `const` item and match on the constant"
 rule:
   kind: const_block

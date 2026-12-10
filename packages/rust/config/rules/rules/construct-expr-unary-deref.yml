@@ -1,7 +1,7 @@
 id: construct-expr-unary-deref
 language: rust
 severity: error
-message: "a `*` dereference"
+message: "a `*` dereference, which copies or moves a value out of a reference without saying which"
 note: "copy with a method such as `copied` or `cloned`, or bind the value with a `&` pattern"
 rule:
   kind: unary_expression

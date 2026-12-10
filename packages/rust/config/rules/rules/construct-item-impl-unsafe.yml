@@ -1,7 +1,7 @@
 id: construct-item-impl-unsafe
 language: rust
 severity: error
-message: "an `unsafe impl`"
+message: "an `unsafe impl`, which promises rules the compiler doesn't check"
 note: "implement only traits that are safe to implement"
 rule:
   kind: impl_item

@@ -3,7 +3,6 @@ valid:
   - "fn last_seen(events: &[Event], seq: HostSeq) -> Option<&Event> { events.iter().rfind(|e| e.seq == seq) }"
   - "fn label(name: Option<Name>) -> Option<Label> { name.map(|n| n.label()) }"
   - "fn sizes(rows: &[Row]) -> Vec<u64> { rows.iter().map::<u64, _>(|row| row.size()).collect() }"
-  - "fn on_open(tx: Sender) -> Callback { Closure::new(move |event| { let _ = tx.send(Msg::Open(event)); }) }"
 invalid:
   - "async fn arm(link: Link, state: LinkState) { link.update(|s| s.state = state).await; }"
   - "async fn connecting(mut state: watch::Receiver<ChannelState>) { let _ = state.wait_until(|s| s != &ChannelState::Connecting).await; }"

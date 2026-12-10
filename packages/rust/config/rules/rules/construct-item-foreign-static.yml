@@ -1,8 +1,0 @@
-id: construct-item-foreign-static
-language: rust
-severity: error
-message: "a `static` in an `extern` block"
-note: "call a Rust crate that wraps the foreign value"
-rule:
-  kind: static_item
-  matches: in-foreign-block

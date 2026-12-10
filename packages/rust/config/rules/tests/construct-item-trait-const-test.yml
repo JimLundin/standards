@@ -1,6 +1,0 @@
-id: construct-item-trait-const
-valid:
-  - "const LIMIT: u8 = 7;"
-  - "impl Code { const ZERO: Self = Self(0); }"
-invalid:
-  - "trait Sized { const SIZE: usize; }"

@@ -1,7 +1,7 @@
 id: construct-item-struct-unit
 language: rust
 severity: error
-message: "a unit struct"
+message: "a unit struct, a type that carries no data"
 note: "make it a variant of an enum of ours, or a struct with named fields"
 rule:
   kind: struct_item
