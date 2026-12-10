@@ -1046,7 +1046,11 @@ BEHAVIOURS: Final = FrozenOrderedDict((
             "packages/shell/src/entry.ts": ENTRY_CALL,
         }),
     ),
-    behaviour("test-hooks", "lint", dict.fromkeys(TEST_CALLS, ENTRY_CALL)),
+    behaviour(
+        "test-hooks",
+        "lint",
+        FrozenOrderedDict((path, ENTRY_CALL) for path in TEST_CALLS),
+    ),
     behaviour(
         "react-plugins",
         "lint",
@@ -1147,7 +1151,11 @@ export default { rules: different.extends[0].rules };
         "lint",
         FrozenOrderedDict({path: text for path, (_, text) in BANNED.items()}),
     ),
-    behaviour("effectful", "lint", dict.fromkeys(EFFECTFUL_PATHS, EFFECTFUL)),
+    behaviour(
+        "effectful",
+        "lint",
+        FrozenOrderedDict((path, EFFECTFUL) for path in EFFECTFUL_PATHS),
+    ),
     behaviour("node-imports", "lint", NODE_IMPORTS),
     behaviour(
         "purity-not-node",
@@ -1254,7 +1262,7 @@ export default { rules: different.extends[0].rules };
         "titled",
         "lint",
         FrozenOrderedDict({
-            **dict.fromkeys(TITLED_PATHS, TITLED),
+            **FrozenOrderedDict((path, TITLED) for path in TITLED_PATHS),
             "packages/shell/src/hooked.ts": 'export { useEffect } from "react";\n',
         }),
     ),

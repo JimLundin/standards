@@ -49,7 +49,11 @@ from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, captured, invoked
 from checks.runtime.runner import log_of
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Wanted
 lazy from checks.plan.declaration import Context, Selected, Step
@@ -895,7 +899,7 @@ def nextested(
     junit.unlink(missing_ok=True)
     try:
         globs = FrozenList(
-            dict.fromkeys(exceptions_at(context.project).paths(FLAKY))
+            FrozenOrderedSet(exceptions_at(context.project).paths(FLAKY))
         )
         config = nextest_settings(context, junit=junit)
     except InvalidInputError as error:

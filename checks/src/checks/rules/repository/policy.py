@@ -4,7 +4,11 @@ from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_runtime.records import record
 
 from checks.base.catalog import validate
@@ -43,7 +47,7 @@ def project_paths(
     configuration: Configuration, *, files: Sequence[str]
 ) -> FrozenList[str]:
     return FrozenList(
-        dict.fromkeys((
+        FrozenOrderedSet((
             EXCEPTIONS,
             *configuration.project,
             *(file for file in files if is_source(configuration, file=file)),

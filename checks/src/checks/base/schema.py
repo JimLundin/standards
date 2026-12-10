@@ -4,7 +4,11 @@ lazy from collections.abc import Mapping, Sequence
 
 from pydantic import BeforeValidator, ConfigDict, Field, with_config
 from pydantic.alias_generators import to_camel
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_runtime.records import record
 
 closed_record: Final = with_config(ConfigDict(extra="forbid"))
@@ -106,7 +110,7 @@ def refusal_message(
     present = (
         fields if is_mapping(fields) else FrozenOrderedDict[object, object]()
     )
-    named_fields = dict.fromkeys(
+    named_fields = FrozenOrderedSet(
         field
         for location in locations
         if isinstance(field := leading(location), str) and field in present

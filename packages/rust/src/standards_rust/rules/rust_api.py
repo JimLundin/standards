@@ -93,7 +93,7 @@ def crate_findings(crate: Crate | UnsupportedFormat) -> Iterator[Finding]:
         yield Finding(path="rustdoc.py", line=0, message=message)
         return
     for item in crate.items:
-        for message in dict.fromkeys(problems(item, crate=crate)):
+        for message in FrozenOrderedSet(problems(item, crate=crate)):
             yield Finding(
                 path=item.path,
                 line=item.line,

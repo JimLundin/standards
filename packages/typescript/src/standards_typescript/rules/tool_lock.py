@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping
 
 from checks.base.schema import EMPTY_MAPPING, JsonValue
 from checks.base.values import required
-from standards_runtime.collections import FrozenOrderedDict
+from standards_runtime.collections import FrozenOrderedDict, FrozenOrderedSet
 
 LOCKED: Final = FrozenOrderedDict({
     "@cloudflare/oxlint-config": "CLOUDFLARE_OXLINT_CONFIG",
@@ -35,7 +35,7 @@ def lock_mismatch(lock: ToolsLock, *, pins: Mapping[str, str]) -> str | None:
         found = (declared.get(package), resolved.get("version"))
         if found != (pin, pin):
             locked = " and ".join(
-                dict.fromkeys(version or "nothing" for version in found)
+                FrozenOrderedSet(version or "nothing" for version in found)
             )
             return f"locks {package} at {locked}, not {name}={pin}"
     return None
