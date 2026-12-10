@@ -3,7 +3,7 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import Reason, Verdict
+from checks.base.values import Failed, Reason, Skipped, Verdict
 from checks.plan.declaration import Command, Context, Finished, Invocation, Unit
 from checks.plan.tools import Tool
 from checks.runtime.git import worktree
@@ -31,8 +31,9 @@ def work(tmp_path: Path) -> Path:
 
 def selected(given: Context, *, selected: Sequence[str]) -> Verdict:
     return Verdict(
-        status="passed",
-        reason=Reason(text=f"{given.project} {','.join(selected)}"),
+        status=Failed(
+            reason=Reason(text=f"{given.project} {','.join(selected)}")
+        )
     )
 
 
@@ -56,17 +57,17 @@ def test_running_a_unit_returns_its_verdict_or_runs_its_step(
     work: Path,
 ) -> None:
     given = context(work)
-    skipped = Verdict(status="skipped", reason=Reason(text="no tool"))
+    skipped = Verdict(status=Skipped(reason=Reason(text="no tool")))
     assert (
         ran(Unit(check="a", scope="project", run=skipped), given=given)
         == skipped
     )
     step = Unit(check="b", scope="packages", run=selected)
     assert ran(step, given=given) == Verdict(
-        status="passed", reason=Reason(text=f"{work} ")
+        status=Failed(reason=Reason(text=f"{work} "))
     )
     assert ran(step, given=given, selected=("x", "y")) == Verdict(
-        status="passed", reason=Reason(text=f"{work} x,y")
+        status=Failed(reason=Reason(text=f"{work} x,y"))
     )
 
 

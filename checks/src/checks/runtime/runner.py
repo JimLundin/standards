@@ -3,7 +3,7 @@ from dataclasses import field, replace
 from functools import partial, reduce
 from os import pathsep
 from pathlib import Path
-from typing import Final, Protocol, final
+from typing import Final, Protocol, assert_never, final
 lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 
 from standards_runtime.collections import (
@@ -14,7 +14,16 @@ from standards_runtime.collections import (
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok
 
-from checks.base.values import Reason, Verdict
+from checks.base.values import (
+    Failed,
+    Flaky,
+    Passed,
+    Reason,
+    Skipped,
+    Verdict,
+    reason_of,
+    status_name,
+)
 from checks.plan.budget import CEILING, budget_of, lasted_after, over_budget
 from checks.plan.declaration import Command, UnreadableError, program_path
 from checks.plan.results import (
@@ -161,10 +170,12 @@ def commanded(
     if missing is not None:
         return Ran(
             verdict=Verdict(
-                status="skipped",
-                reason=Reason(
-                    text=f"{missing} not installed", fix=f"install {missing}"
-                ),
+                status=Skipped(
+                    reason=Reason(
+                        text=f"{missing} not installed",
+                        fix=f"install {missing}",
+                    )
+                )
             )
         )
     log = log_of(context, name=name)
@@ -189,12 +200,16 @@ def stepped(
     Path(log).touch()
     started = host.clock()
     verdict = step(context, selected=FrozenList(selected))
-    if verdict.status == "skipped":
-        return Ran(verdict=verdict)
-    return Ran(
-        verdict=explained(verdict, log=logged(log)),
-        logged=Logged(log=log, seconds=host.clock() - started),
-    )
+    match verdict.status:
+        case Skipped():
+            return Ran(verdict=verdict)
+        case Passed() | Failed() | Flaky():
+            return Ran(
+                verdict=explained(verdict, log=logged(log)),
+                logged=Logged(log=log, seconds=host.clock() - started),
+            )
+        case _:
+            assert_never(verdict.status)
 
 
 def executed(
@@ -205,9 +220,7 @@ def executed(
         return attempted(host, context=context, unit=unit, selected=selected)
     except UnreadableError as unreadable:
         return Ran(
-            verdict=Verdict(
-                status="failed", reason=Reason(text=str(unreadable))
-            ),
+            verdict=Verdict(status=Failed(reason=Reason(text=str(unreadable)))),
             logged=Logged(
                 log=log_of(context, name=unit.check),
                 seconds=host.clock() - started,
@@ -271,7 +284,7 @@ def budgeted(
         seconds = session.host.clock() - started
         told = over_budget(round(seconds), budget=budget, log=log)
         return Ran(
-            verdict=Verdict(status="failed", reason=Reason(text=told)),
+            verdict=Verdict(status=Failed(reason=Reason(text=told))),
             logged=Logged(log=log, seconds=seconds),
         )
 
@@ -280,7 +293,7 @@ def timed(
     session: Session, *, state: State, reached: Reached, ran: Ran
 ) -> State:
     seconds = ran.logged.seconds if ran.logged is not None else None
-    status = ran.verdict.status
+    status = status_name(ran.verdict.status)
     lasted = lasted_after(
         state.lasted, name=reached.name, seconds=seconds, status=status
     )
@@ -301,7 +314,7 @@ def result(
         scope=scoped.scope,
         key=scoped.key,
         status=declared_status(verdict),
-        reason=verdict.reason,
+        reason=reason_of(verdict.status),
         logged=ran.logged,
         findings=FrozenList(verdict.findings),
     )

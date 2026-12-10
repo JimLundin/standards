@@ -20,7 +20,7 @@ from standards_testkit.helpers import PINS, STANDARDS, decode_json, pinned
 from standards_testkit.runner import FakeGate, loadable
 
 from checks.base.schema import Malformed
-from checks.base.values import Reason, Verdict
+from checks.base.values import Failed, Reason, Skipped, Verdict
 from checks.cli import every, loaded
 from checks.plan.declaration import (
     NO_TOOLS,
@@ -124,7 +124,7 @@ def test_the_gate_runs_the_units_of_its_gate_in_the_part(
         Unit(
             check="format",
             scope="project",
-            run=Verdict(status="failed", reason=Reason(text="unasked")),
+            run=Verdict(status=Failed(reason=Reason(text="unasked"))),
         ),
         Unit(
             check="lint",
@@ -134,7 +134,7 @@ def test_the_gate_runs_the_units_of_its_gate_in_the_part(
         Unit(
             check="types",
             scope="project",
-            run=Verdict(status="skipped", reason=Reason(text="no uv.lock")),
+            run=Verdict(status=Skipped(reason=Reason(text="no uv.lock"))),
         ),
     )
     (tmp_path / "part").mkdir()
@@ -167,7 +167,7 @@ def test_a_failed_fast_check_stops_the_run_before_any_test(
             check="rules",
             scope="project",
             run=Verdict(
-                status="failed", reason=Reason(text="a finding", fix="fix it")
+                status=Failed(reason=Reason(text="a finding", fix="fix it"))
             ),
         ),
     )

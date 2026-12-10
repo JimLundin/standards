@@ -29,7 +29,7 @@ from standards_testkit.worktrees import repository, write
 
 from checks import cli
 from checks.base.imports import Module, Source, scanned, source
-from checks.base.values import Reason, Verdict
+from checks.base.values import Passed, Reason, Skipped, Verdict
 from checks.plan import units
 from checks.plan.declaration import Context, Sources, Unit, UnreadableError
 from checks.plan.keys import Keys, callables, keys, modules_of
@@ -272,7 +272,7 @@ def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
     declared = Unit(
         check="types",
         scope="project",
-        run=Verdict(status="skipped", reason=Reason(text="none")),
+        run=Verdict(status=Skipped(reason=Reason(text="none"))),
     )
     found = keys(
         facts(),
@@ -582,7 +582,7 @@ def test_a_project_test_that_launches_a_module_reaches_every_module() -> None:
 
 
 def stepped(_context: Context, **_: Sequence[str]) -> Verdict:
-    return Verdict(status="passed")
+    return Verdict(status=Passed())
 
 
 def probed(_: Context) -> bool:
@@ -643,7 +643,7 @@ def test_a_unit_s_callables_are_its_step_and_every_function_it_names() -> None:
     verdict = Unit(
         check="rule",
         scope="project",
-        run=Verdict(status="skipped"),
+        run=Verdict(status=Skipped(reason=Reason(text="none"))),
         inputs=ruled,
     )
     assert FrozenList(callables(verdict)) == (ruled,)

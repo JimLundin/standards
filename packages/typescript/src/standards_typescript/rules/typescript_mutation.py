@@ -6,8 +6,8 @@ from checks.base.exceptions import MUTATION, Exceptions
 from checks.base.schema import Malformed
 from checks.base.sides import side_of
 from checks.base.stale import Finding, stale_exceptions
+from checks.base.values import Failed, Outcome, Verdict, matches, normalized
 from checks.base.values import Finding as Reported
-from checks.base.values import Outcome, Verdict, matches, normalized
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -185,7 +185,7 @@ def credit(
     selected: Sequence[str],
 ) -> Verdict:
     passed = credited(scores, findings=audited, selected=selected)
-    if verdict.status == "failed" and not passed:
+    if isinstance(verdict.status, Failed) and not passed:
         return verdict
     return replace(
         verdict, passed=passed, owned=owned(found, selected=selected)

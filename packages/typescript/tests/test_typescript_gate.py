@@ -12,7 +12,7 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING, JsonValue
-from checks.base.values import Finding, Verdict
+from checks.base.values import Failed, Finding, Passed, Skipped, Verdict
 from checks.cli import languages
 from checks.plan.declaration import (
     NO_TOOLS,
@@ -480,7 +480,7 @@ def test_format_checks_the_selected_packages_with_the_standard_config(
         statuses=FrozenOrderedDict({"oxfmt": 1}),
     )
     verdict = ran(given(tools, node), "format", FrozenList(("packages/a",)))
-    assert verdict.status == "failed"
+    assert isinstance(verdict.status, Failed)
     (finding,) = verdict.findings
     assert (finding.rule, finding.path) == ("oxfmt", "packages/a/src/x.ts")
     (call,) = calls(tools)
@@ -509,7 +509,7 @@ def test_format_keeps_a_project_config_and_checks_every_file(
     )
     node = Node()
     assert ran(given(tools, node), "format", FrozenList()) == Verdict(
-        status="passed"
+        status=Passed()
     )
     (call,) = calls(tools)
     assert "--config=" not in call
@@ -519,10 +519,10 @@ def test_format_keeps_a_project_config_and_checks_every_file(
 def test_the_format_fix_runs_oxfmt_as_the_check_with_write(tools: Path) -> None:
     write(tools, files=WORKSPACE)
     found = given(tools, Node())
-    assert ran(found, "format", FrozenList()) == Verdict(status="passed")
+    assert ran(found, "format", FrozenList()) == Verdict(status=Passed())
     declared = unit(found, "format")
     fixed = verdicts.ran(replace(declared, run=declared.fix), given=found)
-    assert fixed == Verdict(status="passed")
+    assert fixed == Verdict(status=Passed())
     checked, written = calls(tools)
     assert written == checked.replace(" --list-different ", " --write ")
     failing = given(
@@ -533,7 +533,7 @@ def test_the_format_fix_runs_oxfmt_as_the_check_with_write(tools: Path) -> None:
         ),
     )
     failed = verdicts.ran(replace(declared, run=declared.fix), given=failing)
-    assert failed == Verdict(status="failed")
+    assert failed == Verdict(status=Failed())
 
 
 def test_format_passes_without_files_and_skips_without_node(
@@ -541,7 +541,7 @@ def test_format_passes_without_files_and_skips_without_node(
 ) -> None:
     node = Node()
     assert ran(given(tools, node), "format", FrozenList()) == Verdict(
-        status="passed"
+        status=Passed()
     )
     assert not calls(tools)
     write(tools, files=FrozenOrderedDict({"a.ts": ""}))
@@ -559,7 +559,7 @@ def test_types_reports_the_errors_effect_tsgo_found(tools: Path) -> None:
     )
     verdict = ran(given(tools, node), "types", FrozenList())
     assert verdict == Verdict(
-        status="failed",
+        status=Failed(),
         findings=FrozenList((
             Finding(
                 rule="TS2322",
@@ -588,7 +588,7 @@ def test_types_reports_the_errors_effect_tsgo_found(tools: Path) -> None:
             "typeRoots": [f"{real}/node_modules/@types"]
         }),
     })
-    assert ran(given(tools), "types", FrozenList()) == Verdict(status="passed")
+    assert ran(given(tools), "types", FrozenList()) == Verdict(status=Passed())
 
 
 def test_each_unit_that_needs_node_is_skipped_with_a_fix_without_it(
@@ -607,8 +607,10 @@ def test_each_unit_that_needs_node_is_skipped_with_a_fix_without_it(
     for check in checks:
         verdict = ran(nowhere(tools), check, FrozenList())
         assert verdict == NO_NODE
-    assert NO_NODE.reason is not None
-    assert_names_the_fix(f"{NO_NODE.reason.text}; fix: {NO_NODE.reason.fix}")
+    assert isinstance(NO_NODE.status, Skipped)
+    assert_names_the_fix(
+        f"{NO_NODE.status.reason.text}; fix: {NO_NODE.status.reason.fix}"
+    )
 
 
 def test_exceptions_read_the_oxlint_configs_a_project_config_resolves_to(
@@ -620,7 +622,7 @@ def test_exceptions_read_the_oxlint_configs_a_project_config_resolves_to(
         statuses=FrozenOrderedDict({"printed": 1}),
     )
     verdict = ran(given(tools, node), "exceptions", FrozenList())
-    assert verdict == Verdict(status="failed")
+    assert verdict == Verdict(status=Failed())
     (printed,) = calls(tools)
     found = search(r" (\S+) (\S+) --config=\1 --print-config$", printed)
     assert found is not None
@@ -661,7 +663,7 @@ def test_exceptions_validate_the_inspection_when_oxlint_cannot_load(
     )
     node = Node(statuses=FrozenOrderedDict({"printed": 1}))
     verdict = ran(given(tools, node), "exceptions", FrozenList())
-    assert verdict.status == "failed"
+    assert isinstance(verdict.status, Failed)
     log = (tools.parent / "logs/exceptions.log").read_text(encoding="utf-8")
     assert "oxlint.config.ts doesn't extend the standard's" in log
 
@@ -678,7 +680,7 @@ def test_exceptions_pass_the_resolved_configs_to_policy(tools: Path) -> None:
     )
     node = Node(texts=FrozenOrderedDict({"printed": "{}\n"}))
     verdict = ran(given(tools, node), "exceptions", FrozenList())
-    assert verdict.status == "failed"
+    assert isinstance(verdict.status, Failed)
     log = (tools.parent / "logs/exceptions.log").read_text(encoding="utf-8")
     assert "oxlint.config.ts doesn't extend the standard's" in log
 
@@ -692,7 +694,7 @@ def test_the_standards_own_exceptions_run_policy_without_oxlint(
         gates.faked(partial(node.run, tools.parent)),
     )
     own = replace(defaults, logs=str(tools.parent / "logs"))
-    assert ran(own, "exceptions", FrozenList()) == Verdict(status="passed")
+    assert ran(own, "exceptions", FrozenList()) == Verdict(status=Passed())
     assert not calls(tools)
 
 
@@ -752,7 +754,7 @@ def test_lint_passes_a_project_without_scripts_without_node(
     write(tools, files=FrozenOrderedDict({"README.md": "# Read me\n"}))
     node = Node()
     assert ran(given(tools, node), "lint", FrozenList()) == Verdict(
-        status="passed"
+        status=Passed()
     )
     assert not calls(tools)
 
@@ -771,7 +773,7 @@ def test_lint_reports_the_problems_in_oxlint_json(tools: Path) -> None:
     )
     verdict = ran(given(tools, node), "lint", FrozenList())
     assert verdict == Verdict(
-        status="failed",
+        status=Failed(),
         findings=FrozenList((
             Finding(
                 rule="eslint(no-bitwise)",
@@ -810,7 +812,7 @@ def test_lint_fails_naming_what_oxlint_printed_when_it_is_no_report(
         statuses=FrozenOrderedDict({"oxlint": 1}),
     )
     assert ran(given(tools, node), "lint", FrozenList()) == Verdict(
-        status="failed"
+        status=Failed()
     )
     log = (tools.parent / "logs/lint.log").read_text(encoding="utf-8")
     assert "Failed to parse the configuration" in log
@@ -825,7 +827,7 @@ def test_type_aware_lint_runs_tsgolint_through_the_checks_script(
     )
     node = Node()
     assert ran(given(tools, node), "lint", FrozenList()) == Verdict(
-        status="passed"
+        status=Passed()
     )
     wrapper = tools.parent / "logs/tsgolint"
     settings = tools.parent / "logs/tsgolint.json"
@@ -851,7 +853,7 @@ def test_type_aware_lint_scopes_the_root_program_for_tsgolint(
     )
     node = Node()
     assert ran(given(tools, node), "lint", FrozenList()) == Verdict(
-        status="passed"
+        status=Passed()
     )
     scoped = FrozenList(call for call in calls(tools) if "effect-tsgo" in call)
     assert FrozenList(flag for *_, flag in map(str.split, scoped)) == (
@@ -870,7 +872,7 @@ def test_lint_reports_an_exception_no_lint_problem_matches(tools: Path) -> None:
     )
     node = Node(texts=FrozenOrderedDict({"files": "src/a.ts\n"}))
     verdict = ran(given(tools, node), "lint", FrozenList())
-    assert verdict.status == "failed"
+    assert isinstance(verdict.status, Failed)
     (finding,) = verdict.findings
     assert finding.rule == "stale-exception"
     assert finding.path == "exceptions.toml"
@@ -897,7 +899,7 @@ def test_unused_reports_the_issues_in_knip_json(tools: Path) -> None:
         statuses=FrozenOrderedDict({"knip": 1}),
     )
     verdict = ran(given(tools, node), "unused", FrozenList())
-    assert verdict == Verdict(status="failed", findings=UNUSED_FINDINGS)
+    assert verdict == Verdict(status=Failed(), findings=UNUSED_FINDINGS)
     (call,) = knip_calls(tools)
     report = (tools.parent / "logs/knip.json").as_posix()
     assert ends(
@@ -925,7 +927,7 @@ def test_unused_reports_the_issues_in_knip_json(tools: Path) -> None:
     assert "stryker" not in dumps(config, default=dict)
     log = (tools.parent / "logs/unused.log").read_text(encoding="utf-8")
     assert "lower  src/a.ts:3:14" in log
-    assert ran(given(tools), "unused", FrozenList()) == Verdict(status="passed")
+    assert ran(given(tools), "unused", FrozenList()) == Verdict(status=Passed())
 
 
 def test_unused_fails_naming_what_knip_printed_without_a_report(
@@ -938,7 +940,7 @@ def test_unused_fails_naming_what_knip_printed_without_a_report(
         statuses=FrozenOrderedDict({"knip": 2}),
     )
     assert ran(given(tools, node), "unused", FrozenList()) == Verdict(
-        status="failed"
+        status=Failed()
     )
     log = (tools.parent / "logs/unused.log").read_text(encoding="utf-8")
     assert "Unable to load the config" in log
@@ -947,11 +949,11 @@ def test_unused_fails_naming_what_knip_printed_without_a_report(
         statuses=FrozenOrderedDict({"knip": 1}),
     )
     assert ran(given(tools, silent), "unused", FrozenList()) == Verdict(
-        status="failed"
+        status=Failed()
     )
     malformed = Node(texts=FrozenOrderedDict({"knip": "not json"}))
     verdict = ran(given(tools, malformed), "unused", FrozenList())
-    assert verdict.status == "failed"
+    assert isinstance(verdict.status, Failed)
     assert not verdict.findings
 
 
@@ -971,7 +973,7 @@ def test_knip_reads_the_fallback_stryker_config_when_the_project_has_none(
             ),
         }),
     )
-    assert ran(given(tools), "unused", FrozenList()) == Verdict(status="passed")
+    assert ran(given(tools), "unused", FrozenList()) == Verdict(status=Passed())
     written = tools / "node_modules/.cache/standards/knip.json"
     config = decode_json(
         written.read_text(encoding="utf-8"), schema=dict[str, JsonValue]
@@ -1023,7 +1025,7 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
         path="exceptions.toml",
     )
     assert verdict == Verdict(
-        status="failed", findings=FrozenList((*UNUSED_FINDINGS, stale))
+        status=Failed(), findings=FrozenList((*UNUSED_FINDINGS, stale))
     )
     (call,) = knip_calls(tools)
     assert "--production" not in call
@@ -1057,7 +1059,7 @@ def test_unused_tests_audits_an_unused_exception_against_both_reports(
     )
     node = Node()
     verdict = ran(given(tools, node), "unused-tests", FrozenList())
-    assert verdict.status == "failed"
+    assert isinstance(verdict.status, Failed)
     (finding,) = verdict.findings
     assert finding.rule == "stale-exception"
     assert "src/*.ts, unused" in finding.message
@@ -1103,7 +1105,7 @@ def test_unused_tests_audits_an_unused_exception_against_both_reports(
     )
     audited = Node(texts=FrozenOrderedDict({"knip-audit": KNIP_REPORT}))
     assert ran(given(tools, audited), "unused-tests", FrozenList()) == Verdict(
-        status="passed"
+        status=Passed()
     )
 
 
@@ -1122,7 +1124,7 @@ def test_unused_tests_fails_on_a_name_matching_no_finding_alone(
     )
     node = Node(texts=FrozenOrderedDict({"knip-hints": HINTS}))
     verdict = ran(given(tools, node), "unused-tests", FrozenList())
-    assert verdict.status == "failed"
+    assert isinstance(verdict.status, Failed)
     (finding,) = verdict.findings
     assert finding.rule == "stale-exception"
     assert "unused name `cargo` matches no finding" in finding.message
@@ -1182,7 +1184,7 @@ def test_lint_reports_the_layer_imports_the_import_config_finds(
     )
     verdict = ran(given(tools, node), "lint", FrozenList())
     assert verdict == Verdict(
-        status="failed", findings=FrozenList((restricted,))
+        status=Failed(), findings=FrozenList((restricted,))
     )
     main, imports = (call for call in calls(tools) if " --format=json " in call)
     assert main.endswith(" --format=json packages/core/src/a.ts")
@@ -1213,10 +1215,12 @@ def test_lint_passes_an_exception_the_audit_report_finds_a_problem_for(
     })
     node = Node(texts=texts, statuses=FrozenOrderedDict({"oxlint-audit": 1}))
     assert ran(given(tools, node), "lint", FrozenList()) == Verdict(
-        status="passed"
+        status=Passed()
     )
     crashed = Node(texts=texts, statuses=FrozenOrderedDict({"oxlint-audit": 2}))
-    assert ran(given(tools, crashed), "lint", FrozenList()).status == "failed"
+    assert isinstance(
+        ran(given(tools, crashed), "lint", FrozenList()).status, Failed
+    )
 
 
 @pytest.mark.parametrize("kept", FrozenList((False, True)))
@@ -1234,7 +1238,7 @@ def test_lint_extends_the_project_oxlint_config_when_it_keeps_one(
             ),
         }),
     )
-    assert ran(given(tools), "lint", FrozenList()) == Verdict(status="passed")
+    assert ran(given(tools), "lint", FrozenList()) == Verdict(status=Passed())
     generated = tools / "node_modules/.cache/standards/oxlint.config.mjs"
     project = (tools / OXLINT_NAME).resolve().as_uri()
     assert (project in generated.read_text(encoding="utf-8")) is kept
@@ -1359,7 +1363,7 @@ def test_the_tests_report_the_failures_in_vitest_json(npx: Path) -> None:
         statuses=FrozenOrderedDict({"vitest": 1}),
     )
     verdict = ran(given(npx, node), check, FrozenList())
-    assert verdict == Verdict(status="failed", findings=TEST_FINDINGS)
+    assert verdict == Verdict(status=Failed(), findings=TEST_FINDINGS)
     report = (npx.parent / f"logs/{check}.json").as_posix()
     assert npx_calls(npx) == (
         (
@@ -1378,7 +1382,7 @@ def test_the_tests_report_the_failures_in_vitest_json(npx: Path) -> None:
     assert "vitest printed" in log
     empty = Node(texts=FrozenOrderedDict({"vitest": '{"testResults": []}'}))
     assert ran(given(npx, empty), check, FrozenList()) == Verdict(
-        status="passed"
+        status=Passed()
     )
     _ = ran(
         given(npx, Node(texts=FrozenOrderedDict({"vitest": reported}))),
@@ -1387,7 +1391,7 @@ def test_the_tests_report_the_failures_in_vitest_json(npx: Path) -> None:
     )
     crashed = Node(statuses=FrozenOrderedDict({"vitest": 1}))
     assert ran(given(npx, crashed), check, FrozenList()) == Verdict(
-        status="failed"
+        status=Failed()
     )
 
 
@@ -1400,7 +1404,7 @@ def test_the_tests_run_on_a_vitest_config_the_project_keeps(
     write(npx, files=FrozenOrderedDict({kept: "export default {};\n"}))
     node = Node()
     assert ran(given(npx, node), "test", FrozenList()) == Verdict(
-        status="passed"
+        status=Passed()
     )
     (call,) = npx_calls(npx)
     assert "--config" not in call
@@ -1415,13 +1419,13 @@ def test_the_tests_fail_naming_a_vitest_report_they_cannot_read(
         statuses=FrozenOrderedDict({"vitest": 1}),
     )
     verdict = ran(given(npx, node), "test", FrozenList())
-    assert verdict.status == "failed"
+    assert isinstance(verdict.status, Failed)
     assert not verdict.findings
     log = (npx.parent / "logs/test.log").read_text(encoding="utf-8")
     assert "test: " in log
     crashed = Node(statuses=FrozenOrderedDict({"vitest": 1}))
     assert ran(given(npx, crashed), "test", FrozenList()) == Verdict(
-        status="failed"
+        status=Failed()
     )
 
 
@@ -1431,9 +1435,8 @@ def test_mutation_is_declared_skipped_without_a_package_manifest(
     (npx / "package.json").unlink()
     node = Node()
     assert unit(given(npx, node), "mutation").run == NO_MANIFEST
-    assert NO_MANIFEST.status == "skipped"
-    assert NO_MANIFEST.reason is not None
-    assert NO_MANIFEST.reason.fix is None
+    assert isinstance(NO_MANIFEST.status, Skipped)
+    assert NO_MANIFEST.status.reason.fix is None
     assert not npx_calls(npx)
 
 
@@ -1447,10 +1450,9 @@ def test_tests_and_mutation_skip_naming_the_fix_without_their_tools(
     node = Node()
     for check, skipped in expected.items():
         assert ran(given(npx, node), check, FrozenList()) == skipped
-        assert skipped.status == "skipped"
-        assert skipped.reason is not None
+        assert isinstance(skipped.status, Skipped)
         assert_names_the_fix(
-            f"{skipped.reason.text}; fix: {skipped.reason.fix}"
+            f"{skipped.status.reason.text}; fix: {skipped.status.reason.fix}"
         )
     assert not npx_calls(npx)
     write(
@@ -1501,10 +1503,10 @@ def test_mutation_reports_the_mutants_the_stryker_report_shows(
             line=2,
         ),
     ))
-    assert verdict == Verdict(status="failed", findings=survivors)
+    assert verdict == Verdict(status=Failed(), findings=survivors)
     selected = FrozenList(("src/a.ts", "src/b.ts"))
     assert ran(given(npx, node), "mutation", selected) == Verdict(
-        status="failed",
+        status=Failed(),
         findings=survivors,
         passed=FrozenList(("src/b.ts",)),
         owned=FrozenOrderedDict({
@@ -1557,7 +1559,7 @@ def test_mutation_passes_a_file_at_its_kill_score_naming_its_survivor(
     assert ran(
         given(npx, node), "mutation", FrozenList(("src/a.ts",))
     ) == Verdict(
-        status="passed",
+        status=Passed(),
         findings=FrozenList((survivor,)),
         owned=FrozenOrderedDict({"src/a.ts": FrozenList((survivor,))}),
     )
@@ -1569,7 +1571,7 @@ def test_mutation_passes_a_file_at_its_kill_score_naming_its_survivor(
         })
     )
     assert ran(given(npx, unmutated), "mutation", FrozenList()) == Verdict(
-        status="passed"
+        status=Passed()
     )
 
 
@@ -1584,7 +1586,7 @@ def test_mutation_wraps_the_stryker_config_the_project_keeps(
         texts=FrozenOrderedDict({"stryker": stryker_report(EMPTY_MAPPING)})
     )
     assert ran(given(npx, node), "mutation", FrozenList()) == Verdict(
-        status="passed"
+        status=Passed()
     )
     config = generated_config(npx, "stryker.config.mjs")
     assert f'import config from "{(npx / kept).resolve().as_uri()}"' in config
@@ -1609,12 +1611,12 @@ def test_mutation_fails_without_a_report_and_audits_nothing(
         statuses=FrozenOrderedDict({"stryker": status}),
     )
     assert ran(given(npx, node), "mutation", FrozenList()) == Verdict(
-        status="failed"
+        status=Failed()
     )
     assert len(npx_calls(npx)) == 1
     malformed = Node(texts=FrozenOrderedDict({"stryker": "not json"}))
     verdict = ran(given(npx, malformed), "mutation", FrozenList())
-    assert verdict.status == "failed"
+    assert isinstance(verdict.status, Failed)
     assert not verdict.findings
 
 
@@ -1657,9 +1659,9 @@ def test_mutation_audits_an_exception_against_every_mutant(
     config = generated_config(npx, "stryker.audit.mjs")
     assert f'jsonReporter: {{ fileName: "{report}" }}' in config
     if live:
-        assert verdict == Verdict(status="passed")
+        assert verdict == Verdict(status=Passed())
         return
-    assert verdict.status == "failed"
+    assert isinstance(verdict.status, Failed)
     (finding,) = verdict.findings
     assert finding.rule == "stale-exception"
     assert finding.message.startswith("(src/a.ts, mutation)")
@@ -1679,7 +1681,7 @@ def test_mutation_fails_naming_what_an_audit_without_a_report_printed(
         statuses=FrozenOrderedDict({"stryker-audit": 1}),
     )
     assert ran(given(npx, node), "mutation", FrozenList()) == Verdict(
-        status="failed"
+        status=Failed()
     )
     log = (npx.parent / "logs/mutation.log").read_text(encoding="utf-8")
     assert "stryker audited" in log
@@ -1698,7 +1700,7 @@ def test_mutation_mutates_the_selected_scripts_and_credits_the_clean_ones(
     )
     selected = FrozenList(("src/a.ts", "src/b.ts"))
     verdict = ran(given(npx, node), "mutation", selected)
-    assert (verdict.status, verdict.passed) == ("failed", ("src/a.ts",))
+    assert (verdict.status, verdict.passed) == (Failed(), ("src/a.ts",))
     config = generated_config(npx, "stryker.config.mjs")
     assert "...[]]" in config
     write(
@@ -1714,7 +1716,7 @@ def test_mutation_mutates_the_selected_scripts_and_credits_the_clean_ones(
     audited_verdict = ran(
         given(npx, audited), "mutation", FrozenList(("src/b.ts",))
     )
-    assert (audited_verdict.status, audited_verdict.passed) == ("failed", ())
+    assert (audited_verdict.status, audited_verdict.passed) == (Failed(), ())
     audited_config = generated_config(npx, "stryker.config.mjs")
     assert '...["!src/a.ts", "!src/a.ts"]]' in audited_config
     audit = generated_config(npx, "stryker.audit.mjs")
@@ -1725,7 +1727,7 @@ def test_rule_scans_tsx_files_with_tsx_twins_of_the_rules(tools: Path) -> None:
     write(tools, files=FrozenOrderedDict({"src/a.ts": "", "src/view.tsx": ""}))
     node = Node()
     context = given(tools, node)
-    assert ran(context, "rules", FrozenList()) == Verdict(status="passed")
+    assert ran(context, "rules", FrozenList()) == Verdict(status=Passed())
     scripts, tsx = calls(tools)
     standard = STANDARDS / "packages/typescript/config/rules"
     twins = Path(context.logs, "rules-tsx")

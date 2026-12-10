@@ -35,7 +35,7 @@ from standards_testkit.runner import (
 
 from checks.base.git_index import File, project
 from checks.base.sides import LANGUAGES
-from checks.base.values import Reason, Verdict
+from checks.base.values import Failed, Flaky, Passed, Reason, Skipped, Verdict
 from checks.gates.shared import repository_units
 from checks.plan.declaration import (
     Command,
@@ -187,7 +187,7 @@ def editing(context: Context, *, selected: Sequence[str]) -> Verdict:
     assert selected == ("a", "b")
     appended("# edited\n", path=Path(context.project, "a/lib.py"))
     appended("wrote the log\n", path=Path(context.logs, "lint.log"))
-    return Verdict(status="passed")
+    return Verdict(status=Passed())
 
 
 def test_a_file_changed_in_one_package_leaves_only_it_unrecorded(
@@ -213,7 +213,7 @@ def test_a_file_changed_in_one_package_leaves_only_it_unrecorded(
 def flaky(context: Context, *, selected: Sequence[str]) -> Verdict:
     assert not selected
     assert context.snapshot is not None
-    return Verdict(status="flaky")
+    return Verdict(status=Flaky())
 
 
 def test_a_test_that_passed_on_its_retry_is_flaky_and_recorded(
@@ -245,13 +245,14 @@ def test_a_missing_tool_fails_the_check(work: Path) -> None:
 
 def unable(*_: object, **_options: object) -> Verdict:
     return Verdict(
-        status="skipped",
-        reason=Reason(text="mutmut needs os.fork", fix="run it on Linux"),
+        status=Skipped(
+            reason=Reason(text="mutmut needs os.fork", fix="run it on Linux")
+        )
     )
 
 
 def nothing(*_: object, **_options: object) -> Verdict:
-    return Verdict(status="skipped", reason=Reason(text="no sources"))
+    return Verdict(status=Skipped(reason=Reason(text="no sources")))
 
 
 def test_a_step_that_cannot_run_here_fails_when_it_names_a_fix(
@@ -271,7 +272,7 @@ def test_a_step_that_cannot_run_here_fails_when_it_names_a_fix(
 
 
 def unselected(_: Context, *, selected: Sequence[str]) -> Verdict:
-    return Verdict(status="failed" if selected else "passed")
+    return Verdict(status=Failed() if selected else Passed())
 
 
 def test_a_package_check_runs_over_the_packages_without_a_pass(
@@ -300,9 +301,9 @@ def test_a_package_check_runs_over_the_packages_without_a_pass(
 def remaining(_: Context, *, selected: Sequence[str]) -> Verdict:
     rest = FrozenList(selected[1:])
     return (
-        Verdict(status="failed", passed=rest)
+        Verdict(status=Failed(), passed=rest)
         if rest
-        else Verdict(status="passed")
+        else Verdict(status=Passed())
     )
 
 
@@ -336,7 +337,7 @@ def test_a_declared_verdict_is_reported_and_nothing_runs(work: Path) -> None:
     types = Unit(
         check="types",
         scope="project",
-        run=Verdict(status="skipped", reason=Reason(text="no uv.lock")),
+        run=Verdict(status=Skipped(reason=Reason(text="no uv.lock"))),
     )
     found = gated(work, gate=(types,))
     (result,) = found.units
@@ -716,7 +717,7 @@ def workspace() -> FakeGate:
             Unit(
                 check="types",
                 scope="project",
-                run=Verdict(status="skipped", reason=Reason(text="no lock")),
+                run=Verdict(status=Skipped(reason=Reason(text="no lock"))),
             ),
             unit("test", command=FAIL),
         )),
@@ -770,7 +771,7 @@ def test_a_plan_that_cannot_be_made_is_an_error_told_on_stderr(
     failed = Unit(
         check="core",
         scope="project",
-        run=Verdict(status="failed", reason=Reason(text="no metadata")),
+        run=Verdict(status=Failed(reason=Reason(text="no metadata"))),
     )
     declared = gated(work, gate=(failed,), selection=PLAN)
     assert declared.status == 2
@@ -946,7 +947,7 @@ def sleeping(context: Context, **_: Sequence[str]) -> Verdict:
     argv = FrozenList((executable, "-c", "import time; time.sleep(30)"))
     log = str(Path(context.logs, "slow.log"))
     done = logged(SUBPROCESSES, command=Command(argv=argv), log=log)
-    return Verdict(status="passed" if done == 0 else "failed")
+    return Verdict(status=Passed() if done == 0 else Failed())
 
 
 def test_a_unit_past_its_budget_fails_with_its_time_and_log(work: Path) -> None:
@@ -1028,7 +1029,7 @@ class FixtureLanguage:
 
 
 def linted(_: Context, *, selected: Sequence[str]) -> Verdict:
-    return Verdict(status="passed" if selected else "failed")
+    return Verdict(status=Passed() if selected else Failed())
 
 
 def mode(context: Context) -> Unit:
@@ -1109,7 +1110,7 @@ def test_a_parallel_unit_is_given_every_free_slot_and_others_none(
 
     def seen(context: Context, **_: Sequence[str]) -> Verdict:
         given.record(context.jobs)
-        return Verdict(status="passed")
+        return Verdict(status=Passed())
 
     units = (
         Unit(check="test", scope="project", run=seen, parallel=True),

@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import Finding, Verdict
+from checks.base.values import Finding, Passed, Verdict
 from checks.runtime.decoder import decode_json
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_findings_name_the_fix
@@ -277,11 +277,11 @@ def test_settled_fails_when_a_library_was_not_documented() -> None:
     found = FrozenList((
         Finding(rule="unused-public", message="unused", path=LIBRARY, line=1),
     ))
-    passed = Verdict(status="passed", findings=found)
+    passed = Verdict(status=Passed(), findings=found)
     assert settled(passed, statuses=FrozenOrderedDict({"a": 0})) == passed
     assert settled(
         passed, statuses=FrozenOrderedDict({"a": 0, "b": 1})
-    ) == Verdict(status="failed", reason=UNINDEXED.reason, findings=found)
+    ) == Verdict(status=UNINDEXED.status, findings=found)
 
 
 def span(line: int, end: int | None = None) -> Mapping[str, object]:
