@@ -135,7 +135,9 @@ def completed(
     exceptions: Exceptions,
 ) -> Outcome:
     evidence = FrozenList(
-        checks.base.stale.Finding(path=path, rule=finding.key(), item=finding.item)
+        checks.base.stale.Finding(
+            path=path, rule=finding.key(), item=finding.item
+        )
         for path, findings in found.items()
         for finding in findings
     )

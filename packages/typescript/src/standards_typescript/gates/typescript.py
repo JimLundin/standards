@@ -515,7 +515,9 @@ def manifests(
         return text
     manifest = optional(decode_json, text=text.value, schema=PackageManifest)
     members = typescript_format.member_manifests(listing, manifest=manifest)
-    found = readable_texts(context.project, paths=(package_json.MANIFEST, *members))
+    found = readable_texts(
+        context.project, paths=(package_json.MANIFEST, *members)
+    )
     if isinstance(found, Err):
         return found
     return Ok(value=decoded_manifests(found.value))

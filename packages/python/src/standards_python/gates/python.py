@@ -95,7 +95,6 @@ from standards_python.rules import (
     purity,
     pyproject,
     structure,
-    tool_config,
     vendor_calls,
 )
 from standards_python.rules.catalog import GUARDED_VENDOR_CALLS
