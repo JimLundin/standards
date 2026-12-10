@@ -6,12 +6,6 @@ from re import compile as regex
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.imports import Module, Source, scanned, source
-from checks.base.values import Verdict
-from checks.plan import units
-from checks.plan.declaration import Context, Sources, Unit
-from checks.plan.keys import Keys, callables, keys, modules_of
-from checks.runtime import keying
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -22,18 +16,24 @@ from standards_testkit.helpers import load_suites as load
 from standards_testkit.keyed import (
     NO_SUITES,
     TRUE,
-    VERSIONS,
     context,
     derived,
     files,
     labelled,
     unit,
+    versions,
 )
 from standards_testkit.planned import facts
 from standards_testkit.unit_keys import changed_keys
 from standards_testkit.worktrees import repository, write
 
 from checks import cli
+from checks.base.imports import Module, Source, scanned, source
+from checks.base.values import Verdict
+from checks.plan import units
+from checks.plan.declaration import Context, Sources, Unit
+from checks.plan.keys import Keys, callables, keys, modules_of
+from checks.runtime import keying
 
 PYTHON_FILES: Final = FrozenOrderedDict({
     "pkg/core.py": "a1",
@@ -265,7 +265,7 @@ def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
     outside = Context(
         project="/work",
         standards="/standards",
-        pins=VERSIONS,
+        pins=versions(),
         snapshot=None,
         logs="/logs",
     )

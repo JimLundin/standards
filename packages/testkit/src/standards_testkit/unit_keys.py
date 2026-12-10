@@ -8,7 +8,7 @@ from standards_runtime.records import record
 lazy from checks.base.pins import Pins
 lazy from checks.base.sides import Language
 
-from standards_testkit.helpers import PINS
+from standards_testkit.keyed import versions
 
 ROOT: Final = "/work"
 FILES: Final = FrozenOrderedDict({
@@ -95,7 +95,7 @@ class Given:
     generated: str = ""
     exceptions: str | None = None
     config: str = ""
-    pins: Pins = field(default_factory=PINS.copy)
+    pins: Pins = field(default_factory=versions)
     suites: str = SUITES
 
 

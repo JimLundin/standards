@@ -11,13 +11,13 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, exception_document
 from standards_testkit.keyed import (
     TRUE,
-    VERSIONS,
     context,
     derived,
     files,
     labelled,
     snapshot,
     unit,
+    versions,
 )
 from standards_testkit.planned import facts
 
@@ -56,7 +56,7 @@ def test_a_context_reads_its_snapshot_at_the_pinned_versions() -> None:
     ) == Context(
         project="/work",
         standards="/standards",
-        pins=VERSIONS,
+        pins=versions(),
         snapshot=snapshot({"app.py": "a1"}, prefix="sub/", outside_blob="e"),
         logs="/logs",
     )
@@ -64,7 +64,7 @@ def test_a_context_reads_its_snapshot_at_the_pinned_versions() -> None:
     assert context({"app.py": "a1"}, prefix="sub/") == Context(
         project="/work",
         standards="/standards",
-        pins=VERSIONS,
+        pins=versions(),
         snapshot=snapshot({"app.py": "a1"}, prefix="sub/", outside_blob="f"),
         logs="/logs",
     )
