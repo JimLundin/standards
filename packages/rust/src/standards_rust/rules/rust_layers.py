@@ -1,14 +1,16 @@
 from dataclasses import field
-from typing import Final, final
-lazy from collections.abc import Sequence
+from typing import Final, assert_never, final
+lazy from collections.abc import Iterator, Sequence
 
 from checks.base.schema import InvalidInputError, Malformed
 from checks.base.values import Outcome, listing
 from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, bound, collected, mapped
 
 from standards_rust.rules.cargo import (
     CargoPackage,
+    Complete,
     MetadataPayload,
     core_packages,
     manifest_of,
@@ -27,37 +29,54 @@ CORELESS: Final = (
 )
 
 
-def manifest(root: str, *, package: CargoPackage) -> str:
-    return relative(manifest_of(package), root=root)
+def issue(root: str, *, package: CargoPackage, problem: str) -> Complete[str]:
+    return mapped(
+        manifest_of(package),
+        change=lambda path: f"{relative(path, root=root)}: {problem}",
+    )
 
 
 def layer_issues(
     root: str, *, packages: Sequence[CargoPackage]
-) -> FrozenList[str]:
-    return FrozenList(
-        f"{manifest(root, package=package)}: {LAYER} is {problem}; {USE}"
+) -> Iterator[Complete[str]]:
+    return (
+        issue(root, package=package, problem=f"{LAYER} is {problem}; {USE}")
         for package in packages
         if (problem := package.layer_problem) is not None
     )
 
 
-def run(document: MetadataPayload | Malformed | None) -> Outcome:
+def coreless_issues(
+    root: str, *, packages: Sequence[CargoPackage]
+) -> Iterator[Complete[str]]:
+    return (
+        issue(root, package=package, problem=CORELESS)
+        for package in packages
+        if "bin" in target_kinds(package) and not package.shell
+    )
+
+
+def judged(libraries: Sequence[str], *, issues: Sequence[str]) -> Outcome:
+    if issues:
+        return Outcome(lines=FrozenList(issues), status=1)
+    return listing(libraries)
+
+
+def run(document: MetadataPayload | Malformed | None) -> Complete[Outcome]:
     metadata = metadata_of(document)
     root = metadata.root
     packages = metadata.packages
     libraries = FrozenList(package.name for package in core_packages(packages))
-    coreless = (
-        ()
-        if libraries
-        else FrozenList(
-            f"{manifest(root, package=package)}: {CORELESS}"
-            for package in packages
-            if "bin" in target_kinds(package) and not package.shell
-        )
+    coreless = collected(
+        () if libraries else coreless_issues(root, packages=packages)
     )
-    if issues := (*layer_issues(root, packages=packages), *coreless):
-        return Outcome(lines=FrozenList(issues), status=1)
-    return listing(libraries)
+    return bound(
+        coreless,
+        then=lambda unheld: mapped(
+            collected(layer_issues(root, packages=packages)),
+            change=lambda issues: judged(libraries, issues=(*issues, *unheld)),
+        ),
+    )
 
 
 @final
@@ -71,9 +90,15 @@ def layered(document: MetadataPayload | Malformed | None) -> Layers:
     if document is None:
         return Layers(problem=UNLISTED)
     try:
-        outcome = run(document)
+        checked = run(document)
     except InvalidInputError as error:
         return Layers(problem=f"core-libraries: {error}")
-    if outcome.status:
-        return Layers(problem="\n".join(outcome.lines) or UNLISTED)
-    return Layers(libraries=FrozenList(outcome.lines))
+    match checked:
+        case Ok(value=outcome) if outcome.status:
+            return Layers(problem="\n".join(outcome.lines) or UNLISTED)
+        case Ok(value=outcome):
+            return Layers(libraries=FrozenList(outcome.lines))
+        case Err(error=incomplete):
+            return Layers(problem=f"core-libraries: {incomplete.message}")
+        case _:
+            assert_never(checked)

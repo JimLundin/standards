@@ -14,6 +14,7 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.results import Err, Ok
 from standards_testkit.helpers import (
     decode_json,
     decode_toml,
@@ -38,8 +39,9 @@ reportMissingImports = "error"
 executionEnvironments = [{ root = "src", pythonVersion = "3.15" }]
 """
     encoded = basedpyright_config(path, pyproject, extra_paths)
+    assert isinstance(encoded, Ok)
     assert decode_json(
-        encoded, schema=dict[str, JsonValue]
+        encoded.value, schema=dict[str, JsonValue]
     ) == FrozenOrderedDict({
         "typeCheckingMode": "recommended",
         "extraPaths": [*extra_paths],
@@ -142,10 +144,9 @@ def test_basedpyright_names_the_standard_it_cannot_read() -> None:
         _ = python_tool_config.basedpyright_config(
             "std.toml", pyproject=Malformed(message="bad"), extra_paths=()
         )
-    with pytest.raises(
-        KeyError, match=r"std\.toml: missing tool\.basedpyright"
-    ):
-        _ = basedpyright_config("std.toml", "", ())
+    unconfigured = python_tool_config.UnconfiguredTypes(path="std.toml")
+    assert basedpyright_config("std.toml", "", ()) == Err(error=unconfigured)
+    assert unconfigured.message == "std.toml: missing tool.basedpyright"
 
 
 def test_ruff_skips_entries_over_a_file_it_could_not_parse() -> None:

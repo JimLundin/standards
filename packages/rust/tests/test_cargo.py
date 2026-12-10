@@ -10,10 +10,12 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
+from standards_runtime.results import Err
 
 from standards_rust.rules.cargo import (
     Artifact,
     CargoPackage,
+    IncompleteMetadata,
     Package,
     PackagePayload,
     Target,
@@ -24,9 +26,9 @@ from standards_rust.rules.cargo import (
     owner,
     package_of,
     relative,
-    workspace,
 )
-from tests.texts import cargo_records, read_metadata
+from standards_rust.rules.cargo import workspace as checked_workspace
+from tests.texts import cargo_records, read_metadata, workspace
 
 ROOT: Final = "C:\\work"
 
@@ -182,15 +184,15 @@ def test_recognized_cargo_record_rejects_wrong_field_type() -> None:
         _ = FrozenList(cargo_records((line,)))
 
 
-def test_a_member_without_a_manifest_path_is_rejected() -> None:
-    with pytest.raises(
-        InvalidInputError,
-        match=r"^Cargo metadata for lost needs a manifest path$",
-    ):
-        _ = workspace(read_metadata('{"packages":[{"name":"lost"}]}'))
+def test_a_member_without_a_manifest_path_is_refused() -> None:
+    incomplete = IncompleteMetadata(package="lost", needs="a manifest path")
+    assert checked_workspace(
+        read_metadata('{"packages":[{"name":"lost"}]}')
+    ) == Err(error=incomplete)
+    assert incomplete.message == "Cargo metadata for lost needs a manifest path"
 
 
-def test_a_library_target_without_a_source_path_is_rejected() -> None:
+def test_a_library_target_without_a_source_path_is_refused() -> None:
     package = CargoPackage(
         name="lost",
         manifest="/work/Cargo.toml",
@@ -201,11 +203,9 @@ def test_a_library_target_without_a_source_path_is_rejected() -> None:
         shell=False,
         layer_problem=None,
     )
-    with pytest.raises(
-        InvalidInputError,
-        match=r"^Cargo metadata for lost needs a target source path$",
-    ):
-        _ = FrozenList(library_of(package, root="/work"))
+    assert library_of(package, root="/work") == Err(
+        error=IncompleteMetadata(package="lost", needs="a target source path")
+    )
 
 
 @pytest.mark.parametrize(
