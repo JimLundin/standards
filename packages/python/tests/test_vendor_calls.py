@@ -46,7 +46,7 @@ def guarded(body: str) -> str:
 
 @pytest.mark.parametrize(
     "body",
-    (
+    FrozenList((
         "return vendor.read()",
         "try:\n        return vendor.read()\n    except ValueError:\n        log()",
         "try:\n        return vendor.read()\n    finally:\n        cleanup()",
@@ -59,7 +59,7 @@ def guarded(body: str) -> str:
             "try:\n        def nested():\n            return vendor.read()"
             "\n    except vendor.ReadError:\n        return 0"
         ),
-    ),
+    )),
 )
 def test_a_vendor_call_outside_a_concluding_handler_is_reported(
     body: str,
@@ -69,7 +69,7 @@ def test_a_vendor_call_outside_a_concluding_handler_is_reported(
 
 @pytest.mark.parametrize(
     "body",
-    (
+    FrozenList((
         (
             "try:\n        return vendor.read()\n    except vendor.ReadError:"
             "\n        return 0"
@@ -82,7 +82,7 @@ def test_a_vendor_call_outside_a_concluding_handler_is_reported(
             "try:\n        def nested(value=vendor.read()):\n            return"
             " value\n    except vendor.ReadError:\n        return 0"
         ),
-    ),
+    )),
 )
 def test_a_vendor_call_inside_a_concluding_handler_passes(body: str) -> None:
     assert not reported(guarded(body))
@@ -90,13 +90,13 @@ def test_a_vendor_call_inside_a_concluding_handler_passes(body: str) -> None:
 
 @pytest.mark.parametrize(
     "code",
-    (
+    FrozenList((
         'import vendor\nif __name__ == "__main__":\n    vendor.main()\n',
         "import json\ndef read(text):\n    return json.loads(text)\n",
         "from app.core import parsed\ndef read(text):\n    return parsed(text)\n",
         "from app_runtime import Ok\ndef read(text):\n    return Ok(value=text)\n",
         "from .core import parsed\ndef read(text):\n    return parsed(text)\n",
-    ),
+    )),
 )
 def test_the_standard_library_own_packages_and_the_entry_point_pass(
     code: str,
