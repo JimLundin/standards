@@ -7,7 +7,6 @@ from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.helpers import entry, gated
 from standards_testkit.worktrees import write
 
-from checks.base.values import required
 from checks.runtime.git import git
 
 RUNNER_IN_JOB_ENV: Final = """\
@@ -88,7 +87,7 @@ def verdicts(
     )
     for tool in ("uvx", "shellcheck", "pyflakes"):
         (tmp_path / "bin" / tool).chmod(0o755)
-    path = f"{tmp_path / 'bin'}:{required(FrozenOrderedDict(os.environ), key='PATH')}"
+    path = f"{tmp_path / 'bin'}:{FrozenOrderedDict(os.environ).get('PATH', '')}"
     return FrozenOrderedDict(
         (checkout, verdict(tmp_path / checkout, files=files, path=path))
         for checkout, files in projects.items()

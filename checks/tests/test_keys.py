@@ -16,12 +16,12 @@ from standards_testkit.helpers import load_suites as load
 from standards_testkit.keyed import (
     NO_SUITES,
     TRUE,
-    VERSIONS,
     context,
     derived,
     files,
     labelled,
     unit,
+    versions,
 )
 from standards_testkit.planned import facts
 from standards_testkit.unit_keys import changed_keys
@@ -265,7 +265,7 @@ def test_a_declared_verdict_and_a_project_out_of_git_have_no_key() -> None:
     outside = Context(
         project="/work",
         standards="/standards",
-        pins=VERSIONS,
+        pins=versions(),
         snapshot=None,
         logs="/logs",
     )
@@ -420,10 +420,7 @@ packages = ["client"]
 
 def test_packages_and_suites_key_the_package_inputs_they_are_given() -> None:
     loaded = load(
-        PACKAGE_SUITES,
-        language="rust",
-        packages=FrozenList(PACKAGES),
-        pinned=("NODE",),
+        PACKAGE_SUITES, language="rust", packages=FrozenList(PACKAGES)
     )
     declared = (
         Unit(

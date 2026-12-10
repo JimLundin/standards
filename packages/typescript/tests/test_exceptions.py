@@ -2,7 +2,6 @@ from typing import Final
 
 import pytest
 from checks.base.catalog import supported_kind
-from checks.base.values import required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_typescript.rules.catalog import TYPESCRIPT_RULES
@@ -36,4 +35,6 @@ def test_a_known_rule_is_exceptable_and_an_unknown_one_is_not() -> None:
     )),
 )
 def test_kind(language: str, rule: str, expected: str) -> None:
-    assert required(CATALOGS, key=language).kind(rule) == expected
+    found = CATALOGS.get(language)
+    assert found is not None
+    assert found.kind(rule) == expected

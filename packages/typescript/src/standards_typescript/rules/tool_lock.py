@@ -1,11 +1,11 @@
 from typing import Final, TypedDict
 lazy from collections.abc import Mapping
 
+from checks.base.pins import PinName, Pins, version_of
 from checks.base.schema import EMPTY_MAPPING, JsonValue
-from checks.base.values import required
 from standards_runtime.collections import FrozenOrderedDict, FrozenOrderedSet
 
-LOCKED: Final = FrozenOrderedDict({
+LOCKED: Final[FrozenOrderedDict[str, PinName]] = FrozenOrderedDict({
     "@cloudflare/oxlint-config": "CLOUDFLARE_OXLINT_CONFIG",
     "@effect/tsgo": "EFFECT_TSGO",
     "knip": "KNIP",
@@ -25,12 +25,12 @@ class ToolsLock(TypedDict, extra_items=JsonValue):
     packages: Mapping[str, LockedPackage]
 
 
-def lock_mismatch(lock: ToolsLock, *, pins: Mapping[str, str]) -> str | None:
+def lock_mismatch(lock: ToolsLock, *, pins: Pins) -> str | None:
     packages = lock.get("packages")
     root = packages.get("", LockedPackage())
     declared = root.get("dependencies", EMPTY_MAPPING)
     for package, name in LOCKED.items():
-        pin = required(pins, key=name)
+        pin = version_of(pins, pin=name)
         resolved = packages.get(f"node_modules/{package}", LockedPackage())
         found = (declared.get(package), resolved.get("version"))
         if found != (pin, pin):

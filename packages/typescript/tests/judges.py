@@ -6,7 +6,7 @@ from checks.base import ast_grep
 from checks.base.exceptions import UNUSED
 from checks.base.git_index import matching
 from checks.base.schema import Malformed
-from checks.base.values import Outcome, required
+from checks.base.values import Outcome
 from checks.gates.judging import read as read_file
 from checks.gates.shared import policy_judged
 from checks.rules.repository import policy
@@ -46,7 +46,9 @@ def scripts(project: Project) -> FrozenList[str]:
 
 
 def output(case: Case, name: str) -> Recorded:
-    return required(case.recorded, key=name)
+    found = case.recorded.get(name)
+    assert found is not None
+    return found
 
 
 def text(case: Case, name: str) -> str:
@@ -229,4 +231,6 @@ JUDGES: Final = FrozenOrderedDict[str, Judge]({
 
 
 def judged(case: Case, project: Project) -> Outcome:
-    return ok(required(JUDGES, key=case.unit)(case, project))
+    judge = JUDGES.get(case.unit)
+    assert judge is not None
+    return ok(judge(case, project))

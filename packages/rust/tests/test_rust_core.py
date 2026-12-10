@@ -3,7 +3,7 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import Outcome, required
+from checks.base.values import Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import entry, excepted, ok
@@ -105,7 +105,7 @@ def core(
     metadata = read_metadata(texts.get("m.json"))
     found = core_libraries(metadata)
     sources = FrozenOrderedDict({
-        path: required(texts, key=path)
+        path: texts.get(path, "")
         for path in sources_of(found, files=files)
         if path in texts
     })

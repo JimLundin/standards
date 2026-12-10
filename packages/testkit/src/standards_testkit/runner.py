@@ -22,7 +22,6 @@ lazy from checks.plan.tools import Tool
 lazy from checks.runtime.package import Pinned, Project
 
 from standards_testkit.fakes import (
-    PINS,
     Told,
     chosen,
     digests,
@@ -31,7 +30,7 @@ from standards_testkit.fakes import (
     keys_of,
     path_of,
 )
-from standards_testkit.helpers import NO_ENVIRONMENT, decode_json
+from standards_testkit.helpers import NO_ENVIRONMENT, PINS, decode_json
 from standards_testkit.worktrees import held
 
 

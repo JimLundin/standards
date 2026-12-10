@@ -7,11 +7,10 @@ from checks.base.values import Verdict
 from checks.plan.declaration import Command, Context, Finished, Invocation, Unit
 from checks.plan.tools import Tool
 from checks.runtime.git import worktree
-from checks.runtime.pins import installed, read_pins
+from checks.runtime.pins import installed
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.gates import (
-    PINS,
     calls,
     context,
     faked,
@@ -20,7 +19,7 @@ from standards_testkit.gates import (
     recorded,
     shell,
 )
-from standards_testkit.helpers import STANDARDS, present
+from standards_testkit.helpers import PINS, STANDARDS
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, write
 
@@ -95,7 +94,9 @@ def test_recorded_lines_are_read_beside_the_project(work: Path) -> None:
 
 def test_printed_answers_with_the_text_on_stderr_and_the_status() -> None:
     done = printed("it's", status=3)(
-        Invocation(argv=FrozenList(("x",)), cwd="/", env=PINS)
+        Invocation(
+            argv=FrozenList(("x",)), cwd="/", env=FrozenOrderedDict(PINS)
+        )
     )
     assert done == Finished(status=3, stdout=b"", stderr=b"it's")
 
@@ -107,8 +108,8 @@ def test_faked_tools_locate_every_program_but_the_missing() -> None:
 
 
 def test_at_pins_every_tool_reports_the_pinned_versions(tmp_path: Path) -> None:
-    versions = present(read_pins(STANDARDS)).versions.values()
+    versions = PINS.values()
     probed = Tool(
-        pin="ANY", version=FrozenList(("anything", "--version")), install=""
+        pin="UV", version=FrozenList(("anything", "--version")), install=""
     )
     assert installed(shell(tmp_path), argv=probed.version) == " ".join(versions)

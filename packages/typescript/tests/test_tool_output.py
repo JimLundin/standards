@@ -1,6 +1,6 @@
 from typing import Final
 
-from checks.base.values import Finding, Outcome, required
+from checks.base.values import Finding, Outcome
 from standards_runtime.collections import FrozenList
 from standards_testkit.helpers import decode_json, ok
 
@@ -148,7 +148,7 @@ def test_knip_findings_name_each_kind_of_a_row() -> None:
             line=None,
         ),
     )
-    assert required(KNIP_KINDS, key="files") == "unused file"
+    assert KNIP_KINDS.get("files") == "unused file"
 
 
 def test_a_knip_report_gives_the_findings_of_every_row() -> None:

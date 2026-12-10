@@ -1,27 +1,39 @@
 from dataclasses import field
-from typing import Final, Literal, final
+from typing import Final, Literal, assert_never, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed, Schema, valid
-from standards_runtime.collections import FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result
 
 type RuleSetting = JsonValue
 type Severity = Literal["off", "allow", "warn", "error", "deny"]
 
-OXLINT_RANKS: Final[Mapping[Severity, int]] = FrozenOrderedDict({
-    "off": 0,
-    "allow": 0,
-    "warn": 1,
-    "error": 2,
-    "deny": 2,
-})
+SEVERITIES: Final[FrozenList[Severity]] = FrozenList((
+    "off",
+    "allow",
+    "warn",
+    "error",
+    "deny",
+))
 NUMERIC_LEVELS: Final[Mapping[int, Severity]] = FrozenOrderedDict({
     0: "off",
     1: "warn",
     2: "deny",
 })
+
+
+def oxlint_rank(severity: Severity) -> int:
+    match severity:
+        case "off" | "allow":
+            return 0
+        case "warn":
+            return 1
+        case "error" | "deny":
+            return 2
+        case _:
+            assert_never(severity)
 
 
 @final
@@ -64,7 +76,7 @@ class OxlintInspection:
 def severity(value: JsonValue) -> Severity | None:
     if isinstance(value, int) and not isinstance(value, bool):
         return NUMERIC_LEVELS.get(value)
-    return next((level for level in OXLINT_RANKS if level == value), None)
+    return next((level for level in SEVERITIES if level == value), None)
 
 
 def rule_severity(value: RuleSetting) -> Severity | None:

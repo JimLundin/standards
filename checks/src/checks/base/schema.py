@@ -1,5 +1,5 @@
 from datetime import date, datetime, time
-from typing import Annotated, Final, Never, TypeIs, final
+from typing import Annotated, Final, Literal, Never, TypeIs, final
 lazy from collections.abc import Mapping, Sequence
 
 from pydantic import BeforeValidator, ConfigDict, Field, with_config
@@ -54,11 +54,14 @@ class Malformed:
     message: str
 
 
+type Form = Literal["json", "jsonc", "toml", "yaml", "data"]
+
+
 @final
 @record
 class Schema[T]:
     name: str
-    form: str = "json"
+    form: Form = "json"
 
 
 @final

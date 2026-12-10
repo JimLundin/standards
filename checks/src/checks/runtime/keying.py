@@ -183,7 +183,6 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
         packages=nameable(
             FrozenList(packages), named=run.package.suite_packages
         ),
-        pinned=FrozenList(run.pins),
     )
     project = Project(
         language=language,

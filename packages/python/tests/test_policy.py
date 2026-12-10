@@ -2,7 +2,7 @@ from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
-from checks.base.values import Finding, Outcome, required
+from checks.base.values import Finding, Outcome
 from checks.rules.repository.policy import Policy, paths
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, lines, load
@@ -139,9 +139,7 @@ def test_paths_name_the_definitions_of_excepted_rule_rules() -> None:
     policy = Policy(
         configuration=PYTHON, standards=STD, files=FrozenList(("src/a.py",))
     )
-    found = paths(
-        policy, exceptions=load(required(texts, key="exceptions.toml"))
-    )
+    found = paths(policy, exceptions=load(texts.get("exceptions.toml")))
     assert found[-2:] == (
         f"{PY}/config/rules/rules/for-range-len.yml",
         f"{PY}/config/rules/rules/no-such-rule.yml",

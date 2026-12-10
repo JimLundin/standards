@@ -19,9 +19,10 @@ from checks.base.package_json import (
     PackageManifest,
     load_package_json,
 )
+from checks.base.pins import PinName, Pins
 from checks.base.schema import EMPTY_MAPPING, Malformed, Records, valid
-from checks.base.sides import LANGUAGES, side_of
-from checks.base.values import Outcome, Verdict, required
+from checks.base.sides import files_of, side_of
+from checks.base.values import Outcome, Verdict
 from checks.gates.judging import (
     applied,
     exceptions_at,
@@ -90,7 +91,12 @@ from standards_typescript.rules.drift import (
     typescript_drift,
     typescript_wanted,
 )
-from standards_typescript.rules.knip import KNIP_FIELDS, KnipFields, KnipHint
+from standards_typescript.rules.knip import (
+    KNIP_FIELDS,
+    KnipFields,
+    KnipHint,
+    KnipMode,
+)
 from standards_typescript.rules.policy import parse
 from standards_typescript.rules.reports import StrykerReport, VitestReport
 from standards_typescript.rules.tool_config import (
@@ -105,11 +111,7 @@ from standards_typescript.rules.tool_config import (
     stryker_config,
     stryker_config_of,
 )
-from standards_typescript.rules.tool_lock import (
-    LOCKED,
-    ToolsLock,
-    lock_mismatch,
-)
+from standards_typescript.rules.tool_lock import ToolsLock, lock_mismatch
 from standards_typescript.rules.tool_output import KnipJson, OxlintReport
 from standards_typescript.rules.tsgolint import Launch, merged
 from standards_typescript.rules.tsx import tsx_twin
@@ -259,7 +261,7 @@ def manifest(package: str) -> str:
     return f"require('./node_modules/{package}/package.json')"
 
 
-def installed(pin: str, *, script: str, install: str) -> Tool:
+def installed(pin: PinName, *, script: str, install: str) -> Tool:
     return Tool(
         pin=pin, version=FrozenList(("node", "-p", script)), install=install
     )
@@ -335,10 +337,8 @@ def tools_source(standards: str) -> Path:
     return Path(standards, TOOLS)
 
 
-def unlocked(standards: str, *, pins: Mapping[str, str]) -> str | None:
+def unlocked(standards: str, *, pins: Pins) -> str | None:
     source = Path(standards, "tools.env")
-    if missing := next((pin for pin in LOCKED.values() if pin not in pins), ""):
-        return f"{source} pins no {missing}; fix: add a {missing}=version line"
     lock = tools_source(standards) / LOCK
     try:
         text = lock.read_text(encoding="utf-8")
@@ -598,7 +598,7 @@ def effect_tsgo(context: Context, *, tools: Path) -> FrozenList[str]:
     return FrozenList((
         "node",
         (tools / "node_modules/@effect/tsgo/dist/effect-tsgo.cjs").as_posix(),
-        f"tsc@{required(context.pins, key='TYPESCRIPT')}",
+        f"tsc@{context.pins.get('TYPESCRIPT')}",
         "-p",
         compiler_config(context).as_posix(),
     ))
@@ -1254,7 +1254,7 @@ class Knip:
     tools: Path
     check: str
 
-    def configured(self, mode: str, *, audit: bool) -> str | Verdict:
+    def configured(self, mode: KnipMode, *, audit: bool) -> str | Verdict:
         try:
             fallback = stryker_fallback(self.context)
         except OSError as error:
@@ -1277,7 +1277,7 @@ class Knip:
         self,
         report: Path,
         *,
-        mode: str,
+        mode: KnipMode,
         flags: Sequence[str],
         audit: bool = False,
     ) -> int | Verdict:
@@ -1316,7 +1316,7 @@ class Knip:
         return completed(status, report=report)
 
     def reported(
-        self, name: str, *, mode: str, flags: Sequence[str]
+        self, name: str, *, mode: KnipMode, flags: Sequence[str]
     ) -> Outcome | Verdict:
         report = Path(self.context.logs, f"{name}.json")
         status = self.ran(
@@ -1335,13 +1335,18 @@ class Knip:
             return globs
         if not globs:
             return Outcome()
-        audits = FrozenOrderedDict({
-            Path(self.context.logs, "knip-audit.json"): (
-                "production",
-                ("--production",),
-            ),
-            Path(self.context.logs, "knip-tests-audit.json"): ("tests", ()),
-        })
+        audits: FrozenOrderedDict[Path, tuple[KnipMode, FrozenList[str]]] = (
+            FrozenOrderedDict({
+                Path(self.context.logs, "knip-audit.json"): (
+                    "production",
+                    FrozenList(("--production",)),
+                ),
+                Path(self.context.logs, "knip-tests-audit.json"): (
+                    "tests",
+                    FrozenList(),
+                ),
+            })
+        )
         for report, (config, flags) in audits.items():
             status = self.ran(
                 report,
@@ -1808,7 +1813,7 @@ def generated_key(root: str, *, given: str) -> str | None:
 
 
 def toolchain(context: Context) -> str:
-    return f"v{required(context.pins, key='NODE')}"
+    return f"v{context.pins.get('NODE')}"
 
 
 def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
@@ -1833,7 +1838,7 @@ def units(context: Context) -> FrozenList[Unit]:
             context,
             policy=excepted,
             scan=partial(scanned, scans=rule_scans),
-            rules=required(LANGUAGES, key="typescript").files,
+            rules=files_of("typescript").files,
             reads=READS,
         ),
         format_unit(context),

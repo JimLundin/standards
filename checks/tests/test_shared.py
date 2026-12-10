@@ -13,8 +13,8 @@ from standards_runtime.collections import (
     OrderedSet,
 )
 from standards_runtime.results import Err, Ok
-from standards_testkit.gates import PINS, context, faked, log, printed
-from standards_testkit.helpers import STANDARDS, entry, load_suites
+from standards_testkit.gates import context, faked, log, printed
+from standards_testkit.helpers import PINS, STANDARDS, entry, load_suites
 from standards_testkit.keyed import NO_SUITES, labelled
 from standards_testkit.planned import facts
 from standards_testkit.unit_keys import changed_keys
@@ -24,7 +24,7 @@ from standards_testkit.worktrees import repository, tracked, write
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import File, listed, project_ignored
 from checks.base.schema import Malformed
-from checks.base.values import Outcome, Verdict, required
+from checks.base.values import Outcome, Verdict
 from checks.gates.shared import (
     accepted,
     duplication,
@@ -222,8 +222,8 @@ def test_workflows_runs_the_pinned_actionlint_over_the_workflows(
 ) -> None:
     given = linting(uvx)
     assert ran(workflow(given), given=given) == Verdict(status="passed")
-    actionlint = required(PINS, key="ACTIONLINT")
-    shellcheck = required(PINS, key="SHELLCHECK")
+    actionlint = PINS.get("ACTIONLINT")
+    shellcheck = PINS.get("SHELLCHECK")
     config = Path(given.logs, "actionlint.yaml")
     assert not config.read_bytes()
     linted = (
@@ -284,7 +284,7 @@ def test_workflows_reports_invalid_actionlint_output(uvx: Path) -> None:
 
 def test_workflows_fails_naming_the_tool_it_could_not_fetch(uvx: Path) -> None:
     given = linting(uvx, fetch=1)
-    pin = required(PINS, key="ACTIONLINT")
+    pin = PINS.get("ACTIONLINT")
     source = f"https://pypi.org/project/actionlint-py/{pin}/"
     assert ran(workflow(given), given=given) == Verdict(
         status="failed", reason=f"actionlint {pin} not fetched from {source}"
@@ -548,7 +548,7 @@ def test_mode_reports_exceptions_that_are_not_utf8(root: Path) -> None:
 
 def test_duplication_runs_over_the_whole_project(root: Path) -> None:
     given = context(root)
-    pin = required(PINS, key="JSCPD")
+    pin = PINS.get("JSCPD")
     whole = duplication(given, formats="python")
     assert (whole.check, whole.scope) == ("duplication", "project")
     assert whole.run == Command(
@@ -956,10 +956,9 @@ SELECTIONS: Final = FrozenOrderedDict({
 
 
 def part_scopes(
-    root: Path, part: str, recorded: OrderedSet[str]
+    root: Path, part: str, selection: Selection, recorded: OrderedSet[str]
 ) -> FrozenList[Scoped]:
     given = context(root / part)
-    selection = required(SELECTIONS, key=part)
     units = chosen_units(
         selection,
         units=repository_units(
@@ -990,16 +989,16 @@ def checked_out(root: Path, *edits: Mapping[str, str]) -> FrozenOrderedSet[str]:
     tracked(root)
     return FrozenOrderedSet(
         scoped.key or ""
-        for part in SELECTIONS
-        for scoped in part_scopes(root, part, FrozenOrderedSet())
+        for part, selection in SELECTIONS.items()
+        for scoped in part_scopes(root, part, selection, FrozenOrderedSet())
     )
 
 
 def unproven(root: Path, recorded: OrderedSet[str]) -> FrozenList[str]:
     return FrozenList(
         part
-        for part in SELECTIONS
-        for scoped in part_scopes(root, part, recorded)
+        for part, selection in SELECTIONS.items()
+        for scoped in part_scopes(root, part, selection, recorded)
         if scoped.action == "unproven"
     )
 
@@ -1091,7 +1090,8 @@ def test_two_branches_adding_rules_keep_every_pass_but_the_applied_suite(
             "merged": ruled("bool", "alpha", "beta"),
         }),
     )
-    merged = required(found, key="merged")
+    merged = found.get("merged")
+    assert merged is not None
     assert FrozenList(
         key for key in merged if key.startswith("rule-cases")
     ) == (
@@ -1099,10 +1099,9 @@ def test_two_branches_adding_rules_keep_every_pass_but_the_applied_suite(
         "rule-cases config/rules/rules/beta.yml",
         "rule-cases config/rules/rules/bool.yml",
     )
-    for branch in ("main", "alpha", "beta"):
-        assert changed_keys(required(found, key=branch), after=merged) == (
-            "suite applied",
-        )
+    for branch, tree in found.items():
+        if branch != "merged":
+            assert changed_keys(tree, after=merged) == ("suite applied",)
 
 
 def test_a_rule_s_cases_key_on_its_rule_its_case_and_its_config(
@@ -1129,13 +1128,14 @@ def test_a_rule_s_cases_key_on_its_rule_its_case_and_its_config(
             }),
         }),
     )
-    before = required(found, key="before")
-    for edited in ("rule", "case"):
-        assert changed_keys(before, after=required(found, key=edited)) == (
-            alpha,
-            "suite applied",
-        )
-    assert changed_keys(before, after=required(found, key="config")) == (
+    before = found.get("before")
+    assert before is not None
+    configured = found.get("config")
+    assert configured is not None
+    for edited, tree in found.items():
+        if edited in {"rule", "case"}:
+            assert changed_keys(before, after=tree) == (alpha, "suite applied")
+    assert changed_keys(before, after=configured) == (
         alpha,
         "rule-cases config/rules/rules/beta.yml",
         "suite applied",
@@ -1205,7 +1205,7 @@ def test_rule_cases_test_the_selected_rules_of_each_config(root: Path) -> None:
     assert ran(unit, given=given, selected=chosen) == Verdict(
         status="failed", passed=FrozenList(chosen[:2])
     )
-    pinned = f"-q --from ast-grep-cli=={required(PINS, key='AST_GREP')} ast-grep test"
+    pinned = f"-q --from ast-grep-cli=={PINS.get('AST_GREP')} ast-grep test"
     tested = f"{pinned} --config {{}}/sgconfig.yml --skip-snapshot-tests"
     assert log(given, check="rule-cases").splitlines() == [
         f"{tested.format('a')} --filter ^(?:x\\.y|w)$",

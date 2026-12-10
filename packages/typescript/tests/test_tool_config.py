@@ -4,7 +4,7 @@ from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.base.schema import EMPTY_MAPPING, Malformed
-from checks.base.values import Outcome, required
+from checks.base.values import Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import (
     decode_json,
@@ -419,7 +419,7 @@ def layer_overrides(*, audit: bool) -> FrozenList[str]:
         OXLINT_AUDIT if audit else OXLINT_CONFIG_PATH,
         written,
     )
-    head, _, overrides = required(outcome.writes, key=written).partition(
+    head, _, overrides = outcome.writes.get(written, "").partition(
         "\toverrides: [\n"
     )
     assert head == LAYER_HEAD

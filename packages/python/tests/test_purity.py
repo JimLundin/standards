@@ -4,7 +4,6 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.imports import source
 from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry, load
@@ -40,7 +39,7 @@ layers = ["(__main__)", "shell", "core"]
 def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
     return run(
         texts.get("pyproject.toml"),
-        FrozenOrderedDict((path, required(texts, key=path)) for path in paths),
+        FrozenOrderedDict((path, texts.get(path, "")) for path in paths),
         load(texts.get("exceptions.toml")),
     )
 

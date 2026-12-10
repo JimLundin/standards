@@ -4,7 +4,6 @@ lazy from pathlib import Path
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import required
 from checks.runtime.git import git as run_git
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
@@ -438,7 +437,7 @@ def test_the_profile_reports_each_case_only_in_its_failing_file(
 ) -> None:
     reported = sorted(
         finding.removeprefix(f"{name}/")
-        for finding in required(units, key=name)
+        for finding in units.get(name, ())
         if finding.startswith(f"{name}/")
     )
     assert reported == sorted(case.findings)

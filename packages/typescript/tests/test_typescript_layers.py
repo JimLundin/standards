@@ -3,7 +3,7 @@ from typing import Final, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import EMPTY_MAPPING, JsonValue
-from checks.base.values import Outcome, required
+from checks.base.values import Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import (
     as_json,
@@ -352,7 +352,7 @@ def ui_bans(config: str) -> FrozenList[UiOverride]:
 
 def test_only_a_ui_package_bans_browser_globals() -> None:
     outcome = configured(NESTED, *NESTED_FILES)
-    config = required(outcome.writes, key=OXLINT_IMPORTS)
+    config = outcome.writes.get(OXLINT_IMPORTS, "")
     assert ui_bans(config) == (
         FrozenOrderedDict({
             "files": ["packages/app/**"],
@@ -400,7 +400,7 @@ def test_each_ui_package_bans_browser_globals_in_its_files() -> None:
         "b/package.json": named("@w/b", "ui"),
     })
     outcome = configured(texts, "a/x.tsx", "b/y.tsx")
-    config = required(outcome.writes, key=OXLINT_IMPORTS)
+    config = outcome.writes.get(OXLINT_IMPORTS, "")
     assert FrozenList(map(scope, ui_bans(config))) == (
         (("a/**",), TOOLING),
         (("b/**",), TOOLING),

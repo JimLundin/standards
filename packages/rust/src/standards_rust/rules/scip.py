@@ -4,7 +4,6 @@ from re import compile as regex
 from typing import Final, assert_never, final
 lazy from collections.abc import Callable, Iterator, Sequence
 
-from checks.base.values import required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, bound, collected, mapped
@@ -99,13 +98,13 @@ def varint(data: bytes, *, start: int) -> Parsed[tuple[int, int]]:
 def sized(data: bytes, *, at: int, wire: int) -> Parsed[tuple[int, int]]:
     if wire == LENGTH:
         return varint(data, start=at)
-    return (
-        Ok(value=(required(WIDTHS, key=wire), at))
-        if wire in WIDTHS
-        else Err(
-            error=MalformedIndex(problem=f"has an unknown wire type {wire}")
-        )
-    )
+    match WIDTHS.get(wire):
+        case None:
+            return Err(
+                error=MalformedIndex(problem=f"has an unknown wire type {wire}")
+            )
+        case width:
+            return Ok(value=(width, at))
 
 
 def payload(

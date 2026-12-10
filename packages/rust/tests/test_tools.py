@@ -3,19 +3,15 @@ lazy from pathlib import Path
 
 from checks.cli import package_of
 from checks.plan.tools import Tool
-from checks.runtime.pins import RUNTIME, Pins, read_pins
+from checks.runtime.pins import RUNTIME
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import STANDARDS, present
+from standards_testkit.helpers import PINS, STANDARDS, pinned, present
 from standards_testkit.worktrees import write
 lazy from checks.base.sides import Language
 
 from standards_rust.gates import rust
 from standards_rust.rules.cargo_commands import install_fix, program_of
 
-PINS: Final = Pins(
-    python="3.15.2",
-    versions=FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"}),
-)
 NODE: Final = Tool(
     pin="NODE",
     version=FrozenList(("node", "--version")),
@@ -31,9 +27,7 @@ def test_a_cargo_subcommand_is_the_program_cargo_runs() -> None:
     )
     assert program_of(nextest) == "cargo-nextest"
     assert (
-        program_of(
-            Tool(pin="CARGO", version=FrozenList(("cargo",)), install="")
-        )
+        program_of(Tool(pin="RUST", version=FrozenList(("cargo",)), install=""))
         == "cargo"
     )
     assert program_of(NODE) == "node"
@@ -45,7 +39,7 @@ def test_a_missing_tool_s_fix_runs_its_pinned_install() -> None:
         version=FrozenList(("cargo", "nextest", "--version")),
         install="cargo install --locked cargo-nextest@{}",
     )
-    pins = FrozenOrderedDict({"NEXTEST": "0.9.152", **PINS.versions})
+    pins = pinned(NEXTEST="0.9.152", NODE="26.13.1")
     tools = FrozenList((NODE, nextest))
     assert install_fix("cargo-nextest", tools=tools, pins=pins) == (
         "run cargo install --locked cargo-nextest@0.9.152"
@@ -55,13 +49,10 @@ def test_a_missing_tool_s_fix_runs_its_pinned_install() -> None:
     )
 
 
-def test_a_tool_without_a_pin_or_a_declaration_is_installed_by_name() -> None:
-    assert install_fix(
-        "cargo", tools=FrozenList((NODE,)), pins=PINS.versions
-    ) == ("install cargo")
-    assert install_fix(
-        "node", tools=FrozenList((NODE,)), pins=FrozenOrderedDict()
-    ) == ("install node")
+def test_a_tool_without_a_declaration_is_installed_by_name() -> None:
+    assert install_fix("cargo", tools=FrozenList((NODE,)), pins=PINS) == (
+        "install cargo"
+    )
 
 
 PROJECT: Final = STANDARDS.as_posix()
@@ -75,7 +66,7 @@ def pins_checked(language: Language, project: str = PROJECT) -> FrozenList[str]:
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
-    versions = present(read_pins(STANDARDS)).versions
+    versions = PINS
     declared = rust.tools("home", project="home")
     assert all(tool.pin in versions for tool in declared)
     assert all(tool.version and tool.install for tool in declared)

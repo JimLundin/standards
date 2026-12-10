@@ -13,9 +13,9 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_testkit.fakes import ABSENT, PASS, PINS, Spy, Told, unit
+from standards_testkit.fakes import ABSENT, PASS, Spy, Told, unit
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import entry
+from standards_testkit.helpers import PINS, entry
 from standards_testkit.runner import (
     FakeGate,
     appended,
@@ -545,11 +545,10 @@ def test_a_suite_runs_its_arguments_with_the_pins_and_the_pinned_python_first(
     _, suite = seen.seen()
     assert suite.cwd == str(work / "project")
     assert suite.env == FrozenOrderedDict({
+        **PINS,
         "PATH": f"/pinned/bin{pathsep}/usr/bin",
         "XDG_CACHE_HOME": str(work / "cache"),
-        "NODE": "26.13.1",
         "LANG": "sv",
-        "PYTHON": "3.15.2",
     })
     assert recorded(work) == FrozenOrderedDict({
         lint.key: "python lint .",

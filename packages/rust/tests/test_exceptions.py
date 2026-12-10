@@ -3,7 +3,6 @@ from typing import Final
 import pytest
 from checks.base.catalog import validate
 from checks.base.exceptions import Issue
-from checks.base.values import required
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -72,4 +71,6 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
     )),
 )
 def test_kind(language: str, rule: str, expected: str) -> None:
-    assert required(CATALOGS, key=language).kind(rule) == expected
+    found = CATALOGS.get(language)
+    assert found is not None
+    assert found.kind(rule) == expected

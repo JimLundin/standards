@@ -106,19 +106,6 @@ def listing(lines: Sequence[str]) -> Outcome:
     return Outcome(lines=FrozenList(line for line in lines if line))
 
 
-@final
-@record
-class Missing:
-    pass
-
-
-def required[K, V](mapping: Mapping[K, V], *, key: K) -> V:
-    value = mapping.get(key, Missing())
-    if isinstance(value, Missing):
-        raise KeyError(key)
-    return value
-
-
 def text(texts: Mapping[str, str], *, path: str) -> str:
     return texts.get(path, "")
 

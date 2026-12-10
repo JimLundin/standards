@@ -13,8 +13,8 @@ from checks.base import ast_grep
 from checks.base.git_index import project_entries
 from checks.base.imports import Module, source
 from checks.base.schema import JsonValue, Malformed, valid
-from checks.base.sides import LANGUAGES, language_of, side_of
-from checks.base.values import Finding, Outcome, Verdict, posix, required
+from checks.base.sides import files_of, language_of, side_of
+from checks.base.values import Finding, Outcome, Verdict, posix
 from checks.gates.judging import (
     exceptions_at,
     guarded,
@@ -273,11 +273,7 @@ STANDARD: Final = Path(HOME, PYTHON_STANDARD).as_posix()
 
 
 def ruff_of(context: Context) -> FrozenList[str]:
-    return FrozenList((
-        "uvx",
-        "-q",
-        f"ruff@{required(context.pins, key='RUFF')}",
-    ))
+    return FrozenList(("uvx", "-q", f"ruff@{context.pins.get('RUFF')}"))
 
 
 def config_line(
@@ -522,7 +518,7 @@ def typed(
         argv=(
             "uvx",
             "-q",
-            f"basedpyright@{required(context.pins, key='BASEDPYRIGHT')}",
+            f"basedpyright@{context.pins.get('BASEDPYRIGHT')}",
             "--project",
             config,
             "--pythonpath",
@@ -1119,9 +1115,10 @@ def tools(_standards: str, **_: Unpack[Project]) -> FrozenList[Tool]:
 
 
 def toolchain(context: Context) -> str:
-    return " ".join(
-        f"{pin}={required(context.pins, key=pin)}" for pin in ("UV", "PYTHON")
-    )
+    return " ".join((
+        f"UV={context.pins.get('UV')}",
+        f"PYTHON={context.pins.get('PYTHON')}",
+    ))
 
 
 def units(context: Context) -> FrozenList[Unit]:
@@ -1131,7 +1128,7 @@ def units(context: Context) -> FrozenList[Unit]:
             context,
             policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
             scan=partial(scanned, files=found.files),
-            rules=(*required(LANGUAGES, key="python").files, PYPROJECT),
+            rules=(*files_of("python").files, PYPROJECT),
             reads=READS,
         ),
         Unit(

@@ -2,7 +2,7 @@ from json import dumps
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed
-from checks.base.values import Outcome, matches, required
+from checks.base.values import Outcome, matches
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -70,17 +70,13 @@ def test_ruff_config_groups_rules_by_path() -> None:
         + entry("a.py", rule="STR001")
     })
     ignores = ruff_ignores(texts)
-    assert required(ignores, key="a.py") == ("E501", "T201")
-    assert required(ignores, key="b.py") == ("F401",)
+    assert ignores.get("a.py") == ("E501", "T201")
+    assert ignores.get("b.py") == ("F401",)
 
 
 def test_ruff_config_lets_the_shell_take_effects() -> None:
     ignores = ruff_ignores(EMPTY_MAPPING, ("src/app/shell.py",))
-    assert required(ignores, key="src/app/shell.py") == (
-        "TID251",
-        "S404",
-        "S603",
-    )
+    assert ignores.get("src/app/shell.py") == ("TID251", "S404", "S603")
 
 
 def test_ruff_config_lets_the_companion_skip_its_ruff_rules() -> None:

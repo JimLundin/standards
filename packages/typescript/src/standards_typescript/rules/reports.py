@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.mutation import Fate, Tally, tallied
 from checks.base.schema import Malformed, camel_record, valid
-from checks.base.values import Finding, normalized, required
+from checks.base.values import Finding, normalized
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result
@@ -129,11 +129,11 @@ def vitest(report: VitestReport, *, root: str) -> FrozenList[Finding]:
     )
 
 
-def survivor(path: str, *, mutant: StrykerMutant) -> Finding:
+def survivor(path: str, *, mutant: StrykerMutant, fate: str) -> Finding:
     replacement = first_line(mutant.replacement)
     return Finding(
         rule=f"stryker/{mutant.status}",
-        message=f"{mutant.mutator_name} mutant {required(UNSCORED, key=mutant.status)}"
+        message=f"{mutant.mutator_name} mutant {fate}"
         + (f": {replacement}" if replacement else ""),
         path=path,
         line=mutant.location.start.line,
@@ -142,10 +142,10 @@ def survivor(path: str, *, mutant: StrykerMutant) -> Finding:
 
 def stryker(report: StrykerReport, *, root: str) -> FrozenList[Finding]:
     return FrozenList(
-        survivor(relative(root, path=path), mutant=mutant)
+        survivor(relative(root, path=path), mutant=mutant, fate=fate)
         for path, file in report.files.items()
         for mutant in file.mutants
-        if mutant.status in UNSCORED
+        if (fate := UNSCORED.get(mutant.status)) is not None
     )
 
 

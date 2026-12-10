@@ -1,9 +1,9 @@
-from typing import Final, Literal, final
+from typing import Final, Literal, assert_never, final
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 
-from checks.base.values import matches, required
+from checks.base.values import matches
 
 type Side = Literal["sources", "tests"]
 type Language = Literal["python", "rust", "typescript"]
@@ -41,26 +41,38 @@ class Files:
     tests: FrozenList[str]
 
 
-LANGUAGES: Final[FrozenOrderedDict[Language, Files]] = FrozenOrderedDict({
-    "python": Files(
-        files=FrozenList(("**/*.py", "**/*.pyw")),
-        tests=PYTEST_MODULES + FrozenList(("**/conftest.py",)),
-    ),
-    "rust": Files(
-        files=FrozenList(("**/*.rs",)),
-        tests=FrozenList(("**/tests.rs", "**/*_tests.rs")),
-    ),
-    "typescript": Files(
-        files=FrozenList(
-            f"**/*.{extension}" for extension in TYPESCRIPT_EXTENSIONS
-        ),
-        tests=FrozenList(("**/*.test.*", "**/*.spec.*")),
-    ),
-})
+LANGUAGES: Final[FrozenList[Language]] = FrozenList((
+    "python",
+    "rust",
+    "typescript",
+))
+
+
+def files_of(language: Language) -> Files:
+    match language:
+        case "python":
+            return Files(
+                files=FrozenList(("**/*.py", "**/*.pyw")),
+                tests=PYTEST_MODULES + FrozenList(("**/conftest.py",)),
+            )
+        case "rust":
+            return Files(
+                files=FrozenList(("**/*.rs",)),
+                tests=FrozenList(("**/tests.rs", "**/*_tests.rs")),
+            )
+        case "typescript":
+            return Files(
+                files=FrozenList(
+                    f"**/*.{extension}" for extension in TYPESCRIPT_EXTENSIONS
+                ),
+                tests=FrozenList(("**/*.test.*", "**/*.spec.*")),
+            )
+        case _:
+            assert_never(language)
 
 
 def tests_of(language: Language) -> FrozenList[str]:
-    return TEST_FOLDERS + required(LANGUAGES, key=language).tests
+    return TEST_FOLDERS + files_of(language).tests
 
 
 def collected(path: str) -> bool:
@@ -71,8 +83,10 @@ def language_of(path: str) -> Language | None:
     return next(
         (
             language
-            for language, files in LANGUAGES.items()
-            if any(matches(path, glob=glob) for glob in files.files)
+            for language in LANGUAGES
+            if any(
+                matches(path, glob=glob) for glob in files_of(language).files
+            )
         ),
         None,
     )

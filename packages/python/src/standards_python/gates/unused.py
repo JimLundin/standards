@@ -5,7 +5,7 @@ from typing import Final, Protocol, final, runtime_checkable
 lazy from collections.abc import Container, Mapping, Sequence
 
 from checks.base.sides import side_of
-from checks.base.values import Outcome, normalized, posix, required
+from checks.base.values import Outcome, normalized, posix
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -55,11 +55,7 @@ CORE: Final = vars(import_module("vulture.core"))
 NOQA: Final = vars(import_module("vulture.noqa"))
 
 
-def entry(table: Mapping[str, object], *, name: str) -> object:
-    return required(table, key=name)
-
-
-IGNORED: Final = entry(CORE, name="_ignore_variable")
+IGNORED: Final = CORE.get("_ignore_variable")
 ARGUMENT_CONFIDENCE: Final = 100
 
 
@@ -110,7 +106,7 @@ def kept(
 
 
 def scanner() -> Scan | None:
-    found = entry(CORE, name="Vulture")
+    found = CORE.get("Vulture")
     scan = found() if callable(found) else None
     return scan if isinstance(scan, Scan) else None
 

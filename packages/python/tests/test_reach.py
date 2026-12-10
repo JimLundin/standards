@@ -3,7 +3,6 @@ lazy from collections.abc import Mapping
 
 from checks.base.imports import Module, source
 from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.reach import Located, located, reached
@@ -44,7 +43,7 @@ def reach_of(tests: Mapping[str, str]) -> Mapping[str, FrozenList[str]]:
 
 def test_a_module_reaches_what_it_imports() -> None:
     found = reached(modules(FILES), sources=SOURCES, tests=())
-    assert required(found, key="src/app/shell.py") == (
+    assert found.get("src/app/shell.py") == (
         "src/app/__init__.py",
         "src/app/core.py",
         "src/app/shell.py",
@@ -92,10 +91,8 @@ def test_a_helper_test_module_passes_its_reach_on() -> None:
             "tests/test_helped.py": "from tests.helpers import X\n",
         })
     )
-    assert required(found, key="tests/test_helped.py") == required(
-        found, key="tests/helpers.py"
-    )
-    assert "src/app/deep/leaf.py" in required(found, key="tests/test_helped.py")
+    assert found.get("tests/test_helped.py") == found.get("tests/helpers.py")
+    assert "src/app/deep/leaf.py" in found.get("tests/test_helped.py", ())
 
 
 def test_a_conftest_reaches_through_every_test_and_is_not_mapped() -> None:
@@ -106,7 +103,7 @@ def test_a_conftest_reaches_through_every_test_and_is_not_mapped() -> None:
         })
     )
     assert FrozenList(found) == ("tests/test_other.py",)
-    assert "src/app/shell.py" in required(found, key="tests/test_other.py")
+    assert "src/app/shell.py" in found.get("tests/test_other.py", ())
 
 
 def test_dynamic_imports_and_launches_reach_every_module() -> None:
@@ -147,7 +144,7 @@ def test_a_dynamic_source_does_not_widen_a_test() -> None:
         sources=SOURCES,
         tests=FrozenList(tests),
     )
-    assert required(found, key="tests/test_shell.py") == (
+    assert found.get("tests/test_shell.py") == (
         "src/app/__init__.py",
         "src/app/shell.py",
     )
@@ -179,7 +176,7 @@ def test_the_first_module_of_a_name_wins() -> None:
         sources=SOURCES,
         tests=FrozenList(tests),
     )
-    assert "src/app/deep/leaf.py" in required(found, key="tests/test_core.py")
+    assert "src/app/deep/leaf.py" in found.get("tests/test_core.py", ())
 
 
 def test_a_module_of_another_package_carries_the_reach_through() -> None:
@@ -194,7 +191,7 @@ def test_a_module_of_another_package_carries_the_reach_through() -> None:
         sources=SOURCES,
         tests=FrozenList(tests),
     )
-    assert "src/app/shell.py" in required(found, key="tests/test_kit.py")
+    assert "src/app/shell.py" in found.get("tests/test_kit.py", ())
 
 
 def test_a_dependency_file_is_named_inside_its_folder() -> None:

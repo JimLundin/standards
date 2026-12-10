@@ -6,12 +6,12 @@ from pathlib import Path
 from re import compile as regex
 from shutil import copyfile, copytree, ignore_patterns
 from tempfile import mkdtemp
-from typing import Final, final
+from typing import Final, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import Finding, required
+from checks.base.values import Finding
 from checks.runtime.git import git as run_git
 from checks.runtime.process import run as started
 from standards_runtime.collections import (
@@ -21,20 +21,12 @@ from standards_runtime.collections import (
 )
 from standards_runtime.records import record
 from standards_testkit.helpers import STANDARDS, Gated, entry, gated
-lazy from checks.plan.results import UnitResult
+lazy from checks.plan.results import Status, UnitResult
 
 TYPESCRIPT: Final = STANDARDS / "packages/typescript/config"
 FIXTURES: Final = TYPESCRIPT / "fixtures"
 COMPLIANT: Final = "compliant"
 COPIED: Final = FrozenList(("stryker.config.json", "tsconfig.base.json"))
-OUTCOMES: Final = FrozenOrderedDict({
-    "passed": "ok",
-    "recorded": "ok",
-    "flaky": "flaky",
-    "skipped": "skip",
-    "failed": "FAIL",
-    "unproven": "FAIL",
-})
 NO_FILES: Final[FrozenOrderedDict[str, str]] = FrozenOrderedDict()
 
 ANSI: Final = regex(r"\x1b\[[0-9;]*m")
@@ -149,6 +141,20 @@ def finding_line(finding: Finding) -> str:
     return f"{place}{finding.message} [{finding.rule}]"
 
 
+def outcome_of(status: Status) -> str:
+    match status:
+        case "passed" | "recorded":
+            return "ok"
+        case "flaky":
+            return "flaky"
+        case "skipped":
+            return "skip"
+        case "failed" | "unproven":
+            return "FAIL"
+        case _:
+            assert_never(status)
+
+
 def verdict_of(result: UnitResult) -> Verdict:
     log = (
         Path(result.logged.log).read_text(encoding="utf-8", errors="replace")
@@ -172,7 +178,7 @@ def verdict_of(result: UnitResult) -> Verdict:
         if found.message not in plain
     )
     return Verdict(
-        outcome=required(OUTCOMES, key=result.status),
+        outcome=outcome_of(result.status),
         summary=summary,
         findings=plain + lines,
         count=len(result.findings),
@@ -356,7 +362,8 @@ def test_the_compliant_tree_passes_the_static_checks_with_workflows_skipped(
     assert FrozenList(run.units) == STATIC_CHECKS
 
 
-def assert_full(test: Verdict) -> None:
+def assert_full(test: Verdict | None) -> None:
+    assert test is not None
     assert "checks 1000 cases when slow" in test.findings
     assert "skipped" not in tally(test)
     assert "Coverage report from v8" in test.findings
@@ -394,7 +401,7 @@ def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
             cold = run.result()
             assert_workflows_only_skipped(cold)
             assert FrozenList(cold.units) == TESTED_CHECKS
-            assert_full(required(cold.units, key="test"))
+            assert_full(cold.units.get("test"))
     assert_one_install(tmp_path)
     block_npm(tmp_path)
     _ = git(first, "update-ref", "-d", "refs/notes/checks")
@@ -427,8 +434,9 @@ def test_the_compliant_tree_passes_the_full_tests_and_mutation(
     run = fixtures.run(project, "test", "mutation")
     assert run.status == 0, run.failing()
     assert FrozenList(run.units) == ("test", "mutation")
-    assert_full(required(run.units, key="test"))
-    mutation = required(run.units, key="mutation")
+    assert_full(run.units.get("test"))
+    mutation = run.units.get("mutation")
+    assert mutation is not None
     assert "vitest test runner" in mutation.findings
     assert "counted mutants killed) passes" in mutation.findings
 
@@ -466,7 +474,8 @@ def test_a_tree_breaking_each_static_check_fails_each_naming_its_file(
     run = fixtures.check(STATIC_CHECKS, BREAKS)
     assert run.status == 1
     for unit, path in BROKEN.items():
-        verdict = required(run.units, key=unit)
+        verdict = run.units.get(unit)
+        assert verdict is not None
         assert verdict.outcome == "FAIL", (unit, verdict)
         assert path in verdict.findings, (unit, verdict)
 
@@ -497,7 +506,8 @@ def test_a_tree_failing_unused_tests_fails_before_its_tests_run(
         }),
     )
     assert run.status == 1
-    unused_tests = required(run.units, key="unused-tests")
+    unused_tests = run.units.get("unused-tests")
+    assert unused_tests is not None
     assert unused_tests.outcome == "FAIL"
     assert HELPER in unused_tests.findings
     assert "test" not in run.units
@@ -522,7 +532,8 @@ def test_an_uncovered_file_and_a_stale_exception_fail_mutation(
     _ = git(project, "commit", "-q", "-m", "Mutate with the fallback config")
     run = fixtures.run(project, "mutation")
     assert run.status == 1
-    mutation = required(run.units, key="mutation")
+    mutation = run.units.get("mutation")
+    assert mutation is not None
     assert mutation.outcome == "FAIL", mutation.findings
     assert f"{uncovered}: kill score 0% (0 of" in mutation.findings
     assert (
@@ -552,6 +563,7 @@ def test_an_untracked_file_fails_before_and_after_commit_without_a_recorded_pass
     for run in (untracked, committed):
         assert run.status == 1
         for unit in ("format", "lint"):
-            verdict = required(run.units, key=unit)
+            verdict = run.units.get(unit)
+            assert verdict is not None
             assert verdict.outcome == "FAIL"
             assert broken in verdict.findings

@@ -3,7 +3,6 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
@@ -16,7 +15,7 @@ TARGET: Final = "def g(x):\n    return x + 1\n\n"
 
 def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
     return run(
-        FrozenOrderedDict((path, required(texts, key=path)) for path in paths),
+        FrozenOrderedDict((path, texts.get(path, "")) for path in paths),
         exceptions=load(texts.get("exceptions.toml")),
     )
 

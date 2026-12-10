@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import Finding, Outcome, required
+from checks.base.values import Finding, Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, excepted, ok
 
@@ -14,11 +14,9 @@ from tests.texts import flaky_run, mutants_run, nextest_run
 
 def flaky(texts: Mapping[str, str], *listed: tuple[str, str]) -> Outcome:
     listings = FrozenOrderedDict({
-        glob: required(texts, key=path) for glob, path in listed
+        glob: texts.get(path, "") for glob, path in listed
     })
-    return flaky_run(
-        required(texts, key="junit.xml"), listings, excepted(texts)
-    )
+    return flaky_run(texts.get("junit.xml", ""), listings, excepted(texts))
 
 
 def junit(*cases: str) -> str:
@@ -74,7 +72,7 @@ def test_a_run_without_a_report_found_nothing() -> None:
 
 def mutated(texts: Mapping[str, str]) -> Outcome:
     ran = mutants_run(
-        required(texts, key="mutants.json"),
+        texts.get("mutants.json", ""),
         texts.get("outcomes.json"),
         texts.get("eligible.json"),
     )

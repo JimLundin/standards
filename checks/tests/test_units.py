@@ -22,9 +22,7 @@ lazy from checks.plan import declaration
 
 
 def test_suite_problems_are_reported() -> None:
-    loaded = load_suites(
-        "[other]\n", language="rust", packages=FrozenList(), pinned=FrozenList()
-    )
+    loaded = load_suites("[other]\n", language="rust", packages=FrozenList())
     assert loaded.problems == (
         "checks.toml: unknown table `other`; fix: remove it, or make it a [[check]]",
     )
@@ -59,14 +57,12 @@ def test_a_generated_input_changes_every_typescript_key() -> None:
 
 
 def test_a_suite_naming_an_unpinned_tool_is_a_problem() -> None:
+    ghostly = SUITES.replace('tools = ["NODE"]', 'tools = ["GHOST"]')
     loaded = load_suites(
-        SUITES,
-        language="rust",
-        packages=FrozenList(("app",)),
-        pinned=FrozenList(("DX",)),
+        ghostly, language="rust", packages=FrozenList(("app",))
     )
     assert (
-        "checks.toml: check 3 names no pinned tool `NODE`; fix: pin `NODE` in tools.env, or remove it from `tools`"
+        "checks.toml: check 3 names no pinned tool `GHOST`; fix: pin `GHOST` in tools.env, or remove it from `tools`"
     ) in loaded.problems
 
 

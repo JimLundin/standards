@@ -7,7 +7,7 @@ import pytest
 from checks.base.mutation import Tally
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Finding as Reported
-from checks.base.values import Outcome, required
+from checks.base.values import Outcome
 from checks.runtime.decoder import decode_json
 from standards_runtime.collections import (
     FrozenList,
@@ -67,9 +67,7 @@ def recorded_run(name: str, path: str) -> MutmutRun:
 
 def recorded_diff(name: str, key: str) -> str:
     text = (RECORDED / f"{name}.diffs.json").read_text()
-    return required(
-        present(decode_json(text, schema=Mapping[str, str])), key=key
-    )
+    return present(decode_json(text, schema=Mapping[str, str])).get(key, "")
 
 
 def mutmut_run(

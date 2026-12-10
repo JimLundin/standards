@@ -7,6 +7,7 @@ from standards_runtime.records import record
 
 lazy from checks.base.comments import Source
 lazy from checks.base.exceptions import Excepted, Issue
+lazy from checks.base.pins import Pins
 lazy from checks.plan.declaration import Context, Tools, Unit
 lazy from checks.plan.selection import Selection
 lazy from checks.plan.tools import Tool
@@ -44,7 +45,7 @@ class ToolsOf(Protocol):
 
 
 class Pinned(TypedDict, closed=True):
-    pins: Mapping[str, str]
+    pins: Pins
 
 
 class Unready(Protocol):
@@ -87,7 +88,7 @@ class Run:
     selection: Selection
     project: str
     home: str
-    pins: FrozenOrderedDict[str, str]
+    pins: Pins
     logs: str
     tools: Tools
     environment: FrozenOrderedDict[str, str]

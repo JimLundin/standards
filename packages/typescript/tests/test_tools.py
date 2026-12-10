@@ -3,14 +3,13 @@ from re import search
 from typing import Final, final
 
 import pytest
-from checks.base.values import required
 from checks.cli import package_of
 from checks.plan.declaration import Finished, Invocation
-from checks.runtime.pins import RUNTIME, read_pins, unpinned
+from checks.runtime.pins import RUNTIME, unpinned
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_testkit import gates
-from standards_testkit.helpers import STANDARDS, decode_json, present
+from standards_testkit.helpers import PINS, STANDARDS, decode_json, present
 from standards_testkit.worktrees import write
 lazy from checks.base.sides import Language
 
@@ -29,7 +28,7 @@ def pins_checked(language: Language) -> FrozenList[str]:
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
-    versions = present(read_pins(STANDARDS)).versions
+    versions = PINS
     declared = typescript.tools("home", FIXTURE)
     assert all(tool.pin in versions for tool in declared)
     assert all(tool.version and tool.install for tool in declared)
@@ -64,7 +63,7 @@ def probed(project: Path, pin: str) -> str:
         unpinned(
             shell,
             tools=probes,
-            pins=present(read_pins(STANDARDS)),
+            pins=PINS,
             home=STANDARDS,
         )
         or ""
@@ -127,9 +126,9 @@ def test_the_gate_probes_each_tool_for_its_version() -> None:
 def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
     tmp_path: Path, *, declared: bool, held: bool
 ) -> None:
-    pins = present(read_pins(STANDARDS))
+    pins = PINS
     effect = '{"version": "4.0.0"}\n'
-    bridge = f'{{"version": "{pins.versions.get("EFFECT", "")}"}}\n'
+    bridge = f'{{"version": "{pins.get("EFFECT", "")}"}}\n'
     used = '{"@effect/vitest": "*"}' if declared else "{}"
     write(
         tmp_path,
@@ -152,7 +151,7 @@ def test_a_declared_tool_that_is_not_installed_fails_naming_its_install(
             "package.json": '{"devDependencies": {"vitest": "*"}}\n'
         }),
     )
-    vitest = required(present(read_pins(STANDARDS)).versions, key="VITEST")
+    vitest = PINS.get("VITEST")
     message = probed(tmp_path, "VITEST")
     assert message.startswith(f"nothing is not VITEST={vitest} from ")
     install = f"npm install -D vitest@{vitest} @vitest/coverage-v8@{vitest}"

@@ -3,7 +3,6 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import EMPTY_MAPPING, JsonValue
-from checks.base.values import required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.catalogued import Case
 from standards_testkit.helpers import decode_json, entry
@@ -15,7 +14,7 @@ from tests.cases import BASELINE, EXAMPLE, RECORDED
 DEPENDENCIES: Final = FrozenList(("dependencies", "devDependencies"))
 
 
-INDEX: Final = required(BASELINE, key="packages/core/src/index.ts")
+INDEX: Final = BASELINE.get("packages/core/src/index.ts", "")
 
 
 CASING: Final = """export const upper = (text: string): string => text.toUpperCase();
@@ -105,7 +104,7 @@ CLI: Final = FrozenOrderedDict({
 })
 
 
-KNIP: Final = required(BASELINE, key="knip.json")
+KNIP: Final = BASELINE.get("knip.json", "")
 
 
 def exporting_every_source() -> str:
@@ -654,7 +653,7 @@ def unused_package() -> str:
     manifest = decode_json(
         (EXAMPLE / "package.json").read_text(), schema=dict[str, JsonValue]
     )
-    dependencies = required(manifest, key="devDependencies")
+    dependencies = manifest.get("devDependencies")
     assert isinstance(dependencies, dict)
     return dumps(
         FrozenOrderedDict({
@@ -1161,7 +1160,7 @@ export default { rules: different.extends[0].rules };
         "purity-not-node",
         "lint",
         FrozenOrderedDict({
-            READ: required(NODE_IMPORTS, key=READ).replace("node:fs", "fs"),
+            READ: NODE_IMPORTS.get(READ, "").replace("node:fs", "fs"),
             **exception(READ, "purity:fs"),
         }),
     ),
@@ -1229,7 +1228,7 @@ export default { rules: different.extends[0].rules };
         "own-subpaths",
         "lint",
         FrozenOrderedDict({
-            CORE_MANIFEST: required(BASELINE, key=CORE_MANIFEST).replace(
+            CORE_MANIFEST: BASELINE.get(CORE_MANIFEST, "").replace(
                 EXPORTED, EXPORTED + IMPORTS
             ),
             "packages/core/src/internal/greet.ts": (

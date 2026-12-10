@@ -6,7 +6,7 @@ import pytest
 from checks.base import ast_grep
 from checks.base.git_index import File, matching
 from checks.base.sides import language_of, side_of
-from checks.base.values import Outcome, required
+from checks.base.values import Outcome
 from checks.gates.judging import read as read_file
 from checks.gates.shared import STEP_FILES, declared_coverage, policy_judged
 from checks.plan.suites import SUITES
@@ -141,7 +141,8 @@ def swept(_: Case, project: Project) -> Outcome:
 
 
 def linted(case: Case, project: Project) -> Outcome:
-    ruff = required(case.recorded, key="ruff.json")
+    ruff = case.recorded.get("ruff.json")
+    assert ruff is not None
     found = ok(
         ruff_findings(
             decode_json(ruff.output, schema=list[RuffFinding]), root=ROOT
@@ -202,7 +203,9 @@ def budgeted(_: Case, project: Project) -> Outcome:
 
 
 def actionlinted(case: Case, project: Project) -> Outcome:
-    report = required(case.recorded, key="actionlint.jsonl").output
+    recorded = case.recorded.get("actionlint.jsonl")
+    assert recorded is not None
+    report = recorded.output
     steps = among(project, matching(FrozenList(project), globs=STEP_FILES))
     return ok(
         workflows.run(
@@ -233,7 +236,9 @@ JUDGES: Final = FrozenOrderedDict[str, Judge]({
 
 
 def judged(case: Case, project: Project) -> Outcome:
-    return required(JUDGES, key=case.unit)(case, project)
+    judge = JUDGES.get(case.unit)
+    assert judge is not None
+    return judge(case, project)
 
 
 @pytest.mark.parametrize(

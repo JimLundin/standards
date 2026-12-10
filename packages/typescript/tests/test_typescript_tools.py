@@ -6,8 +6,9 @@ from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping
 
 import pytest
+from checks.base.pins import version_of
 from checks.base.schema import EMPTY_MAPPING, JsonValue
-from checks.base.values import Verdict, required
+from checks.base.values import Verdict
 from checks.cli import checked
 from checks.plan.declaration import Context, Finished, Invocation
 from checks.plan.parts import Part
@@ -19,8 +20,8 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_testkit import gates
 from standards_testkit.fixes import assert_names_the_fix
-from standards_testkit.gates import CALLS, PINS, calls
-from standards_testkit.helpers import STANDARDS, decode_json, present
+from standards_testkit.gates import CALLS, calls
+from standards_testkit.helpers import PINS, STANDARDS, decode_json, pinned, present
 from standards_testkit.runner import appended
 from standards_testkit.worktrees import write
 
@@ -39,8 +40,8 @@ from standards_typescript.rules.tool_lock import (
     lock_mismatch,
 )
 
-OXFMT: Final = required(PINS, key="OXFMT")
-KNIP: Final = required(PINS, key="KNIP")
+OXFMT: Final = PINS.get("OXFMT")
+KNIP: Final = PINS.get("KNIP")
 SOURCE: Final = STANDARDS / TOOLS
 
 
@@ -79,7 +80,7 @@ def real_lock() -> ToolsLock:
 
 def at_versions(declared: str, resolved: str) -> ToolsLock:
     packages = real_lock().get("packages")
-    dependencies = required(packages, key="").get("dependencies", EMPTY_MAPPING)
+    dependencies = packages.get("", EMPTY_MAPPING).get("dependencies", EMPTY_MAPPING)
     return ToolsLock(
         packages=FrozenOrderedDict({
             **packages,
@@ -126,7 +127,7 @@ def test_the_tools_manifest_declares_exactly_the_locked_tools() -> None:
         (SOURCE / MANIFEST).read_text(encoding="utf-8"), schema=Manifest
     )
     assert manifest.get("dependencies") == FrozenOrderedDict({
-        package: required(PINS, key=pin) for package, pin in LOCKED.items()
+        package: version_of(PINS, pin=pin) for package, pin in LOCKED.items()
     })
 
 
@@ -162,7 +163,7 @@ def test_a_tool_missing_from_the_lock_is_locked_at_nothing() -> None:
 
 def test_a_lock_without_its_root_declares_nothing() -> None:
     first = "@cloudflare/oxlint-config"
-    pin = required(PINS, key="CLOUDFLARE_OXLINT_CONFIG")
+    pin = PINS.get("CLOUDFLARE_OXLINT_CONFIG")
     expected = f"locks {first} at nothing, not CLOUDFLARE_OXLINT_CONFIG={pin}"
     assert (
         lock_mismatch(ToolsLock(packages=EMPTY_MAPPING), pins=PINS) == expected
@@ -174,7 +175,7 @@ def test_a_lock_without_its_root_declares_nothing() -> None:
 
 
 def test_unlocked_names_the_lock_the_pins_and_the_fix(home: Path) -> None:
-    pins = PINS | FrozenOrderedDict({"KNIP": "0.0.1"})
+    pins = pinned(KNIP="0.0.1")
     message = unlocked(str(home), pins=pins) or ""
     expected = (
         f"{home / TOOLS / LOCK} locks knip at {KNIP}, not KNIP=0.0.1"

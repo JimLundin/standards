@@ -2,7 +2,6 @@ from re import escape, search
 from typing import Final
 
 import pytest
-from checks.base.values import required
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_testkit.helpers import ok
 lazy from checks.base.values import Finding, Outcome
@@ -45,10 +44,13 @@ CORE_MANIFEST: Final = "packages/core/package.json"
 
 
 def outcome(name: str, unit: str = "") -> Outcome:
-    case = required(BEHAVIOURS, key=name)
+    case = BEHAVIOURS.get(name)
+    assert case is not None
     if not unit:
         return judged(case, laid(case))
-    return ok(required(JUDGES, key=unit)(case, laid(case)))
+    judge = JUDGES.get(unit)
+    assert judge is not None
+    return ok(judge(case, laid(case)))
 
 
 def finding_line(finding: Finding) -> str:

@@ -8,6 +8,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_testkit.fixes import assert_lines_name_the_fix
+from standards_testkit.helpers import PINS
 from standards_testkit.helpers import load_suites as load
 from standards_testkit.keyed import NO_SUITES, TRUE
 
@@ -39,14 +40,14 @@ VERIFY: Final = Selection(mode="verify")
 CONTEXT: Final = Context(
     project="/project",
     standards="/standards",
-    pins=FrozenOrderedDict(),
+    pins=PINS,
     snapshot=None,
     logs="/logs",
 )
 HERE: Final = Context(
     project="/here",
     standards="/standards",
-    pins=FrozenOrderedDict(),
+    pins=PINS,
     snapshot=None,
     logs="/logs",
 )

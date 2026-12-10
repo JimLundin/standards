@@ -1,18 +1,19 @@
 from typing import Final
 
 import pytest
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_testkit.fixes import assert_names_the_fix
-from standards_testkit.helpers import present
+from standards_testkit.helpers import PINS
 
+from checks.base.pins import PIN_NAMES
 from checks.base.schema import Malformed
 from checks.plan.tools import Tool, at_pin, cache_parts, mismatch
-from checks.runtime.pins import Pins, decode_pins
+from checks.runtime.pins import decode_pins
 
-PINS: Final = Pins(
-    python="3.15.2",
-    versions=FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"}),
-)
 NODE: Final = Tool(
     pin="NODE",
     version=FrozenList(("node", "--version")),
@@ -20,17 +21,23 @@ NODE: Final = Tool(
 )
 
 
-def test_tools_env_decodes_into_the_python_pin_and_every_version() -> None:
-    pins = present(
-        decode_pins("# a comment\nUV=0.13.8\nPYTHON=3.15.2\nlower=1\n")
-    )
-    assert pins == Pins(
-        python="3.15.2",
-        versions=FrozenOrderedDict({"UV": "0.13.8", "PYTHON": "3.15.2"}),
-    )
+def test_tools_env_decodes_into_every_version_it_pins() -> None:
+    lines = "".join(f"{name}={pinned}\n" for name, pinned in PINS.items())
+    assert decode_pins(f"# a comment\n{lines}lower=1\n") == PINS
 
 
-def test_tools_env_without_a_python_pin_is_invalid() -> None:
+def test_the_pins_name_every_tool_tools_env_pins() -> None:
+    assert FrozenOrderedSet(PINS) == PIN_NAMES
+
+
+def test_tools_env_pinning_another_tool_is_invalid() -> None:
+    lines = "".join(f"{name}={pinned}\n" for name, pinned in PINS.items())
+    found = decode_pins(f"{lines}GHOST=1\n")
+    assert isinstance(found, Malformed)
+    assert_names_the_fix(found.message)
+
+
+def test_tools_env_missing_a_pin_is_invalid() -> None:
     found = decode_pins("UV=0.13.8\n")
     assert isinstance(found, Malformed)
     assert_names_the_fix(found.message)
@@ -61,17 +68,13 @@ def test_a_longer_or_different_version_is_not_at_the_pin(found: str) -> None:
 
 def test_a_tool_at_its_pin_gives_no_mismatch() -> None:
     assert (
-        mismatch(NODE, pins=PINS.versions, found="v26.13.1", source="tools.env")
-        is None
+        mismatch(NODE, pins=PINS, found="v26.13.1", source="tools.env") is None
     )
 
 
 def test_a_mismatch_names_the_tool_the_pin_and_the_install_command() -> None:
     assert mismatch(
-        NODE,
-        pins=PINS.versions,
-        found="v22.23.5",
-        source="/standards/tools.env",
+        NODE, pins=PINS, found="v22.23.5", source="/standards/tools.env"
     ) == (
         "v22.23.5 is not NODE=26.13.1 from /standards/tools.env; install it"
         " with: nvm install 26.13.1, or another way to put Node 26.13.1 on"

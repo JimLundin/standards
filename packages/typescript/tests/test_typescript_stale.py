@@ -6,7 +6,7 @@ import pytest
 from checks.base.mutation import Tally
 from checks.base.package_json import PackageManifest
 from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed
-from checks.base.values import Finding, Outcome, required
+from checks.base.values import Finding, Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Result
 from standards_testkit.helpers import entry, excepted, load, ok
@@ -38,8 +38,8 @@ IMPORT_FILES: Final = "import-files"
 
 def audited(texts: Mapping[str, str], *, imports: bool) -> LintAudit:
     return lint_audit(
-        audit(required(texts, key=MAIN), required(texts, key=MAIN_FILES)),
-        audit(required(texts, key=IMPORTS), required(texts, key=IMPORT_FILES))
+        audit(texts.get(MAIN, ""), texts.get(MAIN_FILES, "")),
+        audit(texts.get(IMPORTS, ""), texts.get(IMPORT_FILES, ""))
         if imports
         else None,
         texts.get("rules.json"),
@@ -61,10 +61,7 @@ def linted(
 
 def mutated(texts: Mapping[str, str], cwd: str = "") -> Outcome:
     ran = mutation_run(
-        required(texts, key=MAIN),
-        required(texts, key=MAIN_FILES),
-        cwd,
-        FrozenList((PATH,)),
+        texts.get(MAIN, ""), texts.get(MAIN_FILES, ""), cwd, FrozenList((PATH,))
     )
     return ok(typescript_mutation.mutation(ran, exceptions=excepted(texts)))
 
@@ -161,10 +158,10 @@ def test_knip_uses_findings_from_both_modes_for_a_broad_exception() -> None:
             default=dict,
         ),
     })
-    reports = (required(texts, key=MAIN), required(texts, key=IMPORTS))
+    reports = (texts.get(MAIN, ""), texts.get(IMPORTS, ""))
     assert stale_unused(reports, excepted(texts)).status == 0
     stale = stale_unused(
-        (required(texts, key=MAIN), required(texts, key=MAIN)), excepted(texts)
+        (texts.get(MAIN, ""), texts.get(MAIN, "")), excepted(texts)
     )
     assert stale.status == 1
     assert stale.lines == (

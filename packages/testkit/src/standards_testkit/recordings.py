@@ -13,14 +13,13 @@ from checks.plan.parts import Part
 from checks.plan.results import RunResult
 from checks.plan.selection import Selection
 from checks.runtime.decoder import decode_json
-from checks.runtime.pins import read_pins
 from checks.runtime.process import SUBPROCESSES
 from checks.runtime.shell import Shell
 from standards_runtime import records
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.catalogued import NO_RECORDS, Recorded
-from standards_testkit.helpers import STANDARDS, present
+from standards_testkit.helpers import PINS, STANDARDS, present
 from standards_testkit.recorded import (
     LOGS,
     PROJECT,
@@ -161,7 +160,7 @@ def gated(language: str) -> Gate:
             part,
             selection=Selection(),
             shell=shell,
-            pins=present(read_pins(STANDARDS)),
+            pins=PINS,
         )
         return run_logs(printed.getvalue())
 
@@ -205,7 +204,7 @@ def made(recorder: Recorder, *, case: Case, project: Path, gate: Gate) -> str:
         (name, portable(text, places=places))
         for name, text in logged(recorder, logs=logs).items()
     )
-    versions = present(read_pins(STANDARDS)).versions
+    versions = PINS
     statuses = statuses_of(watch.seen, texts=written(recorder, logs=logs))
     return encoded(
         recording_of(

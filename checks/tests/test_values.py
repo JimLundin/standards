@@ -19,7 +19,6 @@ from checks.base.values import (
     posix,
     reach,
     relative,
-    required,
     summarized,
     text,
 )
@@ -108,14 +107,6 @@ def test_a_path_is_made_relative_to_its_directory(
     path: str, found: str
 ) -> None:
     assert relative(path, cwd="/work/") == found
-
-
-def test_a_required_key_gives_its_value_even_when_the_value_is_none() -> None:
-    assert required(FrozenOrderedDict({"a": None}), key="a") is None
-    assert required(FrozenOrderedDict({"a": 1}), key="a") == 1
-    with pytest.raises(KeyError) as missing:
-        _ = required(FrozenOrderedDict({"a": 1}), key="b")
-    assert missing.value.args == ("b",)
 
 
 def test_reach_follows_edges_and_stops_at_names_without_any() -> None:

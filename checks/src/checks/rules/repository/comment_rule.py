@@ -10,7 +10,6 @@ from standards_runtime.collections import (
 )
 
 from checks.base.exceptions import COMMENT, Issue
-from checks.base.values import required
 lazy from checks.base.comments import Comment, Source
 
 RESHAPE: Final = (
@@ -57,7 +56,7 @@ def licence(text: str, *, found: Sequence[Comment]) -> FrozenList[Comment]:
     header = FrozenList(
         takewhile(
             lambda comment: is_whole_line(
-                comment, line=required(numbered, key=comment.line)
+                comment, line=numbered.get(comment.line, "")
             ),
             first,
         )
@@ -84,11 +83,7 @@ def file_issues(
         *kept,
     ))
     yield from (
-        Issue(
-            path=f"{file}:{comment.line}",
-            message=required(failures, key=comment),
-            rule=COMMENT,
-        )
-        for comment in source.comments
+        Issue(path=f"{file}:{comment.line}", message=message, rule=COMMENT)
+        for comment, message in failures.items()
         if comment not in allowed
     )

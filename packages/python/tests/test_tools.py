@@ -8,7 +8,7 @@ from checks.plan.selection import Selection
 from checks.runtime.pins import read_pins
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit import gates
-from standards_testkit.helpers import STANDARDS, present
+from standards_testkit.helpers import PINS, STANDARDS, present
 from standards_testkit.worktrees import write
 lazy import pytest
 
@@ -16,7 +16,7 @@ from standards_python.gates import python
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
-    versions = present(read_pins(STANDARDS)).versions
+    versions = PINS
     declared = python.tools("home", project="home")
     assert all(tool.pin in versions for tool in declared)
     assert all(tool.version and tool.install for tool in declared)

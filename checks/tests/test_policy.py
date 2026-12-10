@@ -17,7 +17,7 @@ from checks.base.exceptions import (
 )
 from checks.base.git_index import Snapshot as Taken
 from checks.base.schema import Wanted
-from checks.base.values import Finding, Outcome, required
+from checks.base.values import Finding, Outcome
 from checks.gates.shared import Standard, standard_run, standard_wanted
 from checks.rules.repository.comment_rule import file_issues, reshaped
 from checks.rules.repository.drift import Configuration, Snapshot, drift
@@ -81,17 +81,15 @@ def suppressed(
 def findings(
     _snapshot: Snapshot, parsed: Mapping[str, Source]
 ) -> Iterator[Issue]:
-    kept = suppressed(parsed)
     for file, source in parsed.items():
-        failures = FrozenOrderedDict(
-            (comment, reshaped(comment, documentation="doc"))
-            for comment in source.comments
-        )
         yield from file_issues(
             file,
             source=source,
-            kept=required(kept, key=file),
-            failures=failures,
+            kept=FrozenList(filter(is_suppression, source.comments)),
+            failures=FrozenOrderedDict(
+                (comment, reshaped(comment, documentation="doc"))
+                for comment in source.comments
+            ),
         )
     yield from record_format_issues(
         FrozenOrderedDict(

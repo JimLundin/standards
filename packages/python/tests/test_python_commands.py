@@ -1,10 +1,9 @@
-from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.git_index import Entry
-from checks.base.schema import EMPTY_MAPPING
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList
+from standards_testkit.helpers import PINS, pinned
 
 from standards_python.rules.python_commands import (
     IMPORTS,
@@ -12,8 +11,6 @@ from standards_python.rules.python_commands import (
     import_linter,
     release_arguments,
 )
-
-PINS: Final = FrozenOrderedDict({"IMPORT_LINTER": "2.5"})
 
 
 def test_conftests_are_the_tracked_files_named_conftest() -> None:
@@ -51,7 +48,7 @@ def test_release_tests_run_every_marker_and_the_full_profile_when_registered(
 
 
 def test_import_linter_runs_in_the_locked_environment() -> None:
-    assert import_linter(EMPTY_MAPPING, locked=True) == (
+    assert import_linter(PINS, locked=True) == (
         "uv",
         "run",
         "--frozen",
@@ -63,12 +60,11 @@ def test_import_linter_runs_in_the_locked_environment() -> None:
 
 
 def test_import_linter_without_a_lock_runs_the_pinned_tool() -> None:
-    assert import_linter(PINS, locked=False) == (
+    pins = pinned(IMPORT_LINTER="2.5")
+    assert import_linter(pins, locked=False) == (
         "uvx",
         "-q",
         "--from",
         "import-linter==2.5",
         "lint-imports",
     )
-    with pytest.raises(KeyError):
-        _ = import_linter(EMPTY_MAPPING, locked=False)

@@ -12,8 +12,6 @@ lazy from checks.base.git_index import Snapshot
 lazy from checks.plan.declaration import Environment
 lazy from checks.plan.results import RunResult, UnitResult
 
-PINS: Final = FrozenOrderedDict({"PYTHON": "3.15.2", "NODE": "26.13.1"})
-
 ABSENT: Final = "no-such-program-of-checks"
 
 

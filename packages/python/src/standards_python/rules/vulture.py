@@ -27,29 +27,23 @@ from checks.base.sides import collected, side_of
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
-from checks.base.values import Outcome, listing, matches, posix, required, text
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
+from checks.base.values import Outcome, listing, matches, posix, text
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
 lazy from checks.base.sides import Side
 
-PYTEST_HOOKS: Final = FrozenOrderedDict({
-    "function": FrozenOrderedSet((
-        "setup_module",
-        "teardown_module",
-        "setup_function",
-        "teardown_function",
-    )),
-    "method": FrozenOrderedSet((
-        "setup_class",
-        "teardown_class",
-        "setup_method",
-        "teardown_method",
-    )),
-})
+FUNCTION_HOOKS: Final = FrozenOrderedSet((
+    "setup_module",
+    "teardown_module",
+    "setup_function",
+    "teardown_function",
+))
+METHOD_HOOKS: Final = FrozenOrderedSet((
+    "setup_class",
+    "teardown_class",
+    "setup_method",
+    "teardown_method",
+))
 
 
 @final
@@ -144,17 +138,13 @@ def run_by_pytest(finding: Finding) -> bool:
             named = in_classes and name.startswith("Test")
         case "function":
             named = not owners and (
-                name.startswith("test_")
-                or name in required(PYTEST_HOOKS, key="function")
+                name.startswith("test_") or name in FUNCTION_HOOKS
             )
         case "method":
             named = (
                 bool(owners)
                 and in_classes
-                and (
-                    name.startswith("test_")
-                    or name in required(PYTEST_HOOKS, key="method")
-                )
+                and (name.startswith("test_") or name in METHOD_HOOKS)
             )
         case _:
             named = False

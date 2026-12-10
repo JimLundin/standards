@@ -15,11 +15,13 @@ from checks.plan.results import UnitResult
 from checks.plan.suites import SuiteDocument, Suites
 from checks.runtime import decoder
 from checks.runtime.decoder import optional
+from checks.runtime.pins import read_pins
 from checks.runtime.process import SUBPROCESSES, logged
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.pins import Pins
 lazy from checks.base.values import Outcome
 
 NO_ENVIRONMENT: Final = FrozenOrderedDict[str, str]()
@@ -96,17 +98,12 @@ def load(text: str | None) -> Exceptions:
 
 
 def load_suites(
-    text: str | None,
-    *,
-    language: str,
-    packages: Sequence[str] | None,
-    pinned: Sequence[str] = (),
+    text: str | None, *, language: str, packages: Sequence[str] | None
 ) -> Suites:
     return suites.load(
         optional(decoder.decode_toml, text=text, schema=SuiteDocument),
         language=language,
         packages=packages,
-        pinned=pinned,
     )
 
 
@@ -122,6 +119,18 @@ def ok[T](result: Result[T, Malformed]) -> T:
 
 def present[T](found: T | Malformed) -> T:
     return ok(valid(found))
+
+
+PINS: Final = present(read_pins(STANDARDS))
+
+
+def pinned(**changed: str) -> Pins:
+    return present(
+        decoder.decode_data(
+            dumps(FrozenOrderedDict({**PINS, **changed}), default=dict),
+            schema=Pins,
+        )
+    )
 
 
 def decode_json[T](text: str, *, schema: type[T]) -> T:

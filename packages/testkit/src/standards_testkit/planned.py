@@ -3,7 +3,6 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.plan import declaration
 from checks.plan.keys import Facts, keys
-from checks.plan.units import pins_of
 from checks.runtime.keying import config_split
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.sides import Language
@@ -34,12 +33,8 @@ def facts(
 def labelled(
     files: Mapping[str, str], *, declared: Sequence[Unit], given: Given
 ) -> FrozenOrderedDict[str, str]:
-    pins = pins_of(given.pins)
     loaded = load_suites(
-        given.suites,
-        language=given.language,
-        packages=FrozenList(),
-        pinned=FrozenList(pins),
+        given.suites, language=given.language, packages=FrozenList()
     )
     facts = Facts(
         language=given.language,
@@ -52,7 +47,7 @@ def labelled(
     context = declaration.Context(
         project=ROOT,
         standards="/standards",
-        pins=pins,
+        pins=given.pins,
         snapshot=snapshot(files),
         logs="/logs",
     )

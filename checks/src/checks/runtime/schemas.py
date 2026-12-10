@@ -1,4 +1,4 @@
-from typing import Final, Protocol
+from typing import Final, Protocol, assert_never
 lazy from collections.abc import Sequence
 
 from standards_runtime.collections import FrozenOrderedDict
@@ -10,8 +10,7 @@ from checks.base.exceptions import (
     ExceptionDocument,
     RuleDefinition,
 )
-from checks.base.schema import JSON_TABLE, JSONC_TABLE, JsonValue
-from checks.base.values import required
+from checks.base.schema import JSON_TABLE, JSONC_TABLE, JsonValue, Malformed
 from checks.rules.repository.run_steps import STEP_FILE, StepFile
 from checks.rules.repository.workflows import ACTIONLINT_ERROR, ActionlintError
 from checks.runtime.decoder import (
@@ -22,7 +21,7 @@ from checks.runtime.decoder import (
     decode_toml,
     decode_yaml,
 )
-lazy from checks.base.schema import Records, Schema, Wanted
+lazy from checks.base.schema import Form, Records, Schema, Wanted
 
 type Kinds = FrozenOrderedDict[str, type[object]]
 
@@ -46,18 +45,32 @@ KINDS: Final[Kinds] = FrozenOrderedDict((
     declared(RULE_DEFINITION, kind=RuleDefinition),
     declared(STEP_FILE, kind=StepFile),
 ))
-FORMS: Final[FrozenOrderedDict[str, Decode]] = FrozenOrderedDict({
-    "json": decode_json,
-    "jsonc": decode_jsonc,
-    "toml": decode_toml,
-    "yaml": decode_yaml,
-    "data": decode_data,
-})
+
+
+def decoder(form: Form) -> Decode:
+    match form:
+        case "json":
+            return decode_json
+        case "jsonc":
+            return decode_jsonc
+        case "toml":
+            return decode_toml
+        case "yaml":
+            return decode_yaml
+        case "data":
+            return decode_data
+        case _:
+            assert_never(form)
 
 
 def decode(kinds: Kinds, *, wanted: Wanted) -> object:
-    form = required(FORMS, key=wanted.schema.form)
-    return form(wanted.text, schema=required(kinds, key=wanted.schema.name))
+    match kinds.get(wanted.schema.name):
+        case None:
+            return Malformed(
+                message=f"no schema is declared for {wanted.schema.name}"
+            )
+        case kind:
+            return decoder(wanted.schema.form)(wanted.text, schema=kind)
 
 
 def decoded(

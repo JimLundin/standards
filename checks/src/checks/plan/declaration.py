@@ -8,6 +8,7 @@ from standards_runtime.records import record
 
 from checks.plan.verdicts import NOT_STARTED
 lazy from checks.base.git_index import Snapshot
+lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.sides import Side
 lazy from checks.base.values import Verdict
 
@@ -79,7 +80,7 @@ NO_TOOLS: Final = Tools(
 class Context:
     project: str
     standards: str
-    pins: FrozenOrderedDict[str, str]
+    pins: Pins
     snapshot: Snapshot | None
     logs: str
     jobs: int = 1
@@ -128,7 +129,7 @@ class Unit:
     check: str
     scope: Scope
     run: Command | Step | Verdict
-    tools: FrozenList[str] = field(default_factory=FrozenList)
+    tools: FrozenList[PinName] = field(default_factory=FrozenList)
     version: Fingerprint | None = None
     side: Side | None = None
     paths: FrozenList[str] = field(default_factory=FrozenList)
