@@ -1,7 +1,8 @@
 from typing import Final
 lazy from pathlib import Path
 
-from standards_testkit.helpers import entry, unnamed
+from standards_testkit.gates import unnamed
+from standards_testkit.helpers import entry
 
 LIBRARY: Final = """\
 #[derive(Debug, Display)]
