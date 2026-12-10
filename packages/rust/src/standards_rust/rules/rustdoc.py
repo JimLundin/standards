@@ -164,35 +164,40 @@ BOUND_PAYLOAD: Final[Schema[BoundPayload]] = Schema(
 
 
 def unchecked(node: JsonValue) -> Iterator[Wanted]:
-    if isinstance(node, list):
+    if isinstance(node, list | tuple):
         for value in node:
             yield from unchecked(value)
-    if not isinstance(node, dict):
+    if not isinstance(node, Mapping):
         return
     match node:
         case {"dyn_trait": payload}:
-            yield Wanted(schema=OBJECT_PAYLOAD, text=dumps(payload))
+            yield Wanted(
+                schema=OBJECT_PAYLOAD, text=dumps(payload, default=dict)
+            )
         case {"function_pointer": _}:
             pass
         case fields:
             if "trait_bound" in fields:
                 yield Wanted(
-                    schema=BOUND_PAYLOAD, text=dumps(fields.get("trait_bound"))
+                    schema=BOUND_PAYLOAD,
+                    text=dumps(fields.get("trait_bound"), default=dict),
                 )
             for value in fields.values():
                 yield from unchecked(value)
 
 
 def effects(node: JsonValue, *, records: Records) -> Iterator[Effect]:
-    if isinstance(node, list):
+    if isinstance(node, list | tuple):
         for value in node:
             yield from effects(value, records=records)
-    if not isinstance(node, dict):
+    if not isinstance(node, Mapping):
         return
     match node:
         case {"dyn_trait": payload}:
             traits = accepted(
-                records, schema=OBJECT_PAYLOAD, source=dumps(payload)
+                records,
+                schema=OBJECT_PAYLOAD,
+                source=dumps(payload, default=dict),
             ).get("traits")
             yield TraitObject(
                 traits=FrozenList(
@@ -206,7 +211,7 @@ def effects(node: JsonValue, *, records: Records) -> Iterator[Effect]:
                 bound = accepted(
                     records,
                     schema=BOUND_PAYLOAD,
-                    source=dumps(fields.get("trait_bound")),
+                    source=dumps(fields.get("trait_bound"), default=dict),
                 )
                 yield TraitBound(trait=reference(bound.get("trait")))
             for value in fields.values():

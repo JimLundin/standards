@@ -6,6 +6,7 @@ lazy from pathlib import Path
 import pygit2
 import pytest
 from checks.base.git_index import project
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Verdict
 from checks.plan.declaration import Command, Context, Finished, Invocation, Unit
 from checks.plan.selection import Selection
@@ -89,7 +90,7 @@ def test_a_fake_gate_declares_its_units_and_digests_its_folders(
     assert [found.check for found in gate.units(context)] == ["lint", "made-2"]
     assert context.snapshot is not None
     files = project(context.snapshot)
-    assert gate.packages(context) == {
+    assert gate.packages(context) == FrozenOrderedDict({
         name: digest(
             FrozenList(
                 f"{entry.blob} {entry.path}"
@@ -98,11 +99,14 @@ def test_a_fake_gate_declares_its_units_and_digests_its_folders(
             )
         )
         for name in ("a", "b")
-    }
+    })
     bare = Context(
         project="/p", standards="/h", pins=PINS, snapshot=None, logs="/l"
     )
-    assert gate.packages(bare) == {"a": digest(()), "b": digest(())}
+    assert gate.packages(bare) == FrozenOrderedDict({
+        "a": digest(()),
+        "b": digest(()),
+    })
 
 
 def test_a_package_of_a_fake_gate_runs_its_language_on_it() -> None:
@@ -131,21 +135,24 @@ def test_a_run_starts_on_the_checkout(work: Path) -> None:
         str(work / "home"),
     )
     assert (begun.pins, begun.logs) == (PINS, str(work / "logs"))
-    assert begun.environment == {
+    assert begun.environment == FrozenOrderedDict({
         "PATH": "/usr/bin",
         "XDG_CACHE_HOME": str(work / "cache"),
-    }
+    })
     chosen = Selection(mode="verify")
     assert (
         started(
-            work, gate=gate, selection=chosen, environment={"LANG": "sv"}
+            work,
+            gate=gate,
+            selection=chosen,
+            environment=FrozenOrderedDict({"LANG": "sv"}),
         ).selection
         == chosen
     )
     assert (
-        started(work, gate=gate, environment={"LANG": "sv"}).environment.get(
-            "LANG"
-        )
+        started(
+            work, gate=gate, environment=FrozenOrderedDict({"LANG": "sv"})
+        ).environment.get("LANG")
         == "sv"
     )
 
@@ -178,8 +185,8 @@ def test_the_fake_tools_print_the_command_and_its_first_path(
 
 
 def test_an_absent_program_is_the_only_one_not_installed() -> None:
-    assert not installed(ABSENT, environment={})
-    assert installed("pass", environment={})
+    assert not installed(ABSENT, environment=EMPTY_MAPPING)
+    assert installed("pass", environment=EMPTY_MAPPING)
 
 
 def test_a_host_tells_on_a_ticking_clock(work: Path) -> None:
@@ -210,7 +217,7 @@ def test_a_gated_run_tells_each_unit_and_records_the_passes(work: Path) -> None:
     assert found.of("other") == ()
     assert (found.status, found.run.status) == (1, "failed")
     assert not found.stderr
-    assert recorded(work) == {lint.key: "python lint ."}
+    assert recorded(work) == FrozenOrderedDict({lint.key: "python lint ."})
     assert calls(work) == ("pass", "fail")
     assert not (work / "stdout").exists()
 
@@ -224,12 +231,12 @@ def test_a_gated_run_takes_a_gate_a_selection_and_the_environment(
         gate=gate,
         selection=Selection(),
         ceiling=3600,
-        environment={"EXTRA": "given"},
+        environment=FrozenOrderedDict({"EXTRA": "given"}),
     )
     assert found.statuses() == (("lint", ".", "passed"),)
     assert read(work / "logs/lint.log") == "pass\n/usr/bin\ngiven\n"
     (lint,) = found.units
-    assert recorded(work) == {lint.key: "rust lint ."}
+    assert recorded(work) == FrozenOrderedDict({lint.key: "rust lint ."})
     again = gated(work, gate=gate, selection=Selection(mode="verify"))
     assert again.statuses() == (("lint", ".", "recorded"),)
 

@@ -2,6 +2,7 @@ from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.base.imports import Module, source
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import required
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
@@ -32,9 +33,13 @@ def modules(files: Mapping[str, str]) -> FrozenList[Module]:
 
 def reach_of(tests: Mapping[str, str]) -> Mapping[str, FrozenList[str]]:
     found = reached(
-        modules({**FILES, **tests}), sources=SOURCES, tests=FrozenList(tests)
+        modules(FrozenOrderedDict({**FILES, **tests})),
+        sources=SOURCES,
+        tests=FrozenList(tests),
     )
-    return {path: closure for path, closure in found.items() if path in tests}
+    return FrozenOrderedDict({
+        path: closure for path, closure in found.items() if path in tests
+    })
 
 
 def test_a_module_reaches_what_it_imports() -> None:
@@ -50,37 +55,43 @@ def test_a_module_reaches_what_it_imports() -> None:
 
 def test_a_test_reaches_what_its_imports_reach() -> None:
     test = "from app import core\nNAME = 'core'\n"
-    assert reach_of({"tests/test_core.py": test}) == {
+    assert reach_of(
+        FrozenOrderedDict({"tests/test_core.py": test})
+    ) == FrozenOrderedDict({
         "tests/test_core.py": (
             "src/app/__init__.py",
             "src/app/core.py",
             "src/app/deep/__init__.py",
             "src/app/deep/leaf.py",
         )
-    }
+    })
 
 
 def test_an_import_statement_reaches_its_enclosing_packages() -> None:
-    assert reach_of({"tests/test_leaf.py": "import app.deep.leaf\n"}) == {
+    assert reach_of(
+        FrozenOrderedDict({"tests/test_leaf.py": "import app.deep.leaf\n"})
+    ) == FrozenOrderedDict({
         "tests/test_leaf.py": (
             "src/app/__init__.py",
             "src/app/deep/__init__.py",
             "src/app/deep/leaf.py",
         )
-    }
+    })
 
 
 def test_a_test_that_imports_nothing_of_ours_reaches_nothing() -> None:
-    assert reach_of({"tests/test_other.py": "import json\n"}) == {
-        "tests/test_other.py": ()
-    }
+    assert reach_of(
+        FrozenOrderedDict({"tests/test_other.py": "import json\n"})
+    ) == FrozenOrderedDict({"tests/test_other.py": ()})
 
 
 def test_a_helper_test_module_passes_its_reach_on() -> None:
-    found = reach_of({
-        "tests/helpers.py": "from app.deep.leaf import X\n",
-        "tests/test_helped.py": "from tests.helpers import X\n",
-    })
+    found = reach_of(
+        FrozenOrderedDict({
+            "tests/helpers.py": "from app.deep.leaf import X\n",
+            "tests/test_helped.py": "from tests.helpers import X\n",
+        })
+    )
     assert required(found, key="tests/test_helped.py") == required(
         found, key="tests/helpers.py"
     )
@@ -88,10 +99,12 @@ def test_a_helper_test_module_passes_its_reach_on() -> None:
 
 
 def test_a_conftest_reaches_through_every_test_and_is_not_mapped() -> None:
-    found = reach_of({
-        "tests/conftest.py": "import app.shell\n",
-        "tests/test_other.py": "import json\n",
-    })
+    found = reach_of(
+        FrozenOrderedDict({
+            "tests/conftest.py": "import app.shell\n",
+            "tests/test_other.py": "import json\n",
+        })
+    )
     assert FrozenList(found) == ("tests/test_other.py",)
     assert "src/app/shell.py" in required(found, key="tests/test_other.py")
 
@@ -106,23 +119,33 @@ def test_dynamic_imports_and_launches_reach_every_module() -> None:
         "__import__('app')\n",
         "ARGS = ['python', '-m', 'app']\n",
     ):
-        assert reach_of({"tests/test_dynamic.py": text}) == {}, text
+        assert (
+            reach_of(FrozenOrderedDict({"tests/test_dynamic.py": text}))
+            == EMPTY_MAPPING
+        ), text
 
 
 def test_a_dynamic_helper_makes_its_importers_reach_every_module() -> None:
-    found = reach_of({
-        "tests/launch.py": "import subprocess\n",
-        "tests/test_cli.py": "from tests import launch\n",
-        "tests/test_core.py": "from app import core\n",
-    })
+    found = reach_of(
+        FrozenOrderedDict({
+            "tests/launch.py": "import subprocess\n",
+            "tests/test_cli.py": "from tests import launch\n",
+            "tests/test_core.py": "from app import core\n",
+        })
+    )
     assert FrozenList(found) == ("tests/test_core.py",)
 
 
 def test_a_dynamic_source_does_not_widen_a_test() -> None:
-    files = {**FILES, "src/app/shell.py": "import subprocess\n"}
-    tests = {"tests/test_shell.py": "import app.shell\n"}
+    files = FrozenOrderedDict({
+        **FILES,
+        "src/app/shell.py": "import subprocess\n",
+    })
+    tests = FrozenOrderedDict({"tests/test_shell.py": "import app.shell\n"})
     found = reached(
-        modules({**files, **tests}), sources=SOURCES, tests=FrozenList(tests)
+        modules(FrozenOrderedDict({**files, **tests})),
+        sources=SOURCES,
+        tests=FrozenList(tests),
     )
     assert required(found, key="tests/test_shell.py") == (
         "src/app/__init__.py",
@@ -131,7 +154,10 @@ def test_a_dynamic_source_does_not_widen_a_test() -> None:
 
 
 def test_a_test_that_does_not_parse_reaches_every_module() -> None:
-    assert reach_of({"tests/test_broken.py": "def (\n"}) == {}
+    assert (
+        reach_of(FrozenOrderedDict({"tests/test_broken.py": "def (\n"}))
+        == EMPTY_MAPPING
+    )
 
 
 def test_a_test_without_a_module_reaches_every_module() -> None:
@@ -147,9 +173,9 @@ def test_the_first_module_of_a_name_wins() -> None:
         origin=source("src/app/core.py"),
         text="",
     )
-    tests = {"tests/test_core.py": "import app.core\n"}
+    tests = FrozenOrderedDict({"tests/test_core.py": "import app.core\n"})
     found = reached(
-        FrozenList((*modules({**FILES, **tests}), shadow)),
+        FrozenList((*modules(FrozenOrderedDict({**FILES, **tests})), shadow)),
         sources=SOURCES,
         tests=FrozenList(tests),
     )
@@ -162,9 +188,9 @@ def test_a_module_of_another_package_carries_the_reach_through() -> None:
         origin=source("src/kit/__init__.py"),
         text="from app import shell\n",
     )
-    tests = {"tests/test_kit.py": "import kit\n"}
+    tests = FrozenOrderedDict({"tests/test_kit.py": "import kit\n"})
     found = reached(
-        FrozenList((*modules({**FILES, **tests}), other)),
+        FrozenList((*modules(FrozenOrderedDict({**FILES, **tests})), other)),
         sources=SOURCES,
         tests=FrozenList(tests),
     )

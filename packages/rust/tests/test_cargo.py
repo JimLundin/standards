@@ -5,7 +5,11 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.schema import InvalidInputError
 from checks.base.values import reach
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 
 from standards_rust.rules.cargo import (
     Artifact,
@@ -31,30 +35,36 @@ def member(
     name: str, *dependencies: str, path: str = ""
 ) -> Mapping[str, object]:
     folder = path or f"crates\\{name}"
-    return {
+    return FrozenOrderedDict({
         "name": name,
         "manifest_path": f"{ROOT}\\{folder}\\Cargo.toml",
-        "dependencies": [
-            {"name": "serde", "path": None},
+        "dependencies": FrozenList((
+            FrozenOrderedDict({"name": "serde", "path": None}),
             *(
-                {"name": dependency, "path": f"{ROOT}\\crates\\{dependency}"}
+                FrozenOrderedDict({
+                    "name": dependency,
+                    "path": f"{ROOT}\\crates\\{dependency}",
+                })
                 for dependency in dependencies
             ),
-        ],
-    }
+        )),
+    })
 
 
-METADATA: Final = dumps({
-    "workspace_root": ROOT,
-    "packages": [
-        member("proto"),
-        member("client", "proto"),
-        member("home", "proto"),
-        member("daemon", "home", "client"),
-        member("conductord", "daemon"),
-        member("app", "client"),
-    ],
-})
+METADATA: Final = dumps(
+    FrozenOrderedDict({
+        "workspace_root": ROOT,
+        "packages": FrozenList((
+            member("proto"),
+            member("client", "proto"),
+            member("home", "proto"),
+            member("daemon", "home", "client"),
+            member("conductord", "daemon"),
+            member("app", "client"),
+        )),
+    }),
+    default=dict,
+)
 
 
 def members() -> FrozenList[Package]:
@@ -75,14 +85,20 @@ def test_workspace_reads_members_and_their_path_dependencies() -> None:
 
 
 def test_a_root_package_and_an_outside_member() -> None:
-    metadata = {
+    metadata = FrozenOrderedDict({
         "workspace_root": "/work",
-        "packages": [
-            {"name": "root", "manifest_path": "/work/Cargo.toml"},
-            {"name": "far", "manifest_path": "/elsewhere/far/Cargo.toml"},
-        ],
-    }
-    packages = workspace(read_metadata(dumps(metadata)))
+        "packages": FrozenList((
+            FrozenOrderedDict({
+                "name": "root",
+                "manifest_path": "/work/Cargo.toml",
+            }),
+            FrozenOrderedDict({
+                "name": "far",
+                "manifest_path": "/elsewhere/far/Cargo.toml",
+            }),
+        )),
+    })
+    packages = workspace(read_metadata(dumps(metadata, default=dict)))
     assert packages == (
         Package(name="root", path=""),
         Package(name="far", path="/elsewhere/far"),
@@ -126,7 +142,7 @@ def test_owned_files_are_every_file_in_a_package_s_folder() -> None:
 
 
 def test_reach_follows_edges_and_keeps_names_without_any() -> None:
-    edges = {"a": ("b",), "b": ("c", "a")}
+    edges = FrozenOrderedDict({"a": ("b",), "b": ("c", "a")})
     assert reach(FrozenOrderedSet(("a",)), edges=edges) == FrozenOrderedSet((
         "a",
         "b",
@@ -194,7 +210,7 @@ def test_a_library_target_without_a_source_path_is_rejected() -> None:
 
 @pytest.mark.parametrize(
     ("publish", "publishable"),
-    [(None, True), ((), False), (("crates-io",), True)],
+    FrozenList(((None, True), ((), False), (("crates-io",), True))),
 )
 def test_a_package_is_publishable_unless_its_registries_are_empty(
     publish: Sequence[str] | None, *, publishable: bool

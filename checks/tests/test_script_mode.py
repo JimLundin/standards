@@ -28,12 +28,14 @@ def shells(shebangs: Mapping[str, str]) -> FrozenList[str]:
 
 
 def test_a_shell_script_is_named_by_the_first_word_its_shebang_runs() -> None:
-    found = shells({
-        "spaced": "#! /bin/sh",
-        "env": "#!/usr/bin/env -S bash -eu",
-        "python": "#!/usr/bin/env python3 sh",
-        "bare": "#!",
-    })
+    found = shells(
+        FrozenOrderedDict({
+            "spaced": "#! /bin/sh",
+            "env": "#!/usr/bin/env -S bash -eu",
+            "python": "#!/usr/bin/env python3 sh",
+            "bare": "#!",
+        })
+    )
     assert found == ("spaced", "env")
 
 

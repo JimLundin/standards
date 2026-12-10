@@ -3,7 +3,7 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.values import Outcome
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
 
 from standards_rust.rules.rust_layers import UNLISTED, Layers
@@ -20,19 +20,26 @@ CORELESS: Final = (
 def package(
     name: str, kinds: Sequence[str], layer: object = None
 ) -> Mapping[str, object]:
-    return {
+    return FrozenOrderedDict({
         "name": name,
         "id": f"path+file:///C:/work/{name}#0.1.0",
         "manifest_path": f"C:\\work\\{name}\\Cargo.toml",
-        "targets": [{"kind": FrozenList(kinds)}],
-        "metadata": {"standards": {"layer": layer}}
+        "targets": FrozenList((
+            FrozenOrderedDict({"kind": FrozenList(kinds)}),
+        )),
+        "metadata": FrozenOrderedDict({
+            "standards": FrozenOrderedDict({"layer": layer})
+        })
         if layer is not None
         else None,
-    }
+    })
 
 
 def metadata(*packages: Mapping[str, object]) -> str:
-    return dumps({"workspace_root": "C:\\work", "packages": packages})
+    return dumps(
+        FrozenOrderedDict({"workspace_root": "C:\\work", "packages": packages}),
+        default=dict,
+    )
 
 
 def core_libraries(*packages: Mapping[str, object]) -> Outcome:

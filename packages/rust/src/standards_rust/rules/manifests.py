@@ -1,8 +1,8 @@
 from pathlib import PurePosixPath
 from typing import Final, final
-lazy from collections.abc import Iterator, Sequence
+lazy from collections.abc import Iterator, Mapping, Sequence
 
-from checks.base.schema import InvalidInputError
+from checks.base.schema import EMPTY_MAPPING, InvalidInputError
 from checks.base.values import absolute, normalized, required
 from standards_runtime.collections import (
     FrozenList,
@@ -208,11 +208,11 @@ def targets(name: str, *, member: Member) -> Iterator[TargetPayload]:
 
 
 def tables(manifest: CargoManifest) -> Iterator[CargoDependencies]:
-    platforms = manifest.get("target", {}).values()
+    platforms = manifest.get("target", EMPTY_MAPPING).values()
     for table in (manifest, *platforms):
-        yield table.get("dependencies", {})
-        yield table.get("dev-dependencies", {})
-        yield table.get("build-dependencies", {})
+        yield table.get("dependencies", EMPTY_MAPPING)
+        yield table.get("dev-dependencies", EMPTY_MAPPING)
+        yield table.get("build-dependencies", EMPTY_MAPPING)
 
 
 def path_of(spec: str | DependencySpec) -> str:
@@ -259,7 +259,7 @@ def published(
     value = package.get("publish", True)
     chosen = (
         shared_package(workspace).get("publish", True)
-        if isinstance(value, dict)
+        if isinstance(value, Mapping)
         else value
     )
     if chosen is True:
@@ -291,7 +291,9 @@ def package_payload(
         targets=FrozenList(targets(name, member=member)),
         dependencies=FrozenList(
             dependencies(
-                root, member=member, shared=workspace.get("dependencies", {})
+                root,
+                member=member,
+                shared=workspace.get("dependencies", EMPTY_MAPPING),
             )
         ),
         metadata=standards_of(package),

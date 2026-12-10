@@ -3,6 +3,7 @@ lazy from collections.abc import Mapping
 
 import pytest
 from checks.base.git_index import Entry, File, Snapshot
+from checks.base.schema import EMPTY_MAPPING
 from checks.plan import units
 from checks.plan.declaration import Context, Unit
 from checks.plan.keys import Facts, Keys
@@ -26,7 +27,7 @@ BLOB: Final = "a1" + "0" * 38
 
 def test_a_snapshot_tracks_each_file_under_its_prefix() -> None:
     tracked = FrozenList((Entry(path="app.py", mode="100644", blob=BLOB),))
-    assert snapshot({"app.py": "a1"}) == Snapshot(
+    assert snapshot(FrozenOrderedDict({"app.py": "a1"})) == Snapshot(
         root="/work",
         prefix="",
         tree="tree",
@@ -34,7 +35,9 @@ def test_a_snapshot_tracks_each_file_under_its_prefix() -> None:
         worktree=tracked,
         ignored=FrozenList(),
     )
-    nested = snapshot({"app.py": "a1"}, prefix="sub/", outside_blob="e")
+    nested = snapshot(
+        FrozenOrderedDict({"app.py": "a1"}), prefix="sub/", outside_blob="e"
+    )
     inside = FrozenList((Entry(path="sub/app.py", mode="100644", blob=BLOB),))
     outside = Entry(path="outside.txt", mode="100644", blob="e" * 40)
     assert nested == Snapshot(
@@ -45,27 +48,33 @@ def test_a_snapshot_tracks_each_file_under_its_prefix() -> None:
         worktree=FrozenList((*inside, outside)),
         ignored=FrozenList(),
     )
-    assert snapshot({}, prefix="sub/").worktree == (
+    assert snapshot(EMPTY_MAPPING, prefix="sub/").worktree == (
         Entry(path="outside.txt", mode="100644", blob="f" * 40),
     )
 
 
 def test_a_context_reads_its_snapshot_at_the_pinned_versions() -> None:
     assert context(
-        {"app.py": "a1"}, prefix="sub/", outside_blob="e"
+        FrozenOrderedDict({"app.py": "a1"}), prefix="sub/", outside_blob="e"
     ) == Context(
         project="/work",
         standards="/standards",
         pins=VERSIONS,
-        snapshot=snapshot({"app.py": "a1"}, prefix="sub/", outside_blob="e"),
+        snapshot=snapshot(
+            FrozenOrderedDict({"app.py": "a1"}), prefix="sub/", outside_blob="e"
+        ),
         logs="/logs",
     )
-    assert context({}).snapshot == snapshot({})
-    assert context({"app.py": "a1"}, prefix="sub/") == Context(
+    assert context(EMPTY_MAPPING).snapshot == snapshot(EMPTY_MAPPING)
+    assert context(
+        FrozenOrderedDict({"app.py": "a1"}), prefix="sub/"
+    ) == Context(
         project="/work",
         standards="/standards",
         pins=VERSIONS,
-        snapshot=snapshot({"app.py": "a1"}, prefix="sub/", outside_blob="f"),
+        snapshot=snapshot(
+            FrozenOrderedDict({"app.py": "a1"}), prefix="sub/", outside_blob="f"
+        ),
         logs="/logs",
     )
 
@@ -102,13 +111,16 @@ def test_keys_are_labelled_by_check_and_scope() -> None:
     found = Keys(
         keys=FrozenOrderedDict({("lint", "."): "k1", ("test", "a"): "k2"})
     )
-    assert labelled(found) == {"lint .": "k1", "test a": "k2"}
+    assert labelled(found) == FrozenOrderedDict({
+        "lint .": "k1",
+        "test a": "k2",
+    })
     with pytest.raises(AssertionError, match="broken"):
         _ = labelled(Keys(errors=FrozenList(("broken",))))
 
 
 def test_files_are_the_tracked_entries_with_mode_and_blob() -> None:
-    assert files({"app.py": "a1"}) == (
+    assert files(FrozenOrderedDict({"app.py": "a1"})) == (
         File(path="app.py", blob=f"100644 {BLOB}"),
     )
 
@@ -128,7 +140,9 @@ def test_a_derived_key_is_of_the_project_with_its_tool_and_input() -> None:
             inputs="inputs",
         )
 
-    assert derived("python", check="lint", inputs="inputs") == keyed({}, "")
+    assert derived("python", check="lint", inputs="inputs") == keyed(
+        EMPTY_MAPPING, ""
+    )
     assert derived(
         "python", check="lint", inputs="inputs", tool="0.1", generated="g"
-    ) == keyed({"lint": "0.1"}, "g")
+    ) == keyed(FrozenOrderedDict({"lint": "0.1"}), "g")

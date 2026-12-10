@@ -152,22 +152,24 @@ def test_edges_join_each_parsed_module_to_the_modules_it_names() -> None:
         ),
         Module(path="other/app/b.py", origin=source("src/app/b.py"), text=""),
     ))
-    assert FrozenOrderedDict(paths_of(modules)) == {
+    assert FrozenOrderedDict(paths_of(modules)) == FrozenOrderedDict({
         "app.b": "src/app/b.py",
         "app.c": "src/app/c.py",
         "app.a": "src/app/a.py",
-    }
+    })
     found = parsings(modules)
-    assert FrozenOrderedDict(found) == {
+    assert FrozenOrderedDict(found) == FrozenOrderedDict({
         "src/app/a.py": Parsed(
             names=FrozenList(("app", "app.b")), dynamic=False
         ),
         "src/app/b.py": Parsed(names=FrozenList(("os",)), dynamic=False),
         "src/app/c.py": None,
         "other/app/b.py": Parsed(names=FrozenList(), dynamic=False),
-    }
-    assert FrozenOrderedDict(edges_of(modules, found=found)) == {
+    })
+    assert FrozenOrderedDict(
+        edges_of(modules, found=found)
+    ) == FrozenOrderedDict({
         "src/app/a.py": FrozenList(("src/app/b.py",)),
         "src/app/b.py": FrozenList(),
         "other/app/b.py": FrozenList(),
-    }
+    })

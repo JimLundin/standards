@@ -1,7 +1,7 @@
 from re import Match
 from re import compile as regex
 from typing import Final, NotRequired, TypedDict
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
 
 from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.values import Finding, Outcome, normalized
@@ -141,7 +141,7 @@ def oxlint(report: OxlintReport | Malformed, *, status: int) -> Outcome:
 def knip_symbol(
     item: KnipSymbol | Sequence[KnipSymbol],
 ) -> FrozenList[KnipSymbol]:
-    return FrozenList((item,) if isinstance(item, dict) else item)
+    return FrozenList((item,) if isinstance(item, Mapping) else item)
 
 
 def named(symbol: KnipSymbol) -> str:

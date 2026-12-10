@@ -10,6 +10,7 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Finding, required
 from checks.runtime.git import git as run_git
 from checks.runtime.process import run as started
@@ -83,17 +84,19 @@ class Fixtures:
             *checks,
             project=project,
             mode=mode,
-            environment={
+            environment=FrozenOrderedDict({
                 "XDG_CACHE_HOME": str(self.root / "cache"),
                 **self.path(),
-            },
+            }),
         )
 
     def path(self) -> Mapping[str, str]:
         if self.blocked is None:
-            return {}
+            return EMPTY_MAPPING
         inherited = getenv("PATH", defpath)
-        return {"PATH": f"{self.blocked}{pathsep}{inherited}"}
+        return FrozenOrderedDict({
+            "PATH": f"{self.blocked}{pathsep}{inherited}"
+        })
 
     def project(self, tree: str, files: Mapping[str, str]) -> Path:
         work = Path(mkdtemp(prefix=f"{tree}.", dir=self.root))
@@ -207,7 +210,7 @@ def checked(run: Gated) -> Checked:
 
 
 def git(directory: Path, *arguments: str) -> str:
-    done = run_git({}, *arguments, directory=str(directory))
+    done = run_git(EMPTY_MAPPING, *arguments, directory=str(directory))
     assert done.returncode == 0, done.stderr
     return done.stdout
 
@@ -241,7 +244,9 @@ def test_fixture_projects_share_a_baseline_and_isolate_changes(
 ) -> None:
     path = "packages/core/src/extra.ts"
     baseline = fixtures.project(COMPLIANT, NO_FILES)
-    overlaid = fixtures.project(COMPLIANT, {path: "export const extra = 1;\n"})
+    overlaid = fixtures.project(
+        COMPLIANT, FrozenOrderedDict({path: "export const extra = 1;\n"})
+    )
     assert git(overlaid, "rev-parse", "HEAD^") == git(
         baseline, "rev-parse", "HEAD"
     )
@@ -332,13 +337,13 @@ TESTED_CHECKS: Final = FrozenList((*STATIC_CHECKS, "unused-tests", "test"))
 
 def assert_workflows_only_skipped(run: Checked) -> None:
     assert run.status == 0, run.failing()
-    assert run.failing() == {
+    assert run.failing() == FrozenOrderedDict({
         "workflows": Verdict(
             outcome="skip",
             summary="no workflows in .github/workflows",
             findings="",
         )
-    }
+    })
 
 
 def test_the_compliant_tree_passes_the_static_checks_with_workflows_skipped(
@@ -408,12 +413,12 @@ def test_the_compliant_tree_passes_the_full_tests_and_mutation(
 ) -> None:
     project = fixtures.project(
         COMPLIANT,
-        {
+        FrozenOrderedDict({
             "packages/core/src/runs.test.ts": RUNS.replace(
                 "{fast}", "1000"
             ).replace("{slow}", "1000"),
             "packages/core/src/modes.test.ts": MUTATED_RUNS,
-        },
+        }),
     )
     _ = git(project, "rm", "-q", "stryker.config.json")
     _ = git(project, "commit", "-q", "-m", "Mutate with the fallback config")
@@ -482,12 +487,12 @@ def test_a_tree_failing_unused_tests_fails_before_its_tests_run(
 ) -> None:
     run = fixtures.check(
         ("unused-tests", "test"),
-        {
+        FrozenOrderedDict({
             **OWN_VITEST,
             **FULL_RUNS,
             "packages/core/src/failing.test.ts": FAILING_TEST,
             HELPER: 'export const named = "Ada";\n',
-        },
+        }),
     )
     assert run.status == 1
     unused_tests = required(run.units, key="unused-tests")
@@ -503,13 +508,13 @@ def test_an_uncovered_file_and_a_stale_exception_fail_mutation(
     unmutated = "packages/core/src/named.ts"
     project = fixtures.project(
         COMPLIANT,
-        {
+        FrozenOrderedDict({
             uncovered: (
                 "export const empty = (text: string) => text.length === 0;\n"
             ),
             unmutated: "export type Name = string;\n",
             "exceptions.toml": entry(unmutated, rule="mutation"),
-        },
+        }),
     )
     _ = git(project, "rm", "-q", "stryker.config.json")
     _ = git(project, "commit", "-q", "-m", "Mutate with the fallback config")

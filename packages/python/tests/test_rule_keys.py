@@ -107,15 +107,24 @@ def test_purity_and_unused_read_the_python_files_manifest_and_exceptions() -> (
         "rules/new.yml": "b1",
         "docs/pyproject.toml": "b2",
     })
-    before = python_inputs(context({**read, **unread}))
+    before = python_inputs(context(FrozenOrderedDict({**read, **unread})))
     assert before == units.fingerprint(files(read))
-    assert python_inputs(context({**read, "rules/new.yml": "b3"})) == before
+    assert (
+        python_inputs(
+            context(FrozenOrderedDict({**read, "rules/new.yml": "b3"}))
+        )
+        == before
+    )
 
 
 def project(tmp_path: Path) -> Path:
     root = repository(tmp_path)
     write(
-        root, files={"pyproject.toml": "[project]\n", "src/tally/core.py": ""}
+        root,
+        files=FrozenOrderedDict({
+            "pyproject.toml": "[project]\n",
+            "src/tally/core.py": "",
+        }),
     )
     tracked(root)
     return root
@@ -148,7 +157,10 @@ def test_a_rule_added_at_home_keys_only_the_checks_that_read_rules(
 def test_the_ruff_profile_keys_the_checks_that_read_it(tmp_path: Path) -> None:
     given = context_of(project(tmp_path))
     before = home("bool")
-    profile = {**before, f"{PACKAGE}/config/pyproject.toml": "c4"}
+    profile = FrozenOrderedDict({
+        **before,
+        f"{PACKAGE}/config/pyproject.toml": "c4",
+    })
     assert changed_keys(
         config_keys(LANGUAGE, given=given, standards=before),
         after=config_keys(LANGUAGE, given=given, standards=profile),

@@ -1,7 +1,7 @@
 import pytest
 from checks.base.comments import Comment
 from checks.rules.repository.policy import is_source
-lazy from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList
 
 from standards_python.rules.drift import PYTHON
 from standards_python.rules.policy import parse
@@ -12,7 +12,8 @@ def found(file: str, text: str) -> FrozenList[Comment]:
 
 
 @pytest.mark.parametrize(
-    ("file", "expected"), [("a.py", True), ("a.pyw", True), ("a.pyi", False)]
+    ("file", "expected"),
+    FrozenList((("a.py", True), ("a.pyw", True), ("a.pyi", False))),
 )
 def test_is_source(file: str, *, expected: bool) -> None:
     assert is_source(PYTHON, file=file) is expected

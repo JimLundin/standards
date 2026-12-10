@@ -33,7 +33,7 @@ def test_a_stop_carries_its_verdict_and_names_its_reason() -> None:
     assert Verdict(status="failed") == FAILED
 
 
-@pytest.mark.parametrize(("found", "kept"), [(MISSING, None)])
+@pytest.mark.parametrize(("found", "kept"), FrozenList(((MISSING, None),)))
 def test_settled_and_present_stop_on_a_verdict_or_none(
     found: int | Verdict, kept: str | None
 ) -> None:

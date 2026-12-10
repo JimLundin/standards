@@ -1,19 +1,14 @@
 from ast import (
     AST,
     AnnAssign,
-    Assign,
     AsyncFunctionDef,
     Attribute,
     Call,
     ClassDef,
     Compare,
     Constant,
-    Dict,
-    DictComp,
     FunctionDef,
     In,
-    List,
-    ListComp,
     Module,
     Name,
     NotIn,
@@ -53,10 +48,6 @@ from standards_python.rules.python_source import (
 MUTABLE_ANNOTATION: Final = Rule(
     code="IMM002",
     advice="in a parameter or field; fix: use Sequence, Mapping, an Ordered type from standards_runtime.collections, or FrozenList, FrozenOrderedSet or FrozenOrderedDict",
-)
-MUTABLE_GLOBAL: Final = Rule(
-    code="IMM003",
-    advice="mutable module-level value; fix: use a tuple, FrozenList or FrozenOrderedDict",
 )
 HASH_ORDERED_SET: Final = Rule(
     code="IMM004", advice="iterates in hash order, which changes per process"
@@ -108,8 +99,6 @@ MUTABLE_TYPES: Final = FrozenOrderedSet((
     "defaultdict",
     "deque",
 ))
-MUTABLE_VALUES: Final = (List, Dict, ListComp, DictComp)
-MUTABLE_CONSTRUCTORS: Final = FrozenOrderedSet(("list", "dict", "bytearray"))
 
 
 def mutable_type(annotation: expr) -> expr | None:
@@ -121,14 +110,6 @@ def mutable_type(annotation: expr) -> expr | None:
             and name_of(node) in MUTABLE_TYPES
         ),
         None,
-    )
-
-
-def is_mutable_value(value: expr | None) -> bool:
-    return isinstance(value, MUTABLE_VALUES) or (
-        isinstance(value, Call)
-        and isinstance(value.func, Name)
-        and value.func.id in MUTABLE_CONSTRUCTORS
     )
 
 
@@ -293,21 +274,6 @@ def mutable_annotations(tree: Module) -> Iterator[Finding]:
         )
 
 
-def mutable_globals(tree: Module) -> Iterator[Finding]:
-    rule = MUTABLE_GLOBAL
-    yield from (
-        Finding(
-            line=statement.lineno,
-            column=statement.col_offset,
-            code=rule.code,
-            message=rule.advice,
-        )
-        for statement in tree.body
-        if isinstance(statement, Assign | AnnAssign)
-        and is_mutable_value(statement.value)
-    )
-
-
 def is_field_lookup(node: AST, *, receiver: str) -> bool:
     match node:
         case Subscript(value=Attribute(value=Name(id=name))):
@@ -357,7 +323,6 @@ def raw_element_accesses(tree: Module) -> Iterator[Finding]:
 def findings(tree: Module) -> FrozenList[Finding]:
     return FrozenList((
         *mutable_annotations(tree),
-        *mutable_globals(tree),
         *hash_ordered_sets(tree),
         *unordered_annotations(tree),
         *raw_element_accesses(tree),

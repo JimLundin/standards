@@ -2,7 +2,7 @@ from typing import Final
 
 import pytest
 from checks.base.schema import InvalidInputError, JsonValue, Malformed
-from standards_runtime.collections import FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_typescript.rules.typescript_config import (
     OxlintConfig,
@@ -18,7 +18,7 @@ from standards_typescript.rules.typescript_config import (
 
 @pytest.mark.parametrize(
     ("value", "level"),
-    [
+    FrozenList((
         ("off", "off"),
         ("allow", "allow"),
         ("warn", "warn"),
@@ -35,8 +35,8 @@ from standards_typescript.rules.typescript_config import (
         ("on", None),
         ("Error", None),
         (None, None),
-        (["error"], None),
-    ],
+        (FrozenList(("error",)), None),
+    )),
 )
 def test_a_setting_names_an_oxlint_severity_by_word_or_number(
     value: JsonValue, level: Severity | None
@@ -45,11 +45,11 @@ def test_a_setting_names_an_oxlint_severity_by_word_or_number(
 
 
 def test_a_rule_s_severity_leads_its_options() -> None:
-    assert rule_severity(["error", {"max": 1}]) == "error"
+    assert rule_severity(["error", FrozenOrderedDict({"max": 1})]) == "error"
     assert rule_severity([2]) == "deny"
-    assert rule_severity([]) is None
+    assert rule_severity(FrozenList()) is None
     assert rule_severity("warn") == "warn"
-    assert rule_severity({"level": "warn"}) is None
+    assert rule_severity(FrozenOrderedDict({"level": "warn"})) is None
 
 
 def rules(**settings: JsonValue) -> FrozenOrderedDict[str, JsonValue]:
@@ -58,7 +58,7 @@ def rules(**settings: JsonValue) -> FrozenOrderedDict[str, JsonValue]:
 
 CONFIG: Final = OxlintConfig(
     categories=rules(correctness="error", style=0),
-    rules=rules(eqeqeq=["deny", "smart"]),
+    rules=rules(eqeqeq=FrozenList(("deny", "smart"))),
     overrides=(
         OxlintOverride(files=("a.ts",), rules=rules(semi="warn")),
         OxlintOverride(files=("b.ts",), rules=rules(quotes=1)),
@@ -72,14 +72,14 @@ def test_a_config_with_known_severities_is_accepted() -> None:
 
 @pytest.mark.parametrize(
     ("config", "message"),
-    [
+    FrozenList((
         (
             OxlintConfig(categories=rules(correctness="error", style="loud")),
             "categories.style has unknown Oxlint severity in 'loud'",
         ),
         (
-            OxlintConfig(rules=rules(eqeqeq="warn", semi=["on"])),
-            "rules.semi has unknown Oxlint severity in ['on']",
+            OxlintConfig(rules=rules(eqeqeq="warn", semi=FrozenList(("on",)))),
+            "rules.semi has unknown Oxlint severity in FrozenList(('on',))",
         ),
         (
             OxlintConfig(
@@ -90,7 +90,7 @@ def test_a_config_with_known_severities_is_accepted() -> None:
             ),
             "overrides[1].rules.eqeqeq has unknown Oxlint severity in 7",
         ),
-    ],
+    )),
 )
 def test_an_unknown_severity_is_refused_naming_where_it_is_set(
     config: OxlintConfig, message: str
@@ -114,7 +114,7 @@ LOUD: Final = OxlintConfig(categories=rules(style="loud"))
 
 @pytest.mark.parametrize(
     ("inspection", "path"),
-    [
+    FrozenList((
         (
             OxlintInspection(extends_standard=True, project=(CONFIG, LOUD)),
             "p.json",
@@ -123,7 +123,7 @@ LOUD: Final = OxlintConfig(categories=rules(style="loud"))
             OxlintInspection(extends_standard=True, standard=(CONFIG, LOUD)),
             "s.json",
         ),
-    ],
+    )),
 )
 def test_an_inspection_names_the_config_with_the_unknown_severity(
     inspection: OxlintInspection, path: str

@@ -36,7 +36,11 @@ def test_extra_names_each_item_the_standard_lacks() -> None:
 
 
 def test_present_names_each_set_key_that_hides_code() -> None:
-    data = {"exclude": ["x"], "ignore": [], "other": True}
+    data = FrozenOrderedDict({
+        "exclude": FrozenList(("x",)),
+        "ignore": FrozenList(),
+        "other": True,
+    })
     assert FrozenList(
         present("p.toml", data=data, keys=("exclude", "ignore"), prefix="lint")
     ) == (
@@ -54,8 +58,8 @@ def test_intensity_names_each_setting_below_the_standard() -> None:
         "p.toml",
         key="profile",
         setting="max_examples",
-        standard={"ci": 100, "dev": 10},
-        project={"ci": 99, "dev": 10},
+        standard=FrozenOrderedDict({"ci": 100, "dev": 10}),
+        project=FrozenOrderedDict({"ci": 99, "dev": 10}),
     )
     assert FrozenList(found) == (
         drifted(

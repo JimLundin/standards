@@ -176,7 +176,7 @@ def standards_of(facts: Facts, *, unit: Unit) -> str:
 def tool_keying(facts: Facts, *, unit: Unit, tool: str) -> units.Context:
     return keying(
         facts,
-        tools=FrozenOrderedDict({unit.check: tool} if tool else {}),
+        tools=FrozenOrderedDict(((unit.check, tool),) if tool else ()),
         code=units.code_inputs(
             facts.code,
             names=FrozenList(code_modules(facts, unit=unit)),

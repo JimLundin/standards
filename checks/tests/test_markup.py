@@ -34,7 +34,7 @@ EXPANDING_ENTITIES: Final = "".join((
 
 @pytest.mark.parametrize(
     ("text", "error"),
-    [
+    FrozenList((
         ("", "Invalid XML at line 1, column 1"),
         ("<a>", "Invalid XML at line 1, column 4"),
         (
@@ -42,7 +42,7 @@ EXPANDING_ENTITIES: Final = "".join((
             "Refused XML: EntitiesForbidden",
         ),
         (EXPANDING_ENTITIES, "Refused XML: EntitiesForbidden"),
-    ],
+    )),
 )
 def test_xml_refuses_malformed_text_and_entities_it_would_resolve(
     text: str, error: str

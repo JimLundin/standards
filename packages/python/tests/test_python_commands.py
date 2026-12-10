@@ -3,7 +3,8 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.git_index import Entry
-from standards_runtime.collections import FrozenOrderedDict
+from checks.base.schema import EMPTY_MAPPING
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.python_commands import (
     IMPORTS,
@@ -28,7 +29,7 @@ def test_conftests_are_the_tracked_files_named_conftest() -> None:
 
 @pytest.mark.parametrize(
     ("texts", "profiled"),
-    [
+    FrozenList((
         ((), False),
         (("settings.register_profile('full')\n",), False),
         (("x = 1\n", 'settings.register_profile(\n    "full",\n)\n'), False),
@@ -40,7 +41,7 @@ def test_conftests_are_the_tracked_files_named_conftest() -> None:
             True,
         ),
         (('register_profile("fast")\nregister_profile("full")\n',), True),
-    ],
+    )),
 )
 def test_release_tests_run_every_marker_and_the_full_profile_when_registered(
     texts: Sequence[str], *, profiled: bool
@@ -50,7 +51,7 @@ def test_release_tests_run_every_marker_and_the_full_profile_when_registered(
 
 
 def test_import_linter_runs_in_the_locked_environment() -> None:
-    assert import_linter({}, locked=True) == (
+    assert import_linter(EMPTY_MAPPING, locked=True) == (
         "uv",
         "run",
         "--frozen",
@@ -70,4 +71,4 @@ def test_import_linter_without_a_lock_runs_the_pinned_tool() -> None:
         "lint-imports",
     )
     with pytest.raises(KeyError):
-        _ = import_linter({}, locked=False)
+        _ = import_linter(EMPTY_MAPPING, locked=False)

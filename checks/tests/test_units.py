@@ -52,7 +52,7 @@ def test_a_generated_input_changes_every_typescript_key() -> None:
 
     def generated(input_key: str) -> FrozenOrderedDict[str, str]:
         given = Given(language="typescript", generated=input_key, suites="")
-        return labelled({}, declared=declared, given=given)
+        return labelled(FrozenOrderedDict(), declared=declared, given=given)
 
     direct, first, second = map(generated, ("", "first", "second"))
     assert changed_keys(direct, after=first) == ("lint .", "test .")
@@ -65,7 +65,9 @@ def test_a_record_s_path_may_hold_a_tab() -> None:
     )
 
 
-@pytest.mark.parametrize("record", ["100644 abc 0", "100644 abc 0\t"])
+@pytest.mark.parametrize(
+    "record", FrozenList(("100644 abc 0", "100644 abc 0\t"))
+)
 def test_a_record_requires_a_path(record: str) -> None:
     with pytest.raises(ValueError, match=r"^Git index record has no path$"):
         _ = parse_record(record)
@@ -348,7 +350,10 @@ def test_a_file_no_package_owns_is_common_to_every_package() -> None:
         files, owners=owners, edges=edges, excluded=()
     ) == (
         units.package_inputs(
-            files, owners={**owners, "Cargo.toml": ""}, edges=edges, excluded=()
+            files,
+            owners=FrozenOrderedDict({**owners, "Cargo.toml": ""}),
+            edges=edges,
+            excluded=(),
         )
     )
     assert units.package_inputs(
@@ -415,9 +420,9 @@ def test_a_suite_reads_its_owned_and_named_paths_and_packages() -> None:
     assert suite_read(changed_file("src/lib.rs")) == suite_read()
     assert suite_read(changed_file("web/app.ts")) != suite_read()
     assert suite_read(changed_file("tools/check.py")) != suite_read()
-    other_core = {**SUITE_PACKAGES, "core": "changed"}
+    other_core = FrozenOrderedDict({**SUITE_PACKAGES, "core": "changed"})
     assert suite_read(packages=other_core) == suite_read()
-    other_app = {**SUITE_PACKAGES, "app": "changed"}
+    other_app = FrozenOrderedDict({**SUITE_PACKAGES, "app": "changed"})
     assert suite_read(packages=other_app) != suite_read()
 
 

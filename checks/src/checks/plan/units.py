@@ -65,7 +65,7 @@ class Code:
 
 
 def digest(fields: Sequence[str]) -> str:
-    return sha256(dumps([VERSION, *fields]).encode()).hexdigest()
+    return sha256(dumps(FrozenList((VERSION, *fields))).encode()).hexdigest()
 
 
 def key(context: Context, *, check: str, scope: str, inputs: str) -> str:

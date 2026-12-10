@@ -21,7 +21,7 @@ RESHAPE: Final = (
 
 @pytest.mark.parametrize(
     "message",
-    [
+    FrozenList((
         f"comment; {RESHAPE}",
         f"docstring; {RESHAPE}",
         "type comment; fix: use an annotation",
@@ -33,7 +33,7 @@ RESHAPE: Final = (
             "`# noqa` silences ruff; fix: change the code so ruff passes,"
             " or, if the rule can't apply, an exception in exceptions.toml"
         ),
-    ],
+    )),
 )
 def test_a_message_naming_the_fix_passes(message: str) -> None:
     assert_names_the_fix(message)
@@ -41,14 +41,14 @@ def test_a_message_naming_the_fix_passes(message: str) -> None:
 
 @pytest.mark.parametrize(
     "message",
-    [
+    FrozenList((
         "suppression `# noqa`; add an entry to exceptions.toml instead",
         "tool.ruff.preview is off (exception rule `drift:tool.ruff.preview`)",
         "comment; fix: ",
         "; fix: remove it",
         "`#[expect(x)]` is not in exceptions.toml; fix: add it",
         "retries hide failing tests; fix: list each flaky test in exceptions.toml",
-    ],
+    )),
 )
 def test_a_message_naming_only_the_rule_or_its_escape_fails(
     message: str,

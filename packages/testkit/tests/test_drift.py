@@ -3,8 +3,9 @@ lazy from collections.abc import Iterator
 
 import pytest
 from checks.base.exceptions import Issue
-from checks.base.schema import JSON_TABLE, Wanted
+from checks.base.schema import EMPTY_MAPPING, JSON_TABLE, Wanted
 from checks.runtime.schemas import KINDS
+from standards_runtime.collections import FrozenOrderedDict
 lazy from checks.rules.repository.drift import Snapshot
 
 from standards_testkit.drift import Drift, issues, refused
@@ -22,23 +23,29 @@ def wanted(snapshot: Snapshot) -> Iterator[Wanted]:
 
 def test_a_drifted_snapshot_holds_its_files_and_their_staged_records() -> None:
     found = Snapshots(kinds=KINDS, want=wanted)(
-        {"a.json": FIRST}, {"std.toml": "x"}
+        FrozenOrderedDict({"a.json": FIRST}),
+        FrozenOrderedDict({"std.toml": "x"}),
     )
     assert found.files == ("a.json",)
-    assert found.project == {"a.json": FIRST}
-    assert found.standards == {"std.toml": "x"}
-    assert found.resolved == {}
-    assert found.records == {
-        Wanted(schema=JSON_TABLE, text=FIRST): {"a": 1},
-        Wanted(schema=JSON_TABLE, text=SECOND): {"b": 2},
-    }
+    assert found.project == FrozenOrderedDict({"a.json": FIRST})
+    assert found.standards == FrozenOrderedDict({"std.toml": "x"})
+    assert found.resolved == EMPTY_MAPPING
+    assert found.records == FrozenOrderedDict({
+        Wanted(schema=JSON_TABLE, text=FIRST): FrozenOrderedDict({"a": 1}),
+        Wanted(schema=JSON_TABLE, text=SECOND): FrozenOrderedDict({"b": 2}),
+    })
 
 
 def test_a_drifted_snapshot_may_list_more_files_and_resolve_some() -> None:
     snapshot = Snapshots(kinds=KINDS, want=wanted)
-    found = snapshot({"a.json": FIRST}, {}, ("a.json", "b.txt"), {"b": "c"})
+    found = snapshot(
+        FrozenOrderedDict({"a.json": FIRST}),
+        EMPTY_MAPPING,
+        ("a.json", "b.txt"),
+        FrozenOrderedDict({"b": "c"}),
+    )
     assert found.files == ("a.json", "b.txt")
-    assert found.resolved == {"b": "c"}
+    assert found.resolved == FrozenOrderedDict({"b": "c"})
 
 
 def test_a_drift_issue_names_its_key_and_the_exception_it_allows() -> None:

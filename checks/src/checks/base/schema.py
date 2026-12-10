@@ -1,5 +1,5 @@
 from datetime import date, datetime, time
-from typing import Annotated, Final, TypeIs, final
+from typing import Annotated, Final, Never, TypeIs, final
 lazy from collections.abc import Mapping, Sequence
 
 from pydantic import BeforeValidator, ConfigDict, Field, with_config
@@ -28,8 +28,8 @@ type TomlValue = (
     | datetime
     | date
     | time
-    | list[TomlValue]
-    | dict[str, TomlValue]
+    | Sequence[TomlValue]
+    | Mapping[str, TomlValue]
 )
 
 
@@ -67,7 +67,7 @@ type Records = FrozenOrderedDict[Wanted, object]
 
 
 def is_mapping(value: object) -> TypeIs[Mapping[object, object]]:
-    return isinstance(value, dict)
+    return isinstance(value, Mapping)
 
 
 def is_schema_sequence(value: object) -> TypeIs[Sequence[object]]:
@@ -131,6 +131,7 @@ def valid[T](record: T | Malformed, *, origin: str = "") -> T:
 
 
 ABSENT: Final = object()
+EMPTY_MAPPING: Final = FrozenOrderedDict[str, Never]()
 
 
 def is_record[T](

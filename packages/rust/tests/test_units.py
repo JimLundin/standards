@@ -272,19 +272,24 @@ def test_files_outside_every_package_rerun_every_package() -> None:
 
 @pytest.mark.parametrize(
     "path",
-    [
+    FrozenList((
         "web/package.json",
         "web/tsconfig.json",
         "web/src/app.ts",
         "web/public/icon.png",
-    ],
+    )),
 )
 def test_a_suite_owned_typescript_edit_leaves_rust_check_keys_unchanged(
     path: str,
 ) -> None:
     projects = ("exceptions", "format")
-    before = keyed({**FILES, "CLAUDE.md": "doc"}, projects=projects)
-    after = keyed({**edited(path), "CLAUDE.md": "doc"}, projects=projects)
+    before = keyed(
+        FrozenOrderedDict({**FILES, "CLAUDE.md": "doc"}), projects=projects
+    )
+    after = keyed(
+        FrozenOrderedDict({**edited(path), "CLAUDE.md": "doc"}),
+        projects=projects,
+    )
     assert changed_keys(before, after=after) == (
         "exceptions .",
         "suite browser",
@@ -293,19 +298,21 @@ def test_a_suite_owned_typescript_edit_leaves_rust_check_keys_unchanged(
 
 @pytest.mark.parametrize(
     "path",
-    [
+    FrozenList((
         "crates/app/web/data.json",
         "fixtures/replay.json",
         "web/src/interop.rs",
         "web/rustfmt.toml",
         "web/Cargo.toml",
         "web/rust-target.inc",
-    ],
+    )),
 )
 def test_rust_project_keys_keep_rust_and_shared_inputs(path: str) -> None:
     projects = ("format",)
     before = keyed(projects=projects)
-    after = keyed({**FILES, path: "changed"}, projects=projects)
+    after = keyed(
+        FrozenOrderedDict({**FILES, path: "changed"}), projects=projects
+    )
     assert FrozenOrderedSet(("format .",)) <= FrozenOrderedSet(
         changed_keys(before, after=after)
     )

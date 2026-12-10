@@ -134,7 +134,7 @@ def test_a_name_on_package_json_that_matches_no_knip_finding_fails_as_stale() ->
     assert "Unlisted binaries" not in text
 
 
-@pytest.mark.parametrize("unused_package", [False, True])
+@pytest.mark.parametrize("unused_package", FrozenList((False, True)))
 def test_knip_checks_the_dependencies_of_the_fallback_stryker_config(
     *, unused_package: bool
 ) -> None:
@@ -206,10 +206,10 @@ def test_knip_reports_an_unused_exception_after_its_finding_is_removed() -> (
 
 @pytest.mark.parametrize(
     ("name", "path"),
-    [
+    FrozenList((
         ("misformatted-ts", "packages/core/src/tabbed.ts"),
         ("unsorted-package-json", CORE_MANIFEST),
-    ],
+    )),
 )
 def test_a_misformatted_file_fails_format_naming_it(
     name: str, path: str
@@ -229,7 +229,9 @@ def test_a_break_of_each_kind_of_rule_fails_lint_naming_the_rule() -> None:
         assert path in text, path
 
 
-@pytest.mark.parametrize("strict", [True, False], ids=["strict", "loose"])
+@pytest.mark.parametrize(
+    "strict", FrozenList((True, False)), ids=FrozenList(("strict", "loose"))
+)
 def test_boolean_assertions_require_strict_matchers(*, strict: bool) -> None:
     found = outcome("strict-booleans" if strict else "loose-booleans")
     assert passes(found) is strict, shown(found)
@@ -242,7 +244,11 @@ def test_boolean_assertions_require_strict_matchers(*, strict: bool) -> None:
         )
 
 
-@pytest.mark.parametrize("shown_values", [True, False], ids=["shown", "hidden"])
+@pytest.mark.parametrize(
+    "shown_values",
+    FrozenList((True, False)),
+    ids=FrozenList(("shown", "hidden")),
+)
 def test_assertions_show_the_values_they_compare(*, shown_values: bool) -> None:
     found = outcome("shown-values" if shown_values else "hidden-values")
     assert passes(found) is shown_values, shown(found)
@@ -288,10 +294,10 @@ def test_a_break_of_each_react_and_jsx_plugin_fails_lint_naming_the_rule() -> (
 
 @pytest.mark.parametrize(
     ("name", "path", "diagnostic"),
-    [
+    FrozenList((
         ("floating-effect", "packages/shell/src/floating.ts", "error TS377001"),
         ("plain-type-error", "packages/core/src/mistyped.ts", "error TS2322"),
-    ],
+    )),
 )
 def test_a_floating_effect_or_a_type_error_fails_types(
     name: str, path: str, diagnostic: str
@@ -342,10 +348,10 @@ def test_an_async_function_returning_a_promise_unawaited_only_reports_the_async_
 
 @pytest.mark.parametrize(
     ("kind", "finding"),
-    [
+    FrozenList((
         ("plugin", "eslint(no-bitwise)"),
         ("scoped-plugin", "@nkzw(no-instanceof)"),
-    ],
+    )),
 )
 def test_an_exception_clears_its_rule_in_its_file_alone(
     kind: str, finding: str
@@ -361,10 +367,10 @@ def test_an_exception_clears_its_rule_in_its_file_alone(
 
 @pytest.mark.parametrize(
     ("name", "rule"),
-    [
+    FrozenList((
         ("test", "vitest(consistent-test-it)"),
         ("it", "vitest(no-import-node-test)"),
-    ],
+    )),
 )
 def test_a_test_not_on_it_of_effect_vitest_fails_lint(
     name: str, rule: str
@@ -378,11 +384,11 @@ def test_a_test_not_on_it_of_effect_vitest_fails_lint(
 
 @pytest.mark.parametrize(
     ("name", "rule"),
-    [
+    FrozenList((
         ("rule-off", "drift:rules.eslint/no-bitwise"),
         ("not-extending", "drift:extends"),
         ("mentions-standard", "drift:extends"),
-    ],
+    )),
 )
 def test_a_weaker_oxlint_config_drifts(name: str, rule: str) -> None:
     found = outcome(f"drift-{name}")

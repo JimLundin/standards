@@ -8,7 +8,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import FLAKY
 from checks.base.git_index import listed, project
-from checks.base.schema import InvalidInputError, Records, valid
+from checks.base.schema import EMPTY_MAPPING, InvalidInputError, Records, valid
 from checks.base.sides import LANGUAGES
 from checks.base.values import Outcome, Verdict, required
 from checks.gates.judging import exceptions_at, read, ruled, texts, undecoded
@@ -396,13 +396,15 @@ def declares_lints(context: Context) -> bool:
         )
     except InvalidInputError:
         return False
-    return "lints" in manifest or "lints" in manifest.get("workspace", {})
+    return "lints" in manifest or "lints" in manifest.get(
+        "workspace", EMPTY_MAPPING
+    )
 
 
 def fragment_lints(lints: CargoLints) -> FrozenList[str]:
     sections = (
-        ("", lints.get("rust", {})),
-        ("clippy::", lints.get("clippy", {})),
+        ("", lints.get("rust", EMPTY_MAPPING)),
+        ("clippy::", lints.get("clippy", EMPTY_MAPPING)),
     )
     settings = (
         (prefix, name, setting)
@@ -528,7 +530,8 @@ def linted(context: Context, *, selected: Sequence[str]) -> Verdict:
             output=str(report),
             log=log_of(context, name="lint"),
             env=environment(
-                context, extra={"CLIPPY_CONF_DIR": folder.as_posix()}
+                context,
+                extra=FrozenOrderedDict({"CLIPPY_CONF_DIR": folder.as_posix()}),
             ),
         ),
         missing=NO_CARGO,
@@ -627,7 +630,8 @@ def cored(
             output=str(messages),
             log=log,
             env=environment(
-                context, extra={"CLIPPY_CONF_DIR": folder.as_posix()}
+                context,
+                extra=FrozenOrderedDict({"CLIPPY_CONF_DIR": folder.as_posix()}),
             ),
         ),
         missing=NO_CARGO,
@@ -1037,7 +1041,7 @@ def mutants_run(
 ) -> Verdict:
     log = log_of(context, name="mutation")
     output = Path(mkdtemp(prefix="mutation.", dir=context.logs))
-    environ = environment(context, extra={PROPTEST: "32"})
+    environ = environment(context, extra=FrozenOrderedDict({PROPTEST: "32"}))
     status = ran(
         appended(
             context,

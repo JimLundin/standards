@@ -222,7 +222,8 @@ def suite_command(host: Host, *, context: Context, suite: Suite) -> Command:
     pinned = context.environment | context.pins
     path = pinned.get("PATH", "")
     env = (
-        pinned | {"PATH": f"{host.interpreter}{pathsep}{path}"}
+        pinned
+        | FrozenOrderedDict({"PATH": f"{host.interpreter}{pathsep}{path}"})
         if host.interpreter
         else pinned
     )

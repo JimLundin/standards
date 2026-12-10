@@ -1,5 +1,7 @@
 import pytest
+from checks.base.schema import EMPTY_MAPPING
 from checks.runtime.decoder import decode_toml
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, excepted, load
 
 from standards_rust.rules.rust_config import (
@@ -19,30 +21,34 @@ def lints(text: str) -> CargoLints:
 
 def test_package_lints_win_unless_they_defer_to_the_workspace() -> None:
     workspace = '[workspace.lints.rust]\nunsafe_code = "forbid"\n'
-    assert lints(f'[lints.rust]\ndead_code = "deny"\n{workspace}') == {
-        "rust": {"dead_code": "deny"}
-    }
-    assert lints(f"[lints]\nworkspace = true\n{workspace}") == {
-        "rust": {"unsafe_code": "forbid"}
-    }
-    assert lints(workspace) == {"rust": {"unsafe_code": "forbid"}}
+    assert lints(
+        f'[lints.rust]\ndead_code = "deny"\n{workspace}'
+    ) == FrozenOrderedDict({"rust": FrozenOrderedDict({"dead_code": "deny"})})
+    assert lints(
+        f"[lints]\nworkspace = true\n{workspace}"
+    ) == FrozenOrderedDict({
+        "rust": FrozenOrderedDict({"unsafe_code": "forbid"})
+    })
+    assert lints(workspace) == FrozenOrderedDict({
+        "rust": FrozenOrderedDict({"unsafe_code": "forbid"})
+    })
 
 
 def test_a_manifest_without_lints_has_none() -> None:
-    assert lints('[package]\nname = "core"\n') == {}
-    assert lints("[lints]\nworkspace = true\n") == {}
+    assert lints('[package]\nname = "core"\n') == EMPTY_MAPPING
+    assert lints("[lints]\nworkspace = true\n") == EMPTY_MAPPING
 
 
 @pytest.mark.parametrize(
     ("text", "expected"),
-    [
+    FrozenList((
         ("retries = 2\n", True),
         ("[profile.ci]\nretries = 1\n", True),
         ("[[profile.ci.overrides]]\nretries = 1\n", True),
         ('[profile.ci]\nslow-timeout = "60s"\n', False),
         ('[[profile.ci.overrides]]\nfilter = "all()"\n', False),
         ("", False),
-    ],
+    )),
 )
 def test_nextest_retries_anywhere_in_the_config(
     text: str, *, expected: bool
@@ -52,13 +58,13 @@ def test_nextest_retries_anywhere_in_the_config(
 
 @pytest.mark.parametrize(
     ("text", "expected"),
-    [
+    FrozenList((
         ("[env]\nPROPTEST_CASES = 0\n", 0),
         ('[env]\nPROPTEST_CASES = "0"\n', 0),
         ("[env]\nPROPTEST_CASES = { value = 64 }\n", 64),
         ("[env]\nOTHER = 1\n", None),
         (None, None),
-    ],
+    )),
 )
 def test_proptest_cases_accept_any_non_negative_count(
     text: str | None, expected: int | None
@@ -66,7 +72,7 @@ def test_proptest_cases_accept_any_non_negative_count(
     assert proptest_cases(text) == expected
 
 
-@pytest.mark.parametrize("value", ["-1", '"-1"', '"many"'])
+@pytest.mark.parametrize("value", FrozenList(("-1", '"-1"', '"many"')))
 def test_proptest_cases_reject_anything_else(value: str) -> None:
     with pytest.raises(
         ValueError,
@@ -76,11 +82,11 @@ def test_proptest_cases_reject_anything_else(value: str) -> None:
 
 
 def test_nextest_config_retries_each_flaky_test_once() -> None:
-    texts = {
+    texts = FrozenOrderedDict({
         "exceptions.toml": entry("provider_refresh_*", rule="flaky")
         + entry("src/a.rs", rule="api")
         + entry("tests::slow", rule="flaky")
-    }
+    })
     assert nextest_config(excepted(texts)) == (
         "[[profile.default.overrides]]",
         'filter = "test(#provider_refresh_*)"',

@@ -1,7 +1,7 @@
 from typing import Final, TypedDict
 lazy from collections.abc import Mapping
 
-from checks.base.schema import JsonValue
+from checks.base.schema import EMPTY_MAPPING, JsonValue
 from checks.base.values import required
 from standards_runtime.collections import FrozenOrderedDict
 
@@ -28,7 +28,7 @@ class ToolsLock(TypedDict, extra_items=JsonValue):
 def lock_mismatch(lock: ToolsLock, *, pins: Mapping[str, str]) -> str | None:
     packages = lock.get("packages")
     root = packages.get("", LockedPackage())
-    declared = root.get("dependencies", {})
+    declared = root.get("dependencies", EMPTY_MAPPING)
     for package, name in LOCKED.items():
         pin = required(pins, key=name)
         resolved = packages.get(f"node_modules/{package}", LockedPackage())

@@ -4,7 +4,7 @@ import pytest
 from checks.base.catalog import validate
 from checks.base.exceptions import Issue, RuleKey
 from checks.base.values import required
-from standards_runtime.collections import FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, load
 
 from standards_python.rules.catalog import PYTHON_RULES
@@ -72,7 +72,7 @@ def test_an_entry_without_names_may_cover_several_manifests() -> None:
 
 @pytest.mark.parametrize(
     ("language", "rule", "expected"),
-    [
+    FrozenList((
         ("python", "mutation", "mutation"),
         ("python", "flaky", ""),
         ("python", "std", "rules"),
@@ -98,7 +98,7 @@ def test_an_entry_without_names_may_cover_several_manifests() -> None:
         ("python", "purity:lodash", ""),
         ("python", "workflows/shellcheck/SC2086", "workflows"),
         ("python", "workflows/Expression", ""),
-    ],
+    )),
 )
 def test_kind(language: str, rule: str, expected: str) -> None:
     assert required(CATALOGS, key=language).kind(rule) == expected

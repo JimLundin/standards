@@ -26,7 +26,10 @@ def test_a_rule_added_at_home_keys_only_the_checks_that_read_rules(
     tmp_path: Path,
 ) -> None:
     root = repository(tmp_path)
-    write(root, files={"package.json": "{}\n", "src/app.ts": ""})
+    write(
+        root,
+        files=FrozenOrderedDict({"package.json": "{}\n", "src/app.ts": ""}),
+    )
     tracked(root)
     given = context_of(root)
     merged = config_keys(

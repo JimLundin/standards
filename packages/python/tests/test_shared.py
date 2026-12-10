@@ -5,6 +5,7 @@ lazy from pathlib import Path
 import pytest
 from checks.base.values import Verdict
 from checks.gates.shared import policed, repository_units
+from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.gates import context, log
 from standards_testkit.helpers import STANDARDS, entry
 from standards_testkit.verdicts import ran
@@ -55,10 +56,10 @@ def test_exceptions_reads_the_sources_and_the_exceptions_of_the_project(
 ) -> None:
     write(
         root,
-        files={
+        files=FrozenOrderedDict({
             "app.py": f"VALUE = 1  # {TAG}\n",
             "exceptions.toml": entry("gone.py", rule="comment"),
-        },
+        }),
     )
     given = context(root)
     assert ran(exceptions(given), given=given).status == "failed"
@@ -68,7 +69,7 @@ def test_exceptions_reads_the_sources_and_the_exceptions_of_the_project(
 
 
 def test_exceptions_reports_a_file_it_cannot_decode(root: Path) -> None:
-    write(root, files={"pyproject.toml": "[tool\n"})
+    write(root, files=FrozenOrderedDict({"pyproject.toml": "[tool\n"}))
     given = context(root)
     assert ran(exceptions(given), given=given) == Verdict(status="failed")
     (line,) = log(given, check="exceptions").splitlines()

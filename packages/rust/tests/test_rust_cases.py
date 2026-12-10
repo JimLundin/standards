@@ -3,6 +3,7 @@ lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 import pytest
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import required
 from checks.runtime.git import git as run_git
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
@@ -366,7 +367,7 @@ CASES: Final = FrozenOrderedDict({
 
 
 def git(directory: Path, *arguments: str) -> None:
-    done = run_git({}, *arguments, directory=str(directory))
+    done = run_git(EMPTY_MAPPING, *arguments, directory=str(directory))
     assert done.returncode == 0, done.stderr
 
 

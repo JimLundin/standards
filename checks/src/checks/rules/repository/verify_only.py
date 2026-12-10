@@ -66,14 +66,14 @@ def ran(path: str, *, file: StepFile) -> FrozenList[str]:
             f" [{RULE}]; {FIX}, or, if it can't apply, a `{RULE}` exception"
             " with its reason"
         )
-        for name, job in file.get("jobs", {}).items()
+        for name, job in file.get("jobs", FrozenOrderedDict[str, Job]()).items()
         if runs(job, command=RUN)
     )
 
 
 def placeholders(path: str, *, file: StepFile) -> FrozenList[str]:
     every = events(file)
-    jobs = file.get("jobs", {})
+    jobs = file.get("jobs", FrozenOrderedDict[str, Job]())
     checks = FrozenList(
         f"{job.get('name', name)} / "
         for name, job in jobs.items()

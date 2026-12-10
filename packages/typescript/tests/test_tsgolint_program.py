@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 
 import pytest
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_testkit.helpers import decode_json
 lazy from checks.base.schema import JsonValue
@@ -24,13 +24,15 @@ def test_read_skips_missing_paths_and_directories(tmp_path: Path) -> None:
     a, absent, folder = (
         str(tmp_path / name) for name in ("a.txt", "b", "folder")
     )
-    assert read(FrozenList((a, absent, folder))) == {a: "a\n"}
+    assert read(FrozenList((a, absent, folder))) == FrozenOrderedDict({
+        a: "a\n"
+    })
 
 
 def test_read_normalizes_windows_line_endings(tmp_path: Path) -> None:
     _ = (tmp_path / "a.txt").write_bytes(b"one\r\ntwo\n")
     a = str(tmp_path / "a.txt")
-    assert read(FrozenList((a,))) == {a: "one\ntwo\n"}
+    assert read(FrozenList((a,))) == FrozenOrderedDict({a: "one\ntwo\n"})
 
 
 @final
@@ -59,13 +61,18 @@ def launcher_of(project: Path, source: str) -> Path:
     root = project.as_posix()
     merged = project / "merged.json"
     _ = merged.write_text(
-        dumps({
-            "extends": [
-                f"{root}/tsconfig.json",
-                "/standard/tsconfig.base.json",
-            ],
-            "compilerOptions": {"typeRoots": [f"{root}/node_modules/@types"]},
-        })
+        dumps(
+            FrozenOrderedDict({
+                "extends": FrozenList((
+                    f"{root}/tsconfig.json",
+                    "/standard/tsconfig.base.json",
+                )),
+                "compilerOptions": FrozenOrderedDict({
+                    "typeRoots": FrozenList((f"{root}/node_modules/@types",))
+                }),
+            }),
+            default=dict,
+        )
     )
     _ = (project / "tsconfig.json").write_text('{"include": ["src"]}\n')
     included = project / "included.txt"
@@ -73,12 +80,15 @@ def launcher_of(project: Path, source: str) -> Path:
     resolved = project / "resolved.json"
     _ = resolved.write_text('{"files": []}')
     _ = (project / "launcher.json").write_text(
-        dumps({
-            "binary": str(fake_tsgolint(project)),
-            "merged": str(merged),
-            "included": str(included),
-            "resolved": str(resolved),
-        })
+        dumps(
+            FrozenOrderedDict({
+                "binary": str(fake_tsgolint(project)),
+                "merged": str(merged),
+                "included": str(included),
+                "resolved": str(resolved),
+            }),
+            default=dict,
+        )
     )
     return project / "launcher"
 
@@ -89,14 +99,19 @@ def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
     root = project.as_posix()
     source = f"{root}/src/a.ts"
     launcher = launcher_of(project, source)
-    payload: JsonValue = {
+    payload: JsonValue = FrozenOrderedDict({
         "version": 2,
-        "configs": [{"file_paths": [source], "rules": []}],
+        "configs": FrozenList((
+            FrozenOrderedDict({
+                "file_paths": FrozenList((source,)),
+                "rules": FrozenList(),
+            }),
+        )),
         "source_overrides": None,
         "report_syntactic": True,
         "report_semantic": True,
-    }
-    sent = StringIO(dumps(payload))
+    })
+    sent = StringIO(dumps(payload, default=dict))
     assert launched((str(launcher), "headless"), stdin=sent, cwd=root) == 0
     assert not capsysbinary.readouterr().out
     assert (project / "arguments").read_text() == "headless\n"

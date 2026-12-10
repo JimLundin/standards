@@ -4,7 +4,11 @@ import pytest
 from checks.base.catalog import validate
 from checks.base.exceptions import Issue
 from checks.base.values import required
-from standards_runtime.collections import FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.helpers import entry, load
 
@@ -53,7 +57,7 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
 
 @pytest.mark.parametrize(
     ("language", "rule", "expected"),
-    [
+    FrozenList((
         ("rust", "mutation", "mutation"),
         ("rust", "std", "attribute"),
         ("rust", "api", "api"),
@@ -65,7 +69,7 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
         ("rust", "Dead-Code", ""),
         ("rust", "workflows/expression", "workflows"),
         ("rust", "workflows/shellcheck/2086", ""),
-    ],
+    )),
 )
 def test_kind(language: str, rule: str, expected: str) -> None:
     assert required(CATALOGS, key=language).kind(rule) == expected

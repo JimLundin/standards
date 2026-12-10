@@ -6,7 +6,7 @@ from typing import Final, Protocol
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from pydantic import PydanticUserError, TypeAdapter, ValidationError
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 lazy import yaml
 
 from checks.base.jsonc import STRING, json_source
@@ -101,15 +101,20 @@ type YamlLoad = Callable[[str, type[yaml.SafeLoader]], object]
 
 
 def _core_loader(implicit: Resolvers) -> type[yaml.SafeLoader]:
-    resolvers = {
-        first: [
-            (tag, CORE_BOOL if tag == BOOL else pattern)
-            for tag, pattern in found
-        ]
+    resolvers = FrozenOrderedDict(
+        (
+            first,
+            FrozenList(
+                (tag, CORE_BOOL if tag == BOOL else pattern)
+                for tag, pattern in found
+            ),
+        )
         for first, found in implicit.items()
-    }
+    )
     return type(
-        "CoreLoader", (yaml.SafeLoader,), {"yaml_implicit_resolvers": resolvers}
+        "CoreLoader",
+        (yaml.SafeLoader,),
+        dict.fromkeys(("yaml_implicit_resolvers",), resolvers),
     )
 
 

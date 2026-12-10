@@ -6,6 +6,7 @@ lazy from pathlib import Path
 import pytest
 from checks.base.values import Verdict
 from checks.gates.shared import policed, repository_units, scanned
+from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.gates import context, log
 from standards_testkit.verdicts import ran
@@ -41,9 +42,12 @@ def exceptions(given: Context) -> Unit:
 
 
 def test_exceptions_reports_a_tracked_file_git_ignores(root: Path) -> None:
-    write(root, files={"part/kept.log": "", "other/kept.log": ""})
+    write(
+        root,
+        files=FrozenOrderedDict({"part/kept.log": "", "other/kept.log": ""}),
+    )
     tracked(root)
-    write(root, files={".gitignore": "*.log\n"})
+    write(root, files=FrozenOrderedDict({".gitignore": "*.log\n"}))
     given = context(root / "part")
     assert ran(exceptions(given), given=given) == Verdict(status="failed")
     finding, summary = log(given, check="exceptions").splitlines()
@@ -55,7 +59,8 @@ def test_exceptions_reports_a_tracked_file_git_ignores(root: Path) -> None:
 def test_exceptions_runs_out_of_git(tmp_path: Path) -> None:
     (tmp_path / "logs").mkdir()
     write(
-        tmp_path / "work", files={"app.rs": f"const VALUE: u8 = 1; // {TAG}\n"}
+        tmp_path / "work",
+        files=FrozenOrderedDict({"app.rs": f"const VALUE: u8 = 1; // {TAG}\n"}),
     )
     given = replace(context(tmp_path / "work"), snapshot=None)
     assert ran(exceptions(given), given=given) == Verdict(status="passed")

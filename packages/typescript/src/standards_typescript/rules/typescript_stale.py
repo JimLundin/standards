@@ -201,7 +201,7 @@ def knip(
         if any(
             value
             for key, value in item.items()
-            if key != "owners" and isinstance(value, list)
+            if key != "owners" and isinstance(value, list | tuple)
         )
     )
     return result(

@@ -1,7 +1,7 @@
 lazy from collections.abc import Sequence
 
 import pytest
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from tree_sitter import Node
 
 from standards_rust.rules.policy import bound_path, record_lines
@@ -10,7 +10,7 @@ from standards_rust.rules.sources import named_children, parse
 
 @pytest.mark.parametrize(
     ("file", "text", "expected"),
-    [
+    FrozenList((
         (
             "data.rs",
             """
@@ -27,8 +27,8 @@ fn data() {
 }
 """,
             FrozenList((5, 6, 7, 8)),
-        )
-    ],
+        ),
+    )),
 )
 def test_only_flags_delimiters_at_file_io(
     file: str, text: str, expected: Sequence[int]
@@ -38,7 +38,7 @@ def test_only_flags_delimiters_at_file_io(
 
 @pytest.mark.parametrize(
     ("file", "text", "flagged"),
-    [
+    FrozenList((
         (
             "a.rs",
             (
@@ -119,7 +119,7 @@ def test_only_flags_delimiters_at_file_io(
             ),
             False,
         ),
-    ],
+    )),
 )
 def test_only_a_delimiter_in_the_data_or_separator_argument_is_flagged(
     file: str, text: str, *, flagged: bool
@@ -138,4 +138,7 @@ def test_a_field_callee_binds_its_base_before_the_dot() -> None:
     )
     callee = call.child_by_field_name("function")
     assert callee is not None
-    assert bound_path(callee, bindings={"disk": "std::fs"}) == "std::fs.write"
+    assert (
+        bound_path(callee, bindings=FrozenOrderedDict({"disk": "std::fs"}))
+        == "std::fs.write"
+    )

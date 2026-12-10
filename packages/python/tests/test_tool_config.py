@@ -2,9 +2,18 @@ from json import dumps
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.schema import InvalidInputError, JsonValue, Malformed
+from checks.base.schema import (
+    EMPTY_MAPPING,
+    InvalidInputError,
+    JsonValue,
+    Malformed,
+)
 from checks.base.values import Outcome, matches, required
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_testkit.helpers import (
     decode_json,
     decode_toml,
@@ -21,21 +30,24 @@ from tests.texts import basedpyright_config, ruff_run
 
 def test_basedpyright_preserves_settings_and_resolves_local_imports() -> None:
     path = "standards.toml"
-    extra_paths = ["/project/src", "/project"]
+    extra_paths = FrozenList(("/project/src", "/project"))
     pyproject = """[tool.basedpyright]
 typeCheckingMode = "recommended"
 extraPaths = ["obsolete"]
 reportMissingImports = "error"
 executionEnvironments = [{ root = "src", pythonVersion = "3.15" }]
 """
-    expected = {
-        "typeCheckingMode": "recommended",
-        "extraPaths": extra_paths,
-        "reportMissingImports": "error",
-        "executionEnvironments": [{"root": "src", "pythonVersion": "3.15"}],
-    }
     encoded = basedpyright_config(path, pyproject, extra_paths)
-    assert decode_json(encoded, schema=dict[str, JsonValue]) == expected
+    assert decode_json(
+        encoded, schema=dict[str, JsonValue]
+    ) == FrozenOrderedDict({
+        "typeCheckingMode": "recommended",
+        "extraPaths": [*extra_paths],
+        "reportMissingImports": "error",
+        "executionEnvironments": [
+            FrozenOrderedDict({"root": "src", "pythonVersion": "3.15"})
+        ],
+    })
 
 
 def ruff_ignores(
@@ -43,13 +55,15 @@ def ruff_ignores(
 ) -> Mapping[str, FrozenList[str]]:
     line = ruff_config(excepted(texts).entries, shell=shell)
     config = decode_toml(line, schema=Ruff)
-    lint = config.get("lint", {})
-    ignores = lint.get("extend-per-file-ignores", {})
-    return {glob: FrozenList(rules) for glob, rules in ignores.items()}
+    lint = config.get("lint", EMPTY_MAPPING)
+    ignores = lint.get("extend-per-file-ignores", EMPTY_MAPPING)
+    return FrozenOrderedDict({
+        glob: FrozenList(rules) for glob, rules in ignores.items()
+    })
 
 
 def test_ruff_config_groups_rules_by_path() -> None:
-    texts = {
+    texts = FrozenOrderedDict({
         "exceptions.toml": entry("a.py", rule="E501")
         + entry("b.py", rule="F401")
         + entry("a.py", rule="T201")
@@ -57,14 +71,14 @@ def test_ruff_config_groups_rules_by_path() -> None:
         + entry("a.py", rule="unused")
         + entry("a.py", rule="for-range-len")
         + entry("a.py", rule="STR001")
-    }
+    })
     ignores = ruff_ignores(texts)
     assert required(ignores, key="a.py") == ("E501", "T201")
     assert required(ignores, key="b.py") == ("F401",)
 
 
 def test_ruff_config_lets_the_shell_take_effects() -> None:
-    ignores = ruff_ignores({}, ("src/app/shell.py",))
+    ignores = ruff_ignores(EMPTY_MAPPING, ("src/app/shell.py",))
     assert required(ignores, key="src/app/shell.py") == (
         "TID251",
         "S404",
@@ -76,18 +90,17 @@ def test_ruff_config_lets_the_companion_skip_its_ruff_rules() -> None:
     line = ruff_config(
         (), skipped=FrozenOrderedSet(("FURB180", "IMM004", "no-dataclass"))
     )
-    lint = decode_toml(line, schema=Ruff).get("lint", {})
-    ignores = lint.get("extend-per-file-ignores", {})
-    assert {glob: FrozenList(rules) for glob, rules in ignores.items()} == {
-        **ruff_ignores({}),
-        "**": ("FURB180",),
-    }
+    lint = decode_toml(line, schema=Ruff).get("lint", EMPTY_MAPPING)
+    ignores = lint.get("extend-per-file-ignores", EMPTY_MAPPING)
+    assert FrozenOrderedDict({
+        glob: FrozenList(rules) for glob, rules in ignores.items()
+    }) == FrozenOrderedDict({**ruff_ignores(EMPTY_MAPPING), "**": ("FURB180",)})
 
 
 def ignored_in(path: str) -> FrozenList[str]:
     return FrozenList(
         rule
-        for glob, rules in ruff_ignores({}).items()
+        for glob, rules in ruff_ignores(EMPTY_MAPPING).items()
         if matches(path, glob=glob)
         for rule in rules
     )
@@ -100,14 +113,14 @@ def test_ruff_config_gives_test_files_the_test_ignores() -> None:
 
 
 def test_ruff_live_selectors_and_stale_entries_follow_checked_paths() -> None:
-    texts = {
+    texts = FrozenOrderedDict({
         "exceptions.toml": (
             entry("src/**", rule="F")
             + entry("src/a.py", rule="unused-import")
             + entry("src/a.py", rule="E501")
             + entry("src/skipped.py", rule="unused-import")
         )
-    }
+    })
     found = '[{"code": "F401", "name": "unused-import", "filename": "/work/src/a.py"}]'
     tracked = ("src/a.py", "src/skipped.py")
     ran = ruff_run("/work/src/a.py\n", found, "/work")
@@ -136,14 +149,25 @@ def test_basedpyright_names_the_standard_it_cannot_read() -> None:
 
 
 def test_ruff_skips_entries_over_a_file_it_could_not_parse() -> None:
-    texts = {
+    texts = FrozenOrderedDict({
         "exceptions.toml": entry("src/**", rule="E501")
         + entry("src/a.py", rule="ALL")
-    }
-    found = dumps([
-        {"code": "F401", "name": "unused-import", "filename": "/work/src/a.py"},
-        {"code": "invalid-syntax", "name": None, "filename": "/work/src/b.py"},
-    ])
+    })
+    found = dumps(
+        FrozenList((
+            FrozenOrderedDict({
+                "code": "F401",
+                "name": "unused-import",
+                "filename": "/work/src/a.py",
+            }),
+            FrozenOrderedDict({
+                "code": "invalid-syntax",
+                "name": None,
+                "filename": "/work/src/b.py",
+            }),
+        )),
+        default=dict,
+    )
     ran = ruff_run("/work/src/a.py\n/work/src/b.py\n", found, "/work")
     outcome = ruff_stale(
         ran, tracked=("src/a.py", "src/b.py"), exceptions=excepted(texts)

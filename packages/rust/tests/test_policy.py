@@ -2,7 +2,7 @@ from typing import Final
 
 import pytest
 from checks.rules.repository.policy import Policy, paths
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.helpers import entry, lines, load
 
@@ -24,7 +24,7 @@ UNKNOWN: Final = "unknown rule for rust; fix: name a rule the rust checks print,
 
 
 def test_policy_validates_rust_exceptions() -> None:
-    texts = {
+    texts = FrozenOrderedDict({
         "exceptions.toml": entry("src/lib.rs", rule="Bad-Rule")
         + entry("src/lib.rs", rule="Worse-Rule")
         + entry("src/lib.rs", rule="clippy::a")
@@ -33,7 +33,7 @@ def test_policy_validates_rust_exceptions() -> None:
         + entry("src/lib.rs", rule="clippy::b"),
         "Cargo.toml": "",
         "src/lib.rs": '#[expect(clippy::a, reason = "x")]\nfn f() {}\n',
-    }
+    })
     outcome = run(
         Policy(
             configuration=RUST,
@@ -69,14 +69,24 @@ def test_policy_refuses_an_inline_rust_test_module_and_passes_tests_rs() -> (
     moved = f"{source}mod tests;\n"
     tests = "#[test]\nfn t() {}\n"
     files = ("src/lib.rs", "src/tests.rs")
-    texts = {"exceptions.toml": entry("src/lib.rs", rule="clippy::a")}
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("src/lib.rs", rule="clippy::a")
+    })
     refused = run(
         Policy(configuration=RUST, standards=STD, files=FrozenList(files)),
-        {**texts, "src/lib.rs": inline, "src/tests.rs": tests},
+        FrozenOrderedDict({
+            **texts,
+            "src/lib.rs": inline,
+            "src/tests.rs": tests,
+        }),
     )
     passed = run(
         Policy(configuration=RUST, standards=STD, files=FrozenList(files)),
-        {**texts, "src/lib.rs": moved, "src/tests.rs": tests},
+        FrozenOrderedDict({
+            **texts,
+            "src/lib.rs": moved,
+            "src/tests.rs": tests,
+        }),
     )
     assert lines(refused) == (f"src/lib.rs:6: {INLINE_TESTS}", "Found 1 issues")
     assert lines(passed) == ("All checks passed",)
@@ -88,7 +98,7 @@ def test_a_test_only_module_under_tests_is_told_to_drop_its_cfg() -> None:
         Policy(
             configuration=RUST, standards=STD, files=FrozenList(("tests/a.rs",))
         ),
-        {"tests/a.rs": text},
+        FrozenOrderedDict({"tests/a.rs": text}),
     )
     assert_names_the_fix(WRAPPED_TESTS)
     assert "#![cfg(test)]" in WRAPPED_TESTS
@@ -102,7 +112,7 @@ def test_a_test_only_module_under_tests_is_told_to_drop_its_cfg() -> None:
         Policy(
             configuration=RUST, standards=STD, files=FrozenList(("tests/a.rs",))
         ),
-        {"tests/a.rs": file_level},
+        FrozenOrderedDict({"tests/a.rs": file_level}),
     )
     assert lines(passed) == ("All checks passed",)
 
@@ -119,11 +129,11 @@ def test_paths_name_the_definition_of_an_excepted_rule() -> None:
 
 
 def test_flaky_tests_are_named_not_tracked_paths() -> None:
-    texts = {
+    texts = FrozenOrderedDict({
         "exceptions.toml": entry("refresh_*", rule="flaky")
         + entry("x", rule="flaky", reason=" "),
         "Cargo.toml": "",
-    }
+    })
     outcome = run(
         Policy(
             configuration=RUST, standards=STD, files=FrozenList(("Cargo.toml",))
@@ -136,11 +146,14 @@ def test_flaky_tests_are_named_not_tracked_paths() -> None:
     )
 
 
-@pytest.mark.parametrize("rule", ["comment", "record-format"])
+@pytest.mark.parametrize("rule", FrozenList(("comment", "record-format")))
 def test_clean_source_reports_its_stale_policy_exception(rule: str) -> None:
     outcome = run(
         Policy(configuration=RUST, standards=STD, files=FrozenList(("a.rs",))),
-        {"exceptions.toml": entry("a.rs", rule=rule), "a.rs": "fn f() {}"},
+        FrozenOrderedDict({
+            "exceptions.toml": entry("a.rs", rule=rule),
+            "a.rs": "fn f() {}",
+        }),
     )
     assert outcome.lines == (
         f"exceptions.toml (a.rs, {rule}): matches no finding; fix: remove the entry",

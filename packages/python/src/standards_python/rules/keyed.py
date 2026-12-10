@@ -11,7 +11,7 @@ from ast import (
 from typing import final
 lazy from collections.abc import Mapping
 
-from standards_runtime.collections import FrozenOrderedSet
+from standards_runtime.collections import FrozenOrderedDict, FrozenOrderedSet
 from standards_runtime.records import record
 
 
@@ -58,7 +58,9 @@ def strings(tree: Module) -> FrozenOrderedSet[str]:
 
 
 def keyed(sources: Mapping[str, str]) -> FrozenOrderedSet[KeyedField]:
-    trees = {path: parse(text) for path, text in sources.items()}
+    trees = FrozenOrderedDict({
+        path: parse(text) for path, text in sources.items()
+    })
     named = FrozenOrderedSet(
         text for tree in trees.values() for text in strings(tree)
     )

@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from fcntl import LOCK_EX, LOCK_NB, flock
+from itertools import chain, islice
 from os import O_CREAT, O_RDWR, close, process_cpu_count
 from os import open as open_descriptor
 from time import sleep
@@ -28,12 +29,9 @@ def held(path: Path) -> FrozenList[int]:
 
 
 def taken(paths: Sequence[Path], *, wanted: int) -> Sequence[int]:
-    found: list[int] = []
-    for path in paths:
-        if len(found) == wanted:
-            break
-        found.extend(held(path))
-    return found
+    return FrozenList(
+        islice(chain.from_iterable(held(path) for path in paths), wanted)
+    )
 
 
 @contextmanager
@@ -46,7 +44,7 @@ def granted(
 ) -> Generator[int]:
     count = size or cores()
     folder.mkdir(parents=True, exist_ok=True)
-    paths = [folder / str(index) for index in range(count)]
+    paths = FrozenList(folder / str(index) for index in range(count))
     limit = min(wanted or count, count)
     while not (descriptors := taken(paths, wanted=limit)):
         _ = pause(PAUSE)

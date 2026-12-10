@@ -181,13 +181,18 @@ def sourced(
 def test_checks_selects_the_named_units_in_the_declared_order() -> None:
     units = (unit("format"), unit("lint"), unit("types"))
     arguments = replace(COMMIT, checks=FrozenList(("types", "format")))
-    found = planned(arguments, units, passes({}))
+    found = planned(arguments, units, passes(FrozenOrderedDict()))
     assert running(found) == (("format", (".",)), ("types", (".",)))
 
 
 def test_an_empty_checks_selection_plans_no_check_and_is_no_error() -> None:
     arguments = replace(COMMIT, checks=FrozenList())
-    found = planned(arguments, (unit("lint"),), passes({}), project(suite("e")))
+    found = planned(
+        arguments,
+        (unit("lint"),),
+        passes(FrozenOrderedDict()),
+        project(suite("e")),
+    )
     assert found.errors == ()
     assert found.checks == ()
     assert running(found) == (("e", ("e",)),)
@@ -198,7 +203,9 @@ def test_an_unknown_check_is_an_error_naming_the_checks_before_any_unit() -> (
 ):
     units = (unit("format"), unit("mutation"))
     arguments = replace(COMMIT, checks=FrozenList(("format", "nope", "typo")))
-    found = planned(arguments, units, passes({}), project(suite("example")))
+    found = planned(
+        arguments, units, passes(FrozenOrderedDict()), project(suite("example"))
+    )
     assert found == Plan(
         errors=FrozenList((
             (
@@ -217,7 +224,7 @@ def test_an_unknown_check_of_a_gate_without_units_names_no_alternative() -> (
     None
 ):
     arguments = replace(VERIFY, checks=FrozenList(("nope",)))
-    assert planned(arguments, (), passes({})).errors == (
+    assert planned(arguments, (), passes(FrozenOrderedDict())).errors == (
         (
             "the part names the check nope, which rust has none of; fix: name one of "
         ),
@@ -227,16 +234,22 @@ def test_an_unknown_check_of_a_gate_without_units_names_no_alternative() -> (
 def test_a_problem_of_checks_toml_is_an_error_before_any_unit() -> None:
     problem = "checks.toml: suite 1 has no command; fix: set `command`"
     within = project(suite("a"), problems=(problem,))
-    assert planned(COMMIT, (unit("lint"),), passes({}), within) == Plan(
-        errors=FrozenList((problem,))
-    )
+    assert planned(
+        COMMIT, (unit("lint"),), passes(FrozenOrderedDict()), within
+    ) == Plan(errors=FrozenList((problem,)))
 
 
 def test_a_recorded_key_proves_a_project_unit_and_nothing_runs() -> None:
     found = planned(
         COMMIT,
         (unit("lint"), unit("types")),
-        passes({("lint", "."): "k1", ("types", "."): "k2"}, ("k1",)),
+        passes(
+            FrozenOrderedDict[tuple[str, str], str]({
+                ("lint", "."): "k1",
+                ("types", "."): "k2",
+            }),
+            ("k1",),
+        ),
     )
     assert actions(found) == (
         ("lint", ".", "k1", "recorded"),
@@ -246,7 +259,11 @@ def test_a_recorded_key_proves_a_project_unit_and_nothing_runs() -> None:
 
 
 def test_a_unit_without_a_key_runs_and_has_no_key() -> None:
-    found = planned(COMMIT, (unit("lint"), batch("test")), passes({}, ("k1",)))
+    found = planned(
+        COMMIT,
+        (unit("lint"), batch("test")),
+        passes(FrozenOrderedDict(), ("k1",)),
+    )
     assert actions(found) == (
         ("lint", ".", None, "run"),
         ("test", "proto", None, "run"),
@@ -258,7 +275,10 @@ def test_a_unit_without_a_key_runs_and_has_no_key() -> None:
 def test_a_recorded_sources_key_proves_the_project_where_it_is_available() -> (
     None
 ):
-    keys = {("api", "."): "k1", ("api", "@sources"): "k2"}
+    keys = FrozenOrderedDict[tuple[str, str], str]({
+        ("api", "."): "k1",
+        ("api", "@sources"): "k2",
+    })
     proof = passes(keys, ("k2",))
     units = (sourced("api", here),)
     proven = planned(COMMIT, units, proof, replace(project(), context=HERE))
@@ -273,13 +293,23 @@ def test_a_recorded_sources_key_proves_the_project_where_it_is_available() -> (
 def test_the_sources_are_not_asked_about_unless_only_their_key_is_recorded() -> (
     None
 ):
-    keys = {("api", "."): "k1", ("api", "@sources"): "k2"}
+    keys = FrozenOrderedDict[tuple[str, str], str]({
+        ("api", "."): "k1",
+        ("api", "@sources"): "k2",
+    })
     units = (sourced("api", unasked),)
     recorded = planned(COMMIT, units, passes(keys, ("k1", "k2")))
     assert actions(recorded) == (("api", ".", "k1", "recorded"),)
     unrecorded = planned(COMMIT, units, passes(keys, ("k3",)))
     assert actions(unrecorded) == (("api", ".", "k1", "run"),)
-    unkeyed = planned(COMMIT, units, passes({("api", "."): "k1"}, ("k2",)))
+    unkeyed = planned(
+        COMMIT,
+        units,
+        passes(
+            FrozenOrderedDict[tuple[str, str], str]({("api", "."): "k1"}),
+            ("k2",),
+        ),
+    )
     assert actions(unkeyed) == (("api", ".", "k1", "run"),)
     other = replace(COMMIT, checks=FrozenList(("lint",)))
     unchosen = planned(other, (*units, unit("lint")), passes(keys, ("k2",)))
@@ -289,18 +319,21 @@ def test_the_sources_are_not_asked_about_unless_only_their_key_is_recorded() -> 
 def test_a_unit_that_declares_no_sources_is_not_proven_by_a_sources_key() -> (
     None
 ):
-    keys = {("lint", "."): "k1", ("lint", "@sources"): "k2"}
+    keys = FrozenOrderedDict[tuple[str, str], str]({
+        ("lint", "."): "k1",
+        ("lint", "@sources"): "k2",
+    })
     found = planned(COMMIT, (unit("lint"),), passes(keys, ("k2",)))
     assert actions(found) == (("lint", ".", "k1", "run"),)
 
 
 def test_a_sources_key_proves_no_package_and_no_suite() -> None:
-    keys = {
+    keys = FrozenOrderedDict[tuple[str, str], str]({
         ("lint", "proto"): "k1",
         ("lint", "@sources"): "k2",
         ("suite", "a"): "k3",
         ("suite", "@sources"): "k2",
-    }
+    })
     packaged = replace(sourced("lint", unasked), scope="packages")
     found = planned(
         COMMIT,
@@ -317,12 +350,12 @@ def test_a_sources_key_proves_no_package_and_no_suite() -> None:
 def test_verifying_reports_each_scope_without_a_recorded_pass_as_unproven() -> (
     None
 ):
-    keys = {
+    keys = FrozenOrderedDict[tuple[str, str], str]({
         ("lint", "."): "k1",
         ("types", "."): "k2",
         ("suite", "a"): "k3",
         ("suite", "b"): "k4",
-    }
+    })
     given = (
         (unit("lint"), unit("types")),
         passes(keys, ("k2", "k4")),
@@ -348,7 +381,10 @@ def test_a_verification_plan_of_a_scope_without_a_key_is_an_error() -> None:
     found = planned(
         VERIFY,
         (unit("lint"), batch("test", "proto")),
-        passes({("lint", "."): "k1"}, ("k1",)),
+        passes(
+            FrozenOrderedDict[tuple[str, str], str]({("lint", "."): "k1"}),
+            ("k1",),
+        ),
         project(suite("a")),
     )
     assert found == Plan(
@@ -366,11 +402,11 @@ def test_a_verification_plan_of_a_scope_without_a_key_is_an_error() -> None:
 
 
 def test_a_package_check_selects_the_packages_without_a_recorded_pass() -> None:
-    keys = {
+    keys = FrozenOrderedDict[tuple[str, str], str]({
         ("lint", "proto"): "k1",
         ("lint", "client"): "k2",
         ("lint", "app"): "k3",
-    }
+    })
     found = planned(COMMIT, (batch("lint"),), passes(keys, ("k2",)))
     assert actions(found) == (
         ("lint", "proto", "k1", "run"),
@@ -382,12 +418,17 @@ def test_a_package_check_selects_the_packages_without_a_recorded_pass() -> None:
 
 
 def test_a_package_check_covers_only_the_packages_it_names() -> None:
-    found = planned(COMMIT, (batch("core", "client", "proto"),), passes({}))
+    found = planned(
+        COMMIT, (batch("core", "client", "proto"),), passes(FrozenOrderedDict())
+    )
     assert running(found) == (("core", ("client", "proto")),)
 
 
 def test_a_package_check_with_every_pass_recorded_does_not_run() -> None:
-    keys = {("lint", "proto"): "k1", ("lint", "client"): "k2"}
+    keys = FrozenOrderedDict[tuple[str, str], str]({
+        ("lint", "proto"): "k1",
+        ("lint", "client"): "k2",
+    })
     found = planned(
         COMMIT, (batch("lint", "proto", "client"),), passes(keys, ("k1", "k2"))
     )
@@ -405,8 +446,10 @@ def test_a_package_check_of_no_package_runs_once_and_verifies_as_nothing() -> (
         language="rust", members=FrozenList(), suites=NO_SUITES, context=CONTEXT
     )
     units = (batch("lint"),)
-    assert running(planned(COMMIT, units, passes({}), empty)) == (("lint", ()),)
-    verified = planned(VERIFY, units, passes({}), empty)
+    assert running(
+        planned(COMMIT, units, passes(FrozenOrderedDict()), empty)
+    ) == (("lint", ()),)
+    verified = planned(VERIFY, units, passes(FrozenOrderedDict()), empty)
     assert verified.errors == ()
     assert actions(verified) == ()
     assert running(verified) == ()
@@ -415,7 +458,10 @@ def test_a_package_check_of_no_package_runs_once_and_verifies_as_nothing() -> (
 def test_verifying_a_package_check_reports_only_its_unrecorded_packages() -> (
     None
 ):
-    keys = {("lint", "proto"): "k1", ("lint", "client"): "k2"}
+    keys = FrozenOrderedDict[tuple[str, str], str]({
+        ("lint", "proto"): "k1",
+        ("lint", "client"): "k2",
+    })
     found = planned(
         VERIFY, (batch("lint", "proto", "client"),), passes(keys, ("k1",))
     )
@@ -443,7 +489,9 @@ def test_a_unit_declared_failed_cannot_be_planned_from_recorded_passes() -> (
         ),
         Unit(check="bare", scope="project", run=Verdict(status="failed")),
     )
-    proof = passes({("lint", "."): "k1"})
+    proof = passes(
+        FrozenOrderedDict[tuple[str, str], str]({("lint", "."): "k1"})
+    )
     unprovable = "failed without running, so no recorded pass can prove it:"
     repair = "fix: repair what the unit names, then verify again"
     core = f"core {unprovable} no metadata; {repair}"
@@ -452,7 +500,7 @@ def test_a_unit_declared_failed_cannot_be_planned_from_recorded_passes() -> (
     assert planned(VERIFY, units[:1], proof).errors == ()
     found = planned(VERIFY, units, proof)
     assert found == Plan(errors=FrozenList((core, fork, bare)))
-    unkeyed = planned(VERIFY, units, passes({}))
+    unkeyed = planned(VERIFY, units, passes(FrozenOrderedDict()))
     first, *rest = unkeyed.errors
     assert first.startswith("could not determine the key of . for lint")
     assert FrozenList(rest) == found.errors
@@ -462,7 +510,11 @@ def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:
     verdict = Verdict(status="skipped", reason="no uv.lock")
     units = (replace(sourced("types", unasked, verdict), scope="packages"),)
     proof = passes(
-        {("types", "."): "k1", ("types", "@sources"): "k2"}, ("k1", "k2")
+        FrozenOrderedDict[tuple[str, str], str]({
+            ("types", "."): "k1",
+            ("types", "@sources"): "k2",
+        }),
+        ("k1", "k2"),
     )
     for arguments in (COMMIT, VERIFY):
         found = planned(arguments, units, proof)
@@ -475,7 +527,9 @@ def test_a_declared_verdict_is_never_keyed_looked_up_or_run() -> None:
 
 def declared(verdict: Verdict) -> UnitResult:
     found = planned(
-        COMMIT, (Unit(check="types", scope="project", run=verdict),), passes({})
+        COMMIT,
+        (Unit(check="types", scope="project", run=verdict),),
+        passes(FrozenOrderedDict()),
     )
     (only,) = results(found)
     return only
@@ -562,7 +616,10 @@ def test_the_chosen_units_are_the_named_checks() -> None:
 def stage_running(stage: Stage) -> FrozenList[str]:
     units = (unit("rules"), unit("test"), unit("lint"), unit("mutation"))
     found = planned(
-        Selection(stage=stage), units, passes({}), project(suite("cases"))
+        Selection(stage=stage),
+        units,
+        passes(FrozenOrderedDict()),
+        project(suite("cases")),
     )
     return FrozenList(name for name, _ in running(found))
 
@@ -631,7 +688,7 @@ def test_a_passed_scope_keeps_the_findings_the_verdict_gives_it() -> None:
 
 type Placed = FrozenOrderedDict[tuple[str, str], str]
 
-BEFORE: Final[Placed] = FrozenOrderedDict({
+BEFORE: Final[Placed] = FrozenOrderedDict[tuple[str, str], str]({
     ("lint", "a"): "1",
     ("lint", "b"): "2",
     ("lint", "."): "3",
@@ -642,7 +699,9 @@ NONE: Final[Placed] = FrozenOrderedDict()
 
 
 def changed(**given: str) -> Placed:
-    return BEFORE | {("lint", scope): key for scope, key in given.items()}
+    return BEFORE | FrozenOrderedDict[tuple[str, str], str]({
+        ("lint", scope): key for scope, key in given.items()
+    })
 
 
 def test_a_key_is_unchanged_when_the_run_left_it_as_it_was() -> None:
@@ -650,12 +709,18 @@ def test_a_key_is_unchanged_when_the_run_left_it_as_it_was() -> None:
     found = unchanged(
         "lint", scopes=("a", "b", "c", "d", "."), before=BEFORE, after=after
     )
-    assert found == {"a": "1", ".": "3"}
+    assert found == FrozenOrderedDict({"a": "1", ".": "3"})
     assert unchanged(
         "types", scopes=("c", "a"), before=BEFORE, after=after
-    ) == {"c": "5"}
-    assert unchanged("lint", scopes=("a",), before=BEFORE, after=NONE) == {}
-    assert unchanged("lint", scopes=("x",), before=NONE, after=NONE) == {}
+    ) == FrozenOrderedDict({"c": "5"})
+    assert (
+        unchanged("lint", scopes=("a",), before=BEFORE, after=NONE)
+        == FrozenOrderedDict()
+    )
+    assert (
+        unchanged("lint", scopes=("x",), before=NONE, after=NONE)
+        == FrozenOrderedDict()
+    )
 
 
 def test_the_sources_key_is_recorded_right_after_the_project() -> None:

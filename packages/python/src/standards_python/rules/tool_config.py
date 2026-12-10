@@ -35,7 +35,9 @@ type Ignores = FrozenOrderedDict[str, FrozenList[str]]
 
 def with_ignore(rules: Ignores, entry: ExceptionEntry) -> Ignores:
     known = rules.get(entry.path, FrozenList())
-    return rules | {entry.path: FrozenList((*known, entry.rule))}
+    return rules | FrozenOrderedDict({
+        entry.path: FrozenList((*known, entry.rule))
+    })
 
 
 def ruff_config(
@@ -130,4 +132,8 @@ def basedpyright_config(
     if config is None:
         message = f"{path}: missing tool.basedpyright"
         raise KeyError(message)
-    return dumps({**config, "extraPaths": FrozenList(extra_paths)})
+    settings = FrozenOrderedDict({
+        **config,
+        "extraPaths": FrozenList(extra_paths),
+    })
+    return dumps(settings, default=dict)

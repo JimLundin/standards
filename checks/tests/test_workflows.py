@@ -2,7 +2,7 @@ from json import dumps
 from typing import Final
 
 import pytest
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import entry, load
 
@@ -11,13 +11,16 @@ from checks.base.values import Finding, Outcome
 from checks.rules.repository.workflows import actionlint_failed
 from tests.texts import workflows_run as run
 
-FINDING: Final = dumps({
-    "message": 'context "runner" is not allowed here',
-    "filepath": ".github/workflows/ci.yml",
-    "line": 7,
-    "column": 14,
-    "kind": "expression",
-})
+FINDING: Final = dumps(
+    FrozenOrderedDict({
+        "message": 'context "runner" is not allowed here',
+        "filepath": ".github/workflows/ci.yml",
+        "line": 7,
+        "column": 14,
+        "kind": "expression",
+    }),
+    default=dict,
+)
 
 
 def test_a_finding_fails_with_its_rule_and_fix() -> None:
@@ -60,7 +63,7 @@ runs:
 
 
 def test_a_run_step_finding_is_reported_at_its_file_without_the_path() -> None:
-    outcome = run("", load(None), {ACTION: SCRIPTED})
+    outcome = run("", load(None), FrozenOrderedDict({ACTION: SCRIPTED}))
     (line, _) = outcome.lines
     assert line.startswith(f"{ACTION}: ")
     assert outcome.findings == (
@@ -71,21 +74,26 @@ def test_a_run_step_finding_is_reported_at_its_file_without_the_path() -> None:
         ),
     )
     excepted = run(
-        "", load(entry(ACTION, rule="workflows/run")), {ACTION: SCRIPTED}
+        "",
+        load(entry(ACTION, rule="workflows/run")),
+        FrozenOrderedDict({ACTION: SCRIPTED}),
     )
     assert excepted == Outcome(lines=FrozenList(("All checks passed",)))
 
 
-SHELLCHECK: Final = dumps({
-    "message": (
-        "shellcheck reported issue in this script: SC2086:info:1:6: Double"
-        " quote to prevent globbing and word splitting"
-    ),
-    "filepath": ".github/workflows/ci.yml",
-    "line": 6,
-    "column": 9,
-    "kind": "shellcheck",
-})
+SHELLCHECK: Final = dumps(
+    FrozenOrderedDict({
+        "message": (
+            "shellcheck reported issue in this script: SC2086:info:1:6: Double"
+            " quote to prevent globbing and word splitting"
+        ),
+        "filepath": ".github/workflows/ci.yml",
+        "line": 6,
+        "column": 9,
+        "kind": "shellcheck",
+    }),
+    default=dict,
+)
 
 
 def test_a_shellcheck_exception_covers_only_its_code() -> None:
@@ -119,14 +127,14 @@ def test_clean_actionlint_output_reports_the_stale_workflow_exception() -> None:
 
 @pytest.mark.parametrize(
     ("status", "errors", "failed"),
-    [
+    FrozenList((
         (0, "", False),
         (0, "{}", False),
         (1, "{}", False),
         (1, "", True),
         (2, "{}", True),
         (127, "", True),
-    ],
+    )),
 )
 def test_actionlint_fails_on_a_crash_or_an_error_status_without_errors(
     status: int, errors: str, *, failed: bool

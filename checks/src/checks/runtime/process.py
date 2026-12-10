@@ -82,7 +82,7 @@ def invoked(
         Invocation(
             argv=FrozenList(argv),
             cwd=cwd if cwd is not None else context.project,
-            env=context.environment | FrozenOrderedDict(env or {}),
+            env=context.environment | FrozenOrderedDict(env or ()),
             merged=merged,
         )
     )

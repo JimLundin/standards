@@ -8,11 +8,11 @@ valid:
   - |
     def tallied(rows: Sequence[str]) -> Mapping[str, int]:
         return FrozenOrderedDict(Counter(rows))
-  - "TABLE = dict()"
-  - "BUFFER = bytearray()"
   - "keys = dict.fromkeys(rows)"
   - "names = archive.list(rows)"
 invalid:
+  - "TABLE = dict()"
+  - "BUFFER = bytearray()"
   - "listed = f(list(rows))"
   - "index = defaultdict(int)"
   - "INDEX = defaultdict(int)"

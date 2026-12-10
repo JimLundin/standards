@@ -56,9 +56,11 @@ class ClippyBan:
     path: str
     options: FrozenOrderedDict[str, TomlValue]
 
-    def setting(self) -> TomlValue:
+    def setting(self) -> FrozenOrderedDict[str, TomlValue] | str:
         return (
-            {"path": self.path, **self.options} if self.options else self.path
+            FrozenOrderedDict({"path": self.path, **self.options})
+            if self.options
+            else self.path
         )
 
 
@@ -111,8 +113,10 @@ def merged_bans(
     ))
 
 
-def ban_settings(bans: Sequence[ClippyBan]) -> Sequence[TomlValue]:
-    return [item.setting() for item in bans]
+def ban_settings(
+    bans: Sequence[ClippyBan],
+) -> FrozenList[FrozenOrderedDict[str, TomlValue] | str]:
+    return FrozenList(item.setting() for item in bans)
 
 
 def rendered(base: ClippyConfig, *, standard: ClippyConfig, core: bool) -> str:
