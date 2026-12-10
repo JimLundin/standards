@@ -4,6 +4,7 @@ from re import compile as regex
 from typing import Final, Protocol, assert_never, final
 lazy from collections.abc import Iterator
 
+from checks.base.schema import Malformed
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
@@ -64,17 +65,7 @@ class Field:
     data: bytes = b""
 
 
-@final
-@record
-class MalformedIndex:
-    problem: str
-
-    @property
-    def message(self) -> str:
-        return f"the SCIP index {self.problem}"
-
-
-type Parsed[T] = Result[T, MalformedIndex]
+type Parsed[T] = Result[T, Malformed]
 
 
 class Reader[T](Protocol):
@@ -82,8 +73,8 @@ class Reader[T](Protocol):
     def __call__(data: bytes, /, *, start: int) -> Parsed[tuple[T, int]]: ...
 
 
-VARINT_END: Final = MalformedIndex(problem="ends inside a varint")
-FIELD_END: Final = MalformedIndex(problem="ends inside a field")
+VARINT_END: Final = Malformed(message="the SCIP index ends inside a varint")
+FIELD_END: Final = Malformed(message="the SCIP index ends inside a field")
 
 
 def varint(data: bytes, *, start: int) -> Parsed[tuple[int, int]]:
@@ -106,7 +97,9 @@ def sized(data: bytes, *, at: int, wire: int) -> Parsed[tuple[int, int]]:
     match WIDTHS.get(wire):
         case None:
             return Err(
-                error=MalformedIndex(problem=f"has an unknown wire type {wire}")
+                error=Malformed(
+                    message=f"the SCIP index has an unknown wire type {wire}"
+                )
             )
         case width:
             return Ok(value=(width, at))

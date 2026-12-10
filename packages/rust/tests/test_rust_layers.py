@@ -25,7 +25,10 @@ def package(
         "id": f"path+file:///C:/work/{name}#0.1.0",
         "manifest_path": f"C:\\work\\{name}\\Cargo.toml",
         "targets": FrozenList((
-            FrozenOrderedDict({"kind": FrozenList(kinds)}),
+            FrozenOrderedDict({
+                "kind": FrozenList(kinds),
+                "src_path": f"C:\\work\\{name}\\src\\lib.rs",
+            }),
         )),
         "metadata": FrozenOrderedDict({
             "standards": FrozenOrderedDict({"layer": layer})

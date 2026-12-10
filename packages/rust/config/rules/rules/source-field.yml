@@ -9,8 +9,7 @@ utils:
       - kind: struct_item
       - kind: enum_item
     follows:
-      kind: attribute_item
-      regex: ^#\[derive\([^)]*\bthiserror::Error\b
+      matches: thiserror-derive
       stopBy: { not: { kind: attribute_item } }
   cause-attr: { kind: attribute_item, regex: "^#\\[(source|from)\\b" }
   source-named: { kind: field_declaration, has: { field: name, regex: ^source$ } }

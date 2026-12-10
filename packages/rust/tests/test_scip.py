@@ -1,6 +1,7 @@
 from typing import Final
 
 import pytest
+from checks.base.schema import Malformed
 from standards_runtime.collections import FrozenList
 from standards_runtime.results import Err, Ok
 
@@ -8,7 +9,6 @@ from standards_rust.rules.scip import (
     Descriptor,
     Document,
     Implementation,
-    MalformedIndex,
     Occurrence,
     base,
     index,
@@ -126,13 +126,8 @@ def test_index_reads_unpacked_ranges_skips_fixed_fields_and_fills_gaps(
     )),
 )
 def test_index_refuses_a_malformed_file(data: bytes, problem: str) -> None:
-    assert index(data) == Err(error=MalformedIndex(problem=problem))
-
-
-def test_a_malformed_index_says_what_is_wrong() -> None:
-    assert (
-        MalformedIndex(problem="ends inside a field").message
-        == "the SCIP index ends inside a field"
+    assert index(data) == Err(
+        error=Malformed(message=f"the SCIP index {problem}")
     )
 
 

@@ -4,9 +4,13 @@ valid:
   - "#[derive(Debug, thiserror::Error)] #[error(\"bad cause\")] struct CauseError { #[source] cause: External }"
   - "#[derive(Debug, thiserror::Error)] #[error(\"bad cause\")] struct CauseError { #[source] source: External, path: String }"
   - "#[derive(Debug, thiserror::Error)] enum LoadError { #[error(\"reading\")] Read(#[source] std::io::Error), #[error(\"parsing\")] Parse(#[source] Malformed) }"
+  - "use other::Error; #[derive(Debug, Error)] struct Plain { cause: External, source: External }"
 invalid:
   - "struct NotError { #[source] cause: External }"
   - "#[derive(Debug, thiserror::Error)] #[error(\"bad sources\")] struct BadError { #[source] first: External, #[source] second: External }"
   - "#[derive(Debug, thiserror::Error)] #[error(\"bad attribute\")] struct AttributeError { #[source(\"wrong\")] cause: External }"
   - "#[derive(Debug, thiserror::Error)] #[error(\"bad sources\")] struct BadError { #[source] first: External, source: External }"
   - "#[derive(Debug, thiserror::Error)] #[error(\"bad sources\")] struct BadError { #[from] first: External, #[source] second: External }"
+  - "use thiserror::Error; #[derive(Debug, Error)] #[error(\"bad sources\")] struct BadError { #[source] first: External, #[source] second: External }"
+  - "use thiserror::{Error}; #[derive(Error, Debug)] #[error(\"bad attribute\")] struct AttributeError { #[source(\"wrong\")] cause: External }"
+  - "use other::Error; #[derive(Debug, Error)] struct Plain { #[source] cause: External }"

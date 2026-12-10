@@ -1,0 +1,14 @@
+id: thiserror-derive
+language: rust
+rule:
+  kind: attribute_item
+  any:
+    - regex: ^#\[derive\([^)]*\bthiserror::Error\b
+    - all:
+        - regex: ^#\[derive\(([^)]*,)?\s*Error\s*[,)]
+        - inside:
+            kind: source_file
+            has:
+              kind: use_declaration
+              stopBy: end
+              regex: ^(pub(\([^)]*\))?\s+)?use\s+(::)?thiserror::(Error\s*;|\{[^}]*\bError\b)

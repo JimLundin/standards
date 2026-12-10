@@ -4,7 +4,12 @@ valid:
   - "#[derive(Debug, thiserror::Error)] enum LoadError { #[error(\"reading {0}\")] Read(String) }"
   - "#[derive(Debug, thiserror::Error)] #[error(\"bad attribute\")] struct AttributeError { cause: External }"
   - "#[derive(Debug)] enum Outcome { Done }"
+  - "use thiserror::Error; #[derive(Debug, Error)] enum LoadError { #[error(\"reading {0}\")] Read(String) }"
+  - "use other::Error; #[derive(Debug, Error)] enum Outcome { Done }"
+  - "use other::{Error, Kind}; #[derive(Debug, Error)] struct Ready;"
 invalid:
   - "#[derive(Debug, thiserror::Error)] enum Outcome { #[error(\"done\")] Done }"
   - "#[derive(Debug, thiserror::Error)] enum Outcome { #[error(\"done\")] Done } fn wait() -> Result<Outcome, Lost> { Ok(Outcome::Done) }"
   - "#[derive(Debug, thiserror::Error)] #[error(\"reading {0}\")] struct ReadError(String);"
+  - "use thiserror::Error; #[derive(Debug, Error)] enum Outcome { #[error(\"done\")] Done }"
+  - "use thiserror::{Error, Result as _}; #[derive(Error, Debug)] #[error(\"reading {0}\")] struct ReadError(String);"

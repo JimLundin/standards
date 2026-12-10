@@ -2,7 +2,7 @@ from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from checks.base.schema import EMPTY_MAPPING
+from checks.base.schema import EMPTY_MAPPING, Malformed
 from checks.base.values import absolute, normalized
 from standards_runtime.collections import (
     FrozenList,
@@ -281,24 +281,16 @@ def standards_of(package: CargoPackageTable) -> PackageMetadata | None:
     )
 
 
-@final
-@record
-class NamelessPackage:
-    folder: str
-
-    @property
-    def message(self) -> str:
-        return (
-            f"{self.folder}/{MANIFEST} names no package; fix: set package.name"
-        )
-
-
 def package_payload(
     root: str, *, member: Member, workspace: CargoWorkspace
-) -> Result[PackagePayload, NamelessPackage]:
+) -> Result[PackagePayload, Malformed]:
     package = package_of(member.manifest)
     if "name" not in package:
-        return Err(error=NamelessPackage(folder=member.folder))
+        return Err(
+            error=Malformed(
+                message=f"{member.folder}/{MANIFEST} names no package; fix: set package.name"
+            )
+        )
     name = package.get("name", "")
     return Ok(
         value=PackagePayload(
@@ -324,7 +316,7 @@ def metadata(
     manifest: CargoManifest,
     members: Sequence[Member],
     target: str | None,
-) -> Result[MetadataPayload, NamelessPackage]:
+) -> Result[MetadataPayload, Malformed]:
     workspace = workspace_of(manifest)
     unique = FrozenOrderedDict((member.folder, member) for member in members)
     packages = collected(
