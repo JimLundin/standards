@@ -2,11 +2,11 @@
   "outputs": {
     "oxlint-imports.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.096571641\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.044892362\n            }\n            "
     },
     "oxlint.json": {
       "status": 1,
-      "text": "{ \"diagnostics\": [{\"message\": \"Unexpected use of `\\\"&\\\"`.\",\"code\": \"eslint(no-bitwise)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-bitwise.html\",\"help\": \"bitwise operators are not allowed, maybe you mistyped `&&` or `||`?\",\"filename\": \"packages/core/src/masked.ts\",\"labels\": [{\"span\": {\"offset\": 63,\"length\": 12,\"line\": 1,\"column\": 64}}]}],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 712,\n              \"threads_count\": 16,\n              \"start_time\": 1.011685588\n            }\n            "
+      "text": "{ \"diagnostics\": [{\"message\": \"Unexpected use of `\\\"&\\\"`.\",\"code\": \"eslint(no-bitwise)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-bitwise.html\",\"help\": \"bitwise operators are not allowed, maybe you mistyped `&&` or `||`?\",\"filename\": \"packages/core/src/masked.ts\",\"labels\": [{\"span\": {\"offset\": 63,\"length\": 12,\"line\": 1,\"column\": 64}}]}],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 704,\n              \"threads_count\": 16,\n              \"start_time\": 0.650023345\n            }\n            "
     }
   },
   "tools": {

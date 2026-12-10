@@ -2,11 +2,11 @@
   "outputs": {
     "oxlint-imports.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.05745309\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.043087426\n            }\n            "
     },
     "oxlint.json": {
       "status": 1,
-      "text": "{ \"diagnostics\": [{\"message\": \"async is not allowed\",\"code\": \"oxc(no-async-await)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/oxc/no-async-await.html\",\"help\": \"Remove the `async` keyword\",\"filename\": \"packages/core/src/returned.ts\",\"labels\": [{\"span\": {\"offset\": 24,\"length\": 5,\"line\": 1,\"column\": 25}}]}],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 712,\n              \"threads_count\": 16,\n              \"start_time\": 0.669848802\n            }\n            "
+      "text": "{ \"diagnostics\": [{\"message\": \"async is not allowed\",\"code\": \"oxc(no-async-await)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/oxc/no-async-await.html\",\"help\": \"Remove the `async` keyword\",\"filename\": \"packages/core/src/returned.ts\",\"labels\": [{\"span\": {\"offset\": 24,\"length\": 5,\"line\": 1,\"column\": 25}}]}],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 704,\n              \"threads_count\": 16,\n              \"start_time\": 0.651147092\n            }\n            "
     }
   },
   "tools": {

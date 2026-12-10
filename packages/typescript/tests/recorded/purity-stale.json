@@ -10,19 +10,19 @@
     },
     "oxlint-audit-imports.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.054736818\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.044410101\n            }\n            "
     },
     "oxlint-audit.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 712,\n              \"threads_count\": 16,\n              \"start_time\": 0.660608965\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 704,\n              \"threads_count\": 16,\n              \"start_time\": 0.659624507\n            }\n            "
     },
     "oxlint-imports.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.053525974\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.04327162\n            }\n            "
     },
     "oxlint.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 712,\n              \"threads_count\": 16,\n              \"start_time\": 0.661853242\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 704,\n              \"threads_count\": 16,\n              \"start_time\": 0.664273089\n            }\n            "
     }
   },
   "tools": {

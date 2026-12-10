@@ -2,11 +2,11 @@
   "outputs": {
     "oxlint-imports.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 14,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.054068914\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 14,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.044785506\n            }\n            "
     },
     "oxlint.json": {
       "status": 1,
-      "text": "{ \"diagnostics\": [{\"message\": \"This condition will always return the same value since the types have no overlap.\",\"code\": \"typescript(no-unnecessary-condition)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/typescript/no-unnecessary-condition.html\",\"help\": \"The left side has type `string`, and the right side has type `undefined`.\",\"filename\": \"packages/core/separate/indexed.ts\",\"labels\": [{\"span\": {\"offset\": 109,\"length\": 27,\"line\": 4,\"column\": 3}}]}],\n              \"number_of_files\": 14,\n              \"number_of_rules\": 713,\n              \"threads_count\": 16,\n              \"start_time\": 0.794366172\n            }\n            "
+      "text": "{ \"diagnostics\": [{\"message\": \"This condition will always return the same value since the types have no overlap.\",\"code\": \"typescript(no-unnecessary-condition)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/typescript/no-unnecessary-condition.html\",\"help\": \"The left side has type `string`, and the right side has type `undefined`.\",\"filename\": \"packages/core/separate/indexed.ts\",\"labels\": [{\"span\": {\"offset\": 109,\"length\": 27,\"line\": 4,\"column\": 3}}]}],\n              \"number_of_files\": 14,\n              \"number_of_rules\": 705,\n              \"threads_count\": 16,\n              \"start_time\": 0.749486405\n            }\n            "
     }
   },
   "tools": {

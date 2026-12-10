@@ -63,6 +63,7 @@ class Recorder:
     folder: Path
     outputs: Mapping[str, Sequence[PinName]]
     prepare: Callable[[Path], None] = unprepared
+    writers: Mapping[str, str] = FrozenOrderedDict()
     tools: Tools = SUBPROCESSES
 
 
@@ -120,7 +121,7 @@ class Watch:
 
     def run(self, invocation: Invocation) -> Finished:
         done = self.watched.run(invocation)
-        self.seen += ((named(invocation.argv), done),)
+        self.seen += ((named((*invocation.argv, invocation.output)), done),)
         return done
 
     def tools(self) -> Tools:
@@ -136,6 +137,16 @@ def statuses_of(seen: Watched, *, texts: Mapping[str, bytes]) -> Statuses:
     })
     return printed | FrozenOrderedDict(
         (name, done.status) for names, done in seen for name in names
+    )
+
+
+def written_by(
+    statuses: Statuses, *, writers: Mapping[str, str]
+) -> FrozenOrderedDict[str, int]:
+    return FrozenOrderedDict(statuses) | FrozenOrderedDict(
+        (name, status)
+        for name, writer in writers.items()
+        if (status := statuses.get(writer)) is not None
     )
 
 
@@ -155,7 +166,12 @@ def gated(language: str) -> Gate:
             write=printed.write,
             tell=sys.stderr.write,
         )
-        _ = cli.checked(part, selection=Selection(), shell=shell, pins=PINS)
+        _ = cli.checked(
+            part,
+            selection=Selection(checks=part.checks),
+            shell=shell,
+            pins=PINS,
+        )
         return run_logs(printed.getvalue())
 
     return gate
@@ -199,7 +215,10 @@ def made(recorder: Recorder, *, case: Case, project: Path, gate: Gate) -> str:
         for name, text in logged(recorder, logs=logs).items()
     )
     versions = PINS
-    statuses = statuses_of(watch.seen, texts=written(recorder, logs=logs))
+    statuses = written_by(
+        statuses_of(watch.seen, texts=written(recorder, logs=logs)),
+        writers=recorder.writers,
+    )
     return encoded(
         ok(
             recording_of(

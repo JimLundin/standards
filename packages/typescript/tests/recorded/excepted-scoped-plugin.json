@@ -10,19 +10,19 @@
     },
     "oxlint-audit-imports.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.140616321\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.044354825\n            }\n            "
     },
     "oxlint-audit.json": {
       "status": 1,
-      "text": "{ \"diagnostics\": [{\"message\": \"The \\\"instanceof\\\" operator is not allowed.\",\"code\": \"@nkzw(no-instanceof)\",\"severity\": \"error\",\"filename\": \"packages/core/src/unexcepted.ts\",\"labels\": [{\"span\": {\"offset\": 165,\"length\": 24,\"line\": 7,\"column\": 51}}]},\n{\"message\": \"The \\\"instanceof\\\" operator is not allowed.\",\"code\": \"@nkzw(no-instanceof)\",\"severity\": \"error\",\"filename\": \"packages/core/src/excepted.ts\",\"labels\": [{\"span\": {\"offset\": 165,\"length\": 24,\"line\": 7,\"column\": 51}}]}],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 712,\n              \"threads_count\": 16,\n              \"start_time\": 1.30288981\n            }\n            "
+      "text": "{ \"diagnostics\": [{\"message\": \"The \\\"instanceof\\\" operator is not allowed.\",\"code\": \"@nkzw(no-instanceof)\",\"severity\": \"error\",\"filename\": \"packages/core/src/excepted.ts\",\"labels\": [{\"span\": {\"offset\": 165,\"length\": 24,\"line\": 7,\"column\": 51}}]},\n{\"message\": \"The \\\"instanceof\\\" operator is not allowed.\",\"code\": \"@nkzw(no-instanceof)\",\"severity\": \"error\",\"filename\": \"packages/core/src/unexcepted.ts\",\"labels\": [{\"span\": {\"offset\": 165,\"length\": 24,\"line\": 7,\"column\": 51}}]}],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 704,\n              \"threads_count\": 16,\n              \"start_time\": 0.670666414\n            }\n            "
     },
     "oxlint-imports.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.053278098\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.04418512\n            }\n            "
     },
     "oxlint.json": {
       "status": 1,
-      "text": "{ \"diagnostics\": [{\"message\": \"The \\\"instanceof\\\" operator is not allowed.\",\"code\": \"@nkzw(no-instanceof)\",\"severity\": \"error\",\"filename\": \"packages/core/src/unexcepted.ts\",\"labels\": [{\"span\": {\"offset\": 165,\"length\": 24,\"line\": 7,\"column\": 51}}]}],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 712,\n              \"threads_count\": 16,\n              \"start_time\": 0.677878763\n            }\n            "
+      "text": "{ \"diagnostics\": [{\"message\": \"The \\\"instanceof\\\" operator is not allowed.\",\"code\": \"@nkzw(no-instanceof)\",\"severity\": \"error\",\"filename\": \"packages/core/src/unexcepted.ts\",\"labels\": [{\"span\": {\"offset\": 165,\"length\": 24,\"line\": 7,\"column\": 51}}]}],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 704,\n              \"threads_count\": 16,\n              \"start_time\": 0.652447368\n            }\n            "
     }
   },
   "tools": {
