@@ -2,11 +2,12 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from standards_python.rules.immutability import run
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
+
+from standards_python.rules.immutability import run
 
 MUTABLE: Final = (
     "in a parameter or field; fix: use Sequence, Mapping, an Ordered type from "
@@ -21,7 +22,7 @@ HASHED: Final = "iterates in hash order, which changes per process; fix: use Fro
 
 def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
     return run(
-        FrozenOrderedDict((path, texts[path]) for path in paths),
+        FrozenOrderedDict((path, texts.get(path, "")) for path in paths),
         exceptions=load(texts.get("exceptions.toml")),
     )
 

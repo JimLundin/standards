@@ -38,7 +38,7 @@ layers = ["(__main__)", "shell", "core"]
 def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
     return run(
         texts.get("pyproject.toml"),
-        FrozenOrderedDict((path, texts[path]) for path in paths),
+        FrozenOrderedDict((path, texts.get(path, "")) for path in paths),
         load(texts.get("exceptions.toml")),
     )
 

@@ -7,6 +7,7 @@ from checks.base.schema import InvalidInputError, Malformed
 from checks.base.values import Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import decode_json, entry, excepted, lines, load
+
 from standards_typescript.rules import tool_config
 from standards_typescript.rules.tool_config import (
     OXLINT_AUDIT,
@@ -24,7 +25,6 @@ from standards_typescript.rules.tool_config import (
 from standards_typescript.rules.tool_config import (
     OXLINT_CONFIG as OXLINT_CONFIG_PATH,
 )
-
 from tests.texts import (
     layer_maps,
     mutation_exclusions,
@@ -367,7 +367,9 @@ def layer_overrides(*, audit: bool) -> FrozenList[str]:
         OXLINT_AUDIT if audit else OXLINT_CONFIG_PATH,
         written,
     )
-    head, _, overrides = outcome.writes[written].partition("\toverrides: [\n")
+    head, _, overrides = outcome.writes.get(written, "").partition(
+        "\toverrides: [\n"
+    )
     assert head == LAYER_HEAD
     *found, end, close = overrides.splitlines()
     assert (end, close) == ("\t],", "};")

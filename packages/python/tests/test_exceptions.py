@@ -3,9 +3,10 @@ from typing import Final
 import pytest
 from checks.base.catalog import validate
 from checks.base.exceptions import Issue, RuleKey
-from standards_python.rules.catalog import PYTHON_RULES
 from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.helpers import entry, load
+
+from standards_python.rules.catalog import PYTHON_RULES
 
 CATALOGS: Final = FrozenOrderedDict({"python": PYTHON_RULES})
 
@@ -99,4 +100,6 @@ def test_an_entry_without_names_may_cover_several_manifests() -> None:
     ],
 )
 def test_kind(language: str, rule: str, expected: str) -> None:
-    assert CATALOGS[language].kind(rule) == expected
+    found = CATALOGS.get(language)
+    assert found is not None
+    assert found.kind(rule) == expected

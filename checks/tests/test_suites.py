@@ -2,6 +2,10 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
+from standards_runtime.collections import FrozenList
+from standards_testkit.fixes import assert_lines_name_the_fix
+from standards_testkit.helpers import PINS, load_suites
+
 from checks.plan.suites import (
     Suite,
     Suites,
@@ -10,9 +14,6 @@ from checks.plan.suites import (
     nameable,
     owned_by_suites,
 )
-from standards_runtime.collections import FrozenList
-from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import PINS, load_suites
 
 PACKAGES: Final = ("proto", "client", "app")
 CONDUCTOR: Final = """

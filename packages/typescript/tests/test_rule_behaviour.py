@@ -43,8 +43,10 @@ CORE_MANIFEST: Final = "packages/core/package.json"
 
 
 def outcome(name: str, unit: str = "") -> Outcome:
-    case = BEHAVIOURS[name]
-    judge = JUDGES[unit] if unit else judged
+    case = BEHAVIOURS.get(name)
+    assert case is not None
+    judge = JUDGES.get(unit) if unit else judged
+    assert judge is not None
     return judge(case, laid(case))
 
 

@@ -2,8 +2,9 @@ from typing import Final
 lazy from collections.abc import Mapping
 
 from checks.base.imports import Module, source
-from standards_python.rules.reach import Located, located, reached
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
+
+from standards_python.rules.reach import Located, located, reached
 
 SOURCES: Final = FrozenList((
     "src/app/__init__.py",
@@ -37,7 +38,7 @@ def reach_of(tests: Mapping[str, str]) -> Mapping[str, FrozenList[str]]:
 
 def test_a_module_reaches_what_it_imports() -> None:
     found = reached(modules(FILES), sources=SOURCES, tests=())
-    assert found["src/app/shell.py"] == (
+    assert found.get("src/app/shell.py") == (
         "src/app/__init__.py",
         "src/app/core.py",
         "src/app/shell.py",
@@ -79,8 +80,8 @@ def test_a_helper_test_module_passes_its_reach_on() -> None:
         "tests/helpers.py": "from app.deep.leaf import X\n",
         "tests/test_helped.py": "from tests.helpers import X\n",
     })
-    assert found["tests/test_helped.py"] == found["tests/helpers.py"]
-    assert "src/app/deep/leaf.py" in found["tests/test_helped.py"]
+    assert found.get("tests/test_helped.py") == found.get("tests/helpers.py")
+    assert "src/app/deep/leaf.py" in found.get("tests/test_helped.py", ())
 
 
 def test_a_conftest_reaches_through_every_test_and_is_not_mapped() -> None:
@@ -89,7 +90,7 @@ def test_a_conftest_reaches_through_every_test_and_is_not_mapped() -> None:
         "tests/test_other.py": "import json\n",
     })
     assert FrozenList(found) == ("tests/test_other.py",)
-    assert "src/app/shell.py" in found["tests/test_other.py"]
+    assert "src/app/shell.py" in found.get("tests/test_other.py", ())
 
 
 def test_dynamic_imports_and_launches_reach_every_module() -> None:
@@ -120,7 +121,7 @@ def test_a_dynamic_source_does_not_widen_a_test() -> None:
     found = reached(
         modules({**files, **tests}), sources=SOURCES, tests=FrozenList(tests)
     )
-    assert found["tests/test_shell.py"] == (
+    assert found.get("tests/test_shell.py") == (
         "src/app/__init__.py",
         "src/app/shell.py",
     )
@@ -149,7 +150,7 @@ def test_the_first_module_of_a_name_wins() -> None:
         sources=SOURCES,
         tests=FrozenList(tests),
     )
-    assert "src/app/deep/leaf.py" in found["tests/test_core.py"]
+    assert "src/app/deep/leaf.py" in found.get("tests/test_core.py", ())
 
 
 def test_a_module_of_another_package_carries_the_reach_through() -> None:
@@ -164,7 +165,7 @@ def test_a_module_of_another_package_carries_the_reach_through() -> None:
         sources=SOURCES,
         tests=FrozenList(tests),
     )
-    assert "src/app/shell.py" in found["tests/test_kit.py"]
+    assert "src/app/shell.py" in found.get("tests/test_kit.py", ())
 
 
 def test_a_dependency_file_is_named_inside_its_folder() -> None:

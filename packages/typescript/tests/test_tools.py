@@ -11,8 +11,9 @@ from standards_runtime.records import record
 from standards_testkit import gates
 from standards_testkit.helpers import STANDARDS, decode_json
 from standards_testkit.worktrees import write
-from standards_typescript.gates import typescript
 lazy from checks.base.sides import Language
+
+from standards_typescript.gates import typescript
 
 FIXTURE: Final = (
     STANDARDS / "packages/typescript/config/fixtures/compliant"
@@ -20,9 +21,9 @@ FIXTURE: Final = (
 
 
 def pins_checked(language: Language) -> FrozenList[str]:
-    declared = languages()[language]().tools(
-        STANDARDS.as_posix(), project=FIXTURE
-    )
+    loaded = languages().get(language)
+    assert loaded is not None
+    declared = loaded().tools(STANDARDS.as_posix(), project=FIXTURE)
     return FrozenList(tool.pin for tool in (*RUNTIME, *declared))
 
 
@@ -143,7 +144,7 @@ def test_a_declared_tool_that_is_not_installed_fails_naming_its_install(
         tmp_path,
         files={"package.json": '{"devDependencies": {"vitest": "*"}}\n'},
     )
-    vitest = read_pins(STANDARDS)["VITEST"]
+    vitest = read_pins(STANDARDS).get("VITEST")
     message = probed(tmp_path, "VITEST")
     assert message.startswith(f"nothing is not VITEST={vitest} from ")
     install = f"npm install -D vitest@{vitest} @vitest/coverage-v8@{vitest}"

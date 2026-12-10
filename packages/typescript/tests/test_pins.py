@@ -6,6 +6,7 @@ import pytest
 from checks.base.schema import JsonValue
 from checks.plan.units import pins_of
 from standards_testkit.helpers import STANDARDS, decode_json
+
 from standards_typescript.rules.config_data import json_table
 from standards_typescript.rules.tool_lock import LOCKED
 
@@ -21,17 +22,19 @@ def npm_file(path: str) -> Path:
 @pytest.mark.parametrize(("package", "pin"), LOCKED.items())
 def test_npm_install_uses_the_tool_pin(package: str, pin: str) -> None:
     pins = pins_of((STANDARDS / "tools.env").read_text(encoding="utf-8"))
-    expected = pins[pin]
+    expected = pins.get(pin)
     lock = decode_json(
         npm_file("tools/package-lock.json").read_text(encoding="utf-8"),
         schema=NpmLock,
     )
     packages = lock.get("packages")
-    declared = json_table(packages[""].get("dependencies"))
+    root = packages.get("")
+    assert root is not None
+    declared = json_table(root.get("dependencies"))
     assert declared.get(package) == expected, "lock declaration"
-    assert packages[f"node_modules/{package}"].get("version") == expected, (
-        "lock resolution"
-    )
+    installed = packages.get(f"node_modules/{package}")
+    assert installed is not None
+    assert installed.get("version") == expected, "lock resolution"
     manifest = decode_json(
         npm_file("tools/package.json").read_text(encoding="utf-8"),
         schema=dict[str, JsonValue],
@@ -46,13 +49,13 @@ def test_package_fragment_uses_the_tool_pins() -> None:
         npm_file("package.fragment.json").read_text(encoding="utf-8"),
         schema=dict[str, JsonValue],
     )
-    assert fragment.get("dependencies") == {"effect": pins["EFFECT"]}
+    assert fragment.get("dependencies") == {"effect": pins.get("EFFECT")}
     assert fragment.get("devDependencies") == {
-        "@effect/vitest": pins["EFFECT"],
-        "@stryker-mutator/core": pins["STRYKER"],
-        "@stryker-mutator/vitest-runner": pins["STRYKER"],
-        "@vitest/coverage-v8": pins["VITEST"],
-        "knip": pins["KNIP"],
-        "typescript": pins["TYPESCRIPT"],
-        "vitest": pins["VITEST"],
+        "@effect/vitest": pins.get("EFFECT"),
+        "@stryker-mutator/core": pins.get("STRYKER"),
+        "@stryker-mutator/vitest-runner": pins.get("STRYKER"),
+        "@vitest/coverage-v8": pins.get("VITEST"),
+        "knip": pins.get("KNIP"),
+        "typescript": pins.get("TYPESCRIPT"),
+        "vitest": pins.get("VITEST"),
     }

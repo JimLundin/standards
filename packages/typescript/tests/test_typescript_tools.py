@@ -6,7 +6,7 @@ from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping
 
 import pytest
-from checks.base.pins import Pins
+from checks.base.pins import Pins, version_of
 from checks.base.schema import JsonValue
 from checks.base.values import Verdict
 from checks.cli import checked
@@ -24,6 +24,7 @@ from standards_testkit.gates import CALLS, calls
 from standards_testkit.helpers import PINS, STANDARDS, decode_json
 from standards_testkit.runner import appended
 from standards_testkit.worktrees import write
+
 from standards_typescript.gates.typescript import (
     LOCK,
     MANIFEST,
@@ -39,8 +40,8 @@ from standards_typescript.rules.tool_lock import (
     lock_mismatch,
 )
 
-OXFMT: Final = PINS["OXFMT"]
-KNIP: Final = PINS["KNIP"]
+OXFMT: Final = PINS.get("OXFMT")
+KNIP: Final = PINS.get("KNIP")
 SOURCE: Final = STANDARDS / TOOLS
 
 
@@ -79,7 +80,9 @@ def real_lock() -> ToolsLock:
 
 def at_versions(declared: str, resolved: str) -> ToolsLock:
     packages = real_lock().get("packages")
-    dependencies = packages[""].get("dependencies", {})
+    root = packages.get("")
+    assert root is not None
+    dependencies = root.get("dependencies", {})
     return ToolsLock(
         packages={
             **packages,
@@ -119,7 +122,7 @@ def test_the_tools_manifest_declares_exactly_the_locked_tools() -> None:
         (SOURCE / MANIFEST).read_text(encoding="utf-8"), schema=Manifest
     )
     assert manifest.get("dependencies") == {
-        package: PINS[pin] for package, pin in LOCKED.items()
+        package: version_of(PINS, pin=pin) for package, pin in LOCKED.items()
     }
 
 
@@ -155,7 +158,7 @@ def test_a_tool_missing_from_the_lock_is_locked_at_nothing() -> None:
 
 def test_a_lock_without_its_root_declares_nothing() -> None:
     first = "@cloudflare/oxlint-config"
-    pin = PINS["CLOUDFLARE_OXLINT_CONFIG"]
+    pin = PINS.get("CLOUDFLARE_OXLINT_CONFIG")
     expected = f"locks {first} at nothing, not CLOUDFLARE_OXLINT_CONFIG={pin}"
     assert lock_mismatch(ToolsLock(packages={}), pins=PINS) == expected
     rootless = ToolsLock(packages={"": LockedPackage(version="1.0.0")})

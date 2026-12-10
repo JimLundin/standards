@@ -2,6 +2,14 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+
 from checks.base.values import (
     Outcome,
     absolute,
@@ -13,13 +21,6 @@ from checks.base.values import (
     relative,
     summarized,
     text,
-)
-from hypothesis import given
-from hypothesis import strategies as st
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
 )
 
 segments: Final = st.lists(

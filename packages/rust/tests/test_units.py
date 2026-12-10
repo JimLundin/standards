@@ -15,12 +15,6 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_rust.rules.cargo import workspace
-from standards_rust.rules.inputs import (
-    ProjectFiles,
-    package_inputs,
-    workspace_files,
-)
 from standards_testkit.helpers import (
     PINS,
     entry,
@@ -40,6 +34,12 @@ lazy from checks.base.pins import Pins
 lazy from checks.base.sides import Language
 lazy from checks.plan import declaration
 
+from standards_rust.rules.cargo import workspace
+from standards_rust.rules.inputs import (
+    ProjectFiles,
+    package_inputs,
+    workspace_files,
+)
 from tests.test_attribution import METADATA, ROOT
 from tests.texts import read_metadata
 

@@ -15,6 +15,16 @@ from checks.rules.repository.script_mode import Modes
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.git import headed
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_testkit.cases import ran
+from standards_testkit.helpers import STANDARDS, excepted
+from standards_testkit.recorded import overlaid
+lazy from standards_testkit.catalogued import Case
+
 from standards_python.gates import python as gate
 from standards_python.gates import unused
 from standards_python.gates.sourced import PYPROJECT, Manifest
@@ -26,16 +36,6 @@ from standards_python.rules.tool_output import (
     ruff_findings,
 )
 from standards_python.rules.vulture import pairs_tests
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_testkit.cases import ran
-from standards_testkit.helpers import STANDARDS, excepted
-from standards_testkit.recorded import overlaid
-lazy from standards_testkit.catalogued import Case
-
 from tests.cases import CASES, EXAMPLE, SCANS
 
 type Project = Mapping[str, str]
@@ -120,7 +120,8 @@ def swept(_: Case, project: Project) -> Outcome:
 
 
 def linted(case: Case, project: Project) -> Outcome:
-    ruff = case.recorded["ruff.json"]
+    ruff = case.recorded.get("ruff.json")
+    assert ruff is not None
     found = ruff_findings(
         decode_json(ruff.output, schema=list[RuffFinding]), root=ROOT
     )
@@ -177,7 +178,9 @@ def budgeted(_: Case, project: Project) -> Outcome:
 
 
 def actionlinted(case: Case, project: Project) -> Outcome:
-    report = case.recorded["actionlint.jsonl"].output
+    recorded = case.recorded.get("actionlint.jsonl")
+    assert recorded is not None
+    report = recorded.output
     steps = among(project, matching(FrozenList(project), globs=STEP_FILES))
     return workflows.run(
         report,
@@ -205,7 +208,9 @@ JUDGES: Final = FrozenOrderedDict[str, Judge]({
 
 
 def judged(case: Case, project: Project) -> Outcome:
-    return JUDGES[case.unit](case, project)
+    judge = JUDGES.get(case.unit)
+    assert judge is not None
+    return judge(case, project)
 
 
 @pytest.mark.parametrize(

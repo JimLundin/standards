@@ -29,6 +29,8 @@ from standards_testkit.gates import CALLS, calls, context
 from standards_testkit.helpers import PINS, STANDARDS, decode_json, entry
 from standards_testkit.runner import appended
 from standards_testkit.worktrees import repository, write
+lazy from checks.plan.declaration import Unit
+
 from standards_typescript.gates.typescript import (
     LANGUAGE,
     NO_MANIFEST,
@@ -44,7 +46,6 @@ from standards_typescript.gates.typescript import (
     tools_folder,
     units,
 )
-lazy from checks.plan.declaration import Unit
 
 ORDER: Final = (
     "exceptions",
@@ -292,8 +293,9 @@ def ran(context: Context, check: str, selected: Sequence[str]) -> Verdict:
 
 
 def test_the_typescript_gate_is_declared() -> None:
-    assert "typescript" in languages()
-    assert languages()["typescript"]() is LANGUAGE
+    loaded = languages().get("typescript")
+    assert loaded is not None
+    assert loaded() is LANGUAGE
     assert LANGUAGE.language == "typescript"
 
 
@@ -334,7 +336,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
 def test_the_toolchain_is_the_node_pin_whatever_is_installed(
     tools: Path,
 ) -> None:
-    pinned = f"v{PINS['NODE']}"
+    pinned = f"v{PINS.get('NODE')}"
     assert LANGUAGE.toolchain(given(tools)) == pinned
     generated = LANGUAGE.generated(given(tools))
     assert generated is not None
@@ -460,7 +462,9 @@ def test_types_reports_the_errors_effect_tsgo_found(tools: Path) -> None:
     )
     (call,) = calls(tools)
     config = tools.parent / "logs/tsconfig.json"
-    assert call.endswith(f" tsc@{PINS['TYPESCRIPT']} -p {config.as_posix()}")
+    assert call.endswith(
+        f" tsc@{PINS.get('TYPESCRIPT')} -p {config.as_posix()}"
+    )
     real = tools.resolve().as_posix()
     merged = config.read_text(encoding="utf-8")
     assert decode_json(merged, schema=dict[str, JsonValue]) == {
@@ -769,7 +773,7 @@ def test_unused_reports_the_issues_in_knip_json(tools: Path) -> None:
     config = decode_json(
         written.read_text(encoding="utf-8"), schema=dict[str, JsonValue]
     )
-    assert config["includeEntryExports"] is True
+    assert config.get("includeEntryExports") is True
     assert "stryker" not in dumps(config)
     log = (tools.parent / "logs/unused.log").read_text(encoding="utf-8")
     assert "lower  src/a.ts:3:14" in log
@@ -819,9 +823,9 @@ def test_knip_reads_the_fallback_stryker_config_when_the_project_has_none(
     if kept:
         assert "stryker" not in dumps(config)
         return
-    workspaces = config["workspaces"]
+    workspaces = config.get("workspaces")
     assert isinstance(workspaces, dict)
-    assert workspaces["."] == {
+    assert workspaces.get(".") == {
         "entry": [],
         "stryker": {
             "config": ["node_modules/.cache/standards/stryker-fallback.json"]
@@ -869,7 +873,7 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
     config = decode_json(
         written.read_text(encoding="utf-8"), schema=dict[str, JsonValue]
     )
-    assert config["workspaces"] == {
+    assert config.get("workspaces") == {
         ".": {"ignoreBinaries": ["cargo"], "ignoreDependencies": ["cargo"]}
     }
     log = (tools.parent / "logs/unused-tests.log").read_text(encoding="utf-8")

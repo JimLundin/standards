@@ -15,8 +15,8 @@ from checks.base.schema import (
 from checks.base.values import Finding, Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import decode_json, entry, excepted
-from standards_typescript.rules import knip
 
+from standards_typescript.rules import knip
 from tests.texts import knip_run
 
 WRITTEN: Final = "node_modules/.cache/standards/knip.json"
@@ -35,7 +35,9 @@ def written(
 ) -> Mapping[str, object]:
     outcome = knip_run(knip.KnipSetup(mode=run_name), texts, excepted(texts))
     assert outcome.lines == (path,)
-    return decode_json(outcome.writes[path], schema=dict[str, JsonValue])
+    return decode_json(
+        outcome.writes.get(path, ""), schema=dict[str, JsonValue]
+    )
 
 
 def production(texts: Mapping[str, str]) -> Mapping[str, object]:
@@ -47,11 +49,11 @@ def test_knip_config_reads_the_knip_config_and_the_manifest() -> None:
 
 
 def test_the_test_files_leave_production_as_ignored_files() -> None:
-    assert production({})["ignoreFiles"] == [*TESTS]
+    assert production({}).get("ignoreFiles") == [*TESTS]
 
 
 def test_production_reports_the_unused_exports_of_entry_files() -> None:
-    assert production({})["includeEntryExports"] is True
+    assert production({}).get("includeEntryExports") is True
 
 
 def test_the_project_s_config_stays_with_the_test_files_after_its_own() -> None:
@@ -94,7 +96,7 @@ def test_production_enters_each_workspace_only_through_its_declared_files() -> (
     }
     manifest = {"workspaces": ["./packages/*", "apps/*", "!apps/old"]}
     texts = {"knip.json": dumps(config), "package.json": dumps(manifest)}
-    assert production(texts)["workspaces"] == {
+    assert production(texts).get("workspaces") == {
         "packages/*": {"entry": []},
         "apps/*": {"entry": []},
         "packages/core": {"entry": ["src/cli.ts!"]},
@@ -106,7 +108,7 @@ def test_production_enters_each_workspace_only_through_its_declared_files() -> (
 
 def test_production_reads_the_workspaces_of_a_manifest_s_packages() -> None:
     manifest = {"workspaces": {"packages": ["packages/*"]}}
-    assert production({"package.json": dumps(manifest)})["workspaces"] == {
+    assert production({"package.json": dumps(manifest)}).get("workspaces") == {
         "packages/*": {"entry": []},
         ".": {"entry": []},
     }
@@ -138,7 +140,7 @@ def test_a_name_on_the_root_package_json_is_ignored_at_the_root() -> None:
         "knip.json": dumps({"entry": ["src/cli.ts!"]}),
         "exceptions.toml": named("package.json", '["wasm-pack"]'),
     }
-    assert production(texts)["workspaces"] == {
+    assert production(texts).get("workspaces") == {
         ".": {"entry": ["src/cli.ts!"], **ignoring("wasm-pack")}
     }
     assert written("tests", WRITTEN_TESTS, texts) == {
@@ -150,21 +152,21 @@ def test_a_name_on_the_root_package_json_is_ignored_at_the_root() -> None:
 
 
 def test_a_name_on_a_workspace_s_package_json_keeps_its_entries() -> None:
-    config = {"workspaces": {"packages/*": {"entry": ["src/main.ts!"]}}}
+    workspaces = {"packages/*": {"entry": ["src/main.ts!"]}}
     texts = {
-        "knip.json": dumps(config),
+        "knip.json": dumps({"workspaces": workspaces}),
         "package.json": dumps({"workspaces": ["packages/*"]}),
         "exceptions.toml": named("packages/web/package.json", '["wasm-pack"]')
         + named("packages/web/package.json", '["cargo", "wasm-pack"]'),
     }
     ignored = {"entry": ["src/main.ts!"], **ignoring("wasm-pack", "cargo")}
-    assert production(texts)["workspaces"] == {
+    assert production(texts).get("workspaces") == {
         "packages/*": {"entry": ["src/main.ts!"]},
         ".": {"entry": []},
         "packages/web": ignored,
     }
-    assert written("tests", WRITTEN_TESTS, texts)["workspaces"] == {
-        **config["workspaces"],
+    assert written("tests", WRITTEN_TESTS, texts).get("workspaces") == {
+        **workspaces,
         "packages/web": ignored,
     }
 
@@ -237,7 +239,7 @@ def test_a_commented_knip_jsonc_is_read_and_a_commented_knip_json_refused() -> (
     None
 ):
     commented = '// kept\n{"ignore": ["gen/**"]}'
-    assert production({"knip.jsonc": commented})["ignore"] == ["gen/**"]
+    assert production({"knip.jsonc": commented}).get("ignore") == ["gen/**"]
     with pytest.raises(InvalidInputError, match=r"^knip\.json: "):
         _ = production({"knip.json": commented})
 
@@ -305,19 +307,17 @@ def test_the_refusals_name_each_pattern_that_hides_files() -> None:
 
 
 def test_a_name_s_workspace_takes_the_entries_of_its_deepest_pattern() -> None:
-    config = {
-        "workspaces": {
-            "**/packages/*": {"entry": ["deep.ts!"]},
-            "packages/*": {"entry": ["shallow.ts!"]},
-        }
+    workspaces = {
+        "**/packages/*": {"entry": ["deep.ts!"]},
+        "packages/*": {"entry": ["shallow.ts!"]},
     }
     texts = {
-        "knip.json": dumps(config),
+        "knip.json": dumps({"workspaces": workspaces}),
         "exceptions.toml": named("packages/web/package.json", '["cargo"]')
         + named("apps/site/package.json", '["pnpm"]'),
     }
-    assert written("tests", WRITTEN_TESTS, texts)["workspaces"] == {
-        **config["workspaces"],
+    assert written("tests", WRITTEN_TESTS, texts).get("workspaces") == {
+        **workspaces,
         "packages/web": {"entry": ["deep.ts!"], **ignoring("cargo")},
         "apps/site": ignoring("pnpm"),
     }
@@ -325,7 +325,7 @@ def test_a_name_s_workspace_takes_the_entries_of_its_deepest_pattern() -> None:
 
 def test_a_manifest_s_workspaces_without_packages_list_no_workspace() -> None:
     manifest = {"workspaces": {"nohoist": ["**/a"]}}
-    assert production({"package.json": dumps(manifest)})["workspaces"] == {
+    assert production({"package.json": dumps(manifest)}).get("workspaces") == {
         ".": {"entry": []}
     }
 
@@ -336,7 +336,7 @@ def test_the_fallback_stryker_config_is_set_where_knip_reads_it() -> None:
     texts = {"knip.json": dumps({"entry": ["a.ts!"]})}
     outcome = knip_run(setup, texts, excepted(texts))
     assert decode_json(
-        outcome.writes[WRITTEN_TESTS], schema=dict[str, JsonValue]
+        outcome.writes.get(WRITTEN_TESTS, ""), schema=dict[str, JsonValue]
     ) == {"entry": ["a.ts!"], "ignore": [], "stryker": {"config": [path]}}
 
 
@@ -351,9 +351,9 @@ def test_an_audit_writes_the_config_without_the_exceptions() -> None:
         knip.KnipSetup(mode="tests", audit=True), texts, excepted(texts)
     )
     assert outcome.lines == (path,)
-    assert decode_json(outcome.writes[path], schema=dict[str, JsonValue]) == {
-        "ignore": ["dist/**"]
-    }
+    assert decode_json(
+        outcome.writes.get(path, ""), schema=dict[str, JsonValue]
+    ) == {"ignore": ["dist/**"]}
 
 
 def test_a_name_knip_ignores_outside_the_exceptions_names_its_workspace() -> (

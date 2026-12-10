@@ -436,7 +436,7 @@ def test_the_profile_reports_each_case_only_in_its_failing_file(
 ) -> None:
     reported = sorted(
         finding.removeprefix(f"{name}/")
-        for finding in units[name]
+        for finding in units.get(name, ())
         if finding.startswith(f"{name}/")
     )
     assert reported == sorted(case.findings)

@@ -1,16 +1,17 @@
+from checks.base.pins import version_of
 from checks.plan import units
 from checks.plan.declaration import Unit
 from checks.plan.keys import Facts, keys
 from checks.plan.suites import line
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_rust.rules.cargo import workspace
-from standards_rust.rules.inputs import workspace_files
 from standards_testkit.helpers import PINS
 from standards_testkit.helpers import load as load_exceptions
 from standards_testkit.helpers import load_suites as load
 from standards_testkit.keyed import TRUE, context, files, labelled
 from standards_testkit.unit_keys import FILES, SUITES, files_of
 
+from standards_rust.rules.cargo import workspace
+from standards_rust.rules.inputs import workspace_files
 from tests.test_attribution import METADATA
 from tests.texts import read_metadata
 
@@ -73,7 +74,8 @@ def test_packages_and_suites_key_their_inputs() -> None:
                         files=listed,
                         packages=packages,
                         tools=FrozenList(
-                            f"{tool}={PINS[tool]}" for tool in suite.tools
+                            f"{tool}={version_of(PINS, pin=tool)}"
+                            for tool in suite.tools
                         ),
                     ),
                     units.read_by_globs(listed, globs=suite.reads),

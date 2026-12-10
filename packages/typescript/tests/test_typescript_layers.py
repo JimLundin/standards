@@ -7,6 +7,7 @@ from checks.base.schema import InvalidInputError, JsonValue
 from checks.base.values import Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import decode_json, entry, excepted, manifests
+
 from standards_typescript.rules import typescript_layers
 from standards_typescript.rules.tool_config import (
     OXLINT_IMPORTS,
@@ -14,7 +15,6 @@ from standards_typescript.rules.tool_config import (
     oxlint_config,
     oxlint_paths,
 )
-
 from tests.texts import layers_of, oxlint_read
 
 USE: Final = 'use "core", "shell" or "ui"'
@@ -319,7 +319,7 @@ def ui_bans(config: str) -> FrozenList[UiOverride]:
 
 def test_only_a_ui_package_bans_browser_globals() -> None:
     outcome = configured(NESTED, *NESTED_FILES)
-    config = outcome.writes[OXLINT_IMPORTS]
+    config = outcome.writes.get(OXLINT_IMPORTS, "")
     assert ui_bans(config) == (
         {
             "files": ["packages/app/**"],
@@ -358,7 +358,7 @@ def test_each_ui_package_bans_browser_globals_in_its_files() -> None:
         "b/package.json": named("@w/b", "ui"),
     }
     outcome = configured(texts, "a/x.tsx", "b/y.tsx")
-    config = outcome.writes[OXLINT_IMPORTS]
+    config = outcome.writes.get(OXLINT_IMPORTS, "")
     assert FrozenList(map(scope, ui_bans(config))) == (
         (("a/**",), TOOLING),
         (("b/**",), TOOLING),

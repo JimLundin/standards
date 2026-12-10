@@ -4,6 +4,8 @@ lazy from pathlib import Path
 
 from checks.base.schema import Malformed
 from standards_runtime.collections import FrozenList
+from standards_testkit.worktrees import write
+
 from standards_rust.gates.manifests import described
 from standards_rust.rules.cargo import (
     CargoDependency,
@@ -13,7 +15,6 @@ from standards_rust.rules.cargo import (
     StandardsMetadata,
     TargetPayload,
 )
-from standards_testkit.worktrees import write
 
 WORKSPACE: Final = """\
 [workspace]
@@ -222,7 +223,8 @@ def test_a_workspace_lists_its_members_with_their_path_dependencies(
     root = tmp_path.as_posix()
     packages = by_name(packaged(tmp_path))
     assert FrozenList(packages) == ("my-app", "shared", "tool")
-    app = packages["my-app"]
+    app = packages.get("my-app")
+    assert app is not None
     assert app.metadata == PackageMetadata(
         standards=StandardsMetadata(layer="shell")
     )
@@ -250,9 +252,12 @@ def test_a_workspace_lists_its_members_with_their_path_dependencies(
             kind=("bin",),
         ),
     )
-    shared = packages["shared"]
+    shared = packages.get("shared")
+    assert shared is not None
     assert shared.metadata == PackageMetadata(
         standards=StandardsMetadata(layer=None)
     )
     assert FrozenList(shared.publish or ()) == ("mine",)
-    assert packages["tool"].publish == ()
+    tool = packages.get("tool")
+    assert tool is not None
+    assert tool.publish == ()

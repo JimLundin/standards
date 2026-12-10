@@ -7,20 +7,6 @@ lazy from collections.abc import Mapping, Sequence
 
 import pygit2
 import pytest
-from checks.base.git_index import File, project
-from checks.base.sides import LANGUAGES
-from checks.base.values import Verdict
-from checks.gates.shared import repository_units
-from checks.plan.declaration import Command, Finished, Invocation, Tools, Unit
-from checks.plan.results import RunResult, UnitResult
-from checks.plan.selection import Selection
-from checks.plan.units import package_inputs
-from checks.plan.verdicts import NOT_STARTED
-from checks.runtime import notes, pool
-from checks.runtime.git import git, repository
-from checks.runtime.package import Package, Run
-from checks.runtime.process import SUBPROCESSES, logged
-from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -46,11 +32,25 @@ from standards_testkit.runner import (
     told,
     write,
 )
+
+from checks.base.git_index import File, project
+from checks.base.sides import LANGUAGES
+from checks.base.values import Verdict
+from checks.gates.shared import repository_units
+from checks.plan.declaration import Command, Finished, Invocation, Tools, Unit
+from checks.plan.results import RunResult, UnitResult
+from checks.plan.selection import Selection
+from checks.plan.units import package_inputs
+from checks.plan.verdicts import NOT_STARTED
+from checks.runtime import notes, pool
+from checks.runtime.git import git, repository
+from checks.runtime.package import Package, Run
+from checks.runtime.process import SUBPROCESSES, logged
+from checks.runtime.runner import UNFETCHED, UNREAD, UNSTORED, run
+from tests.test_keys import NAMED
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
-
-from tests.test_keys import NAMED
 
 FAIL: Final = Command(argv=FrozenList(("fail",)))
 EDIT: Final = Command(argv=FrozenList(("edit", "app.py")))

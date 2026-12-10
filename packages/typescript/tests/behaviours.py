@@ -7,14 +7,14 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.catalogued import Case
 from standards_testkit.helpers import decode_json, entry
 from standards_testkit.recordings import recorded
-from standards_typescript.rules.knip import KnipFields
 
+from standards_typescript.rules.knip import KnipFields
 from tests.cases import BASELINE, EXAMPLE, RECORDED
 
 DEPENDENCIES: Final = FrozenList(("dependencies", "devDependencies"))
 
 
-INDEX: Final = BASELINE["packages/core/src/index.ts"]
+INDEX: Final = BASELINE.get("packages/core/src/index.ts", "")
 
 
 CASING: Final = """export const upper = (text: string): string => text.toUpperCase();
@@ -102,7 +102,7 @@ CLI: Final = FrozenOrderedDict({
 })
 
 
-KNIP: Final = BASELINE["knip.json"]
+KNIP: Final = BASELINE.get("knip.json", "")
 
 
 def exporting_every_source() -> str:
@@ -651,7 +651,7 @@ def unused_package() -> str:
     manifest = decode_json(
         (EXAMPLE / "package.json").read_text(), schema=dict[str, JsonValue]
     )
-    dependencies = manifest["devDependencies"]
+    dependencies = manifest.get("devDependencies")
     assert isinstance(dependencies, dict)
     return dumps({
         **manifest,
@@ -1098,7 +1098,7 @@ export default { rules: different.extends[0].rules };
         "purity-not-node",
         "lint",
         {
-            READ: NODE_IMPORTS[READ].replace("node:fs", "fs"),
+            READ: NODE_IMPORTS.get(READ, "").replace("node:fs", "fs"),
             **exception(READ, "purity:fs"),
         },
     ),
@@ -1164,7 +1164,7 @@ export default { rules: different.extends[0].rules };
         "own-subpaths",
         "lint",
         {
-            CORE_MANIFEST: BASELINE[CORE_MANIFEST].replace(
+            CORE_MANIFEST: BASELINE.get(CORE_MANIFEST, "").replace(
                 EXPORTED, EXPORTED + IMPORTS
             ),
             "packages/core/src/internal/greet.ts": (

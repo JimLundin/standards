@@ -14,6 +14,8 @@ from checks.runtime import schemas
 from checks.runtime.decoder import decode_json
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import STANDARDS, excepted
+lazy from standards_testkit.catalogued import Case, Recorded
+
 from standards_typescript.gates import typescript as gate
 from standards_typescript.rules import knip, tool_output, typescript_stale
 from standards_typescript.rules.drift import oxlint_validate
@@ -25,8 +27,6 @@ from standards_typescript.rules.typescript_stale import (
     LintReport,
     LintRule,
 )
-lazy from standards_testkit.catalogued import Case, Recorded
-
 from tests.cases import SCANS
 
 type Project = Mapping[str, str]
@@ -45,7 +45,9 @@ def scripts(project: Project) -> FrozenList[str]:
 
 
 def output(case: Case, name: str) -> Recorded:
-    return case.recorded[name]
+    found = case.recorded.get(name)
+    assert found is not None
+    return found
 
 
 def text(case: Case, name: str) -> str:
@@ -213,4 +215,6 @@ JUDGES: Final = FrozenOrderedDict[str, Judge]({
 
 
 def judged(case: Case, project: Project) -> Outcome:
-    return JUDGES[case.unit](case, project)
+    judge = JUDGES.get(case.unit)
+    assert judge is not None
+    return judge(case, project)

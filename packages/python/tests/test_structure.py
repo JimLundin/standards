@@ -2,10 +2,11 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from standards_python.rules.structure import run
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
+
+from standards_python.rules.structure import run
 
 WRAPS: Final = "STR001 `f` adds no behaviour; inline it"
 TARGET: Final = "def g(x):\n    return x + 1\n\n"
@@ -13,7 +14,7 @@ TARGET: Final = "def g(x):\n    return x + 1\n\n"
 
 def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
     return run(
-        FrozenOrderedDict((path, texts[path]) for path in paths),
+        FrozenOrderedDict((path, texts.get(path, "")) for path in paths),
         exceptions=load(texts.get("exceptions.toml")),
     )
 

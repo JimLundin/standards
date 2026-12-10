@@ -9,6 +9,14 @@ from checks.base.schema import valid
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome
 from checks.runtime.decoder import decode_json
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_testkit.helpers import entry, excepted, lines, load
+lazy from checks.base.exceptions import Exceptions
+
 from standards_python.gates.lexing import reworded, reworded_keys
 from standards_python.rules.mutmut import (
     MutmutMetadata,
@@ -22,13 +30,6 @@ from standards_python.rules.mutmut import (
     passing_modules,
     status_of,
 )
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_testkit.helpers import entry, excepted, lines, load
-lazy from checks.base.exceptions import Exceptions
 
 KEY: Final = "app.core.x_f__mutmut_1"
 RECORDED: Final = Path(__file__).parent / "mutmut"
@@ -58,7 +59,7 @@ def recorded_run(name: str, path: str) -> MutmutRun:
 
 def recorded_diff(name: str, key: str) -> str:
     text = (RECORDED / f"{name}.diffs.json").read_text()
-    return valid(decode_json(text, schema=Mapping[str, str]))[key]
+    return valid(decode_json(text, schema=Mapping[str, str])).get(key, "")
 
 
 def mutmut_run(

@@ -7,8 +7,9 @@ lazy from pathlib import Path
 import pytest
 from standards_runtime.records import record
 from standards_testkit.helpers import decode_json
-from standards_typescript.gates.tsgolint import launched, read
 lazy from checks.base.schema import JsonValue
+
+from standards_typescript.gates.tsgolint import launched, read
 
 
 @pytest.fixture

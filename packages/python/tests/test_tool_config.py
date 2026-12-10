@@ -4,9 +4,6 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.schema import InvalidInputError, JsonValue, Malformed
 from checks.base.values import Outcome, matches
-from standards_python.rules import tool_config as python_tool_config
-from standards_python.rules.pyproject import Ruff
-from standards_python.rules.tool_config import ruff_config, ruff_stale
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_testkit.helpers import (
     decode_json,
@@ -16,6 +13,9 @@ from standards_testkit.helpers import (
     load,
 )
 
+from standards_python.rules import tool_config as python_tool_config
+from standards_python.rules.pyproject import Ruff
+from standards_python.rules.tool_config import ruff_config, ruff_stale
 from tests.texts import basedpyright_config, ruff_run
 
 
@@ -59,13 +59,13 @@ def test_ruff_config_groups_rules_by_path() -> None:
         + entry("a.py", rule="STR001")
     }
     ignores = ruff_ignores(texts)
-    assert ignores["a.py"] == ("E501", "T201")
-    assert ignores["b.py"] == ("F401",)
+    assert ignores.get("a.py") == ("E501", "T201")
+    assert ignores.get("b.py") == ("F401",)
 
 
 def test_ruff_config_lets_the_shell_take_effects() -> None:
     ignores = ruff_ignores({}, ("src/app/shell.py",))
-    assert ignores["src/app/shell.py"] == ("TID251", "S404", "S603")
+    assert ignores.get("src/app/shell.py") == ("TID251", "S404", "S603")
 
 
 def test_ruff_config_lets_the_companion_skip_its_ruff_rules() -> None:

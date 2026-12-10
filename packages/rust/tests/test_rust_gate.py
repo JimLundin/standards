@@ -8,6 +8,7 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from checks.base.pins import version_of
 from checks.base.values import Finding, Verdict
 from checks.cli import languages
 from checks.plan.declaration import Command, Context, Finished, Invocation
@@ -15,6 +16,12 @@ from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.process import SUBPROCESSES, run
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
+from standards_testkit.gates import CALLS, calls, context, faked, log
+from standards_testkit.helpers import PINS, STANDARDS, entry
+from standards_testkit.worktrees import repository, write
+lazy from checks.base.pins import PinName
+lazy from checks.plan.declaration import Unit
+
 from standards_rust.gates.rust import (
     BANS,
     CORE_TARGET,
@@ -26,10 +33,6 @@ from standards_rust.gates.rust import (
 from standards_rust.rules.rust_layers import UNLISTED
 from standards_rust.rules.rustdoc import FORMATS
 from standards_rust.rules.verdicts import NO_LIBRARIES, UNDESCRIBED
-from standards_testkit.gates import CALLS, calls, context, faked, log
-from standards_testkit.helpers import PINS, STANDARDS, entry
-from standards_testkit.worktrees import repository, write
-lazy from checks.plan.declaration import Unit
 
 
 def uninstalled(program: str, install: str) -> Verdict:
@@ -40,8 +43,8 @@ def uninstalled(program: str, install: str) -> Verdict:
     )
 
 
-def cargo_installed(program: str, pin: str) -> Verdict:
-    install = f"cargo install --locked {program}@{PINS[pin]}"
+def cargo_installed(program: str, pin: PinName) -> Verdict:
+    install = f"cargo install --locked {program}@{version_of(PINS, pin=pin)}"
     return uninstalled(program, install)
 
 
@@ -84,7 +87,7 @@ ORDER: Final = (
 
 
 WATCHED: Final = ("RUSTC_WRAPPER", "CLIPPY_CONF_DIR", "PROPTEST_CASES")
-RUST: Final = PINS["RUST"]
+RUST: Final = PINS.get("RUST")
 TOOLCHAIN: Final = f"+{RUST}"
 SHELL: Final = '[package.metadata.standards]\nlayer = "shell"\n'
 
@@ -358,8 +361,9 @@ def artifact(root: Path, name: str) -> str:
 
 
 def test_the_rust_gate_is_declared() -> None:
-    assert "rust" in languages()
-    assert languages()["rust"]() is LANGUAGE
+    loaded = languages().get("rust")
+    assert loaded is not None
+    assert loaded() is LANGUAGE
     assert LANGUAGE.language == "rust"
     assert LANGUAGE.unready("home", pins=PINS) is None
 
@@ -434,12 +438,12 @@ def test_each_package_is_keyed_by_its_own_files_and_its_dependencies(
     assert FrozenList(before) == ("core", "app")
     write(root, files={"app/src/main.rs": "fn main() { }\n"})
     app = LANGUAGE.packages(context(root))
-    assert app["core"] == before["core"]
-    assert app["app"] != before["app"]
+    assert app.get("core") == before.get("core")
+    assert app.get("app") != before.get("app")
     write(root, files={"core/src/lib.rs": "#![no_std]\n\n"})
     core = LANGUAGE.packages(context(root))
-    assert core["core"] != app["core"]
-    assert core["app"] != app["app"]
+    assert core.get("core") != app.get("core")
+    assert core.get("app") != app.get("app")
 
 
 def test_packages_and_format_inputs_need_metadata_and_a_worktree(
@@ -884,7 +888,7 @@ def test_the_test_units_run_nextest_and_skip_without_it(cargo: Cargo) -> None:
     given = cargo.context()
     version = unit(given, "test").version
     assert version is not None
-    assert version(given) == f"nextest {PINS['NEXTEST']}"
+    assert version(given) == f"nextest {PINS.get('NEXTEST')}"
     assert "doctest" in checks_of(given)
     assert cargo.ran("test", ("core", "app")) == NO_NEXTEST
     assert not cargo.called()
@@ -898,7 +902,7 @@ def test_nextest_keys_its_version_and_doctest_needs_a_library(
     given = nextest.context()
     version = unit(given, "test").version
     assert version is not None
-    assert version(given) == f"nextest {PINS['NEXTEST']}"
+    assert version(given) == f"nextest {PINS.get('NEXTEST')}"
     doctest = unit(given, "doctest")
     assert doctest.scope == "project"
     assert checks_of(given)[12:15] == ("test", "doctest", "mutation")

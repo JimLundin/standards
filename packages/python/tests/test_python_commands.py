@@ -3,13 +3,14 @@ lazy from collections.abc import Sequence
 import pytest
 from checks.base.git_index import Entry
 from checks.base.pins import Pins
+from standards_testkit.helpers import PINS
+
 from standards_python.rules.python_commands import (
     IMPORTS,
     conftests,
     import_linter,
     release_arguments,
 )
-from standards_testkit.helpers import PINS
 
 
 def test_conftests_are_the_tracked_files_named_conftest() -> None:

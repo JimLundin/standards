@@ -8,6 +8,8 @@ from checks.base.schema import InvalidInputError, JsonValue
 from checks.base.values import Finding, Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, excepted, load
+lazy from checks.base.package_json import Manifests
+
 from standards_typescript.rules import (
     typescript_layers,
     typescript_mutation,
@@ -19,10 +21,8 @@ from standards_typescript.rules.typescript_mutation import (
     MutationReport,
     MutationRun,
 )
-lazy from checks.base.package_json import Manifests
-lazy from standards_typescript.rules.typescript_stale import LintAudit
-
 from tests.texts import audit, lint_audit, mutation_run, stale_knip
+lazy from standards_typescript.rules.typescript_stale import LintAudit
 
 PATH: Final = "src/a.ts"
 GLOB: Final = "src/*.ts"
@@ -35,8 +35,10 @@ IMPORT_FILES: Final = "import-files"
 
 def audited(texts: Mapping[str, str], *, imports: bool) -> LintAudit:
     return lint_audit(
-        audit(texts[MAIN], texts[MAIN_FILES]),
-        audit(texts[IMPORTS], texts[IMPORT_FILES]) if imports else None,
+        audit(texts.get(MAIN, ""), texts.get(MAIN_FILES, "")),
+        audit(texts.get(IMPORTS, ""), texts.get(IMPORT_FILES, ""))
+        if imports
+        else None,
         texts.get("rules.json"),
     )
 
@@ -49,7 +51,9 @@ def linted(
 
 
 def mutated(texts: Mapping[str, str], cwd: str = "") -> Outcome:
-    ran = mutation_run(texts[MAIN], texts[MAIN_FILES], cwd, FrozenList((PATH,)))
+    ran = mutation_run(
+        texts.get(MAIN, ""), texts.get(MAIN_FILES, ""), cwd, FrozenList((PATH,))
+    )
     return typescript_mutation.mutation(ran, exceptions=excepted(texts))
 
 
@@ -120,9 +124,11 @@ def test_knip_uses_findings_from_both_modes_for_a_broad_exception() -> None:
             "issues": [{"file": PATH, "exports": [{"name": "f"}]}]
         }),
     }
-    reports = (texts[MAIN], texts[IMPORTS])
+    reports = (texts.get(MAIN, ""), texts.get(IMPORTS, ""))
     assert stale_knip(reports, excepted(texts)).status == 0
-    stale = stale_knip((texts[MAIN], texts[MAIN]), excepted(texts))
+    stale = stale_knip(
+        (texts.get(MAIN, ""), texts.get(MAIN, "")), excepted(texts)
+    )
     assert stale.status == 1
     assert stale.lines == (
         "exceptions.toml (src/*.ts, unused): matches no finding; fix: remove the entry",
