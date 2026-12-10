@@ -3,7 +3,7 @@ from dataclasses import field, replace
 from functools import partial
 from pathlib import Path, PurePosixPath
 from re import escape
-from typing import Final, Protocol, Unpack, final
+from typing import Final, Protocol, Unpack, assert_never, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from standards_runtime.collections import (
@@ -369,6 +369,8 @@ def worktree_step(context: Context, *, step: Step) -> Step | Verdict:
             return step
         case Err(error=failure):
             return unworked(failure)
+        case _:
+            assert_never(context.snapshot)
 
 
 def link_texts(root: str, *, scope: Scope) -> FrozenOrderedDict[str, str]:

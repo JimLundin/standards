@@ -8,7 +8,7 @@ from os.path import realpath
 from pathlib import Path, PurePosixPath
 from sys import executable
 from tempfile import mkdtemp
-from typing import Final, Literal, Unpack, final
+from typing import Final, Literal, Unpack, assert_never, final
 lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from checks.base import package_json
@@ -340,19 +340,26 @@ def tools(
     _standards: str, *, project: str
 ) -> Result[FrozenList[Tool], Malformed]:
     found = project_tools(project)
-    if isinstance(found, Err):
-        return Err(error=Malformed(message=str(found.error)))
-    return Ok(
-        value=FrozenList((
-            Tool(
-                pin="NODE",
-                version=FrozenList(("node", "--version")),
-                install="nvm install {}, or another way to put Node {} on PATH",
-            ),
-            *found.value,
-            SCC,
-        ))
-    )
+    match found:
+        case Ok(value=declared):
+            return Ok(
+                value=FrozenList((
+                    Tool(
+                        pin="NODE",
+                        version=FrozenList(("node", "--version")),
+                        install=(
+                            "nvm install {}, or another way to put Node {}"
+                            " on PATH"
+                        ),
+                    ),
+                    *declared,
+                    SCC,
+                ))
+            )
+        case Err(error=error):
+            return Err(error=Malformed(message=str(error)))
+        case _:
+            assert_never(found)
 
 
 def tools_source(standards: str) -> Path:

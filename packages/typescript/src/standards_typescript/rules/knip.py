@@ -69,7 +69,7 @@ WILDCARDS: Final = "*?[{("
 PRODUCTION: Final = "!"
 REMOVE: Final = "remove it"
 IGNORE_BINARIES: Final = "ignoreBinaries"
-IGNORED: Final = FrozenOrderedDict((
+IGNORED: Final = FrozenOrderedDict[str, str]((
     (IGNORE_BINARIES, BINARIES),
     ("ignoreDependencies", DEPENDENCIES),
 ))

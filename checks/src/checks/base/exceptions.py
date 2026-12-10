@@ -1,6 +1,6 @@
 import re
 from dataclasses import field
-from typing import Final, TypedDict, assert_never, final
+from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
 from standards_runtime.collections import (
@@ -9,7 +9,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Ok, Result, collected
 
 from checks.base.items import listed
 from checks.base.schema import (
@@ -307,26 +307,20 @@ def parse_entry(
         if DEPENDENCIES in fields
         else unlisted()
     )
-    match names, binaries, dependencies:
-        case Ok(value=named), Ok(value=binary), Ok(value=dependency):
-            return Ok(
-                value=ExceptionEntry(
-                    path=path,
-                    rule=rule,
-                    reason=reason,
-                    names=named,
-                    binaries=binary,
-                    dependencies=dependency,
-                )
-            )
-        case Err(), _, _:
-            return names
-        case _, Err(), _:
-            return binaries
-        case _, _, Err():
-            return dependencies
-        case _:
-            assert_never((names, binaries, dependencies))
+    found = collected((names, binaries, dependencies))
+    if isinstance(found, Err):
+        return found
+    named, binary, dependency = found.value
+    return Ok(
+        value=ExceptionEntry(
+            path=path,
+            rule=rule,
+            reason=reason,
+            names=named,
+            binaries=binary,
+            dependencies=dependency,
+        )
+    )
 
 
 class ExceptionFields(TypedDict, total=False, extra_items=TomlValue):

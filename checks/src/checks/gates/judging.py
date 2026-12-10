@@ -6,7 +6,7 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
-from standards_runtime.results import Err, Ok, Result, collected
+from standards_runtime.results import Err, Ok, Result
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument, load
 from checks.base.schema import Malformed
@@ -41,15 +41,19 @@ def read(root: str, *, path: str) -> str | None:
 def readable_texts(
     root: str, *, paths: Iterable[str]
 ) -> Result[FrozenOrderedDict[str, str], UnreadableError]:
-    unique = FrozenOrderedSet(paths)
-    found = collected(FrozenList(readable(root, path=path) for path in unique))
-    if isinstance(found, Err):
-        return found
+    found = FrozenOrderedDict(
+        (path, readable(root, path=path)) for path in FrozenOrderedSet(paths)
+    )
+    failed = next(
+        (loaded for loaded in found.values() if isinstance(loaded, Err)), None
+    )
+    if failed is not None:
+        return failed
     return Ok(
         value=FrozenOrderedDict(
-            (path, text)
-            for path, text in zip(unique, found.value, strict=True)
-            if text is not None
+            (path, loaded.value)
+            for path, loaded in found.items()
+            if isinstance(loaded, Ok) and loaded.value is not None
         )
     )
 

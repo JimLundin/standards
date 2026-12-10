@@ -4,6 +4,7 @@ from importlib import import_module
 from inspect import getmembers
 from pathlib import Path
 from pkgutil import get_data
+from re import IGNORECASE
 from typing import Final, Protocol, final, runtime_checkable
 lazy from collections.abc import Container, Mapping, Sequence
 
@@ -48,7 +49,7 @@ class Scan(Protocol):
     def defined_imports(self) -> list[Item]: ...
 
     @property
-    def used_names(self) -> set[str]: ...
+    def used_names(self) -> Container[str]: ...
 
     def scan(self, code: str, filename: Path) -> None: ...
 
@@ -68,7 +69,7 @@ def public(name: str) -> object:
 VULTURE: Final = public("Vulture")
 VARIABLE_CONFIDENCE: Final = 60
 PACKAGE: Final = "__init__.py"
-NOQA: Final = re.compile(r"# noqa", re.IGNORECASE)
+NOQA: Final = re.compile(r"# noqa", IGNORECASE)
 
 
 @final

@@ -28,15 +28,10 @@ from standards_rust.rules.cargo import (
 from tests.texts import cargo_known, cargo_records, metadata, read_metadata
 
 ROOT: Final = "C:\\work"
-SOURCELESS: Final = dumps({
-    "packages": [
-        {
-            "name": "lost",
-            "manifest_path": "/work/Cargo.toml",
-            "targets": [{"name": "lost", "kind": ["lib"]}],
-        }
-    ]
-})
+SOURCELESS: Final = (
+    '{"packages":[{"name":"lost","manifest_path":"/work/Cargo.toml",'
+    '"targets":[{"name":"lost","kind":["lib"]}]}]}'
+)
 
 
 def member(

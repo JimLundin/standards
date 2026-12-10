@@ -111,7 +111,7 @@ def bound_names(node: AST) -> Iterator[str]:
         ):
             yield name
         case Import(names=aliases):
-            yield from (imported_module(alias)[0] for alias in aliases)
+            yield from (local for local, _ in map(imported_module, aliases))
         case ImportFrom(names=aliases):
             yield from (alias.asname or alias.name for alias in aliases)
         case _:

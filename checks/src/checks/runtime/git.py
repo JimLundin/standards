@@ -173,11 +173,8 @@ def opened_file(handle: Path) -> str | None:
 
 
 def open_anywhere(path: Path) -> bool:
-    if not PROCESSES_OPEN.is_dir():
-        return True
-    target = str(path)
-    return any(
-        opened_file(handle) == target
+    return not PROCESSES_OPEN.is_dir() or any(
+        opened_file(handle) == str(path)
         for handle in PROCESSES.glob("[0-9]*/fd/*")
     )
 
@@ -223,10 +220,13 @@ def annotate(
 def retried(
     repo: Repository, *, note: Note, until: float, pause: float
 ) -> bool:
-    if written(repo, ref=note.ref, key=note.key, message=note.message):
-        return True
-    if monotonic() >= until:
-        return False
+    return written(repo, ref=note.ref, key=note.key, message=note.message) or (
+        monotonic() < until
+        and waited(repo, note=note, until=until, pause=pause)
+    )
+
+
+def waited(repo: Repository, *, note: Note, until: float, pause: float) -> bool:
     recover(repo, ref=note.ref)
     sleep(pause)
     return retried(

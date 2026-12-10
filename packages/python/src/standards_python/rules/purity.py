@@ -55,6 +55,7 @@ PURE_MODULES: Final = FrozenOrderedSet((
     "base64",
     "binascii",
     "bisect",
+    "builtins",
     "calendar",
     "cmath",
     "collections",

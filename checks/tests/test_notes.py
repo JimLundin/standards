@@ -217,7 +217,7 @@ def test_a_pending_ref_a_crashed_run_left_adds_nothing(origin: Path) -> None:
     assert notes.record(project, passes=((SECOND, "python lint ."),)) == (
         SECOND,
     )
-    written = project.references[notes.REF]
+    written = project.lookup_reference(notes.REF)
     _ = project.references.create(f"{PENDING}{getpid()}", written.target)
     written.delete()
     assert notes.record(project, passes=((FIRST, "python lint ."),)) == (FIRST,)

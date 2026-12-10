@@ -12,7 +12,7 @@ from ast import (
     walk,
 )
 from dataclasses import replace
-from typing import Final, final
+from typing import Final, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
 import checks.base.stale
@@ -25,7 +25,7 @@ from checks.base.exceptions import (
     mixed_unused,
     unused_by_name,
 )
-from checks.base.items import FindingItem, ItemName, item_at, listed
+from checks.base.items import FindingItem, ItemName, Unnamed, item_at, listed
 from checks.base.sides import pytest_collects, side_of
 from checks.base.stale import issue_line, stale_exceptions
 from checks.base.values import Outcome, listing, matches, posix, text
@@ -114,9 +114,17 @@ def finding_of(line: str, *, texts: Mapping[str, str]) -> Finding:
 
 
 def run_by_pytest(finding: Finding) -> bool:
-    if not isinstance(finding.item, ItemName):
-        return False
-    *owners, name = finding.item.segments
+    match finding.item:
+        case ItemName(segments=segments):
+            return collected_by_pytest(finding, segments=segments)
+        case Unnamed():
+            return False
+        case _:
+            assert_never(finding.item)
+
+
+def collected_by_pytest(finding: Finding, *, segments: Sequence[str]) -> bool:
+    *owners, name = segments
     in_classes = all(owner.startswith("Test") for owner in owners)
     match finding.kind:
         case "class":

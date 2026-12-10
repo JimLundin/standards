@@ -203,14 +203,11 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
         return Keyed(
             project=project, keys=unkeyed, errors=FrozenList((GENERATED,))
         )
-    if isinstance(context.snapshot, Err):
-        return Keyed(
-            project=project,
-            keys=unkeyed,
-            errors=FrozenList(),
-            unkeyed=context.snapshot.error,
-        )
-    found_standards = standards_of(run, context=context)
+    found_standards = (
+        context.snapshot
+        if isinstance(context.snapshot, Err)
+        else standards_of(run, context=context)
+    )
     if isinstance(found_standards, Err):
         return Keyed(
             project=project,
