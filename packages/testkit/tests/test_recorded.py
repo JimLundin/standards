@@ -81,7 +81,5 @@ def test_an_output_no_command_wrote_has_no_recording() -> None:
 def test_changed_files_are_listed_in_the_failure() -> None:
     untouched(())
 
-    with pytest.raises(
-        RuntimeError, match=r"^the gate changed the files a, b$"
-    ):
+    with pytest.raises(RuntimeError, match=r"^the run changed the files a, b$"):
         untouched(("a", "b"))

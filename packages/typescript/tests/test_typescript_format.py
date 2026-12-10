@@ -6,7 +6,7 @@ import pytest
 from checks.base.git_index import File
 from checks.base.package_json import PackageManifest, WorkspacePackages
 from checks.base.schema import Malformed
-from checks.plan import units
+from checks.plan import digests
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok, Result
 from standards_testkit.helpers import manifests
@@ -194,10 +194,10 @@ WORKSPACE: Final = FrozenOrderedDict({
 
 
 def scope_key(common: Sequence[File], scripts: Sequence[File]) -> str:
-    return units.digest((
+    return digests.digest((
         "workspace format",
-        units.fingerprint(common),
-        units.fingerprint(scripts),
+        digests.fingerprint(common),
+        digests.fingerprint(scripts),
     ))
 
 

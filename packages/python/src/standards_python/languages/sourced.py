@@ -4,7 +4,7 @@ from typing import Final, Protocol, Unpack
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import Exceptions
-from checks.gates.judging import exceptions_at, read, ruled, texts
+from checks.languages.judging import exceptions_at, read, ruled, texts
 from checks.runtime.decoder import decode_toml, optional
 from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.schema import Malformed

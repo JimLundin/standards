@@ -20,8 +20,8 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_testkit.helpers import STANDARDS, Gated, entry, gated
-lazy from checks.plan.results import Status, UnitLine
+from standards_testkit.helpers import STANDARDS, PartRun, entry, run_part
+lazy from checks.plan.results import CheckLine, Status
 
 TYPESCRIPT: Final = STANDARDS / "packages/typescript/config"
 FIXTURES: Final = TYPESCRIPT / "fixtures"
@@ -45,12 +45,12 @@ class Verdict:
 @record
 class Checked:
     status: int
-    units: FrozenOrderedDict[str, Verdict]
+    checks: FrozenOrderedDict[str, Verdict]
 
     def failing(self) -> FrozenOrderedDict[str, Verdict]:
         return FrozenOrderedDict(
             (name, verdict)
-            for name, verdict in self.units.items()
+            for name, verdict in self.checks.items()
             if verdict.outcome not in {"ok", "flaky"}
         )
 
@@ -68,10 +68,12 @@ class Fixtures:
         return self.run(self.project(COMPLIANT, files), *checks)
 
     def run(self, project: Path, *checks: str) -> Checked:
-        return checked(self.gate(project, *checks))
+        return checked(self.run_part(project, *checks))
 
-    def gate(self, project: Path, *checks: str, mode: str = "run") -> Gated:
-        return gated(
+    def run_part(
+        self, project: Path, *checks: str, mode: str = "run"
+    ) -> PartRun:
+        return run_part(
             "typescript",
             *checks,
             project=project,
@@ -155,7 +157,7 @@ def outcome_of(status: Status) -> str:
             assert_never(status)
 
 
-def verdict_of(result: UnitLine) -> Verdict:
+def verdict_of(result: CheckLine) -> Verdict:
     log = (
         Path(result.logged.log).read_text(encoding="utf-8", errors="replace")
         if result.logged
@@ -194,25 +196,25 @@ def tally(verdict: Verdict) -> str:
     return line
 
 
-def checked(run: Gated) -> Checked:
+def checked(run: PartRun) -> Checked:
     verdicts = FrozenList(
-        (result.unit, verdict_of(result)) for result in run.units
+        (result.check, verdict_of(result)) for result in run.checks
     )
     return Checked(
         status=run.status,
-        units=FrozenOrderedDict(
+        checks=FrozenOrderedDict(
             (
-                unit,
+                check,
                 next(
                     (
                         failed
                         for name, failed in verdicts
-                        if name == unit and failed.outcome == "FAIL"
+                        if name == check and failed.outcome == "FAIL"
                     ),
                     verdict,
                 ),
             )
-            for unit, verdict in verdicts
+            for check, verdict in verdicts
         ),
     )
 
@@ -361,7 +363,7 @@ def test_the_compliant_tree_passes_the_static_checks_with_workflows_skipped(
 ) -> None:
     run = fixtures.check(STATIC_CHECKS)
     assert_workflows_only_skipped(run)
-    assert FrozenList(run.units) == STATIC_CHECKS
+    assert FrozenList(run.checks) == STATIC_CHECKS
 
 
 def assert_full(test: Verdict | None) -> None:
@@ -402,8 +404,8 @@ def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
         for run in runs:
             cold = run.result()
             assert_workflows_only_skipped(cold)
-            assert FrozenList(cold.units) == TESTED_CHECKS
-            assert_full(cold.units.get("test"))
+            assert FrozenList(cold.checks) == TESTED_CHECKS
+            assert_full(cold.checks.get("test"))
     assert_one_install(tmp_path)
     block_npm(tmp_path)
     _ = git(first, "update-ref", "-d", "refs/notes/checks")
@@ -411,7 +413,7 @@ def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
         first, "format", "types", "unused", "unused-tests"
     )
     assert warm.status == 0, warm.failing()
-    assert FrozenList(warm.units) == (
+    assert FrozenList(warm.checks) == (
         "format",
         "types",
         "unused",
@@ -435,9 +437,9 @@ def test_the_compliant_tree_passes_the_full_tests_and_mutation(
     _ = git(project, "commit", "-q", "-m", "Mutate with the fallback config")
     run = fixtures.run(project, "test", "mutation")
     assert run.status == 0, run.failing()
-    assert FrozenList(run.units) == ("test", "mutation")
-    assert_full(run.units.get("test"))
-    mutation = run.units.get("mutation")
+    assert FrozenList(run.checks) == ("test", "mutation")
+    assert_full(run.checks.get("test"))
+    mutation = run.checks.get("mutation")
     assert mutation is not None
     assert "vitest test runner" in mutation.findings
     assert "counted mutants killed) passes" in mutation.findings
@@ -475,11 +477,11 @@ def test_a_tree_breaking_each_static_check_fails_each_naming_its_file(
 ) -> None:
     run = fixtures.check(STATIC_CHECKS, BREAKS)
     assert run.status == 1
-    for unit, path in BROKEN.items():
-        verdict = run.units.get(unit)
+    for check, path in BROKEN.items():
+        verdict = run.checks.get(check)
         assert verdict is not None
-        assert verdict.outcome == "FAIL", (unit, verdict)
-        assert path in verdict.findings, (unit, verdict)
+        assert verdict.outcome == "FAIL", (check, verdict)
+        assert path in verdict.findings, (check, verdict)
 
 
 FAILING_TEST: Final = """import { describe, expect, it } from "@effect/vitest";
@@ -508,11 +510,11 @@ def test_a_tree_failing_unused_tests_fails_before_its_tests_run(
         }),
     )
     assert run.status == 1
-    unused_tests = run.units.get("unused-tests")
+    unused_tests = run.checks.get("unused-tests")
     assert unused_tests is not None
     assert unused_tests.outcome == "FAIL"
     assert HELPER in unused_tests.findings
-    assert "test" not in run.units
+    assert "test" not in run.checks
 
 
 def test_an_uncovered_file_and_a_stale_exception_fail_mutation(
@@ -534,7 +536,7 @@ def test_an_uncovered_file_and_a_stale_exception_fail_mutation(
     _ = git(project, "commit", "-q", "-m", "Mutate with the fallback config")
     run = fixtures.run(project, "mutation")
     assert run.status == 1
-    mutation = run.units.get("mutation")
+    mutation = run.checks.get("mutation")
     assert mutation is not None
     assert mutation.outcome == "FAIL", mutation.findings
     assert f"{uncovered}: kill score 0% (0 of" in mutation.findings
@@ -564,8 +566,8 @@ def test_an_untracked_file_fails_before_and_after_commit_without_a_recorded_pass
 
     for run in (untracked, committed):
         assert run.status == 1
-        for unit in ("format", "lint"):
-            verdict = run.units.get(unit)
+        for check in ("format", "lint"):
+            verdict = run.checks.get(check)
             assert verdict is not None
             assert verdict.outcome == "FAIL"
             assert broken in verdict.findings

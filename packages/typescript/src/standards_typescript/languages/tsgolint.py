@@ -9,7 +9,7 @@ from checks.runtime.decoder import decode_json
 from standards_runtime.collections import FrozenList
 from standards_runtime.results import Err, Ok, Result
 
-from standards_typescript.gates.typescript import COMPILER, TSGOLINT
+from standards_typescript.languages.typescript import COMPILER, TSGOLINT
 from standards_typescript.rules.tsgolint import (
     HeadlessPayload,
     Launch,

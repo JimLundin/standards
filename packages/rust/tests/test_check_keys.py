@@ -5,10 +5,16 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.git_index import File
-from checks.plan import suites
-from checks.plan.declaration import Unit
+from checks.plan import command_checks
+from checks.plan.declaration import Check
+from checks.plan.digests import (
+    Context,
+    digest,
+    fingerprint,
+    key,
+    project_inputs,
+)
 from checks.plan.keys import Facts, keys
-from checks.plan.units import Context, digest, fingerprint, key, project_inputs
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -16,22 +22,22 @@ from standards_runtime.collections import (
 )
 from standards_runtime.records import record
 from standards_runtime.results import Ok
+from standards_testkit.check_keys import (
+    CHECKS_TEXT,
+    FILES,
+    changed_keys,
+    files_of,
+    snapshot,
+)
 from standards_testkit.helpers import (
     PINS,
     entry,
     exception_document,
     load,
-    load_suites,
+    load_command_checks,
     pinned,
 )
 from standards_testkit.keyed import TRUE
-from standards_testkit.unit_keys import (
-    FILES,
-    SUITES,
-    changed_keys,
-    files_of,
-    snapshot,
-)
 lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.sides import Language
 lazy from checks.plan import declaration
@@ -45,12 +51,12 @@ from standards_rust.rules.inputs import (
 from tests.test_attribution import METADATA, ROOT
 from tests.texts import read_metadata
 
-PACKAGE_UNITS: Final = FrozenList(
+PACKAGE_CHECKS: Final = FrozenList(
     f"{check} {name}"
     for check in ("lint", "test")
     for name in ("proto", "client", "home", "app")
 )
-SUITE_SCOPED: Final = FrozenOrderedSet(("format",))
+COMMAND_CHECK_SCOPED: Final = FrozenOrderedSet(("format",))
 
 
 def scoped(found: ProjectFiles, _: declaration.Context) -> str | None:
@@ -67,17 +73,17 @@ class Given:
     exceptions: str | None = None
     config: str = ""
     pins: Pins = PINS
-    suites: str = SUITES
+    command_checks: str = CHECKS_TEXT
     metadata: str = METADATA
 
 
 def labelled(
-    files: Mapping[str, str], declared: Sequence[Unit], given: Given
+    files: Mapping[str, str], declared: Sequence[Check], given: Given
 ) -> FrozenOrderedDict[str, str]:
     metadata = read_metadata(given.metadata)
     packages = workspace(metadata)
-    loaded = load_suites(
-        given.suites,
+    loaded = load_command_checks(
+        given.command_checks,
         language=given.language,
         packages=FrozenList(package.name for package in packages),
     )
@@ -103,25 +109,27 @@ def labelled(
         snapshot=Ok(value=snapshot(files)),
         logs="/logs",
     )
-    taken = keys(facts, context=context, declared=declared, suites=loaded)
+    taken = keys(
+        facts, context=context, declared=declared, command_checks=loaded
+    )
     assert not taken.errors
     return FrozenOrderedDict(
-        (f"{check} {scope}", unit_key)
-        for (check, scope), unit_key in taken.keys.items()
+        (f"{check} {scope}", check_key)
+        for (check, scope), check_key in taken.keys.items()
     )
 
 
-def rust_units(
+def rust_checks(
     files: Mapping[str, str], given: Given, projects: Sequence[str]
-) -> FrozenList[Unit]:
+) -> FrozenList[Check]:
     metadata = read_metadata(given.metadata)
     packages = workspace(metadata)
     found = workspace_files(
         files_of(files),
         metadata=metadata,
         packages=packages,
-        loaded=load_suites(
-            given.suites,
+        loaded=load_command_checks(
+            given.command_checks,
             language="rust",
             packages=FrozenList(package.name for package in packages),
         ),
@@ -129,24 +137,21 @@ def rust_units(
     )
     return FrozenList((
         *(
-            Unit(
-                check=check,
+            Check(
+                name=check,
                 scope="project",
                 run=TRUE,
                 inputs=partial(scoped, found)
-                if check in SUITE_SCOPED
+                if check in COMMAND_CHECK_SCOPED
                 else None,
             )
             for check in projects
         ),
-        Unit(
-            check="lint",
-            scope="packages",
-            run=TRUE,
-            tools=FrozenList(("RUST",)),
+        Check(
+            name="lint", scope="packages", run=TRUE, tools=FrozenList(("RUST",))
         ),
-        Unit(
-            check="test",
+        Check(
+            name="test",
             scope="packages",
             run=TRUE,
             tools=FrozenList(("NEXTEST",)),
@@ -167,7 +172,7 @@ def keyed(
         "NEXTEST": "cargo-nextest 0.9.100",
     })
     linted = replace(chosen, pins=pinned(tools, base=chosen.pins))
-    return labelled(files, rust_units(files, linted, projects), linted)
+    return labelled(files, rust_checks(files, linted, projects), linted)
 
 
 def edited(*paths: str) -> FrozenOrderedDict[str, str]:
@@ -180,27 +185,30 @@ def rerun(*paths: str) -> FrozenList[str]:
     return changed_keys(keyed(), after=keyed(edited(*paths)))
 
 
-PROJECT_UNITS: Final = ("exceptions .", "format .")
+PROJECT_CHECKS: Final = ("exceptions .", "format .")
 
 
-def test_each_check_is_a_unit_of_the_project_or_of_each_package() -> None:
+def test_each_check_runs_over_the_project_or_each_package() -> None:
     assert FrozenList(keyed()) == (
         "exceptions .",
         "format .",
-        *PACKAGE_UNITS,
-        "suite scrub",
-        "suite wasm",
-        "suite browser",
+        *PACKAGE_CHECKS,
+        "command scrub",
+        "command wasm",
+        "command browser",
     )
 
 
 def test_each_declared_check_runs_its_command() -> None:
     names = FrozenList(("proto", "client", "home", "app"))
-    loaded = load_suites(SUITES, language="rust", packages=names)
+    loaded = load_command_checks(CHECKS_TEXT, language="rust", packages=names)
     assert not loaded.problems
     assert FrozenList(
-        (suite.name, "\t".join(suites.argv(suite, pins=PINS)))
-        for suite in loaded.entries
+        (
+            command_check.name,
+            "\t".join(command_checks.argv(command_check, pins=PINS)),
+        )
+        for command_check in loaded.entries
     ) == (
         ("scrub", "tools/scrub.py\t--check"),
         ("wasm", "tools/wasm.sh"),
@@ -233,8 +241,8 @@ def test_changing_a_crate_reruns_it_and_its_dependents() -> None:
         "lint app",
         "test client",
         "test app",
-        "suite wasm",
-        "suite browser",
+        "command wasm",
+        "command browser",
     )
     assert rerun("crates/client/README.md") == rerun("crates/client/src/lib.rs")
 
@@ -248,16 +256,16 @@ def test_changing_a_leaf_crate_reruns_only_it() -> None:
     )
 
 
-def test_docs_outside_packages_rerun_only_project_units() -> None:
+def test_docs_outside_packages_rerun_only_project_checks() -> None:
     assert rerun("README.md", "docs/design.md") == ("exceptions .", "format .")
 
 
 def test_files_outside_every_package_rerun_every_package() -> None:
     assert rerun("rust-toolchain.toml") == (
-        *PROJECT_UNITS,
-        *PACKAGE_UNITS,
-        "suite wasm",
-        "suite browser",
+        *PROJECT_CHECKS,
+        *PACKAGE_CHECKS,
+        "command wasm",
+        "command browser",
     )
     assert rerun("Cargo.toml") == rerun("rust-toolchain.toml")
     assert rerun("Cargo.lock") == rerun("rust-toolchain.toml")
@@ -272,7 +280,7 @@ def test_files_outside_every_package_rerun_every_package() -> None:
         "web/public/icon.png",
     )),
 )
-def test_a_suite_owned_typescript_edit_leaves_rust_check_keys_unchanged(
+def test_a_command_check_owned_typescript_edit_leaves_rust_check_keys_unchanged(
     path: str,
 ) -> None:
     projects = ("exceptions", "format")
@@ -285,7 +293,7 @@ def test_a_suite_owned_typescript_edit_leaves_rust_check_keys_unchanged(
     )
     assert changed_keys(before, after=after) == (
         "exceptions .",
-        "suite browser",
+        "command browser",
     )
 
 
@@ -321,31 +329,31 @@ def test_rust_project_keys_keep_workspace_inputs_when_metadata_is_missing() -> (
     assert changed_keys(before, after=after) == ("format .",)
 
 
-def test_cargo_package_ownership_takes_precedence_over_suite_ownership() -> (
+def test_cargo_package_ownership_takes_precedence_over_command_check_ownership() -> (
     None
 ):
     assert rerun("crates/app/web/data.json") == (
-        *PROJECT_UNITS,
+        *PROJECT_CHECKS,
         "lint app",
         "test app",
-        "suite browser",
+        "command browser",
     )
 
 
-def test_a_shared_fixture_remains_a_rust_input_even_when_a_suite_reads_it() -> (
+def test_a_shared_fixture_remains_a_rust_input_even_when_a_command_check_reads_it() -> (
     None
 ):
     assert rerun("fixtures/replay.json") == (
-        *PROJECT_UNITS,
-        *PACKAGE_UNITS,
-        "suite wasm",
-        "suite browser",
+        *PROJECT_CHECKS,
+        *PACKAGE_CHECKS,
+        "command wasm",
+        "command browser",
     )
 
 
 def test_a_fixture_in_a_crate_reruns_only_that_crate() -> None:
     assert rerun("crates/home/src/flow/test-flow.toml") == (
-        *PROJECT_UNITS,
+        *PROJECT_CHECKS,
         "lint home",
         "test home",
     )
@@ -359,9 +367,9 @@ def test_a_fixture_in_a_dependency_reruns_its_dependents_which_may_read_it() -> 
     )
 
 
-def test_a_suite_with_paths_reads_only_those_paths() -> None:
-    assert "suite scrub" in rerun("tools/scrub.py")
-    assert "suite scrub" not in rerun("Cargo.lock")
+def test_a_command_check_with_paths_reads_only_those_paths() -> None:
+    assert "command scrub" in rerun("tools/scrub.py")
+    assert "command scrub" not in rerun("Cargo.lock")
 
 
 def test_a_manifest_reruns_its_crate_and_its_dependents() -> None:
@@ -393,7 +401,7 @@ def test_keys_hash_the_language_check_scope_and_inputs() -> None:
     scoped = package_inputs(
         files,
         packages=workspace(read_metadata(METADATA)),
-        suite_owned=(
+        command_check_owned=(
             "web/package.json",
             "web/tsconfig.json",
             "web/src/app.ts",
@@ -423,9 +431,9 @@ def test_keys_hash_the_language_check_scope_and_inputs() -> None:
     scrub = fingerprint(
         FrozenList(file for file in files if file.path == "tools/scrub.py")
     )
-    assert keys.get("suite scrub") == key(
+    assert keys.get("command scrub") == key(
         context,
-        check="suite tools/scrub.py --check",
+        check="command tools/scrub.py --check",
         scope="scrub",
         inputs=digest((digest((scrub,)), fingerprint(()))),
     )
@@ -435,32 +443,34 @@ def test_keys_hash_the_language_check_scope_and_inputs() -> None:
 def test_a_tool_s_version_is_in_its_check_s_keys_only() -> None:
     changed = changed_keys(keyed(), after=keyed(lint="clippy 0.1.96"))
     assert changed == FrozenList(
-        unit for unit in PACKAGE_UNITS if "lint" in unit
+        check for check in PACKAGE_CHECKS if "lint" in check
     )
 
 
-def test_changing_a_browser_scenario_reruns_the_browser_suite() -> None:
+def test_changing_a_browser_scenario_reruns_the_browser_command_check() -> None:
     scenario = "crates/app/tests-e2e/scenarios/hosts.ts"
-    assert "suite browser" in rerun(scenario)
+    assert "command browser" in rerun(scenario)
     for read in ("tools/e2e.sh", "crates/proto/src/lib.rs", "Cargo.lock"):
-        assert "suite browser" in rerun(read)
-    assert "suite browser" not in rerun("crates/home/src/lib.rs")
-    assert "suite browser" not in rerun("README.md")
+        assert "command browser" in rerun(read)
+    assert "command browser" not in rerun("crates/home/src/lib.rs")
+    assert "command browser" not in rerun("README.md")
 
 
-def suite_keys(pins: Pins) -> FrozenOrderedDict[str, str]:
+def command_check_keys(pins: Pins) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
-        (unit.removeprefix("suite "), unit_key)
-        for unit, unit_key in keyed(given=Given(pins=pins)).items()
-        if unit.startswith("suite ")
+        (check.removeprefix("command "), check_key)
+        for check, check_key in keyed(given=Given(pins=pins)).items()
+        if check.startswith("command ")
     )
 
 
-def test_a_suite_s_key_holds_the_pins_of_its_tools() -> None:
-    before = suite_keys(PINS)
-    after = suite_keys(pinned(FrozenOrderedDict({"NODE": "26.14.0"})))
+def test_a_command_check_s_key_holds_the_pins_of_its_tools() -> None:
+    before = command_check_keys(PINS)
+    after = command_check_keys(pinned(FrozenOrderedDict({"NODE": "26.14.0"})))
     assert changed_keys(before, after=after) == ("browser",)
-    assert suite_keys(pinned(FrozenOrderedDict({"DX": "0.8.0"}))) == before
+    assert (
+        command_check_keys(pinned(FrozenOrderedDict({"DX": "0.8.0"}))) == before
+    )
 
 
 def test_workspace_files_share_the_paths_of_named_unused_exceptions() -> None:
@@ -475,7 +485,7 @@ def test_workspace_files_share_the_paths_of_named_unused_exceptions() -> None:
         files_of(FILES),
         metadata=metadata,
         packages=packages,
-        loaded=load_suites(
+        loaded=load_command_checks(
             None, language="rust", packages=FrozenList(p.name for p in packages)
         ),
         exceptions=exceptions,

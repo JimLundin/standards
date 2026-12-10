@@ -8,7 +8,7 @@ from standards_runtime.collections import (
 )
 from standards_testkit.helpers import entry, load
 
-from standards_python.gates.python import STANDARD_MODULES
+from standards_python.languages.python import STANDARD_MODULES
 from standards_python.rules.vendor_calls import own_packages, run
 from tests.texts import loaded
 

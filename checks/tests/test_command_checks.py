@@ -4,15 +4,15 @@ lazy from collections.abc import Sequence
 import pytest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import load_suites, pinned
+from standards_testkit.helpers import load_command_checks, pinned
 
-from checks.plan.suites import (
-    Suite,
-    Suites,
+from checks.plan.command_checks import (
+    CommandCheck,
+    CommandChecks,
     argv,
     line,
     nameable,
-    owned_by_suites,
+    owned_by_command_checks,
 )
 
 PACKAGES: Final = ("proto", "client", "app")
@@ -35,38 +35,38 @@ command = ["tools/e2e-browser.sh"]
 
 def load(
     text: str | None, language: str, packages: Sequence[str] | None
-) -> Suites:
-    loaded = load_suites(text, language=language, packages=packages)
+) -> CommandChecks:
+    loaded = load_command_checks(text, language=language, packages=packages)
     assert_lines_name_the_fix(loaded.problems)
     return loaded
 
 
-def names(suites: Sequence[Suite]) -> FrozenList[str]:
-    return FrozenList(suite.name for suite in suites)
+def names(command_checks: Sequence[CommandCheck]) -> FrozenList[str]:
+    return FrozenList(command_check.name for command_check in command_checks)
 
 
-def test_load_parses_suites_in_order() -> None:
+def test_load_parses_command_checks_in_order() -> None:
     loaded = load(CONDUCTOR, "rust", PACKAGES)
     assert loaded.problems == ()
-    suite, *_ = loaded.entries
-    assert suite == Suite(
+    command_check, *_ = loaded.entries
+    assert command_check == CommandCheck(
         name="ip-scrub",
         command=FrozenList(("tools/scrub.sh", "--check")),
         paths=FrozenList(("docs/**/*.txt", "tools/scrub-ips.py")),
     )
-    _, suite, *_ = loaded.entries
-    assert suite.packages == ("proto", "app")
+    _, command_check, *_ = loaded.entries
+    assert command_check.packages == ("proto", "app")
     assert names(loaded.entries) == ("ip-scrub", "wasm-clippy", "browser")
 
 
-def test_load_without_a_file_has_no_suites() -> None:
+def test_load_without_a_file_has_no_command_checks() -> None:
     loaded = load(None, "python", ())
     assert loaded.entries == ()
     assert loaded.problems == ()
 
 
 def test_load_reports_invalid_toml() -> None:
-    loaded = load("[[suite]\n", "rust", ())
+    loaded = load("[[check]\n", "rust", ())
     (problem,) = loaded.problems
     assert problem.startswith("checks.toml: ")
     assert loaded.entries == ()
@@ -144,8 +144,8 @@ def test_repeated_names_are_reported_and_the_first_kept() -> None:
         "checks.toml: check 2 repeats the name `a`; fix: give each check its own name",
     )
     assert names(loaded.entries) == ("a",)
-    suite, *_ = loaded.entries
-    assert suite.command == ("first",)
+    command_check, *_ = loaded.entries
+    assert command_check.command == ("first",)
 
 
 def test_every_problem_of_a_check_is_reported() -> None:
@@ -166,10 +166,12 @@ def test_every_problem_of_a_check_is_reported() -> None:
     )
 
 
-def test_a_repeated_name_is_found_among_all_earlier_suites() -> None:
-    suite = '[[check]]\nname = "{}"\ncommand = ["{}"]\n'
+def test_a_repeated_name_is_found_among_all_earlier_command_checks() -> None:
+    command_check = '[[check]]\nname = "{}"\ncommand = ["{}"]\n'
     text = (
-        suite.format("a", "b") + suite.format("c", "d") + suite.format("a", "")
+        command_check.format("a", "b")
+        + command_check.format("c", "d")
+        + command_check.format("a", "")
     )
     assert load(text, "rust", ()).problems == (
         f"checks.toml: check 3 {NO_COMMAND}",
@@ -177,12 +179,12 @@ def test_a_repeated_name_is_found_among_all_earlier_suites() -> None:
     )
 
 
-def test_a_suite_names_the_pinned_tools_it_runs() -> None:
+def test_a_command_check_names_the_pinned_tools_it_runs() -> None:
     text = f'{CHECK}command = ["b"]\ntools = ["DX", "NODE"]\n'
     loaded = load(text, "rust", PACKAGES)
     assert loaded.problems == ()
-    suite, *_ = loaded.entries
-    assert suite.tools == ("DX", "NODE")
+    command_check, *_ = loaded.entries
+    assert command_check.tools == ("DX", "NODE")
     conductor, *_ = load(CONDUCTOR, "rust", PACKAGES).entries
     assert conductor.tools == ()
 
@@ -198,9 +200,9 @@ tools = ["DX", "NODE"]
 def test_a_command_takes_the_pins_its_arguments_name() -> None:
     loaded = load(PINNING, "rust", PACKAGES)
     assert loaded.problems == ()
-    (suite,) = loaded.entries
+    (command_check,) = loaded.entries
     assert argv(
-        suite,
+        command_check,
         pins=pinned(FrozenOrderedDict({"DX": "0.7.10", "NODE": "26.13.1"})),
     ) == (
         "fetch",
@@ -210,19 +212,20 @@ def test_a_command_takes_the_pins_its_arguments_name() -> None:
         "$1 $dx $OTHER",
         "a b",
     )
-    assert suite.command[2:4] == ("dx==$DX", "$NODE$DX")
+    assert command_check.command[2:4] == ("dx==$DX", "$NODE$DX")
 
 
 def test_a_command_is_keyed_as_the_line_a_shell_would_read() -> None:
-    (suite,) = load(PINNING, "rust", PACKAGES).entries
+    (command_check,) = load(PINNING, "rust", PACKAGES).entries
     assert (
-        line(suite) == "fetch --from 'dx==$DX' '$NODE$DX' '$1 $dx $OTHER' 'a b'"
+        line(command_check)
+        == "fetch --from 'dx==$DX' '$NODE$DX' '$1 $dx $OTHER' 'a b'"
     )
     scrub, *_ = load(CONDUCTOR, "rust", PACKAGES).entries
     assert line(scrub) == "tools/scrub.sh --check"
 
 
-def test_packages_are_nameable_only_where_suites_name_them() -> None:
+def test_packages_are_nameable_only_where_command_checks_name_them() -> None:
     assert nameable(("proto", "app"), named=True) == ("proto", "app")
     assert nameable(("proto", "app"), named=False) is None
 
@@ -240,19 +243,21 @@ owns = ["fixtures/**"]
 """
 
 
-def test_the_suites_own_the_globs_each_declares() -> None:
+def test_the_command_checks_own_the_globs_each_declares() -> None:
     loaded = load(OWNING, "python", None)
     browser, scrub = loaded.entries
     assert browser.owns == ("web/**", "crates/app/web/**")
     assert scrub.owns == ("fixtures/**",)
-    assert owned_by_suites(loaded) == (
+    assert owned_by_command_checks(loaded) == (
         "web/**",
         "crates/app/web/**",
         "fixtures/**",
     )
 
 
-def test_suites_with_problems_own_nothing() -> None:
-    loaded = load_suites(f"{OWNING}[other]\n", language="python", packages=None)
+def test_command_checks_with_problems_own_nothing() -> None:
+    loaded = load_command_checks(
+        f"{OWNING}[other]\n", language="python", packages=None
+    )
     assert loaded.problems
-    assert owned_by_suites(loaded) == ()
+    assert owned_by_command_checks(loaded) == ()

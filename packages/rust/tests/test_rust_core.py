@@ -181,8 +181,8 @@ def test_the_root_declares_no_std_unconditionally() -> None:
 def test_std_is_for_tests_only() -> None:
     allowed = "#[cfg(test)]\n\nextern crate std;\n#[cfg(test)] extern crate std;\n// extern crate std;\n"
     assert checked(other=allowed).status == 0
-    gated = '#[cfg(feature = "std")]\nextern crate std as host;\n'
-    assert checked(other=gated).lines == (
+    run_part = '#[cfg(feature = "std")]\nextern crate std as host;\n'
+    assert checked(other=run_part).lines == (
         f"core/src/a.rs:2: {TESTS_ONLY}",
         "Found 1 issues",
     )

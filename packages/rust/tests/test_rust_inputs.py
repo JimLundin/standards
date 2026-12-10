@@ -11,7 +11,7 @@ from standards_rust.rules.cargo import (
     Package,
     Target,
 )
-from standards_rust.rules.inputs import Reads, suite_files, unresolved
+from standards_rust.rules.inputs import Reads, command_check_files, unresolved
 
 LIBRARY: Final = "crates/core/src/lib.rs"
 PACKAGES: Final = (Package(name="core", path="crates/core"),)
@@ -73,10 +73,12 @@ def test_only_regular_files_and_unread_links_resolve(
     )
 
 
-def suite(*paths: str, metadata: CargoMetadata = METADATA) -> FrozenList[str]:
+def command_check(
+    *paths: str, metadata: CargoMetadata = METADATA
+) -> FrozenList[str]:
     files = FrozenList(File(path=path, blob=blob("100644")) for path in paths)
     return FrozenList(
-        suite_files(
+        command_check_files(
             files,
             metadata=metadata,
             packages=PACKAGES,
@@ -86,8 +88,10 @@ def suite(*paths: str, metadata: CargoMetadata = METADATA) -> FrozenList[str]:
     )
 
 
-def test_suite_files_leave_out_targets_inputs_and_shared_files() -> None:
-    assert suite(
+def test_command_check_files_leave_out_targets_inputs_and_shared_files() -> (
+    None
+):
+    assert command_check(
         LIBRARY,
         "crates/core/tests/flow.rs",
         "inputs/data.toml",
@@ -96,17 +100,17 @@ def test_suite_files_leave_out_targets_inputs_and_shared_files() -> None:
     ) == ("crates/core/tests/flow.rs",)
 
 
-def test_suite_files_are_none_when_a_target_is_not_listed() -> None:
-    assert not suite("crates/core/tests/flow.rs")
+def test_command_check_files_are_none_when_a_target_is_not_listed() -> None:
+    assert not command_check("crates/core/tests/flow.rs")
 
 
-def test_suite_files_are_none_when_a_file_is_unresolved() -> None:
+def test_command_check_files_are_none_when_a_file_is_unresolved() -> None:
     files = (
         File(path=LIBRARY, blob=blob("100644")),
         File(path="crates/core/tests/flow.rs", blob=blob("100644")),
         File(path="vendor", blob=blob("160000")),
     )
-    assert not suite_files(
+    assert not command_check_files(
         files,
         metadata=METADATA,
         packages=PACKAGES,
@@ -133,25 +137,25 @@ def test_suite_files_are_none_when_a_file_is_unresolved() -> None:
         ),
     )),
 )
-def test_suite_files_need_globs_packages_and_a_root(
+def test_command_check_files_need_globs_packages_and_a_root(
     metadata: CargoMetadata, globs: Sequence[str]
 ) -> None:
     files = (
         File(path=LIBRARY, blob=blob("100644")),
         File(path="crates/core/tests/flow.rs", blob=blob("100644")),
     )
-    assert not suite_files(
+    assert not command_check_files(
         files, metadata=metadata, packages=PACKAGES, globs=globs, reads=READS
     )
 
 
-def test_an_unread_link_leaves_the_suite_files() -> None:
+def test_an_unread_link_leaves_the_command_check_files() -> None:
     files = (
         File(path=LIBRARY, blob=blob("100644")),
         File(path="crates/core/tests/flow.rs", blob=blob("100644")),
         File(path="links/data", blob=blob("120000")),
     )
-    found = suite_files(
+    found = command_check_files(
         files,
         metadata=METADATA,
         packages=PACKAGES,

@@ -19,7 +19,7 @@ on:
     branches: [main]
 jobs:
   verify:
-    name: gate
+    name: checks
     runs-on: ubuntu-24.04
     steps:
       - run: uv run python -I -m checks verify
@@ -27,14 +27,14 @@ jobs:
 RAN: Final = """\
 on: [pull_request, merge_group]
 jobs:
-  gate:
+  checks:
     runs-on: ubuntu-24.04
     steps:
       - run: uv run python -I -m checks run
 """
 VERDICT: Final = """\
   verdict:
-    name: gate / verdict
+    name: checks / verdict
     runs-on: ubuntu-24.04
     steps:
       - run: echo "The merge queue verifies this pull request."
@@ -69,7 +69,7 @@ def test_ci_that_runs_the_checks_fails() -> None:
         Finding(
             rule="workflows/verify-only",
             message=(
-                "job `gate` runs `checks run`, so CI runs the checks"
+                "job `checks` runs `checks run`, so CI runs the checks"
                 " [workflows/verify-only]; fix: run `checks run` locally and"
                 " push its passes, and have CI run only `checks verify`, or,"
                 " if it can't apply, a `workflows/verify-only` exception with"
@@ -88,7 +88,7 @@ def test_a_verdict_that_skips_the_merge_queue_fails() -> None:
     (finding,) = outcome.findings
     assert finding.rule == "workflows/skipped-check"
     assert finding.message == (
-        "job `verdict` reports `gate / verdict` but skips `merge_group`, so"
+        "job `verdict` reports `checks / verdict` but skips `merge_group`, so"
         " the merge queue counts the skipped check as passed"
         " [workflows/skipped-check]; fix: put the pull request's placeholder"
         " in a workflow that triggers only on `pull_request`, or, if it can't"

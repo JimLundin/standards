@@ -255,7 +255,7 @@ def test_a_code_span_is_reported_on_the_line_it_sits_on(before: str) -> None:
     )
 
 
-def test_a_part_gate_reports_a_code_span_under_its_own_path() -> None:
+def test_a_part_reports_a_code_span_under_its_own_path() -> None:
     texts = FrozenOrderedDict({"docs/guide.md": "`gone.md`"})
     assert checked(texts, "docs/").lines == (
         f"guide.md:1: `gone.md`; {SPAN_FIX}",

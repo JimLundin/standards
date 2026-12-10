@@ -625,11 +625,11 @@ TITLED: Final = """export const titled = (): string =>
 
 
 def behaviour(
-    name: str, unit: str, files: Mapping[str, str], removed: Sequence[str] = ()
+    name: str, check: str, files: Mapping[str, str], removed: Sequence[str] = ()
 ) -> tuple[str, Case]:
     return name, Case(
-        rule=unit,
-        unit=unit,
+        rule=check,
+        check=check,
         files=FrozenOrderedDict(files),
         recorded=recorded(RECORDED, name=name),
         record=name,

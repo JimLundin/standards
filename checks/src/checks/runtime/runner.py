@@ -24,41 +24,41 @@ from checks.base.values import (
     status_name,
 )
 from checks.plan.budget import CEILING, budget_of, lasted_after, over_budget
+from checks.plan.command_checks import argv
 from checks.plan.declaration import Command, UnreadableError, program_path
+from checks.plan.digests import SOURCE_CANDIDATE
 from checks.plan.results import (
     PASSING,
     CheckResult,
+    CommandCheckResult,
     Judged,
+    LanguageCheckResult,
     Logged,
     LoggedRun,
     RunResult,
-    SuiteResult,
-    UnitResult,
     Unproven,
+    check_line,
     exit_code,
     run_status,
     status_of,
-    unit_line,
 )
 from checks.plan.selection import (
-    SUITE,
+    COMMAND_CHECK,
     Passes,
     Plan,
     Scoped,
-    chosen_suites,
-    chosen_units,
+    chosen_checks,
+    chosen_command_checks,
     credited,
     declared_status,
     handed,
     plan,
     planned_check,
-    planned_suite,
+    planned_command_check,
     recordable,
     run_scopes,
     selection_errors,
 )
-from checks.plan.suites import argv
-from checks.plan.units import SOURCE_CANDIDATE
 from checks.plan.verdicts import explained, verdict_of
 from checks.runtime import durations, notes, pool, process
 from checks.runtime.budget import OverBudgetError, bounded
@@ -67,10 +67,10 @@ from checks.runtime.git import repository
 from checks.runtime.keying import context_of, declared, keyed
 from checks.runtime.stream import emit
 lazy from checks.base.git_index import GitFailure
-lazy from checks.plan.declaration import Context, Sources, Step, Tools, Unit
+lazy from checks.plan.command_checks import CommandCheck
+lazy from checks.plan.declaration import Check, Context, Sources, Step, Tools
 lazy from checks.plan.results import Status
 lazy from checks.plan.selection import Mode
-lazy from checks.plan.suites import Suite
 lazy from checks.runtime.git import Repository
 lazy from checks.runtime.keying import Declared, Keyed
 lazy from checks.runtime.notes import Failure
@@ -163,20 +163,22 @@ class CheckReached:
 
 @final
 @record
-class SuiteReached:
+class CommandCheckReached:
     name: str
     scopes: FrozenList[Scoped]
 
 
-type Reached = CheckReached | SuiteReached
+type Reached = CheckReached | CommandCheckReached
 
 
-def result_of(reached: Reached) -> type[CheckResult | SuiteResult]:
+def result_of(
+    reached: Reached,
+) -> type[LanguageCheckResult | CommandCheckResult]:
     match reached:
         case CheckReached():
-            return CheckResult
-        case SuiteReached():
-            return SuiteResult
+            return LanguageCheckResult
+        case CommandCheckReached():
+            return CommandCheckResult
         case _:
             assert_never(reached)
 
@@ -185,8 +187,8 @@ def check_of(reached: Reached) -> str:
     match reached:
         case CheckReached(name=name):
             return name
-        case SuiteReached():
-            return SUITE
+        case CommandCheckReached():
+            return COMMAND_CHECK
         case _:
             assert_never(reached)
 
@@ -255,25 +257,25 @@ def stepped(
 
 
 def executed(
-    host: Host, *, context: Context, unit: Unit, selected: Sequence[str]
+    host: Host, *, context: Context, check: Check, selected: Sequence[str]
 ) -> Ran:
     started = host.clock()
     try:
-        return attempted(host, context=context, unit=unit, selected=selected)
+        return attempted(host, context=context, check=check, selected=selected)
     except UnreadableError as unreadable:
         return Ran(
             verdict=Verdict(status=Failed(reason=Reason(text=str(unreadable)))),
             logged=Logged(
-                log=log_of(context, name=unit.check),
+                log=log_of(context, name=check.name),
                 seconds=host.clock() - started,
             ),
         )
 
 
 def attempted(
-    host: Host, *, context: Context, unit: Unit, selected: Sequence[str]
+    host: Host, *, context: Context, check: Check, selected: Sequence[str]
 ) -> Ran:
-    match unit.run:
+    match check.run:
         case Command() as command:
             placed = replace(
                 command,
@@ -281,7 +283,7 @@ def attempted(
                 cwd=str(Path(context.project, command.cwd)),
             )
             return commanded(
-                host, context=context, name=unit.check, command=placed
+                host, context=context, name=check.name, command=placed
             )
         case Verdict() as verdict:
             return Ran(verdict=verdict)
@@ -289,13 +291,15 @@ def attempted(
             return stepped(
                 host,
                 context=context,
-                name=unit.check,
+                name=check.name,
                 step=step,
                 selected=selected,
             )
 
 
-def suite_command(host: Host, *, context: Context, suite: Suite) -> Command:
+def pinned_command(
+    host: Host, *, context: Context, check: CommandCheck
+) -> Command:
     pinned = context.environment | context.pins.versions()
     path = pinned.get("PATH", "")
     env = (
@@ -305,7 +309,7 @@ def suite_command(host: Host, *, context: Context, suite: Suite) -> Command:
         else pinned
     )
     return Command(
-        argv=argv(suite, pins=context.pins), env=env, cwd=context.project
+        argv=argv(check, pins=context.pins), env=env, cwd=context.project
     )
 
 
@@ -347,12 +351,12 @@ def timed(
 
 def result(
     session: Session, *, reached: Reached, ran: Ran, scoped: Scoped
-) -> UnitResult:
+) -> CheckResult:
     verdict = credited(ran.verdict, scope=scoped.scope)
     status = declared_status(verdict)
     return result_of(reached)(
         language=session.run.package.language,
-        unit=reached.name,
+        check=reached.name,
         scope=scoped.scope,
         key=scoped.key,
         decision=(
@@ -368,7 +372,7 @@ def sources_proven(reached: Reached, *, fresh: Keyed) -> bool:
     match reached:
         case CheckReached(sources=Sources() as sources):
             return sources.proven(fresh.project.context)
-        case CheckReached() | SuiteReached():
+        case CheckReached() | CommandCheckReached():
             return False
         case _:
             assert_never(reached)
@@ -418,10 +422,10 @@ def remembered(
 
 
 def reported(
-    session: Session, *, state: State, results: Sequence[UnitResult]
+    session: Session, *, state: State, results: Sequence[CheckResult]
 ) -> State:
     for told in results:
-        emit(session.host.write, record=unit_line(told))
+        emit(session.host.write, record=check_line(told))
     return replace(
         state,
         statuses=state.statuses
@@ -451,76 +455,84 @@ def passes(session: Session, *, state: State) -> Passes:
     return Passes(keys=state.keyed.keys, recorded=session.recorded)
 
 
-def checked(state: State, unit: Unit, *, session: Session) -> State:
+def checked(state: State, check: Check, *, session: Session) -> State:
     project = state.keyed.project
     planned = planned_check(
         session.run.selection,
         project=project,
         passes=passes(session, state=state),
-        unit=unit,
+        check=check,
     )
     told = reported(session, state=state, results=planned.results)
     if planned.selected is None:
         return told
-    selected = handed(unit, selected=planned.selected)
+    selected = handed(check, selected=planned.selected)
     slots = cache_root(session.run.environment) / pool.FOLDER
-    with pool.granted(slots) if unit.parallel else nullcontext(1) as jobs:
+    with pool.granted(slots) if check.parallel else nullcontext(1) as jobs:
         ran = budgeted(
             session,
             state=told,
-            name=unit.check,
-            log=log_of(project.context, name=unit.check),
+            name=check.name,
+            log=log_of(project.context, name=check.name),
             attempt=partial(
                 executed,
                 session.host,
                 context=replace(project.context, jobs=jobs),
-                unit=unit,
+                check=check,
                 selected=selected,
             ),
         )
     reached = CheckReached(
-        name=unit.check, scopes=run_scopes(planned.scopes), sources=unit.sources
+        name=check.name,
+        scopes=run_scopes(planned.scopes),
+        sources=check.sources,
     )
     return concluded(session, state=told, reached=reached, ran=ran)
 
 
-def suited(state: State, suite: Suite, *, session: Session) -> State:
+def command_checked(
+    state: State, check: CommandCheck, *, session: Session
+) -> State:
     project = state.keyed.project
-    planned = planned_suite(
+    planned = planned_command_check(
         session.run.selection,
         project=project,
         passes=passes(session, state=state),
-        suite=suite,
+        check=check,
     )
     told = reported(session, state=state, results=planned.results)
     if planned.selected is None:
         return told
-    command = suite_command(session.host, context=project.context, suite=suite)
+    command = pinned_command(session.host, context=project.context, check=check)
     ran = budgeted(
         session,
         state=told,
-        name=suite.name,
-        log=log_of(project.context, name=suite.name),
+        name=check.name,
+        log=log_of(project.context, name=check.name),
         attempt=partial(
             commanded,
             session.host,
             context=project.context,
-            name=suite.name,
+            name=check.name,
             command=command,
         ),
     )
-    reached = SuiteReached(name=suite.name, scopes=planned.scopes)
+    reached = CommandCheckReached(name=check.name, scopes=planned.scopes)
     return concluded(session, state=told, reached=reached, ran=ran)
 
 
 def through(session: Session, *, state: State) -> State:
-    units = chosen_units(session.run.selection, units=session.declared.units)
-    unit_checked = reduce(partial(checked, session=session), units, state)
-    suites = unit_checked.keyed.project.suites.entries
+    checks = chosen_checks(
+        session.run.selection, checks=session.declared.checks
+    )
+    after_checks = reduce(partial(checked, session=session), checks, state)
+    command_checks = after_checks.keyed.project.command_checks.entries
     return reduce(
-        partial(suited, session=session),
-        chosen_suites(session.run.selection, suites=suites),
-        unit_checked,
+        partial(command_checked, session=session),
+        chosen_command_checks(
+            session.run.selection, command_checks=command_checks
+        ),
+        after_checks,
     )
 
 
@@ -597,18 +609,18 @@ def surveyed(session: Session, *, state: State) -> Plan:
     return plan(
         session.run.selection,
         project=state.keyed.project,
-        units=session.declared.units,
+        checks=session.declared.checks,
         passes=passes(session, state=state),
     )
 
 
 def unproven(
-    errors: Sequence[str], *, results: Sequence[UnitResult]
+    errors: Sequence[str], *, results: Sequence[CheckResult]
 ) -> FrozenList[str]:
     return FrozenList((
         *(f"{error}\n" for error in errors),
         *(
-            f"no pass for {result.unit} in {result.scope} at key {result.key}\n"
+            f"no pass for {result.check} in {result.scope} at key {result.key}\n"
             for result in results
             if isinstance(result.decision, Unproven)
         ),
@@ -619,8 +631,8 @@ def verified(session: Session, *, state: State) -> int:
     planned = surveyed(session, state=state)
     results = FrozenList(
         result
-        for unit in (*planned.checks, *planned.suites)
-        for result in unit.results
+        for check in (*planned.checks, *planned.command_checks)
+        for result in check.results
     )
     for line in unproven(planned.errors, results=results):
         _ = session.host.tell(line)
@@ -634,7 +646,7 @@ def carried(session: Session, *, state: State) -> State:
     if errors := state.errors + selection_errors(
         session.run.selection,
         project=state.keyed.project,
-        units=session.declared.units,
+        checks=session.declared.checks,
     ):
         return replace(state, errors=errors)
     return through(session, state=state)

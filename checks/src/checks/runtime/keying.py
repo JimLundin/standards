@@ -15,15 +15,20 @@ from checks.base.git_index import project_entries
 from checks.base.imports import Module, importable, scanned, source
 from checks.base.sides import side_of
 from checks.base.values import any_match
-from checks.plan import units
+from checks.plan import digests
+from checks.plan.command_checks import (
+    CHECKS_TOML,
+    ChecksDocument,
+    load,
+    nameable,
+)
 from checks.plan.declaration import Context
 from checks.plan.keys import GENERATED, Facts, claimed, filed, keys, modules_of
-from checks.plan.selection import Project, chosen_units
-from checks.plan.suites import SUITES, SuiteDocument, load, nameable
+from checks.plan.selection import Project, chosen_checks
 from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.git import worktree
 lazy from checks.base.git_index import Entry, File, GitFailure
-lazy from checks.plan.declaration import Unit
+lazy from checks.plan.declaration import Check
 lazy from checks.runtime.package import Package, Run
 
 CORE: Final = "checks"
@@ -35,7 +40,7 @@ RUNNER: Final = "checks.runtime.runner"
 @record
 class Declared:
     toolchain: str
-    units: FrozenList[Unit]
+    checks: FrozenList[Check]
 
 
 @final
@@ -58,7 +63,7 @@ def read(folder: str, *, name: str) -> str | None:
 @record
 class Standards:
     files: str
-    code: units.Code
+    code: digests.Code
     config: FrozenList[File]
 
 
@@ -104,10 +109,10 @@ def project_tests(entries: Sequence[Entry]) -> FrozenOrderedSet[str]:
     )
 
 
-def gate_modules(package: Package) -> Iterator[str]:
+def package_modules(package: Package) -> Iterator[str]:
     for found in (
         package.tools,
-        package.units,
+        package.checks,
         package.toolchain,
         package.packages,
         package.generated,
@@ -123,7 +128,7 @@ def config_split(
         file for file in files if any_match(file.path, globs=globs)
     )
     return (
-        units.fingerprint(
+        digests.fingerprint(
             FrozenList(
                 file for file in files if not any_match(file.path, globs=globs)
             )
@@ -138,7 +143,7 @@ def standards_of(
     found = worktree(run.home)
     if isinstance(found, Err):
         return found
-    owned = units.owned(
+    owned = digests.owned(
         (CORE, f"{PACKAGES}/{run.package.language}"),
         files=filed(project_entries(found)),
     )
@@ -147,7 +152,7 @@ def standards_of(
     return Ok(
         value=Standards(
             files=files,
-            code=units.code(
+            code=digests.code(
                 standard_modules(run.home, found=owned.modules),
                 project=project_modules(run.project, entries=inside),
                 tests=project_tests(inside),
@@ -173,28 +178,28 @@ def context_of(run: Run) -> Context:
 def declared(run: Run, *, context: Context) -> Declared:
     return Declared(
         toolchain=run.package.toolchain(context),
-        units=run.package.units(context),
+        checks=run.package.checks(context),
     )
 
 
 def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
     language = run.package.language
     packages = run.package.packages(context)
-    suites = load(
+    command_checks = load(
         optional(
             decode_toml,
-            text=read(run.project, name=SUITES),
-            schema=SuiteDocument,
+            text=read(run.project, name=CHECKS_TOML),
+            schema=ChecksDocument,
         ),
         language=language,
         packages=nameable(
-            FrozenList(packages), named=run.package.suite_packages
+            FrozenList(packages), named=run.package.command_check_packages
         ),
     )
     project = Project(
         language=language,
         members=FrozenList(packages),
-        suites=suites,
+        command_checks=command_checks,
         context=context,
     )
     unkeyed = FrozenOrderedDict[tuple[str, str], str]()
@@ -228,14 +233,14 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
             schema=ExceptionDocument,
         ),
         code=standards.code,
-        gate=FrozenList(gate_modules(run.package)),
+        language_modules=FrozenList(package_modules(run.package)),
         claimed=claimed(context),
         config=standards.config,
     )
     found = keys(
         facts,
         context=context,
-        declared=chosen_units(run.selection, units=declared.units),
-        suites=suites,
+        declared=chosen_checks(run.selection, checks=declared.checks),
+        command_checks=command_checks,
     )
     return Keyed(project=project, keys=found.keys, errors=found.errors)

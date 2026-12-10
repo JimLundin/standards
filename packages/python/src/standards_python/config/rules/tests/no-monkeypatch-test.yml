@@ -2,7 +2,7 @@ id: no-monkeypatch
 valid:
   - |
     def test_reads(tmp_path):
-        assert gate(context(tmp_path, faked(printed("ok")), PATH="/bin"))
+        assert ran(context(tmp_path, faked(printed("ok")), PATH="/bin"))
   - |
     def test_environment():
         assert os.environ.get("HOME") is not None

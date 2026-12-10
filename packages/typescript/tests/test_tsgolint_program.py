@@ -10,7 +10,7 @@ from standards_runtime.records import record
 from standards_testkit.helpers import decode_json
 lazy from checks.base.schema import JsonValue
 
-from standards_typescript.gates.tsgolint import launched, read
+from standards_typescript.languages.tsgolint import launched, read
 
 
 @pytest.fixture
@@ -125,7 +125,7 @@ def test_checks_tsgolint_runs_tsgolint_over_the_merged_compiler_config(
     assert redirected.extends == [original, "/standard/tsconfig.base.json"]
 
 
-def test_checks_tsgolint_outside_the_gate_names_what_it_needs(
+def test_checks_tsgolint_outside_a_run_names_what_it_needs(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert launched(("headless",), stdin=StringIO(), cwd=str(tmp_path)) == 2

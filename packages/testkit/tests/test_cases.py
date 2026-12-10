@@ -35,10 +35,10 @@ OTHER: Final = Family(
 RULES: Final = catalog("python", entries=(SHELL, STRUCTURE, OTHER))
 FAILING: Final = Case(
     rule="shell",
-    unit="shell",
+    check="shell",
     findings=FrozenList((Found(rule="shell", path="a.py", line=1),)),
 )
-PASSING: Final = Case(rule="shell", unit="shell")
+PASSING: Final = Case(rule="shell", check="shell")
 
 
 def test_a_case_with_findings_is_named_failing_and_expects_them() -> None:
@@ -78,10 +78,10 @@ def test_a_case_counts_for_the_first_entry_that_accepts_its_rule() -> None:
     cases = (
         Case(
             rule="STR1",
-            unit="structure",
+            check="structure",
             findings=FrozenList((Found(rule="STR1"),)),
         ),
-        Case(rule="STR1", unit="structure"),
+        Case(rule="STR1", check="structure"),
     )
     assert uncovered(RULES, entries=(STRUCTURE, OTHER), cases=cases) == (
         "`ruff` has no failing case",
@@ -91,11 +91,11 @@ def test_a_case_counts_for_the_first_entry_that_accepts_its_rule() -> None:
 
 def test_a_failing_case_expects_a_finding_of_its_own_rule() -> None:
     other = Case(
-        rule="shell", unit="shell", findings=FrozenList((Found(rule="F401"),))
+        rule="shell", check="shell", findings=FrozenList((Found(rule="F401"),))
     )
     both = Case(
         rule="shell",
-        unit="shell",
+        check="shell",
         findings=FrozenList((Found(rule="F401"), Found(rule="shell"))),
     )
     assert misnamed((FAILING, PASSING, other, both)) == (
@@ -105,7 +105,7 @@ def test_a_failing_case_expects_a_finding_of_its_own_rule() -> None:
 
 def test_the_gaps_are_the_uncovered_entries_then_the_misnamed_cases() -> None:
     other = Case(
-        rule="shell", unit="shell", findings=FrozenList((Found(rule="F401"),))
+        rule="shell", check="shell", findings=FrozenList((Found(rule="F401"),))
     )
     assert gaps(RULES, entries=(SHELL,), cases=(other,)) == (
         "`shell` has no passing case",
@@ -196,7 +196,7 @@ def test_a_case_whose_judge_passes_has_passed() -> None:
 def test_a_case_removes_its_removed_files_from_the_baseline() -> None:
     case = Case(
         rule="shell",
-        unit="shell",
+        check="shell",
         files=FrozenOrderedDict({"b.py": "B = 2\n"}),
         removed=FrozenList(("a.py",)),
     )

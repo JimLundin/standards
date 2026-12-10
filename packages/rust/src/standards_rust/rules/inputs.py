@@ -3,8 +3,8 @@ lazy from collections.abc import Container, Mapping, Sequence
 
 from checks.base.exceptions import EXCEPTIONS, unused_by_name
 from checks.base.values import any_match
-from checks.plan import units
-from checks.plan.suites import SUITES, owned_by_suites
+from checks.plan import digests
+from checks.plan.command_checks import CHECKS_TOML, owned_by_command_checks
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -13,7 +13,7 @@ from standards_runtime.collections import (
 from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.git_index import File
-lazy from checks.plan.suites import Suites
+lazy from checks.plan.command_checks import CommandChecks
 
 from standards_rust.rules.cargo import owned, relative
 lazy from standards_rust.rules.cargo import CargoMetadata, Package
@@ -48,7 +48,7 @@ def unresolved(
     )
 
 
-def suite_files(
+def command_check_files(
     files: Sequence[File],
     *,
     metadata: CargoMetadata,
@@ -94,7 +94,7 @@ RUST_INPUTS: Final = FrozenList((
     "**/.gitignore",
     "**/.gitattributes",
     EXCEPTIONS,
-    SUITES,
+    CHECKS_TOML,
 ))
 
 
@@ -110,9 +110,9 @@ def package_inputs(
     files: Sequence[File],
     *,
     packages: Sequence[Package],
-    suite_owned: Container[str],
+    command_check_owned: Container[str],
 ) -> FrozenOrderedDict[str, str]:
-    return units.package_inputs(
+    return digests.package_inputs(
         files,
         owners=FrozenOrderedDict(
             (file.path, owned(file.path, packages=packages)) for file in files
@@ -120,7 +120,7 @@ def package_inputs(
         edges=FrozenOrderedDict(
             (package.name, package.dependencies) for package in packages
         ),
-        excluded=suite_owned,
+        excluded=command_check_owned,
     )
 
 
@@ -129,19 +129,19 @@ def workspace_files(
     *,
     metadata: CargoMetadata,
     packages: Sequence[Package],
-    loaded: Suites,
+    loaded: CommandChecks,
     exceptions: Exceptions,
 ) -> ProjectFiles:
     shared = FrozenList(
         entry.path for entry in unused_by_name(exceptions.entries)
     )
-    exclusive = suite_files(
+    exclusive = command_check_files(
         files,
         metadata=metadata,
         packages=packages,
-        globs=owned_by_suites(loaded),
+        globs=owned_by_command_checks(loaded),
         reads=Reads(
-            inputs=RUST_INPUTS, unread=units.READ_BY_NO_CHECK, shared=shared
+            inputs=RUST_INPUTS, unread=digests.READ_BY_NO_CHECK, shared=shared
         ),
     )
     return ProjectFiles(
@@ -152,6 +152,6 @@ def workspace_files(
         ),
         shared=shared,
         packages=package_inputs(
-            files, packages=packages, suite_owned=exclusive
+            files, packages=packages, command_check_owned=exclusive
         ),
     )

@@ -7,33 +7,43 @@ from standards_runtime.collections import (
     FrozenOrderedDict,
     FrozenOrderedSet,
 )
-from standards_testkit.helpers import load_suites
+from standards_testkit.check_keys import (
+    CHECKS_TEXT,
+    FILES,
+    ROOT,
+    Given,
+    changed_keys,
+)
+from standards_testkit.helpers import load_command_checks
 from standards_testkit.keyed import TRUE
 from standards_testkit.planned import labelled
-from standards_testkit.unit_keys import FILES, ROOT, SUITES, Given, changed_keys
 
 from checks.base.git_index import File
-from checks.plan import units
-from checks.plan.declaration import Rule, Unit
-from checks.plan.suites import Suite
-from checks.plan.units import Context, digest, key
+from checks.plan import digests
+from checks.plan.command_checks import CommandCheck
+from checks.plan.declaration import Check, Rule
+from checks.plan.digests import Context, digest, key
 lazy from checks.base.sides import Side
 lazy from checks.plan import declaration
 
 
-def test_suite_problems_are_reported() -> None:
-    loaded = load_suites("[other]\n", language="rust", packages=FrozenList())
+def test_command_check_problems_are_reported() -> None:
+    loaded = load_command_checks(
+        "[other]\n", language="rust", packages=FrozenList()
+    )
     assert loaded.problems == (
         "checks.toml: unknown table `other`; fix: remove it, or make it a [[check]]",
     )
 
 
-def test_a_project_without_packages_has_only_project_units() -> None:
+def test_a_project_without_packages_has_only_project_checks() -> None:
     declared = (
-        Unit(check="lint", scope="project", run=TRUE),
-        Unit(check="test", scope="packages", run=TRUE),
+        Check(name="lint", scope="project", run=TRUE),
+        Check(name="test", scope="packages", run=TRUE),
     )
-    given = Given(language="python", standards="s", toolchain="uv", suites="")
+    given = Given(
+        language="python", standards="s", toolchain="uv", command_checks=""
+    )
     assert FrozenList(labelled(FILES, declared=declared, given=given)) == (
         "lint .",
     )
@@ -41,14 +51,16 @@ def test_a_project_without_packages_has_only_project_units() -> None:
 
 def test_a_generated_input_changes_every_typescript_key() -> None:
     declared = (
-        Unit(
-            check="lint", scope="project", run=TRUE, paths=FrozenList(("*.ts",))
+        Check(
+            name="lint", scope="project", run=TRUE, paths=FrozenList(("*.ts",))
         ),
-        Unit(check="test", scope="project", run=TRUE),
+        Check(name="test", scope="project", run=TRUE),
     )
 
     def generated(input_key: str) -> FrozenOrderedDict[str, str]:
-        given = Given(language="typescript", generated=input_key, suites="")
+        given = Given(
+            language="typescript", generated=input_key, command_checks=""
+        )
         return labelled(FrozenOrderedDict(), declared=declared, given=given)
 
     direct, first, second = map(generated, ("", "first", "second"))
@@ -56,9 +68,9 @@ def test_a_generated_input_changes_every_typescript_key() -> None:
     assert changed_keys(first, after=second) == ("lint .", "test .")
 
 
-def test_a_suite_naming_an_unpinned_tool_is_a_problem() -> None:
-    ghostly = SUITES.replace('tools = ["NODE"]', 'tools = ["GHOST"]')
-    loaded = load_suites(
+def test_a_command_check_naming_an_unpinned_tool_is_a_problem() -> None:
+    ghostly = CHECKS_TEXT.replace('tools = ["NODE"]', 'tools = ["GHOST"]')
+    loaded = load_command_checks(
         ghostly, language="rust", packages=FrozenList(("app",))
     )
     assert (
@@ -77,27 +89,27 @@ PYTHON_FILES: Final = FrozenOrderedDict({
 })
 
 
-def side_unit(check: str, side: Side | None = None) -> Unit:
-    return Unit(check=check, scope="project", run=TRUE, side=side)
+def side_check(check: str, side: Side | None = None) -> Check:
+    return Check(name=check, scope="project", run=TRUE, side=side)
 
 
-PYTHON_UNITS: Final = (
-    side_unit("lint"),
-    side_unit("unused", "sources"),
-    side_unit("unused-tests", "tests"),
+PYTHON_CHECKS: Final = (
+    side_check("lint"),
+    side_check("unused", "sources"),
+    side_check("unused-tests", "tests"),
 )
 
 
 def project_keys(
-    files: Mapping[str, str], declared: Sequence[Unit], exceptions: str = ""
+    files: Mapping[str, str], declared: Sequence[Check], exceptions: str = ""
 ) -> FrozenOrderedDict[str, str]:
-    chosen = Given(language="python", exceptions=exceptions, suites="")
+    chosen = Given(language="python", exceptions=exceptions, command_checks="")
     return FrozenOrderedDict(
-        (check, unit_key)
-        for unit, unit_key in labelled(
+        (name, check_key)
+        for label, check_key in labelled(
             files, declared=declared, given=chosen
         ).items()
-        for check, _, _ in (unit.partition(" "),)
+        for name, _, _ in (label.partition(" "),)
     )
 
 
@@ -108,7 +120,7 @@ def python_keys(
         (path, "f" if path in edits else blob)
         for path, blob in PYTHON_FILES.items()
     )
-    return project_keys(files, PYTHON_UNITS, exceptions)
+    return project_keys(files, PYTHON_CHECKS, exceptions)
 
 
 def python_rerun(*paths: str) -> FrozenList[str]:
@@ -141,31 +153,31 @@ MODULE_FILES: Final = FrozenOrderedDict({
 MODULES: Final = ("pkg/core.py", "pkg/shell.py")
 
 
-def module_unit(check: str, modules: Sequence[str] = MODULES) -> Unit:
-    return Unit(
-        check=check, scope="modules", run=TRUE, packages=FrozenList(modules)
+def module_check(check: str, modules: Sequence[str] = MODULES) -> Check:
+    return Check(
+        name=check, scope="modules", run=TRUE, packages=FrozenList(modules)
     )
 
 
-MUTATION: Final = module_unit("mutation")
+MUTATION: Final = module_check("mutation")
 
 
 def module_keys(
-    *edits: str, declared: Sequence[Unit] = (MUTATION,)
+    *edits: str, declared: Sequence[Check] = (MUTATION,)
 ) -> FrozenOrderedDict[str, str]:
     files = FrozenOrderedDict(
         (path, "f" if path in edits else blob)
         for path, blob in MODULE_FILES.items()
     )
-    chosen = Given(language="python", suites="")
+    chosen = Given(language="python", command_checks="")
     return labelled(files, declared=declared, given=chosen)
 
 
 def module_rerun(*paths: str) -> FrozenList[str]:
     return FrozenList(
         scope
-        for unit in changed_keys(module_keys(), after=module_keys(*paths))
-        for _, _, scope in (unit.partition(" "),)
+        for check in changed_keys(module_keys(), after=module_keys(*paths))
+        for _, _, scope in (check.partition(" "),)
     )
 
 
@@ -182,7 +194,9 @@ def test_modules_with_the_same_content_have_distinct_keys() -> None:
 
 
 def test_two_checks_of_one_module_have_distinct_keys() -> None:
-    found = module_keys(declared=(module_unit("mutation"), module_unit("fuzz")))
+    found = module_keys(
+        declared=(module_check("mutation"), module_check("fuzz"))
+    )
     assert FrozenList(found) == (
         "mutation pkg/core.py",
         "mutation pkg/shell.py",
@@ -268,13 +282,13 @@ def workflow_keys(*edits: str) -> FrozenOrderedDict[str, str]:
         (path, "f" if path in edits else blob)
         for path, blob in WORKFLOW_FILES.items()
     )
-    workflows = Unit(
-        check="workflows",
+    workflows = Check(
+        name="workflows",
         scope="project",
         run=TRUE,
         paths=FrozenList((".github/**", "exceptions.toml")),
     )
-    return project_keys(files, (side_unit("lint"), workflows))
+    return project_keys(files, (side_check("lint"), workflows))
 
 
 def test_a_check_with_paths_reruns_only_on_those_files() -> None:
@@ -327,35 +341,35 @@ def test_a_file_no_package_owns_is_common_to_every_package() -> None:
     files = FrozenList((File(path="Cargo.toml", blob="100644 a"), library))
     edges = FrozenOrderedDict({"a": FrozenList[str]()})
     owners = FrozenOrderedDict({"a/lib.rs": "a"})
-    assert units.package_inputs(
+    assert digests.package_inputs(
         files, owners=owners, edges=edges, excluded=()
     ) == (
-        units.package_inputs(
+        digests.package_inputs(
             files,
             owners=FrozenOrderedDict({**owners, "Cargo.toml": ""}),
             edges=edges,
             excluded=(),
         )
     )
-    assert units.package_inputs(
+    assert digests.package_inputs(
         files, owners=owners, edges=edges, excluded=()
     ) != (
-        units.package_inputs(
+        digests.package_inputs(
             (library,), owners=owners, edges=edges, excluded=()
         )
     )
 
 
-SUITE_FILES: Final = FrozenList((
+COMMAND_CHECK_FILES: Final = FrozenList((
     File(path="tools/check.py", blob="100644 a"),
     File(path="web/app.ts", blob="100644 b"),
     File(path="src/lib.rs", blob="100644 c"),
 ))
-SUITE_PACKAGES: Final = FrozenOrderedDict({
+COMMAND_CHECK_PACKAGES: Final = FrozenOrderedDict({
     "app": "app inputs",
     "core": "core inputs",
 })
-SCOPED: Final = Suite(
+SCOPED: Final = CommandCheck(
     name="e2e",
     command=FrozenList(("e2e",)),
     owns=FrozenList(("web/**",)),
@@ -364,47 +378,59 @@ SCOPED: Final = Suite(
 )
 
 
-def suite_read(
-    files: Sequence[File] = SUITE_FILES,
-    packages: Mapping[str, str] = SUITE_PACKAGES,
-    suite: Suite = SCOPED,
+def command_check_read(
+    files: Sequence[File] = COMMAND_CHECK_FILES,
+    packages: Mapping[str, str] = COMMAND_CHECK_PACKAGES,
+    command_check: CommandCheck = SCOPED,
 ) -> str:
-    return units.suite_inputs(
-        suite, files=files, packages=packages, tools=("NODE=26.13.1",)
+    return digests.command_check_inputs(
+        command_check, files=files, packages=packages, tools=("NODE=26.13.1",)
     )
 
 
 def changed_file(path: str) -> FrozenList[File]:
     return FrozenList(
         File(path=file.path, blob="100644 e") if file.path == path else file
-        for file in SUITE_FILES
+        for file in COMMAND_CHECK_FILES
     )
 
 
-def test_a_suite_without_paths_or_packages_reads_every_file() -> None:
-    always = Suite(name="e2e", command=FrozenList(("e2e",)))
-    assert suite_read(suite=always) == digest((
-        units.fingerprint(SUITE_FILES),
+def test_a_command_check_without_paths_or_packages_reads_every_file() -> None:
+    always = CommandCheck(name="e2e", command=FrozenList(("e2e",)))
+    assert command_check_read(command_check=always) == digest((
+        digests.fingerprint(COMMAND_CHECK_FILES),
         "NODE=26.13.1",
     ))
-    assert suite_read(changed_file("src/lib.rs"), suite=always) != (
-        suite_read(suite=always)
-    )
+    assert command_check_read(
+        changed_file("src/lib.rs"), command_check=always
+    ) != (command_check_read(command_check=always))
 
 
-def test_a_suite_reads_its_owned_and_named_paths_and_packages() -> None:
-    assert suite_read() == digest((
-        units.read_by_globs(SUITE_FILES, globs=("web/**", "tools/*.py")),
+def test_a_command_check_reads_its_owned_and_named_paths_and_packages() -> None:
+    assert command_check_read() == digest((
+        digests.read_by_globs(
+            COMMAND_CHECK_FILES, globs=("web/**", "tools/*.py")
+        ),
         "app inputs",
         "NODE=26.13.1",
     ))
-    assert suite_read(changed_file("src/lib.rs")) == suite_read()
-    assert suite_read(changed_file("web/app.ts")) != suite_read()
-    assert suite_read(changed_file("tools/check.py")) != suite_read()
-    other_core = FrozenOrderedDict({**SUITE_PACKAGES, "core": "changed"})
-    assert suite_read(packages=other_core) == suite_read()
-    other_app = FrozenOrderedDict({**SUITE_PACKAGES, "app": "changed"})
-    assert suite_read(packages=other_app) != suite_read()
+    assert (
+        command_check_read(changed_file("src/lib.rs")) == command_check_read()
+    )
+    assert (
+        command_check_read(changed_file("web/app.ts")) != command_check_read()
+    )
+    assert (
+        command_check_read(changed_file("tools/check.py"))
+        != command_check_read()
+    )
+    other_core = FrozenOrderedDict({
+        **COMMAND_CHECK_PACKAGES,
+        "core": "changed",
+    })
+    assert command_check_read(packages=other_core) == command_check_read()
+    other_app = FrozenOrderedDict({**COMMAND_CHECK_PACKAGES, "app": "changed"})
+    assert command_check_read(packages=other_app) != command_check_read()
 
 
 def test_an_excluded_file_no_package_owns_is_in_no_package_input() -> None:
@@ -417,7 +443,7 @@ def test_an_excluded_file_no_package_owns_is_in_no_package_input() -> None:
             File(path="web/app.ts", blob=f"100644 {blob}"),
             File(path="a/lib.rs", blob="100644 l"),
         )
-        return units.package_inputs(
+        return digests.package_inputs(
             files, owners=owners, edges=edges, excluded=("web/app.ts",)
         )
 
@@ -426,10 +452,10 @@ def test_an_excluded_file_no_package_owns_is_in_no_package_input() -> None:
 
 
 def test_a_folder_s_source_modules_are_its_python_files_under_src() -> None:
-    assert units.in_src("checks", path="checks/src/checks/cli.py")
-    assert not units.in_src("checks", path="checks/src/checks/data.toml")
-    assert not units.in_src("checks", path="checks/tool.py")
-    assert not units.in_src("checks", path="other/src/checks/cli.py")
+    assert digests.in_src("checks", path="checks/src/checks/cli.py")
+    assert not digests.in_src("checks", path="checks/src/checks/data.toml")
+    assert not digests.in_src("checks", path="checks/tool.py")
+    assert not digests.in_src("checks", path="other/src/checks/cli.py")
 
 
 def test_a_rule_row_runs_over_the_whole_project_by_default() -> None:

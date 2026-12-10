@@ -23,7 +23,7 @@ from checks.base.pins import PinName, Pins
 from checks.base.schema import EMPTY_MAPPING, Malformed, Records
 from checks.base.sides import files_of, side_of
 from checks.base.values import Failed, Outcome, Passed, Reason, Skipped, Verdict
-from checks.gates.judging import (
+from checks.languages.judging import (
     applied,
     exceptions_at,
     read,
@@ -34,7 +34,7 @@ from checks.gates.judging import (
     told,
     undecoded,
 )
-from checks.gates.shared import (
+from checks.languages.shared import (
     SCC,
     ConfigReads,
     Scan,
@@ -44,14 +44,14 @@ from checks.gates.shared import (
     duplication,
     files,
     into,
-    repository_units,
+    repository_checks,
     scanned,
     volume,
 )
-from checks.plan.declaration import Unit, UnreadableError
-from checks.plan.suites import SUITES, SuiteDocument
+from checks.plan.command_checks import CHECKS_TOML, ChecksDocument
+from checks.plan.declaration import Check, UnreadableError
+from checks.plan.digests import digest, fingerprint
 from checks.plan.tools import Tool
-from checks.plan.units import digest, fingerprint
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
@@ -634,17 +634,17 @@ def reformatted(context: Context, **_: Unpack[Selected]) -> Verdict:
     return exited(status, missing=NO_NODE)
 
 
-def format_unit(context: Context) -> Unit:
+def format_check(context: Context) -> Check:
     found = formatting(context)
     if isinstance(found, Err):
-        return Unit(
-            check="format",
+        return Check(
+            name="format",
             scope="project",
             run=Verdict(status=Failed(reason=Reason(text=str(found.error)))),
         )
     scoped = found.value
-    return Unit(
-        check="format",
+    return Check(
+        name="format",
         scope="packages" if scoped.scopes else "project",
         run=partial(formatted, owners=scoped.owners),
         tools=FrozenList(("OXFMT",)),
@@ -698,12 +698,12 @@ def typed(context: Context, **_: Unpack[Selected]) -> Verdict:
     )
 
 
-def types(context: Context) -> FrozenList[Unit]:
+def types(context: Context) -> FrozenList[Check]:
     if not Path(context.project, COMPILER).is_file():
         return FrozenList()
     return FrozenList((
-        Unit(
-            check="types",
+        Check(
+            name="types",
             scope="project",
             run=typed,
             tools=FrozenList(("TYPESCRIPT", "EFFECT_TSGO")),
@@ -1493,14 +1493,14 @@ def unused_tests(context: Context, **_: Unpack[Selected]) -> Verdict:
     )
 
 
-def unused_units(context: Context) -> FrozenList[Unit]:
+def unused_checks(context: Context) -> FrozenList[Check]:
     if not Path(context.project, MANIFEST).is_file():
         return FrozenList()
     knip_tools = FrozenList(("KNIP",))
     return FrozenList((
-        Unit(check="unused", scope="project", run=unused, tools=knip_tools),
-        Unit(
-            check="unused-tests",
+        Check(name="unused", scope="project", run=unused, tools=knip_tools),
+        Check(
+            name="unused-tests",
             scope="project",
             run=unused_tests,
             tools=knip_tools,
@@ -1556,12 +1556,12 @@ def vitested(context: Context, *, check: str, **_: Unpack[Selected]) -> Verdict:
     return exited(status, missing=NO_NODE, findings=found.value)
 
 
-def test_units(context: Context) -> FrozenList[Unit]:
+def test_checks(context: Context) -> FrozenList[Check]:
     if not Path(context.project, MANIFEST).is_file():
         return FrozenList()
     return FrozenList((
-        Unit(
-            check="test",
+        Check(
+            name="test",
             scope="project",
             run=partial(vitested, check="test"),
             tools=VITEST_TOOLS,
@@ -1821,21 +1821,21 @@ def mutation_reach(
     return found.value if isinstance(found, Ok) else None
 
 
-def mutation_units(context: Context) -> FrozenList[Unit]:
+def mutation_checks(context: Context) -> FrozenList[Check]:
     found = mutable(context)
     if isinstance(found, Err):
         failed = Verdict(status=Failed(reason=Reason(text=found.error.message)))
         return FrozenList((
-            Unit(check="mutation", scope="modules", run=failed),
+            Check(name="mutation", scope="modules", run=failed),
         ))
     sources = found.value
     if not sources:
         return FrozenList((
-            Unit(check="mutation", scope="modules", run=NO_SCRIPTS),
+            Check(name="mutation", scope="modules", run=NO_SCRIPTS),
         ))
     return FrozenList((
-        Unit(
-            check="mutation",
+        Check(
+            name="mutation",
             scope="modules",
             run=partial(mutated, sources=sources)
             if Path(context.project, MANIFEST).is_file()
@@ -1901,8 +1901,8 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 def generated_inputs(context: Context) -> str | None:
     match optional(
         decode_toml,
-        text=read(context.project, path=SUITES),
-        schema=SuiteDocument,
+        text=read(context.project, path=CHECKS_TOML),
+        schema=ChecksDocument,
     ):
         case Ok(value={"generated": str() as given}) if given:
             return generated_key(context.project, given=given)
@@ -1910,21 +1910,21 @@ def generated_inputs(context: Context) -> str | None:
             return ""
 
 
-def units(context: Context) -> FrozenList[Unit]:
+def checks(context: Context) -> FrozenList[Check]:
     return FrozenList((
-        *repository_units(
+        *repository_checks(
             context,
             policy=excepted,
             scan=partial(scanned, scans=rule_scans),
             rules=files_of("typescript").files,
             reads=READS,
         ),
-        format_unit(context),
-        Unit(check="lint", scope="project", run=linted, tools=LINT_TOOLS),
+        format_check(context),
+        Check(name="lint", scope="project", run=linted, tools=LINT_TOOLS),
         *types(context),
-        *unused_units(context),
-        *test_units(context),
-        *mutation_units(context),
+        *unused_checks(context),
+        *test_checks(context),
+        *mutation_checks(context),
         duplication(context, formats="typescript,javascript,css"),
         volume("ts,tsx,js,mjs,jsx,css"),
     ))
@@ -1937,7 +1937,7 @@ READS: Final = ConfigReads(
 LANGUAGE: Final = Package(
     language="typescript",
     tools=tools,
-    units=units,
+    checks=checks,
     toolchain=toolchain,
     packages=workspace_packages,
     generated=generated_inputs,

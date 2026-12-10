@@ -3,14 +3,14 @@ lazy from collections.abc import Sequence
 lazy from pathlib import PurePath
 
 from checks.base.git_index import project_entries
-from checks.plan.declaration import Command, Unit
+from checks.plan.declaration import Check, Command
+from checks.plan.digests import digest
 from checks.plan.selection import Selection
-from checks.plan.units import digest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 lazy from checks.base.git_index import Taken
 lazy from checks.plan.declaration import Environment
-lazy from checks.plan.results import RunResult, UnitLine
+lazy from checks.plan.results import CheckLine, RunResult
 
 ABSENT: Final = "no-such-program-of-checks"
 
@@ -33,7 +33,7 @@ class Spy[T]:
 
 
 class Status(NamedTuple):
-    unit: str
+    check: str
     scope: str
     status: str
 
@@ -41,17 +41,17 @@ class Status(NamedTuple):
 @final
 @record
 class Told:
-    units: FrozenList[UnitLine]
+    checks: FrozenList[CheckLine]
     run: RunResult
     status: int
     stderr: str
 
-    def of(self, name: str) -> FrozenList[UnitLine]:
-        return FrozenList(told for told in self.units if told.unit == name)
+    def of(self, name: str) -> FrozenList[CheckLine]:
+        return FrozenList(told for told in self.checks if told.check == name)
 
     def statuses(self) -> FrozenList[Status]:
         return FrozenList(
-            Status(told.unit, told.scope, told.status) for told in self.units
+            Status(told.check, told.scope, told.status) for told in self.checks
         )
 
     def missing(self) -> FrozenList[str]:
@@ -68,8 +68,8 @@ def installed(program: str, **_: Unpack[Environment]) -> str | None:
     return None if program == ABSENT else program
 
 
-def unit(check: str, *, command: Command = PASS) -> Unit:
-    return Unit(check=check, scope="project", run=command)
+def check(name: str, *, command: Command = PASS) -> Check:
+    return Check(name=name, scope="project", run=command)
 
 
 def digests(

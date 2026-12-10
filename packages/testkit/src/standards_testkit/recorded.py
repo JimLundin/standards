@@ -81,7 +81,7 @@ def output_of(
             fix = "print it to stdout or name it in the arguments of the command that writes it"
             return Err(
                 error=Malformed(
-                    message=f"{name}: no command the gate ran wrote it, so its status is unknown; fix: {fix}"
+                    message=f"{name}: no command the check ran wrote it, so its status is unknown; fix: {fix}"
                 )
             )
         case status:
@@ -138,5 +138,5 @@ def edited(statuses: Mapping[str, int], *, kinds: int) -> FrozenList[str]:
 
 def untouched(changed: Sequence[str]) -> None:
     if changed:
-        message = f"the gate changed the files {', '.join(changed)}"
+        message = f"the run changed the files {', '.join(changed)}"
         raise RuntimeError(message)

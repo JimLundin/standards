@@ -10,16 +10,16 @@ from standards_runtime.results import Err, Result
 
 from checks.base.schema import Malformed, Recoverable, TomlValue
 from checks.base.values import Outcome, summarized
-from checks.plan.suites import (
+from checks.plan.command_checks import (
+    CHECKS_TOML,
     NAME,
     STRINGS,
-    SUITES,
     texts,
     unknown_keys,
     unknown_problem,
 )
 from checks.rules.repository import part_coverage
-from checks.rules.repository.part_coverage import Gated
+from checks.rules.repository.part_coverage import Covering
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.plan.selection import Mode
 
@@ -123,7 +123,7 @@ def entry_problems(
     earlier: Sequence[str],
     languages: Sequence[str],
 ) -> FrozenList[str]:
-    where = f"{SUITES}: part {index + 1}"
+    where = f"{CHECKS_TOML}: part {index + 1}"
     repeat = (
         f"{where} repeats the path `{fields.get('path')}`; fix:"
         " declare each folder once"
@@ -140,9 +140,7 @@ def load(
     languages: Sequence[str],
 ) -> Parts:
     if isinstance(document, Err):
-        problem = (
-            f"{SUITES}: {document.error.message}; fix: correct the TOML there"
-        )
+        problem = f"{CHECKS_TOML}: {document.error.message}; fix: correct the TOML there"
         return Parts(entries=FrozenList(), problems=FrozenList((problem,)))
     data = document.value if document is not None else PartDocument()
     entries = FrozenList(
@@ -176,7 +174,7 @@ def coverage(
     return part_coverage.checked(
         paths,
         parts=FrozenList(
-            Gated(language=part.language, path=part.path)
+            Covering(language=part.language, path=part.path)
             for part in loaded.entries
             if not part.checks
         ),

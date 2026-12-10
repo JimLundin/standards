@@ -7,12 +7,12 @@ from checks.runtime.keying import config_split
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Ok
 lazy from checks.base.sides import Language
-lazy from checks.plan.declaration import Unit
+lazy from checks.plan.declaration import Check
 lazy from checks.runtime.package import Package
 
 from standards_testkit import keyed
-from standards_testkit.helpers import exception_document, load_suites
-from standards_testkit.unit_keys import ROOT, Given, snapshot
+from standards_testkit.check_keys import ROOT, Given, snapshot
+from standards_testkit.helpers import exception_document, load_command_checks
 
 
 def facts(
@@ -32,10 +32,10 @@ def facts(
 
 
 def labelled(
-    files: Mapping[str, str], *, declared: Sequence[Unit], given: Given
+    files: Mapping[str, str], *, declared: Sequence[Check], given: Given
 ) -> FrozenOrderedDict[str, str]:
-    loaded = load_suites(
-        given.suites, language=given.language, packages=FrozenList()
+    loaded = load_command_checks(
+        given.command_checks, language=given.language, packages=FrozenList()
     )
     facts = Facts(
         language=given.language,
@@ -53,7 +53,7 @@ def labelled(
         logs="/logs",
     )
     return keyed.labelled(
-        keys(facts, context=context, declared=declared, suites=loaded)
+        keys(facts, context=context, declared=declared, command_checks=loaded)
     )
 
 
@@ -71,7 +71,7 @@ def config_keys(
         keys(
             owned,
             context=given,
-            declared=package.units(given),
-            suites=keyed.NO_SUITES,
+            declared=package.checks(given),
+            command_checks=keyed.NO_COMMAND_CHECKS,
         )
     )

@@ -270,7 +270,7 @@ def test_keys():
 """
 
 
-def unit(
+def check(
     side: Side, path: str, names: Sequence[str], findings: Sequence[str]
 ) -> FrozenList[str]:
     texts = FrozenOrderedDict({
@@ -295,16 +295,16 @@ TESTS_ONLY: Final = "src/ordered/test_*.py"
 
 def test_a_name_is_stale_only_on_the_side_that_holds_its_item() -> None:
     names = ("OrderedMapping.keys",)
-    assert unit("sources", BOTH, names, (KEYS,)) == ()
-    assert unit("tests", BOTH, names, ()) == ()
+    assert check("sources", BOTH, names, (KEYS,)) == ()
+    assert check("tests", BOTH, names, ()) == ()
 
 
 def test_a_name_of_an_item_in_a_test_file_is_stale_only_on_the_tests_side() -> (
     None
 ):
     names = ("test_keys",)
-    assert unit("tests", BOTH, names, ()) == (stale_name(BOTH, "test_keys"),)
-    assert unit("sources", BOTH, names, ()) == ()
+    assert check("tests", BOTH, names, ()) == (stale_name(BOTH, "test_keys"),)
+    assert check("sources", BOTH, names, ()) == ()
 
 
 def test_a_name_no_file_defines_is_stale_on_every_side_its_path_covers() -> (
@@ -312,8 +312,8 @@ def test_a_name_no_file_defines_is_stale_on_every_side_its_path_covers() -> (
 ):
     names = ("OrderedMapping.items",)
     stale = (stale_name(BOTH, "OrderedMapping.items"),)
-    assert unit("sources", BOTH, names, ()) == stale
-    assert unit("tests", BOTH, names, ()) == stale
+    assert check("sources", BOTH, names, ()) == stale
+    assert check("tests", BOTH, names, ()) == stale
 
 
 def test_a_typo_in_an_exception_covering_only_tests_fails_unused_tests() -> (
@@ -321,8 +321,8 @@ def test_a_typo_in_an_exception_covering_only_tests_fails_unused_tests() -> (
 ):
     names = ("test_kyes",)
     stale = (stale_name(TESTS_ONLY, "test_kyes"),)
-    assert unit("tests", TESTS_ONLY, names, ()) == stale
-    assert unit("sources", TESTS_ONLY, names, ()) == ()
+    assert check("tests", TESTS_ONLY, names, ()) == stale
+    assert check("sources", TESTS_ONLY, names, ()) == ()
 
 
 def test_vulture_stale_broad_entries_require_a_completed_scope() -> None:

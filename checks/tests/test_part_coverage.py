@@ -5,27 +5,29 @@ from standards_testkit.helpers import entry, load
 
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.values import Finding, Outcome
-from checks.rules.repository.part_coverage import Gated, checked, gates
+from checks.rules.repository.part_coverage import Covering, checked, covers
 
 ADVICE: Final = (
-    "is python source that no `[[part]]` in checks.toml gates; fix: declare a"
+    "is python source that no `[[part]]` in checks.toml covers; fix: declare a"
     " part of that language whose `path` holds it, or move it into one"
 )
 STALE: Final = "matches no finding; fix: remove the entry"
 ISSUE: Final = "Found 1 issues"
 
 
-def test_the_root_part_gates_its_language_everywhere() -> None:
-    root = Gated(language="python", path=".")
-    assert gates(root, path="tools/run.py")
-    assert not gates(root, path="crates/web/index.ts")
-    assert not gates(Gated(language="python", path="app"), path="tools/run.py")
+def test_the_root_part_covers_its_language_everywhere() -> None:
+    root = Covering(language="python", path=".")
+    assert covers(root, path="tools/run.py")
+    assert not covers(root, path="crates/web/index.ts")
+    assert not covers(
+        Covering(language="python", path="app"), path="tools/run.py"
+    )
 
 
-def test_an_ungated_source_is_a_parts_finding_at_its_path() -> None:
+def test_an_uncovered_source_is_a_parts_finding_at_its_path() -> None:
     found = checked(
         ("tools/run.py", "app/a.py", "README.md"),
-        parts=(Gated(language="python", path="app"),),
+        parts=(Covering(language="python", path="app"),),
         exceptions=load(None),
     )
     assert found == Outcome(
@@ -45,7 +47,7 @@ def test_an_excepted_source_is_no_finding_and_an_unmatched_entry_is_stale() -> (
     )
     found = checked(
         ("tools/run.py", "app/a.py"),
-        parts=(Gated(language="python", path="app"),),
+        parts=(Covering(language="python", path="app"),),
         exceptions=excepted,
     )
     assert found == Outcome(

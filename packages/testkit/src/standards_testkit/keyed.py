@@ -3,9 +3,9 @@ lazy from collections.abc import Mapping
 
 from checks.base.git_index import Entry, File, Snapshot, project
 from checks.base.pins import PinName
-from checks.plan import units
-from checks.plan.declaration import Command, Context, Unit
-from checks.plan.suites import Suites
+from checks.plan import digests
+from checks.plan.command_checks import CommandChecks
+from checks.plan.declaration import Check, Command, Context
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Ok
 lazy from checks.base.sides import Language
@@ -14,7 +14,9 @@ lazy from checks.plan.keys import Keys
 from standards_testkit.helpers import PINS
 
 TRUE: Final = Command(argv=FrozenList(("true",)))
-NO_SUITES: Final = Suites(entries=FrozenList(), problems=FrozenList())
+NO_COMMAND_CHECKS: Final = CommandChecks(
+    entries=FrozenList(), problems=FrozenList()
+)
 
 
 def snapshot(
@@ -50,8 +52,8 @@ def context(
     )
 
 
-def unit(check: str, *tools: PinName) -> Unit:
-    return Unit(check=check, scope="project", run=TRUE, tools=FrozenList(tools))
+def check(name: str, *tools: PinName) -> Check:
+    return Check(name=name, scope="project", run=TRUE, tools=FrozenList(tools))
 
 
 def labelled(found: Keys) -> FrozenOrderedDict[str, str]:
@@ -77,8 +79,8 @@ def derived(
     tool: str = "",
     generated: str = "",
 ) -> str:
-    return units.key(
-        units.Context(
+    return digests.key(
+        digests.Context(
             language=language,
             standards="tree",
             toolchain="uv 0.13.8",
@@ -86,6 +88,6 @@ def derived(
             input_key=generated,
         ),
         check=check,
-        scope=units.PROJECT,
+        scope=digests.PROJECT,
         inputs=inputs,
     )

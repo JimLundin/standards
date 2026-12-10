@@ -5,7 +5,7 @@ lazy from pathlib import Path
 
 from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.fakes import Spy
-from standards_testkit.gates import shell
+from standards_testkit.shells import shell
 
 from checks.runtime.forks import UNFINISHED, concurrently
 lazy from checks.runtime.shell import Shell

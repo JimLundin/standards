@@ -10,7 +10,7 @@ lazy from checks.base.comments import Source
 lazy from checks.base.exceptions import Excepted, Issue
 lazy from checks.base.pins import Pins
 lazy from checks.base.schema import Malformed
-lazy from checks.plan.declaration import Context, Tools, Unit
+lazy from checks.plan.declaration import Check, Context, Tools
 lazy from checks.plan.selection import Selection
 lazy from checks.plan.tools import Tool
 lazy from checks.rules.repository.drift import Snapshot
@@ -72,14 +72,14 @@ class Readers:
 class Package:
     language: str
     tools: ToolsOf
-    units: Callable[[Context], FrozenList[Unit]]
+    checks: Callable[[Context], FrozenList[Check]]
     toolchain: Callable[[Context], str]
     packages: Callable[[Context], FrozenOrderedDict[str, str]] = lambda _: (
         FrozenOrderedDict[str, str]()
     )
     generated: Callable[[Context], str | None] = lambda _: ""
     unready: Unready = always_ready
-    suite_packages: bool = False
+    command_check_packages: bool = False
     config: FrozenList[str] = field(default_factory=FrozenList)
 
 

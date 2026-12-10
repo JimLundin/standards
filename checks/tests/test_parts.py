@@ -5,13 +5,13 @@ lazy from pathlib import Path
 import pytest
 from standards_runtime.collections import FrozenList
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.gates import shell
-from standards_testkit.helpers import STANDARDS, load_suites
+from standards_testkit.helpers import STANDARDS, load_command_checks
+from standards_testkit.shells import shell
 
 from checks.cli import commanded
 from checks.plan.parts import Part, PartDocument, Parts, load
 from checks.runtime.decoder import decode_toml, optional
-from tests.test_gate import KNOWN
+from tests.test_language import KNOWN
 
 LANGUAGES: Final = ("python", "rust", "typescript")
 DECLARED: Final = """
@@ -24,7 +24,7 @@ language = "python"
 path = "."
 checks = ["workflows", "doc-links"]
 """
-SUITE: Final = """
+COMMAND_CHECK: Final = """
 [[check]]
 name = "fixtures"
 command = ["pytest"]
@@ -56,7 +56,9 @@ def test_load_reads_parts_in_order() -> None:
 
 def test_load_without_a_file_or_parts_declares_none() -> None:
     assert parts(None) == Parts(entries=FrozenList(), problems=FrozenList())
-    assert parts(SUITE) == Parts(entries=FrozenList(), problems=FrozenList())
+    assert parts(COMMAND_CHECK) == Parts(
+        entries=FrozenList(), problems=FrozenList()
+    )
 
 
 @pytest.mark.parametrize(
@@ -89,10 +91,14 @@ def test_a_part_with_problems_is_not_declared() -> None:
     assert [part.path for part in loaded.entries] == ["checks", "."]
 
 
-def test_suites_accept_the_part_table_beside_them() -> None:
-    loaded = load_suites(f"{DECLARED}{SUITE}", language="python", packages=None)
+def test_command_checks_accept_the_part_table_beside_them() -> None:
+    loaded = load_command_checks(
+        f"{DECLARED}{COMMAND_CHECK}", language="python", packages=None
+    )
     assert not loaded.problems
-    assert [suite.name for suite in loaded.entries] == ["fixtures"]
+    assert [command_check.name for command_check in loaded.entries] == [
+        "fixtures"
+    ]
 
 
 def declared() -> Parts:

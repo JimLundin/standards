@@ -264,7 +264,7 @@ def test_run_honours_exceptions_and_reports_stale_ones() -> None:
         (FrozenOrderedDict({"a": 0, "b": 1}), 0, "", None),
     )),
 )
-def test_stopped_names_why_the_unit_cannot_run(
+def test_stopped_names_why_the_check_cannot_run(
     statuses: Mapping[str, int],
     indexed: int,
     log: str,

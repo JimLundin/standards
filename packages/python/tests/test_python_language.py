@@ -10,7 +10,7 @@ import pytest
 from checks.base.schema import EMPTY_MAPPING, JsonValue
 from checks.base.values import Failed, Finding, Passed, Verdict
 from checks.cli import languages
-from checks.gates.shared import NO_UVX
+from checks.languages.shared import NO_UVX
 from checks.plan.declaration import (
     Command,
     Context,
@@ -23,8 +23,7 @@ from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
-from standards_testkit import gates, verdicts
-from standards_testkit.gates import context, log
+from standards_testkit import shells, verdicts
 from standards_testkit.helpers import (
     NO_REPOSITORY,
     PINS,
@@ -33,10 +32,11 @@ from standards_testkit.helpers import (
     entry,
     ok,
 )
+from standards_testkit.shells import context, log
 from standards_testkit.worktrees import repository, write
-lazy from checks.plan.declaration import Unit
+lazy from checks.plan.declaration import Check
 
-from standards_python.gates.python import (
+from standards_python.languages.python import (
     HOME,
     LANGUAGE,
     MUTMUT_DIFFS,
@@ -44,8 +44,8 @@ from standards_python.gates.python import (
     NO_LOCK,
     NO_UV,
     NOTHING_MATCHES,
+    checks,
     locked,
-    units,
 )
 from standards_python.rules.drift import PYTHON_STANDARD
 
@@ -123,7 +123,9 @@ class Fake:
         program, *arguments = invocation.argv
         if program in self.missing:
             return Finished(status=NOT_STARTED)
-        with (project.parent / gates.CALLS).open("a", encoding="utf-8") as seen:
+        with (project.parent / shells.CALLS).open(
+            "a", encoding="utf-8"
+        ) as seen:
             _ = seen.write(f"{dumps(invocation.argv, default=dict)}\n")
         given = " ".join(arguments)
         reports = (found for found in arguments if found.startswith(JUNIT_AT))
@@ -185,27 +187,27 @@ def root(tmp_path: Path) -> Path:
 
 
 def faked(project: Path, fake: Fake) -> Context:
-    return context(project, tools=gates.faked(partial(fake.run, project)))
+    return context(project, tools=shells.faked(partial(fake.run, project)))
 
 
 def calls(project: Path, program: str = "uvx") -> FrozenList[str]:
-    seen = gates.recorded(project, name=gates.CALLS)
+    seen = shells.recorded(project, name=shells.CALLS)
     argvs = (decode_json(line, schema=tuple[str, ...]) for line in seen)
     return FrozenList(
         " ".join(args) for name, *args in argvs if name == program
     )
 
 
-def unit(given: Context, check: str) -> Unit:
-    return next(found for found in units(given) if found.check == check)
+def named(given: Context, name: str) -> Check:
+    return next(found for found in checks(given) if found.name == name)
 
 
 def ran(given: Context, check: str) -> Verdict:
-    found = unit(given, check)
+    found = named(given, check)
     return verdicts.ran(found, given=given, selected=found.packages)
 
 
-def test_the_python_gate_is_declared() -> None:
+def test_the_python_language_is_declared() -> None:
     loaded = languages().get("python")
     assert loaded is not None
     assert ok(loaded()) is LANGUAGE
@@ -213,7 +215,7 @@ def test_the_python_gate_is_declared() -> None:
     assert LANGUAGE.unready("home", pins=PINS) is None
 
 
-def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
+def test_the_language_declares_its_checks_in_order(root: Path) -> None:
     write(
         root,
         files=FrozenOrderedDict({
@@ -223,17 +225,17 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
             "pyproject.toml": "[tool.importlinter]\n",
         }),
     )
-    declared = units(context(root))
-    assert FrozenList(found.check for found in declared) == STATIC
+    declared = checks(context(root))
+    assert FrozenList(found.name for found in declared) == STATIC
     sides = FrozenOrderedDict({
-        found.check: found.side for found in declared if found.side
+        found.name: found.side for found in declared if found.side
     })
     assert sides == FrozenOrderedDict({
         "unused": "sources",
         "unused-tests": "tests",
     })
     tools = FrozenOrderedDict({
-        found.check: found.tools for found in declared if found.tools
+        found.name: found.tools for found in declared if found.tools
     })
     assert tools == FrozenOrderedDict({
         "workflows": ("ACTIONLINT", "SHELLCHECK"),
@@ -246,7 +248,7 @@ def test_the_gate_declares_its_units_in_the_bash_gate_order(root: Path) -> None:
         "imports": ("IMPORT_LINTER",),
         "volume": ("SCC",),
     })
-    imports = unit(context(root), "imports").run
+    imports = named(context(root), "imports").run
     assert isinstance(imports, Command)
     assert imports.argv[:3] == ("uv", "run", "--frozen")
 
@@ -256,13 +258,13 @@ def test_a_project_without_a_lock_tests_or_contracts_declares_less(
 ) -> None:
     write(root, files=FrozenOrderedDict({"a.py": "", ".importlinter": ""}))
     given = context(root)
-    names = FrozenList(found.check for found in units(given))
+    names = FrozenList(found.name for found in checks(given))
     assert "unused" in names
     assert "unused-tests" not in names
-    assert unit(given, "types").run == NO_LOCK
-    assert unit(given, "test").run == NO_LOCK
-    assert unit(given, "mutation").run == NO_LOCK
-    imports = unit(given, "imports").run
+    assert named(given, "types").run == NO_LOCK
+    assert named(given, "test").run == NO_LOCK
+    assert named(given, "mutation").run == NO_LOCK
+    imports = named(given, "imports").run
     assert isinstance(imports, Command)
     pin = PINS.IMPORT_LINTER
     assert imports.argv == (
@@ -273,14 +275,14 @@ def test_a_project_without_a_lock_tests_or_contracts_declares_less(
         "lint-imports",
     )
     (root / ".importlinter").unlink()
-    assert "imports" not in FrozenList(found.check for found in units(given))
+    assert "imports" not in FrozenList(found.name for found in checks(given))
 
 
 def test_a_project_with_only_tests_declares_only_unused_tests(
     root: Path,
 ) -> None:
     write(root, files=FrozenOrderedDict({"tests/test_a.py": ""}))
-    names = FrozenList(found.check for found in units(context(root)))
+    names = FrozenList(found.name for found in checks(context(root)))
     assert "unused" not in names
     assert "unused-tests" in names
 
@@ -357,7 +359,7 @@ def test_format_checks_with_the_standard_config_and_the_exceptions(
 
 
 def fixed(given: Context, check: str) -> Verdict:
-    found = unit(given, check)
+    found = named(given, check)
     return verdicts.ran(replace(found, run=found.fix), given=given)
 
 
@@ -540,7 +542,7 @@ def test_types_skips_without_uv_and_fails_when_its_environment_does(
     root: Path,
 ) -> None:
     write(root, files=FrozenOrderedDict({"a.py": "", "uv.lock": ""}))
-    failing = context(root, tools=gates.faked(gates.printed(status=1)))
+    failing = context(root, tools=shells.faked(shells.printed(status=1)))
     assert ran(failing, "types") == Verdict(status=Failed())
     fake = Fake(missing=FrozenList(("uv",)))
     assert ran(faked(root, fake), "types") == NO_UV
@@ -1214,7 +1216,7 @@ def test_an_underscore_argument_passes_unused(root: Path) -> None:
     assert swept(root) == Verdict(status=Passed())
 
 
-def test_a_vulture_error_fails_the_unused_unit(root: Path) -> None:
+def test_a_vulture_error_fails_the_unused_check(root: Path) -> None:
     write(
         root,
         files=FrozenOrderedDict({
@@ -1262,7 +1264,7 @@ def test_mutation_maps_each_test_and_module_to_the_modules_it_reaches(
         }),
     )
     given = context(root / "app")
-    reach = unit(given, "mutation").reached
+    reach = named(given, "mutation").reached
     assert reach is not None
     assert reach(given) == FrozenOrderedDict({
         "tests/test_core.py": ("src/app/__init__.py", "src/app/core.py"),
@@ -1279,7 +1281,7 @@ def test_mutation_reach_refuses_a_file_that_is_not_utf8(root: Path) -> None:
     (root / "tests").mkdir()
     _ = (root / "tests" / "test_core.py").write_bytes(b"\xff\n")
     given = context(root)
-    reach = unit(given, "mutation").reached
+    reach = named(given, "mutation").reached
     assert reach is not None
     with pytest.raises(UnreadableError, match=r"^tests/test_core\.py is not "):
         _ = reach(given)

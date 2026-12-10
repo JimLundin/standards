@@ -315,14 +315,14 @@ SCANS: Final = FrozenList(("ast-grep-0.jsonl", "ast-grep-1.jsonl"))
 
 def case(
     rule: str,
-    unit: str,
+    check: str,
     files: Mapping[str, str],
     *findings: Found,
     record: str = "",
 ) -> Case:
     return Case(
         rule=rule,
-        unit=unit,
+        check=check,
         files=FrozenOrderedDict(files),
         findings=FrozenList(findings),
         recorded=recorded(RECORDED, name=record),

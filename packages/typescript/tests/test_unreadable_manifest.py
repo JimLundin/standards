@@ -6,12 +6,12 @@ from checks.base.values import Failed, Reason, Verdict
 from checks.cli import languages, unready
 from standards_runtime.collections import FrozenOrderedDict
 from standards_runtime.results import Err
-from standards_testkit import gates
+from standards_testkit import shells
 from standards_testkit.helpers import PINS, ok
 from standards_testkit.worktrees import tracked_project
 
-from standards_typescript.gates.typescript import (
-    format_unit,
+from standards_typescript.languages.typescript import (
+    format_check,
     tools,
     workspace_packages,
 )
@@ -43,7 +43,7 @@ def test_the_pin_check_names_a_package_json_not_in_utf8(tmp_path: Path) -> None:
     assert (
         unready(
             ok(loaded()),
-            shell=gates.shell(project),
+            shell=shells.shell(project),
             pins=PINS,
             project=str(project),
         )
@@ -51,17 +51,17 @@ def test_the_pin_check_names_a_package_json_not_in_utf8(tmp_path: Path) -> None:
     )
 
 
-def test_the_format_unit_names_a_package_json_not_in_utf8(
+def test_the_format_check_names_a_package_json_not_in_utf8(
     tmp_path: Path,
 ) -> None:
-    given = gates.context(unreadable_project(tmp_path / "work"))
-    assert format_unit(given).run == Verdict(
+    given = shells.context(unreadable_project(tmp_path / "work"))
+    assert format_check(given).run == Verdict(
         status=Failed(reason=Reason(text=UNREADABLE))
     )
     assert workspace_packages(given) == FrozenOrderedDict()
 
 
-def test_the_format_unit_names_a_member_package_json_not_in_utf8(
+def test_the_format_check_names_a_member_package_json_not_in_utf8(
     tmp_path: Path,
 ) -> None:
     project = tracked_project(
@@ -73,7 +73,7 @@ def test_the_format_unit_names_a_member_package_json_not_in_utf8(
         }),
     )
     _ = (project / "app/package.json").write_bytes(NOT_UTF8)
-    given = gates.context(project)
-    assert format_unit(given).run == Verdict(
+    given = shells.context(project)
+    assert format_check(given).run == Verdict(
         status=Failed(reason=Reason(text=MEMBER))
     )

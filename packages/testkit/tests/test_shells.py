@@ -4,13 +4,20 @@ lazy from collections.abc import Sequence
 import pytest
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Failed, Reason, Skipped, Verdict
-from checks.plan.declaration import Command, Context, Finished, Invocation, Unit
+from checks.plan.declaration import (
+    Check,
+    Command,
+    Context,
+    Finished,
+    Invocation,
+)
 from checks.plan.tools import Tool
 from checks.runtime.git import worktree
 from checks.runtime.pins import installed
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
-from standards_testkit.gates import (
+from standards_testkit.helpers import NO_ENVIRONMENT, PINS, STANDARDS
+from standards_testkit.shells import (
     calls,
     context,
     faked,
@@ -19,7 +26,6 @@ from standards_testkit.gates import (
     recorded,
     shell,
 )
-from standards_testkit.helpers import NO_ENVIRONMENT, PINS, STANDARDS
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, write
 
@@ -53,16 +59,16 @@ def test_a_context_keeps_its_logs_beside_the_project_or_above_it(
     assert context(work, logs=tmp_path / "kept").logs == str(tmp_path / "kept")
 
 
-def test_running_a_unit_returns_its_verdict_or_runs_its_step(
+def test_running_a_check_returns_its_verdict_or_runs_its_step(
     work: Path,
 ) -> None:
     given = context(work)
     skipped = Verdict(status=Skipped(reason=Reason(text="no tool")))
     assert (
-        ran(Unit(check="a", scope="project", run=skipped), given=given)
+        ran(Check(name="a", scope="project", run=skipped), given=given)
         == skipped
     )
-    step = Unit(check="b", scope="packages", run=selected)
+    step = Check(name="b", scope="packages", run=selected)
     assert ran(step, given=given) == Verdict(
         status=Failed(reason=Reason(text=f"{work} "))
     )
@@ -71,9 +77,9 @@ def test_running_a_unit_returns_its_verdict_or_runs_its_step(
     )
 
 
-def test_a_unit_that_runs_a_command_fails_with_its_check(work: Path) -> None:
-    command = Unit(
-        check="lint", scope="project", run=Command(argv=FrozenList(("x",)))
+def test_a_check_that_runs_a_command_fails_naming_it(work: Path) -> None:
+    command = Check(
+        name="lint", scope="project", run=Command(argv=FrozenList(("x",)))
     )
     with pytest.raises(AssertionError, match=r"^lint$"):
         _ = ran(command, given=context(work))

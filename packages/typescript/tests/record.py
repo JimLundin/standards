@@ -8,9 +8,9 @@ lazy from collections.abc import Callable, Sequence
 
 from checks.runtime.process import run
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.recordings import Recorder, gated, record
+from standards_testkit.recordings import Recorder, check_run, record
 
-from standards_typescript.gates import typescript
+from standards_typescript.languages import typescript
 from tests.behaviours import BEHAVIOURS
 from tests.cases import CASES, EXAMPLE, RECORDED, SCANS, laid
 
@@ -94,7 +94,10 @@ def main(chosen: Sequence[str]) -> int:
         if not chosen or case.record in chosen
     )
     names = record(
-        recorder, cases=cases, scratch=scratch, gate=gated("typescript")
+        recorder,
+        cases=cases,
+        scratch=scratch,
+        run_check=check_run("typescript"),
     )
     _ = sys.stdout.write(f"recorded {len(names)} cases in {RECORDED}\n")
     rmtree(scratch)

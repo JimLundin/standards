@@ -19,9 +19,9 @@ from standards_testkit.fixes import (
     assert_lines_name_the_fix,
     assert_names_the_fix,
 )
-from standards_testkit.gates import AT_PINS, faked, printed, shell
 from standards_testkit.helpers import PINS, STANDARDS, decode_json, pinned
-from standards_testkit.runner import FakeGate, loadable
+from standards_testkit.runner import FakeLanguage, loadable
+from standards_testkit.shells import AT_PINS, faked, printed, shell
 
 from checks.base.git_index import GitFailure
 from checks.base.schema import Malformed
@@ -29,13 +29,13 @@ from checks.base.values import Failed, Reason, Skipped, Verdict
 from checks.cli import every, loaded
 from checks.plan.declaration import (
     NO_TOOLS,
+    Check,
     Command,
     Finished,
     Invocation,
     Tools,
-    Unit,
 )
-from checks.plan.results import RunResult, UnitLine
+from checks.plan.results import CheckLine, RunResult
 from checks.plan.tools import Tool, probe
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime import notes
@@ -69,15 +69,17 @@ type Known = FrozenOrderedDict[str, Callable[[], Result[Package, Malformed]]]
 KNOWN: Final[Known] = FrozenOrderedDict(
     (
         language,
-        partial(loadable, FakeGate(declared=FrozenList(), language=language)),
+        partial(
+            loadable, FakeLanguage(declared=FrozenList(), language=language)
+        ),
     )
     for language in LANGUAGES
 )
 
 
-def declared(*units: Unit) -> Known:
-    gate = FakeGate(declared=FrozenList(units), language="rust")
-    return FrozenOrderedDict({"rust": partial(loadable, gate)})
+def declared(*checks: Check) -> Known:
+    fake = FakeLanguage(declared=FrozenList(checks), language="rust")
+    return FrozenOrderedDict({"rust": partial(loadable, fake)})
 
 
 def ran(
@@ -103,14 +105,16 @@ def ran(
     )
 
 
-def test_an_entry_point_that_is_no_package_stops_the_gate(
+def test_an_entry_point_that_is_no_package_stops_the_run(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    point = EntryPoint("rust", "checks.gates.shared:SCC", "standards.languages")
+    point = EntryPoint(
+        "rust", "checks.languages.shared:SCC", "standards.languages"
+    )
     known = FrozenOrderedDict({"rust": partial(loaded, point)})
     assert ran(tmp_path, "run", 'path = "."', known=known) == 2
     told = (
-        ".: checks.gates.shared:SCC is no language package; fix:"
+        ".: checks.languages.shared:SCC is no language package; fix:"
         " register a Package under standards.languages\n"
     )
     assert capsys.readouterr().err.startswith(told)
@@ -123,22 +127,22 @@ def placed(invocation: Invocation) -> Finished:
     return Finished(status=0, stdout=f"{invocation.cwd} {pinned}\n".encode())
 
 
-def test_the_gate_runs_the_units_of_its_gate_in_the_part(
+def test_a_part_runs_the_checks_of_its_language(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     known = declared(
-        Unit(
-            check="format",
+        Check(
+            name="format",
             scope="project",
             run=Verdict(status=Failed(reason=Reason(text="unasked"))),
         ),
-        Unit(
-            check="lint",
+        Check(
+            name="lint",
             scope="project",
             run=Command(argv=FrozenList(("lint",))),
         ),
-        Unit(
-            check="types",
+        Check(
+            name="types",
             scope="project",
             run=Verdict(status=Skipped(reason=Reason(text="no uv.lock"))),
         ),
@@ -154,13 +158,17 @@ def test_the_gate_runs_the_units_of_its_gate_in_the_part(
     ) == (unkept(outside),)
     first, second, closing, last = captured.out.splitlines()
     assert decode_json(last, schema=RunResult).status == "passed"
-    lint = decode_json(first, schema=UnitLine)
-    assert (lint.language, lint.unit, lint.status) == ("rust", "lint", "passed")
+    lint = decode_json(first, schema=CheckLine)
+    assert (lint.language, lint.check, lint.status) == (
+        "rust",
+        "lint",
+        "passed",
+    )
     assert lint.logged is not None
     assert Path(lint.logged.log).read_text(encoding="utf-8") == (
         f"{(tmp_path / 'part').resolve()} {PINS.PYTHON}\n"
     )
-    assert decode_json(second, schema=UnitLine).status == "skipped"
+    assert decode_json(second, schema=CheckLine).status == "skipped"
     assert decode_json(closing, schema=RunResult) == RunResult(
         status="passed", errors=[], logs=str(Path(lint.logged.log).parent)
     )
@@ -170,10 +178,10 @@ def test_a_failed_fast_check_stops_the_run_before_any_test(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     known = declared(
-        Unit(check="test", scope="project", run=Command(argv=ABSENT)),
-        Unit(check="mutation", scope="modules", run=Command(argv=ABSENT)),
-        Unit(
-            check="rules",
+        Check(name="test", scope="project", run=Command(argv=ABSENT)),
+        Check(name="mutation", scope="modules", run=Command(argv=ABSENT)),
+        Check(
+            name="rules",
             scope="project",
             run=Verdict(
                 status=Failed(reason=Reason(text="a finding", fix="fix it"))
@@ -182,7 +190,7 @@ def test_a_failed_fast_check_stops_the_run_before_any_test(
     )
     assert ran(tmp_path, "run", 'path = "."', known=known) == 1
     first, last = capsys.readouterr().out.splitlines()
-    assert decode_json(first, schema=UnitLine).unit == "rules"
+    assert decode_json(first, schema=CheckLine).check == "rules"
     assert decode_json(last, schema=RunResult).status == "failed"
 
 
@@ -190,7 +198,7 @@ def test_run_fails_a_missing_tool_and_verify_names_the_check(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     known = declared(
-        Unit(check="lint", scope="project", run=Command(argv=ABSENT))
+        Check(name="lint", scope="project", run=Command(argv=ABSENT))
     )
     _ = git(GIT, "init", "-q", directory=str(tmp_path))
     _ = git(
@@ -204,7 +212,7 @@ def test_run_fails_a_missing_tool_and_verify_names_the_check(
     )
     assert ran(tmp_path, "run", 'path = "."', known=known) == 1
     failed, _ = capsys.readouterr().out.splitlines()
-    assert decode_json(failed, schema=UnitLine).status == "failed"
+    assert decode_json(failed, schema=CheckLine).status == "failed"
     assert ran(tmp_path, "verify", 'path = "."', known=known) == 1
     told = capsys.readouterr().err
     assert "no pass for lint in . at key " in told
@@ -244,8 +252,8 @@ def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
         part.format("a") + part.format("b"), encoding="utf-8"
     )
     known = declared(
-        Unit(
-            check="lint",
+        Check(
+            name="lint",
             scope="project",
             run=Command(argv=FrozenList(("lint",))),
         )
@@ -341,7 +349,7 @@ def test_the_probes_run_with_uv_python_at_the_pin(
     assert capsys.readouterr().err.startswith(f".: {pins.PYTHON} is not UV=")
 
 
-def test_tools_env_without_python_stops_the_gate(
+def test_tools_env_without_python_stops_the_run(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     home = tmp_path / "home"

@@ -6,7 +6,7 @@ from checks.runtime.process import run
 from standards_runtime.collections import FrozenList
 from standards_testkit.helpers import decode_json
 
-from standards_python.gates.python import STANDARD
+from standards_python.languages.python import STANDARD
 from standards_python.rules.tool_output import RuffFinding
 
 UNITTEST: Final = """\

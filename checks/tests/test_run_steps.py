@@ -172,7 +172,7 @@ jobs:
 """
 
 
-def test_the_workflows_unit_reports_and_excepts_a_run_step() -> None:
+def test_the_workflows_check_reports_and_excepts_a_run_step() -> None:
     files = FrozenOrderedDict({PATH: WORKFLOW})
     found = workflows_run("", load(None), files)
     assert found.status == 1

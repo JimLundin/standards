@@ -12,10 +12,10 @@ from checks.base.git_index import GitFailure
 from checks.base.items import ItemName
 from checks.base.package_json import PackageManifest
 from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed
-from checks.plan import suites
+from checks.plan import command_checks
+from checks.plan.command_checks import ChecksDocument, CommandChecks
 from checks.plan.declaration import Command
-from checks.plan.results import UnitLine
-from checks.plan.suites import SuiteDocument, Suites
+from checks.plan.results import CheckLine
 from checks.runtime import decoder
 from checks.runtime.decoder import optional
 from checks.runtime.pins import read_pins
@@ -37,35 +37,35 @@ STANDARDS: Final = next(
 
 @final
 @record
-class Gated:
+class PartRun:
     status: int
-    units: FrozenList[UnitLine]
+    checks: FrozenList[CheckLine]
     output: str
 
-    def outcome(self, unit: str) -> FrozenList[str]:
+    def outcome(self, check: str) -> FrozenList[str]:
         return FrozenList(
-            result.status for result in self.units if result.unit == unit
+            result.status for result in self.checks if result.check == check
         )
 
-    def log(self, unit: str) -> str:
-        (result,) = (found for found in self.units if found.unit == unit)
+    def log(self, check: str) -> str:
+        (result,) = (found for found in self.checks if found.check == check)
         log = result.logged.log if result.logged else ""
         return Path(log).read_text(encoding="utf-8")
 
 
-def gated(
+def run_part(
     language: str,
     *checks: str,
     project: Path,
     mode: str = "run",
     environment: Mapping[str, str] | None = None,
-) -> Gated:
+) -> PartRun:
     named = ", ".join(f'"{check}"' for check in checks)
     declared = f'language = "{language}"\npath = "{project.name}"\n'
-    _ = (project.parent / suites.SUITES).write_text(
+    _ = (project.parent / command_checks.CHECKS_TOML).write_text(
         f"[[part]]\n{declared}checks = [{named}]\n", encoding="utf-8"
     )
-    output = project.parent / f"{project.name}.gate"
+    output = project.parent / f"{project.name}.out"
     status = logged(
         SUBPROCESSES,
         command=Command(
@@ -79,12 +79,12 @@ def gated(
         log=str(output),
     )
     text = output.read_text(encoding="utf-8")
-    return Gated(
+    return PartRun(
         status=status,
-        units=FrozenList(
-            decode_json(line, schema=UnitLine)
+        checks=FrozenList(
+            decode_json(line, schema=CheckLine)
             for line in text.splitlines()
-            if line.endswith('"record":"unit"}')
+            if line.endswith('"record":"check"}')
         ),
         output=text,
     )
@@ -104,11 +104,11 @@ def load(text: str | None) -> Exceptions:
     )
 
 
-def load_suites(
+def load_command_checks(
     text: str | None, *, language: str, packages: Sequence[str] | None
-) -> Suites:
-    return suites.load(
-        optional(decoder.decode_toml, text=text, schema=SuiteDocument),
+) -> CommandChecks:
+    return command_checks.load(
+        optional(decoder.decode_toml, text=text, schema=ChecksDocument),
         language=language,
         packages=packages,
     )

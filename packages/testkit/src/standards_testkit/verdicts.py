@@ -3,13 +3,15 @@ lazy from collections.abc import Sequence
 from checks.base.values import Verdict
 from checks.plan.declaration import Command
 from standards_runtime.collections import FrozenList
-lazy from checks.plan.declaration import Context, Unit
+lazy from checks.plan.declaration import Check, Context
 
 
-def ran(unit: Unit, *, given: Context, selected: Sequence[str] = ()) -> Verdict:
-    match unit.run:
+def ran(
+    check: Check, *, given: Context, selected: Sequence[str] = ()
+) -> Verdict:
+    match check.run:
         case Command():
-            raise AssertionError(unit.check)
+            raise AssertionError(check.name)
         case Verdict() as verdict:
             return verdict
         case step:

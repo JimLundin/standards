@@ -5,16 +5,16 @@ lazy from pathlib import Path
 
 import pytest
 from checks.base.values import Failed, Passed, Verdict
-from checks.gates.shared import policed, repository_units, scanned
+from checks.languages.shared import policed, repository_checks, scanned
 from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.fixes import assert_names_the_fix
-from standards_testkit.gates import context, log
 from standards_testkit.helpers import NO_REPOSITORY
+from standards_testkit.shells import context, log
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, tracked, write
-lazy from checks.plan.declaration import Context, Unit
+lazy from checks.plan.declaration import Check, Context
 
-from standards_rust.gates import rust
+from standards_rust.languages import rust
 from tests.texts import KINDS
 
 PASSED: Final = "All checks passed\n"
@@ -31,9 +31,9 @@ def root(tmp_path: Path) -> Path:
     return repository(tmp_path)
 
 
-def exceptions(given: Context) -> Unit:
+def exceptions(given: Context) -> Check:
     policy = partial(policed, standard=rust.STANDARD_POLICY, kinds=KINDS)
-    first, *_ = repository_units(
+    first, *_ = repository_checks(
         given,
         policy=policy,
         scan=partial(scanned, scans=rust.rule_scans),

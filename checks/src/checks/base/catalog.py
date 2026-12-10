@@ -87,7 +87,7 @@ def known_to_entries(_rule: str, **_: Unpack[Defined]) -> bool:
 CORE: Final[FrozenList[Entry]] = FrozenList((
     Rule(
         kind=MUTATION,
-        statement=f"Tests kill at least {MUTATION_SCORE}% of each unit's counted mutants.",
+        statement=f"Tests kill at least {MUTATION_SCORE}% of the counted mutants in each file or package.",
     ),
     Rule(kind=COMMENT, statement="Source files hold no comments."),
     Rule(

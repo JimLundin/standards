@@ -2,17 +2,17 @@ from dataclasses import replace
 lazy from pathlib import Path
 
 from checks.cli import checked
-from checks.gates.shared import SCC
+from checks.languages.shared import SCC
 from checks.plan.parts import Part
 from checks.plan.selection import Selection
 from checks.runtime.pins import read_pins
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit import gates
+from standards_testkit import shells
 from standards_testkit.helpers import PINS, STANDARDS, ok
 from standards_testkit.worktrees import write
 lazy import pytest
 
-from standards_python.gates import python
+from standards_python.languages import python
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
@@ -21,11 +21,11 @@ def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
     assert all(tool.version and tool.install for tool in declared)
 
 
-def test_the_gate_names_the_command_that_installs_each_tool() -> None:
+def test_the_language_names_the_command_that_installs_each_tool() -> None:
     assert ok(python.tools("/s", project="/p")) == FrozenList((SCC,))
 
 
-def test_the_python_gate_reads_no_typescript_lock_pin(
+def test_the_python_language_reads_no_typescript_lock_pin(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     home = tmp_path / "standards"
@@ -37,7 +37,7 @@ def test_the_python_gate_reads_no_typescript_lock_pin(
         }),
     )
     (tmp_path / "project").mkdir()
-    shell = gates.shell(
+    shell = shells.shell(
         tmp_path / "project",
         environment=FrozenOrderedDict({"UV_PYTHON": "unset"}),
     )

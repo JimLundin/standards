@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base import ast_grep
 from checks.base.schema import JsonValue
-from checks.gates.shared import standard_run, standard_wanted
+from checks.languages.shared import standard_run, standard_wanted
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Result
@@ -14,7 +14,7 @@ lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository.policy import Policy
 
-from standards_python.gates import python
+from standards_python.languages import python
 from standards_python.rules import (
     banned,
     dependencies,

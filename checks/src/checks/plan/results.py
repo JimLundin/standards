@@ -9,7 +9,7 @@ from checks.base.values import Reason, reason_of, status_name
 lazy from checks.base import values
 lazy from checks.base.values import Finding
 
-type Kind = Literal["check", "suite"]
+type Kind = Literal["check", "command"]
 type Status = Literal[
     "passed", "failed", "flaky", "skipped", "recorded", "unproven"
 ]
@@ -63,9 +63,9 @@ type Decision = Judged | LoggedRun | Recorded | Unproven
 
 @final
 @record
-class CheckResult:
+class LanguageCheckResult:
     language: str
-    unit: str
+    check: str
     scope: str
     key: str | None
     decision: Decision
@@ -74,32 +74,32 @@ class CheckResult:
 
 @final
 @record
-class SuiteResult:
+class CommandCheckResult:
     language: str
-    unit: str
+    check: str
     scope: str
     key: str | None
     decision: Decision
     findings: Sequence[Finding]
 
 
-type UnitResult = CheckResult | SuiteResult
+type CheckResult = LanguageCheckResult | CommandCheckResult
 
 
 @final
 @closed_record
 @record
-class UnitLine:
+class CheckLine:
     language: str
     kind: Kind
-    unit: str
+    check: str
     scope: str
     key: str | None
     status: Status
     reason: Reason | None
     logged: Logged | None
     findings: Sequence[Finding]
-    record: Literal["unit"] = "unit"
+    record: Literal["check"] = "check"
 
 
 @final
@@ -126,12 +126,12 @@ def exit_code(status: RunStatus) -> int:
     return EXIT_CODES.index(status)
 
 
-def kind_of(result: UnitResult) -> Kind:
+def kind_of(result: CheckResult) -> Kind:
     match result:
-        case CheckResult():
+        case LanguageCheckResult():
             return "check"
-        case SuiteResult():
-            return "suite"
+        case CommandCheckResult():
+            return "command"
         case _:
             assert_never(result)
 
@@ -168,11 +168,11 @@ def logged_in(decision: Decision) -> Logged | None:
             assert_never(decision)
 
 
-def unit_line(result: UnitResult) -> UnitLine:
-    return UnitLine(
+def check_line(result: CheckResult) -> CheckLine:
+    return CheckLine(
         language=result.language,
         kind=kind_of(result),
-        unit=result.unit,
+        check=result.check,
         scope=result.scope,
         key=result.key,
         status=status_of(result.decision),

@@ -7,18 +7,18 @@ lazy from pathlib import Path
 
 import pytest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.gates import AT_PINS, faked, shell
-from standards_testkit.runner import FakeGate, loadable
+from standards_testkit.runner import FakeLanguage, loadable
+from standards_testkit.shells import AT_PINS, faked, shell
 from standards_testkit.worktrees import write
 
 from checks.base.values import Verdict
 from checks.cli import commanded
 from checks.plan.declaration import (
+    Check,
     Command,
     Context,
     Finished,
     Invocation,
-    Unit,
     UnreadableError,
 )
 from checks.runtime.git import git
@@ -26,14 +26,14 @@ from checks.runtime.process import SUBPROCESSES, run
 
 TIDY: Final = "tidy\n"
 GIT: Final = FrozenOrderedDict({"PATH": defpath, "GIT_CONFIG_GLOBAL": devnull})
-FORMAT: Final = Unit(
-    check="format",
+FORMAT: Final = Check(
+    name="format",
     scope="project",
     run=Command(argv=FrozenList(("fmt", "--check"))),
     fix=Command(argv=FrozenList(("fmt",))),
 )
 KNOWN: Final = FrozenOrderedDict({
-    "python": partial(loadable, FakeGate(declared=FrozenList((FORMAT,))))
+    "python": partial(loadable, FakeLanguage(declared=FrozenList((FORMAT,))))
 })
 
 
@@ -132,9 +132,9 @@ def test_fix_reports_a_file_not_in_utf8_naming_it(
             "checks.toml": '[[part]]\nlanguage = "python"\npath = "."\n'
         }),
     )
-    read = Unit(check="read", scope="project", run=unreadable, fix=unreadable)
+    read = Check(name="read", scope="project", run=unreadable, fix=unreadable)
     known = FrozenOrderedDict({
-        "python": partial(loadable, FakeGate(declared=FrozenList((read,))))
+        "python": partial(loadable, FakeLanguage(declared=FrozenList((read,))))
     })
     assert commanded(shell(tmp_path, known=known), given=("fix",)) == 1
     assert capsys.readouterr().out.startswith(

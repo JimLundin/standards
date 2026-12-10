@@ -7,7 +7,7 @@ from checks.rules.repository.policy import Policy, paths
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, lines, load
 
-from standards_python.gates.python import HOME, STANDARD_POLICY
+from standards_python.languages.python import HOME, STANDARD_POLICY
 from tests.texts import policy_run
 
 STD: Final = "C:/standards"

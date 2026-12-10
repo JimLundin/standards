@@ -8,7 +8,13 @@ from checks.plan.selection import Selection
 from checks.runtime.markup import decode_xml
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import ok
-from standards_testkit.runner import FakeGate, batch, checkout, gated, recorded
+from standards_testkit.runner import (
+    FakeLanguage,
+    batch,
+    checkout,
+    recorded,
+    run_fake,
+)
 lazy from checks.plan.declaration import Context
 
 from standards_rust.rules.attribution import Evidence, passed
@@ -57,19 +63,19 @@ def work(tmp_path: Path) -> Path:
 def test_a_failed_batch_credits_the_packages_attribution_clears(
     work: Path,
 ) -> None:
-    gate = FakeGate(
+    fake = FakeLanguage(
         declared=FrozenList((batch("test", step=nextest),)),
         language="rust",
         folders=FrozenList(SELECTED),
     )
-    found = gated(work, gate=gate)
+    found = run_fake(work, fake=fake)
     assert found.statuses() == (
         ("test", "proto", "passed"),
         ("test", "client", "failed"),
         ("test", "home", "failed"),
         ("test", "app", "passed"),
     )
-    proto, client, _, app = found.units
+    proto, client, _, app = found.checks
     assert not proto.findings
     assert proto.reason is None
     assert client.reason == Reason(text="2 tests failed", fix="fix them")
@@ -81,5 +87,5 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
         app.key: "rust test app",
     })
     assert (found.status, found.run.status) == (1, "failed")
-    again = gated(work, gate=gate, selection=Selection(mode="verify"))
+    again = run_fake(work, fake=fake, selection=Selection(mode="verify"))
     assert again.missing() == ("test in client", "test in home")

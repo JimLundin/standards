@@ -7,8 +7,8 @@ from typing import Unpack, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
-from checks.plan.declaration import Finished, Invocation, Step, Tools, Unit
-from checks.plan.results import RunResult, UnitLine
+from checks.plan.declaration import Check, Finished, Invocation, Step, Tools
+from checks.plan.results import CheckLine, RunResult
 from checks.runtime import notes
 from checks.runtime.package import Package, Run
 from checks.runtime.process import SUBPROCESSES
@@ -38,13 +38,13 @@ from standards_testkit.worktrees import held
 
 @final
 @record
-class FakeGate:
-    declared: FrozenList[Unit]
+class FakeLanguage:
+    declared: FrozenList[Check]
     language: Language = "python"
     folders: FrozenList[str] = field(default_factory=FrozenList)
     inputs: str | None = ""
     chain: str = "toolchain"
-    made: FrozenList[Callable[[Context], Unit]] = field(
+    made: FrozenList[Callable[[Context], Check]] = field(
         default_factory=FrozenList
     )
 
@@ -67,7 +67,7 @@ class FakeGate:
     def generated(self, _: Context, /) -> str | None:
         return self.inputs
 
-    def units(self, context: Context, /) -> FrozenList[Unit]:
+    def checks(self, context: Context, /) -> FrozenList[Check]:
         return self.declared + FrozenList(make(context) for make in self.made)
 
 
@@ -122,31 +122,31 @@ def checkout(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def packaged(gate: FakeGate) -> Package:
+def packaged(fake: FakeLanguage) -> Package:
     return Package(
-        language=gate.language,
-        tools=gate.tools,
-        units=gate.units,
-        toolchain=gate.toolchain,
-        packages=gate.packages,
-        generated=gate.generated,
-        unready=gate.unready,
+        language=fake.language,
+        tools=fake.tools,
+        checks=fake.checks,
+        toolchain=fake.toolchain,
+        packages=fake.packages,
+        generated=fake.generated,
+        unready=fake.unready,
     )
 
 
-def loadable(gate: FakeGate) -> Result[Package, Malformed]:
-    return Ok(value=packaged(gate))
+def loadable(fake: FakeLanguage) -> Result[Package, Malformed]:
+    return Ok(value=packaged(fake))
 
 
 def started(
     work: Path,
     *,
-    gate: FakeGate,
+    fake: FakeLanguage,
     selection: Selection | None = None,
     environment: Mapping[str, str] = NO_ENVIRONMENT,
 ) -> Run:
     return Run(
-        package=packaged(gate),
+        package=packaged(fake),
         selection=chosen(selection),
         project=str(work / "project"),
         home=str(work / "home"),
@@ -168,30 +168,32 @@ def gone(path: Path) -> str:
 
 
 def told(work: Path, *, status: int) -> Told:
-    *units, last = gone(work / "stdout").splitlines()
+    *checks, last = gone(work / "stdout").splitlines()
     return Told(
-        units=FrozenList(decode_json(line, schema=UnitLine) for line in units),
+        checks=FrozenList(
+            decode_json(line, schema=CheckLine) for line in checks
+        ),
         run=decode_json(last, schema=RunResult),
         status=status,
         stderr=gone(work / "stderr"),
     )
 
 
-def gated(
+def run_fake(
     work: Path,
     *,
-    gate: FakeGate | Sequence[Unit],
+    fake: FakeLanguage | Sequence[Check],
     selection: Selection | None = None,
     ceiling: int = 3600,
     environment: Mapping[str, str] = NO_ENVIRONMENT,
 ) -> Told:
     given = (
-        gate
-        if isinstance(gate, FakeGate)
-        else FakeGate(declared=FrozenList(gate))
+        fake
+        if isinstance(fake, FakeLanguage)
+        else FakeLanguage(declared=FrozenList(fake))
     )
     begun = started(
-        work, gate=given, selection=selection, environment=environment
+        work, fake=given, selection=selection, environment=environment
     )
     status = synced_run(begun, kept=host(work, ceiling=ceiling))
     return told(work, status=status)
@@ -220,7 +222,7 @@ def recorded(work: Path) -> FrozenOrderedDict[str, str]:
     )
 
 
-def batch(check: str, *packages: str, step: Step) -> Unit:
-    return Unit(
-        check=check, scope="packages", run=step, packages=FrozenList(packages)
+def batch(check: str, *packages: str, step: Step) -> Check:
+    return Check(
+        name=check, scope="packages", run=step, packages=FrozenList(packages)
     )
