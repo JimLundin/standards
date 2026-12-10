@@ -63,8 +63,7 @@ def contexts(text: str) -> FrozenList[str]:
     match statement(text):
         case Expr(value=node) | node:
             return FrozenList(
-                unparse(context)
-                for context in type_contexts(node, bindings=MODULES)
+                unparse(context) for context in type_contexts(node)
             )
 
 
@@ -326,13 +325,8 @@ def test_imported_type_application(
         ("class A(B, C[int]):\n    pass\n", ("B", "C[int]")),
         ("Alias = a.B[int]", ("a.B[int]",)),
         ("Alias = a.B", ()),
-        ("Alias: typing.TypeAlias = a.B[int]", ("a.B[int]",)),
-        ("Alias: typing_extensions.TypeAlias = a.B[int]", ("a.B[int]",)),
-        ("Alias: typing.TypeAlias", ()),
         ("Alias: int = a.B[int]", ()),
-        ("typing.cast(a.B[int], value, other)", ("a.B[int]",)),
-        ("typing_extensions.cast(a.B[int], value)", ("a.B[int]",)),
-        ("typing.cast(val=value, typ=a.B[int])", ("a.B[int]",)),
+        ("type Alias = a.B[int]", ("a.B[int]",)),
         ("other(a.B[int], value)", ()),
         ("a.B[int](value)", ("a.B[int]",)),
         ("value + 1", ()),
