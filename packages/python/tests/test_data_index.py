@@ -323,8 +323,6 @@ def test_imported_type_application(
     ("text", "expected"),
     FrozenList((
         ("class A(B, C[int]):\n    pass\n", ("B", "C[int]")),
-        ("Alias = a.B[int]", ("a.B[int]",)),
-        ("Alias = a.B", ()),
         ("Alias: int = a.B[int]", ()),
         ("type Alias = a.B[int]", ("a.B[int]",)),
         ("other(a.B[int], value)", ()),

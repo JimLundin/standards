@@ -307,8 +307,6 @@ def type_contexts(node: AST) -> Iterator[expr]:
     match node:
         case ClassDef():
             yield from node.bases
-        case Assign(value=Subscript() as value):
-            yield value
         case TypeAlias(value=value):
             yield value
         case Call(func=Subscript() as applied):
