@@ -5,14 +5,14 @@ lazy from collections.abc import Sequence
 
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import project_entries
-from checks.base.schema import Malformed, all_valid, valid_by_key
+from checks.base.schema import Malformed, valid_by_key
 from checks.base.sides import language_of
 from checks.gates.judging import guarded, texts
 from checks.plan.keys import filed
 from checks.plan.units import digest, fingerprint
 from checks.runtime.process import invoked
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.values import Outcome
 lazy from checks.plan.declaration import Context
 
@@ -72,7 +72,7 @@ def trusted_cores(context: Context) -> Result[FrozenList[str], Malformed]:
     found = dependencies(context)
     if isinstance(found, Err):
         return found
-    loaded = all_valid(
+    loaded = collected(
         FrozenList(
             pyproject_loaded(dependency.as_posix())
             for dependency in found.value

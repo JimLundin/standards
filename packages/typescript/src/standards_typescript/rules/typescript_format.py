@@ -10,7 +10,7 @@ from checks.base.package_json import (
     PackageManifest,
     load_package_json,
 )
-from checks.base.schema import Malformed, all_valid
+from checks.base.schema import Malformed
 from checks.base.values import matches, required
 from checks.plan import units
 from standards_runtime.collections import (
@@ -19,7 +19,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err
+from standards_runtime.results import Err, collected
 lazy from checks.base.git_index import File
 
 LITERAL_OR_SINGLE_WILDCARD: Final = regex(r"(?:[A-Za-z0-9_.@-]+|\*)$")
@@ -85,7 +85,7 @@ def scopes(files: Sequence[File], *, manifests: Manifests) -> FrozenList[str]:
         for part in directory.parts
     ):
         return FrozenList()
-    loaded = all_valid(
+    loaded = collected(
         FrozenList(
             load_package_json(manifests.get(path)) for path in candidates
         )

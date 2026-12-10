@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Ok, Result, collected
 
 from checks.base.schema import (
     Malformed,
@@ -13,7 +13,6 @@ from checks.base.schema import (
     Schema,
     Wanted,
     accepted,
-    all_valid,
     decoded,
 )
 from checks.base.stale import Finding, issue_line, stale_exceptions
@@ -124,7 +123,7 @@ def run(
     exceptions: Exceptions,
     records: Records,
 ) -> Result[Outcome, Malformed]:
-    found = all_valid(
+    found = collected(
         FrozenList(
             accepted(records, schema=ACTIONLINT_ERROR, source=line)
             for line in reported_lines(errors)

@@ -1,10 +1,10 @@
 from pathlib import Path
 lazy from collections.abc import Mapping
 
-from checks.base.schema import Malformed, all_valid, valid
+from checks.base.schema import Malformed, valid
 from checks.runtime.decoder import decode_toml
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Ok, Result, collected
 
 from standards_rust.rules.manifests import (
     LAYOUT,
@@ -46,7 +46,7 @@ def member_at(folder: Path) -> Result[Member, Malformed]:
 def members(
     root: Path, *, manifest: CargoManifest
 ) -> Result[FrozenList[Member], Malformed]:
-    return all_valid(
+    return collected(
         FrozenList(
             member_at(found.parent)
             for pattern in member_patterns(manifest)

@@ -12,7 +12,7 @@ from typing import Final, Unpack, assert_never, final
 from checks.base import ast_grep
 from checks.base.git_index import project_entries
 from checks.base.imports import Module, source
-from checks.base.schema import JsonValue, Malformed, all_valid, valid
+from checks.base.schema import JsonValue, Malformed, valid
 from checks.base.sides import LANGUAGES, language_of, side_of
 from checks.base.values import Finding, Outcome, Verdict, posix, required
 from checks.gates.judging import (
@@ -54,7 +54,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Side
@@ -634,7 +634,7 @@ def tests(context: Context) -> FrozenList[Unit]:
 def survived(
     context: Context, *, modules: Sequence[str], log: Path
 ) -> Result[MutmutJudgement, Malformed]:
-    diffs = all_valid(
+    diffs = collected(
         FrozenList(
             valid(decode_json(text, schema=Mapping[str, str]))
             for text in texts(

@@ -3,7 +3,7 @@ from typing import Literal, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, Exceptions
-from checks.base.schema import Malformed, all_valid, valid
+from checks.base.schema import Malformed, valid
 from checks.base.sides import side_of
 from checks.base.stale import Finding, stale_exceptions
 from checks.base.values import Finding as Reported
@@ -14,7 +14,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.mutation import Tally
 
 from standards_typescript.rules.reports import stryker_tally
@@ -80,7 +80,7 @@ def mutation(
     scope = valid(ran.scope)
     if isinstance(scope, Err):
         return scope
-    layer_maps = all_valid(FrozenList(map(valid, ran.layer_maps)))
+    layer_maps = collected(FrozenList(map(valid, ran.layer_maps)))
     if isinstance(layer_maps, Err):
         return layer_maps
     files = report.value.files

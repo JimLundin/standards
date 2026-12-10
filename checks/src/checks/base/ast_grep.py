@@ -10,7 +10,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Ok, Result, collected
 
 from checks.base.schema import (
     JsonValue,
@@ -19,7 +19,6 @@ from checks.base.schema import (
     Schema,
     Wanted,
     accepted,
-    all_valid,
 )
 from checks.base.stale import Finding as Evidence
 from checks.base.stale import reported, stale_exceptions
@@ -181,7 +180,7 @@ def wanted(report: str) -> FrozenList[Wanted]:
 def parsed(
     report: str, *, records: Records
 ) -> Result[FrozenList[Match], Malformed]:
-    found = all_valid(
+    found = collected(
         FrozenList(
             accepted(
                 records,

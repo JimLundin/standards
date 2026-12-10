@@ -5,7 +5,7 @@ lazy from collections.abc import Callable, Iterable, Mapping
 from checks.base import ast_grep
 from checks.base.exceptions import UNUSED
 from checks.base.git_index import matching
-from checks.base.schema import Malformed, all_valid
+from checks.base.schema import Malformed
 from checks.base.values import Outcome, required
 from checks.gates.judging import read as read_file
 from checks.gates.shared import policy_judged
@@ -13,7 +13,7 @@ from checks.rules.repository import policy
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Ok, Result, collected
 from standards_testkit.helpers import STANDARDS, excepted, ok
 lazy from standards_testkit.catalogued import Case, Recorded
 
@@ -86,7 +86,7 @@ def lint_audit(case: Case, project: Project) -> Result[Outcome, Malformed]:
 def joined(
     outcomes: Iterable[Result[Outcome, Malformed]],
 ) -> Result[Outcome, Malformed]:
-    found = all_valid(FrozenList(outcomes))
+    found = collected(FrozenList(outcomes))
     if isinstance(found, Err):
         return found
     return Ok(value=gate.joined_outcomes(found.value))

@@ -23,7 +23,6 @@ from checks.base.schema import (
     Wanted,
     accepted,
     all_decoded,
-    all_valid,
     allows_untyped,
     decoded,
     recorded,
@@ -165,10 +164,6 @@ def test_a_malformed_record_is_refused_where_the_core_needs_it() -> None:
 
 def test_every_record_is_valid_or_the_first_refusal_stands() -> None:
     first, second = Malformed(message="first"), Malformed(message="second")
-    assert all_valid((Ok(value=1), Ok(value=2))) == Ok(value=(1, 2))
-    assert all_valid((Ok(value=1), Err(error=first), Err(error=second))) == (
-        Err(error=first)
-    )
     assert all_decoded((1, first, second)) == Err(error=first)
     assert all_decoded((1, 2)) == Ok(value=(1, 2))
     assert valid_entries(FrozenOrderedDict({"a": 1, "b": second})) == Err(

@@ -10,13 +10,12 @@ from checks.base.schema import (
     JsonValue,
     Malformed,
     Schema,
-    all_valid,
     valid,
 )
 from checks.base.values import Outcome, absolute
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.package_json import Manifests
 
 from standards_typescript.rules import typescript_layers
@@ -216,7 +215,7 @@ def fields_config(fields: StrykerFields) -> StrykerConfig:
 def mutation_exclusions(
     exceptions: Exceptions, *, layer_maps: LayerMaps, audit: bool
 ) -> Result[FrozenList[str], Malformed]:
-    outer = all_valid(
+    outer = collected(
         FrozenList(
             typescript_layers.outer_files(source, path=path)
             for path, source in layer_maps.items()

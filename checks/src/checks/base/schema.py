@@ -133,21 +133,6 @@ def valid[T](
     return Ok(value=record)
 
 
-def all_valid[T](
-    results: Sequence[Result[T, Malformed]],
-) -> Result[FrozenList[T], Malformed]:
-    failure = next(
-        (result for result in results if isinstance(result, Err)), None
-    )
-    if failure is not None:
-        return failure
-    return Ok(
-        value=FrozenList(
-            result.value for result in results if isinstance(result, Ok)
-        )
-    )
-
-
 def all_decoded[T](
     items: Sequence[T | Malformed],
 ) -> Result[FrozenList[T], Malformed]:
