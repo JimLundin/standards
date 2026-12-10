@@ -20,7 +20,7 @@ from standards_testkit.fixes import (
 )
 from standards_testkit.helpers import GIT, PINS, STANDARDS, decode_json, pinned
 from standards_testkit.runner import FakeLanguage, loadable
-from standards_testkit.shells import AT_PINS, faked, printed, shell
+from standards_testkit.shells import AT_PINS, cache_at, faked, printed, shell
 
 from checks.base.git_index import GitFailure
 from checks.base.schema import Malformed
@@ -96,7 +96,8 @@ def ran(
             project,
             tools=tools,
             known=known,
-            environment=FrozenOrderedDict({"UV_PYTHON": "unset"}),
+            environment=FrozenOrderedDict({"UV_PYTHON": "unset"})
+            | cache_at(project / ".cache"),
         ),
         mode=mode,
         given=(),
@@ -259,7 +260,12 @@ def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
     tools, seen = counting()
     assert (
         every(
-            shell(project, tools=tools, known=known, environment=GIT),
+            shell(
+                project,
+                tools=tools,
+                known=known,
+                environment=GIT | cache_at(tmp_path / "cache"),
+            ),
             mode="run",
             given=(),
         )

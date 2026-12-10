@@ -1,6 +1,5 @@
 from contextlib import ExitStack
 from dataclasses import replace
-from itertools import batched
 from os import _exit, fork, waitpid, waitstatus_to_exitcode
 from sys import exception
 from tempfile import TemporaryFile
@@ -61,9 +60,10 @@ def opened(stack: ExitStack) -> IO[str]:
 
 def forked(name: str, *, task: Task, shell: Shell, stack: ExitStack) -> Forked:
     output, errors = opened(stack), opened(stack)
-    started = Forked(name=name, pid=fork(), output=output, errors=errors)
-    if started.pid == 0:
-        ended(task, shell=shell, forked=started)
+    with pool.granted(pool.slots(shell.environment), wanted=1):
+        started = Forked(name=name, pid=fork(), output=output, errors=errors)
+        if started.pid == 0:
+            ended(task, shell=shell, forked=started)
     return started
 
 
@@ -81,26 +81,23 @@ def joined(started: Forked, *, shell: Shell) -> int:
     return code if code >= 0 else UNFINISHED
 
 
-def together(
-    tasks: Sequence[tuple[str, Task]], *, shell: Shell
-) -> FrozenList[tuple[str, int]]:
-    with ExitStack() as stack:
-        started = FrozenList(
-            forked(name, task=task, shell=shell, stack=stack)
-            for name, task in tasks
-        )
-        return FrozenList(
-            (each.name, joined(each, shell=shell)) for each in started
-        )
+def alone(task: Task, *, shell: Shell) -> int:
+    with pool.granted(pool.slots(shell.environment), wanted=1):
+        return task(shell)
 
 
 def concurrently(
     tasks: Sequence[tuple[str, Task]], *, shell: Shell
 ) -> FrozenOrderedDict[str, int]:
     if len(tasks) <= ALONE:
-        return FrozenOrderedDict((name, task(shell)) for name, task in tasks)
-    return FrozenOrderedDict(
-        done
-        for group in batched(tasks, pool.cores(), strict=False)
-        for done in together(group, shell=shell)
-    )
+        return FrozenOrderedDict(
+            (name, alone(task, shell=shell)) for name, task in tasks
+        )
+    with ExitStack() as stack:
+        started = FrozenList(
+            forked(name, task=task, shell=shell, stack=stack)
+            for name, task in tasks
+        )
+        return FrozenOrderedDict(
+            (each.name, joined(each, shell=shell)) for each in started
+        )

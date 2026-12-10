@@ -1,13 +1,15 @@
 from dataclasses import replace
 from functools import partial
 from os import getpid
+from time import monotonic, sleep
 lazy from pathlib import Path
 
-from standards_runtime.collections import FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fakes import Spy
-from standards_testkit.shells import shell
+from standards_testkit.shells import cache_at, shell
 
 from checks.runtime.forks import UNFINISHED, concurrently
+from checks.runtime.pool import PAUSE, cores
 lazy from checks.runtime.shell import Shell
 
 
@@ -23,9 +25,13 @@ def broken(given: Shell) -> int:
     raise ValueError(message)
 
 
+def pooled(folder: Path) -> Shell:
+    return shell(folder, environment=cache_at(folder))
+
+
 def collected(tmp_path: Path) -> tuple[Shell, Spy[str]]:
     seen: Spy[str] = Spy()
-    return replace(shell(tmp_path), write=seen.record, tell=seen.record), seen
+    return replace(pooled(tmp_path), write=seen.record, tell=seen.record), seen
 
 
 def test_tasks_run_in_their_own_processes_keeping_their_lines_together(
@@ -60,3 +66,43 @@ def test_one_task_runs_in_this_process(tmp_path: Path) -> None:
         (("a", partial(telling, "a", 1)),), shell=given
     ) == FrozenOrderedDict({"a": 1})
     assert seen.seen() == (f"a {getpid()}\n", "a told\n", "a done\n")
+
+
+def spanned(path: Path, given: Shell) -> int:
+    start = monotonic()
+    sleep(PAUSE)
+    _ = given.write(f"{path.name} ran\n")
+    _ = path.write_text(f"{start} {monotonic()}", encoding="utf-8")
+    return 0
+
+
+def parts_run(pool: Path, given: Shell, *, run: str, spans: Path) -> int:
+    tasks = FrozenList(
+        (str(index), partial(spanned, spans / f"{run}{index}"))
+        for index in range(cores())
+    )
+    placed = replace(given, environment=cache_at(pool))
+    return max(concurrently(tasks, shell=placed).values())
+
+
+def test_two_runs_of_a_part_per_slot_run_no_more_parts_than_slots(
+    tmp_path: Path,
+) -> None:
+    spans = tmp_path / "spans"
+    spans.mkdir()
+    runs = FrozenList(
+        (run, partial(parts_run, tmp_path / "pool", run=run, spans=spans))
+        for run in ("a", "b")
+    )
+    statuses = concurrently(runs, shell=pooled(tmp_path / "runs"))
+    assert statuses == FrozenOrderedDict({"a": 0, "b": 0})
+    found = FrozenList(
+        FrozenList(float(time) for time in path.read_text().split())
+        for path in spans.iterdir()
+    )
+    assert len(found) == 2 * cores()
+    running = (
+        sum(start <= moment < end for start, end in found)
+        for moment, _ in found
+    )
+    assert max(running) <= cores()

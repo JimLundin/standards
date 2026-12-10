@@ -5,13 +5,19 @@ from itertools import chain, islice
 from os import O_CREAT, O_RDWR, close, process_cpu_count
 from time import sleep
 from typing import Final
-lazy from collections.abc import Callable, Generator, Sequence
+lazy from collections.abc import Callable, Generator, Mapping, Sequence
 lazy from pathlib import Path
 
 from standards_runtime.collections import FrozenList
 
+from checks.runtime.cache import cache_root
+
 FOLDER: Final = "slots"
 PAUSE: Final = 0.1
+
+
+def slots(environment: Mapping[str, str]) -> Path:
+    return cache_root(environment) / FOLDER
 
 
 def cores() -> int:
@@ -39,17 +45,18 @@ def granted(
     folder: Path,
     *,
     wanted: int | None = None,
+    owned: int = 0,
     size: int | None = None,
     pause: Callable[[float], object] = sleep,
 ) -> Generator[int]:
     count = size or cores()
     folder.mkdir(parents=True, exist_ok=True)
     paths = FrozenList(folder / str(index) for index in range(count))
-    limit = min(wanted or count, count)
-    while not (descriptors := taken(paths, wanted=limit)):
+    limit = min(wanted or count, count) - owned
+    while not (descriptors := taken(paths, wanted=limit)) and not owned:
         _ = pause(PAUSE)
     try:
-        yield len(descriptors)
+        yield owned + len(descriptors)
     finally:
         for descriptor in descriptors:
             close(descriptor)

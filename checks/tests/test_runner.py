@@ -1124,7 +1124,7 @@ def test_the_core_plans_keys_records_and_verifies_a_fixture_language(
     )
 
 
-def test_a_parallel_check_is_given_every_free_slot_and_others_none(
+def test_a_parallel_check_is_given_its_part_slot_and_every_free_one(
     work: Path,
 ) -> None:
     given: Spy[int] = Spy()
@@ -1140,11 +1140,15 @@ def test_a_parallel_check_is_given_every_free_slot_and_others_none(
     assert run_fake(work, fake=checks).status == 0
     assert given.seen() == (pool.cores(), 1)
     slots = work / "cache/standards/slots"
-    assert len(FrozenList(slots.iterdir())) == pool.cores()
     with pool.granted(slots):
         assert (
             run_fake(
-                work, fake=(Check(name="format", scope="project", run=seen),)
+                work,
+                fake=(
+                    Check(
+                        name="format", scope="project", run=seen, parallel=True
+                    ),
+                ),
             ).status
             == 0
         )
