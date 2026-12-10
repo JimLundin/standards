@@ -8,7 +8,7 @@ lazy from pathlib import Path
 import pytest
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.runner import FakeLanguage, loadable
-from standards_testkit.shells import AT_PINS, faked, shell
+from standards_testkit.shells import AT_PINS, cache_at, faked, shell
 from standards_testkit.worktrees import write
 
 from checks.base.values import Verdict
@@ -106,7 +106,10 @@ def test_fix_writes_what_a_failing_format_wants_and_records_nothing(
             "b.txt": TIDY,
         }),
     )
-    given = shell(project, tools=faked(formatter), known=KNOWN, environment=GIT)
+    environment = GIT | cache_at(tmp_path / "cache")
+    given = shell(
+        project, tools=faked(formatter), known=KNOWN, environment=environment
+    )
     assert commanded(given, given=("run",)) == 1
     _ = capsys.readouterr()
     assert commanded(given, given=("fix",)) == 0
