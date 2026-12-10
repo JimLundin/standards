@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.exceptions import Exceptions, Issue
 from checks.gates.shared import sources_of
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.helpers import load
 
@@ -23,7 +23,9 @@ def found(
     texts: Mapping[str, str], exceptions: Exceptions
 ) -> FrozenList[Issue]:
     issues = FrozenList(
-        suppressions(sources_of(STANDARD_POLICY, texts), exceptions)
+        suppressions(
+            sources_of(STANDARD_POLICY, texts=texts), exceptions=exceptions
+        )
     )
     assert_each_names_the_fix(issues)
     return issues
@@ -32,14 +34,14 @@ def found(
 def markers(text: str) -> FrozenList[tuple[int, str]]:
     return FrozenList(
         (comment.line, comment.text)
-        for comment in parse("a.py", text).comments
+        for comment in parse("a.py", text=text).comments
         if is_suppression(comment)
     )
 
 
 @pytest.mark.parametrize(
     "comment",
-    [
+    FrozenList((
         "# noqa",
         "# noqa: E501",
         "#ruff: noqa",
@@ -55,7 +57,7 @@ def markers(text: str) -> FrozenList[tuple[int, str]]:
         "# NOQA",
         "# scbc ignore[for-range-len]",
         "# scbc boundary",
-    ],
+    )),
 )
 def test_python_markers_find_suppressions(comment: str) -> None:
     text = f"x = 1\ny = 2  {comment}  \n"
@@ -64,7 +66,7 @@ def test_python_markers_find_suppressions(comment: str) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    [
+    FrozenList((
         'x = "# noqa"\n',
         'x = "# scbc boundary"\n',
         "scbc = 1\n",
@@ -73,7 +75,7 @@ def test_python_markers_find_suppressions(comment: str) -> None:
         "# pragma: no branch\n",
         "x = (\n",
         "def f(:\n    pass\n",
-    ],
+    )),
 )
 def test_python_markers_ignore_other_text(text: str) -> None:
     assert markers(text) == ()
@@ -87,14 +89,14 @@ def test_python_suppressions_skip_other_files() -> None:
         "c.py": "x = 1  # noqa\n",
     })
     assert found(texts, load(None)) == (
-        Issue("a.py:1", silences("# noqa", "ruff")),
-        Issue("c.py:1", silences("# noqa", "ruff")),
+        Issue(path="a.py:1", message=silences("# noqa", "ruff")),
+        Issue(path="c.py:1", message=silences("# noqa", "ruff")),
     )
 
 
 @pytest.mark.parametrize(
     ("file", "comment", "tool"),
-    [
+    FrozenList((
         ("a.py", "# noqa: E501", "ruff"),
         ("a.py", "# NOQA", "ruff"),
         ("a.py", "#ruff: noqa", "ruff"),
@@ -106,12 +108,12 @@ def test_python_suppressions_skip_other_files() -> None:
         ("a.py", "# isort: skip", "ruff"),
         ("a.py", "# scbc ignore[for-range-len]", "scb-check"),
         ("a.py", "# scbc boundary", "scb-check"),
-    ],
+    )),
 )
 def test_a_suppression_names_the_tool_it_silences(
     file: str, comment: str, tool: str
 ) -> None:
     texts = FrozenOrderedDict({file: f"x\n{comment}\n"})
     assert found(texts, load(None)) == (
-        Issue(f"{file}:2", silences(comment, tool)),
+        Issue(path=f"{file}:2", message=silences(comment, tool)),
     )

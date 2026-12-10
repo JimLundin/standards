@@ -1,7 +1,7 @@
 from typing import Final
 
 from checks.rules.repository.policy import Policy
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry
 
 from standards_rust.rules.catalog import RUST_RULES
@@ -28,7 +28,9 @@ fn packet() {
 }
 """
     )
-    issues = FrozenList(type_issues({"src/lib.rs": source}, BANS))
+    issues = FrozenList(
+        type_issues(FrozenOrderedDict({"src/lib.rs": source}), bans=BANS)
+    )
     assert FrozenList(issue.path for issue in issues) == (
         "src/lib.rs:1",
         "src/lib.rs:4",
@@ -42,13 +44,17 @@ fn packet() {
 def test_required_external_value_has_a_file_scoped_exception() -> None:
     source = "fn packet() { let _ = serde_json::Value::Null; }"
     result = run(
-        Policy(RUST, "/std", FrozenList(("vendor.rs", "internal.rs"))),
-        {
+        Policy(
+            configuration=RUST,
+            standards="/std",
+            files=FrozenList(("vendor.rs", "internal.rs")),
+        ),
+        FrozenOrderedDict({
             "vendor.rs": source,
             "internal.rs": source,
-            "exceptions.toml": entry("vendor.rs", "record-format"),
+            "exceptions.toml": entry("vendor.rs", rule="record-format"),
             "/std/packages/rust/config/clippy.toml": 'disallowed-types = [{ path = "serde_json::Value" }]',
-        },
+        }),
     )
     assert result.status == 1
     diagnostic, summary = result.lines
@@ -70,7 +76,9 @@ fn f() {
 }
 """
     )
-    issues = FrozenList(type_issues({"src/lib.rs": source}, bans))
+    issues = FrozenList(
+        type_issues(FrozenOrderedDict({"src/lib.rs": source}), bans=bans)
+    )
     assert FrozenList(
         (issue.path, issue.message) for issue in issues
     ) == FrozenList(
@@ -88,13 +96,17 @@ fn f() {
 
 def test_importing_a_member_of_a_disallowed_type_is_caught() -> None:
     source = rust_source("use serde_json::{Value::Null};\n")
-    issues = FrozenList(type_issues({"src/lib.rs": source}, BANS))
+    issues = FrozenList(
+        type_issues(FrozenOrderedDict({"src/lib.rs": source}), bans=BANS)
+    )
     assert FrozenList(issue.path for issue in issues) == ("src/lib.rs:1",)
 
 
 def test_only_rust_files_are_checked() -> None:
     source = rust_source("use serde_json::Value;\n")
-    assert not FrozenList(type_issues({"src/lib.txt": source}, BANS))
+    assert not FrozenList(
+        type_issues(FrozenOrderedDict({"src/lib.txt": source}), bans=BANS)
+    )
 
 
 def test_an_assert_over_an_inequality_fails_naming_assert_ne() -> None:
@@ -108,7 +120,9 @@ fn f() {
 }
 """
     )
-    issues = FrozenList(assertion_issues({"src/lib.rs": source}))
+    issues = FrozenList(
+        assertion_issues(FrozenOrderedDict({"src/lib.rs": source}))
+    )
     assert FrozenList((issue.path, issue.rule) for issue in issues) == (
         ("src/lib.rs:2", "assert-comparison"),
         ("src/lib.rs:3", "assert-comparison"),
@@ -141,21 +155,29 @@ fn f() {
 }
 """
     )
-    assert not FrozenList(assertion_issues({"src/lib.rs": source}))
+    assert not FrozenList(
+        assertion_issues(FrozenOrderedDict({"src/lib.rs": source}))
+    )
 
 
 def test_assertions_are_checked_only_in_rust_files() -> None:
     source = rust_source("fn f() { assert!(left != right); }")
-    assert not FrozenList(assertion_issues({"README.md": source}))
+    assert not FrozenList(
+        assertion_issues(FrozenOrderedDict({"README.md": source}))
+    )
 
 
 def test_the_policy_reports_an_assert_over_an_inequality() -> None:
     result = run(
-        Policy(RUST, "/std", FrozenList(("src/lib.rs",))),
-        {
+        Policy(
+            configuration=RUST,
+            standards="/std",
+            files=FrozenList(("src/lib.rs",)),
+        ),
+        FrozenOrderedDict({
             "src/lib.rs": "fn f() { assert!(left != right); }",
             "/std/packages/rust/config/clippy.toml": "",
-        },
+        }),
     )
     assert result.status == 1
     diagnostic, summary = result.lines

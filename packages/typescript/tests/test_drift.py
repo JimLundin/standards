@@ -1,15 +1,17 @@
 from json import dumps
+from re import search
 from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
-from checks.base.schema import InvalidInputError
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Outcome
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Ok
 from standards_testkit.drift import Drift, issues, refused
-from standards_testkit.helpers import entry, load
+from standards_testkit.helpers import entry, load, ok
 from standards_testkit.snapshots import Snapshots
-lazy from checks.base.exceptions import Issue
+lazy from checks.base.exceptions import Exceptions, Issue
 
 from standards_typescript.rules.drift import (
     oxlint_validate,
@@ -22,9 +24,9 @@ from standards_typescript.rules.typescript_config import (
     OxlintConfig,
     OxlintInspection,
 )
-from tests.texts import KINDS
+from tests.texts import KINDS, refusal
 
-snapshot: Final = Snapshots(KINDS, typescript_wanted)
+snapshot: Final = Snapshots(kinds=KINDS, want=typescript_wanted)
 
 
 STANDARD_OXLINT_SOURCE: Final = """import cloudflare from "@cloudflare/oxlint-config";
@@ -42,43 +44,64 @@ export default defineConfig({
 OX_PLUGINS: Final = ("typescript", "react", "jsx-a11y")
 OX_RESTRICTED_GLOBALS: Final = FrozenList((
     "deny",
-    {"name": "process", "message": "ambient"},
-    {"name": "fetch", "message": "boundary"},
+    FrozenOrderedDict({"name": "process", "message": "ambient"}),
+    FrozenOrderedDict({"name": "fetch", "message": "boundary"}),
 ))
 OX_RULES: Final = FrozenOrderedDict({
     "no-bitwise": "deny",
     "no-console": "warn",
-    "typescript/no-explicit-any": ["deny", {"fixToUnknown": False}],
+    "typescript/no-explicit-any": FrozenList((
+        "deny",
+        FrozenOrderedDict({"fixToUnknown": False}),
+    )),
     "react/rules-of-hooks": "deny",
     "jsx_a11y/alt-text": "deny",
     "no-magic-numbers": "deny",
     "no-restricted-globals": OX_RESTRICTED_GLOBALS,
-    "no-restricted-imports": [
+    "no-restricted-imports": FrozenList((
         "deny",
-        {"paths": [{"name": "lodash", "message": "x"}, "fs"]},
-    ],
+        FrozenOrderedDict({
+            "paths": FrozenList((
+                FrozenOrderedDict({"name": "lodash", "message": "x"}),
+                "fs",
+            ))
+        }),
+    )),
 })
 OX_OVERRIDES: Final = FrozenList((
-    {
-        "files": ["**/*.test.ts"],
+    FrozenOrderedDict({
+        "files": FrozenList(("**/*.test.ts",)),
         "env": None,
         "globals": None,
         "plugins": None,
-        "rules": {"no-magic-numbers": "allow"},
-    },
+        "rules": FrozenOrderedDict({"no-magic-numbers": "allow"}),
+    }),
 ))
 STANDARD_OXLINT: Final[Mapping[str, object]] = FrozenOrderedDict({
     "plugins": OX_PLUGINS,
-    "categories": {"correctness": "deny", "style": "deny"},
-    "rules": {**OX_RULES},
+    "categories": FrozenOrderedDict({"correctness": "deny", "style": "deny"}),
+    "rules": FrozenOrderedDict({**OX_RULES}),
     "overrides": OX_OVERRIDES,
-    "options": {"typeAware": True, "respectEslintDisableDirectives": False},
-    "ignorePatterns": [],
+    "options": FrozenOrderedDict({
+        "typeAware": True,
+        "respectEslintDisableDirectives": False,
+    }),
+    "ignorePatterns": FrozenList(),
 })
-STANDARD_TSCONFIG: Final = dumps({
-    "compilerOptions": {"strict": True, "noImplicitAny": True, "target": "x"}
-})
-STANDARD_STRYKER: Final = dumps({"mutate": ["src/**", "!src/**/*.test.ts"]})
+STANDARD_TSCONFIG: Final = dumps(
+    FrozenOrderedDict({
+        "compilerOptions": FrozenOrderedDict({
+            "strict": True,
+            "noImplicitAny": True,
+            "target": "x",
+        })
+    }),
+    default=dict,
+)
+STANDARD_STRYKER: Final = dumps(
+    FrozenOrderedDict({"mutate": FrozenList(("src/**", "!src/**/*.test.ts"))}),
+    default=dict,
+)
 TYPESCRIPT_STANDARDS: Final = FrozenOrderedDict({
     "packages/typescript/config/oxlint.config.ts": STANDARD_OXLINT_SOURCE,
     "packages/typescript/config/tsconfig.base.json": STANDARD_TSCONFIG,
@@ -105,91 +128,129 @@ NOT_EXTENDED: Final = Drift(
 )
 
 
+def validated(
+    inspection: OxlintInspection, *, exceptions: Exceptions
+) -> Outcome:
+    return ok(oxlint_validate(Ok(value=inspection), exceptions=exceptions))
+
+
 def oxlint_drift_of(
     source: str, project: Mapping[str, object], *, extends: bool = True
 ) -> FrozenList[Issue]:
-    files = {OXLINT: source, "vitest.config.ts": KEPT_RUNS}
-    resolved = {
-        OXLINT: dumps({**project}),
-        f"{OXLINT}#inspection": dumps({"extendsStandard": extends}),
-        "packages/typescript/config/oxlint.config.ts": dumps({
-            **STANDARD_OXLINT
-        }),
-    }
-    return FrozenList(
+    files = FrozenOrderedDict({OXLINT: source, "vitest.config.ts": KEPT_RUNS})
+    resolved = FrozenOrderedDict({
+        OXLINT: dumps(FrozenOrderedDict({**project}), default=dict),
+        f"{OXLINT}#inspection": dumps(
+            FrozenOrderedDict({"extendsStandard": extends}), default=dict
+        ),
+        "packages/typescript/config/oxlint.config.ts": dumps(
+            FrozenOrderedDict({**STANDARD_OXLINT}), default=dict
+        ),
+    })
+    return ok(
         typescript_drift(snapshot(files, TYPESCRIPT_STANDARDS, (), resolved))
     )
 
 
 def test_typescript_project_matching_the_standard_has_no_drift() -> None:
-    project = {
+    project = FrozenOrderedDict({
         OXLINT: EXTENDING,
-        "tsconfig.json": dumps({"compilerOptions": {"noImplicitAny": True}}),
+        "tsconfig.json": dumps(
+            FrozenOrderedDict({
+                "compilerOptions": FrozenOrderedDict({"noImplicitAny": True})
+            }),
+            default=dict,
+        ),
         "stryker.config.json": STANDARD_STRYKER,
-        "knip.json": dumps({"entry": ["src/cli.ts!"]}),
+        "knip.json": dumps(
+            FrozenOrderedDict({"entry": FrozenList(("src/cli.ts!",))}),
+            default=dict,
+        ),
         "vitest.config.ts": KEPT_RUNS,
-    }
-    resolved = {
-        OXLINT: dumps({**STANDARD_OXLINT}),
-        "packages/typescript/config/oxlint.config.ts": dumps({
-            **STANDARD_OXLINT
-        }),
-    }
+    })
+    resolved = FrozenOrderedDict({
+        OXLINT: dumps(FrozenOrderedDict({**STANDARD_OXLINT}), default=dict),
+        "packages/typescript/config/oxlint.config.ts": dumps(
+            FrozenOrderedDict({**STANDARD_OXLINT}), default=dict
+        ),
+    })
     files = (*project, "src/cli.ts")
     found = typescript_drift(
         snapshot(project, TYPESCRIPT_STANDARDS, files, resolved)
     )
-    assert FrozenList(found) == ()
+    assert ok(found) == ()
 
 
 def test_an_oxlint_config_that_only_adds_or_raises_rules_has_no_drift() -> None:
-    raised = {**STANDARD_OXLINT} | {
-        "plugins": [*OX_PLUGINS, "promise"],
-        "categories": {"correctness": "deny", "style": "deny", "perf": "deny"},
-        "rules": {**OX_RULES}
-        | {
+    raised = FrozenOrderedDict({**STANDARD_OXLINT}) | FrozenOrderedDict({
+        "plugins": FrozenList((*OX_PLUGINS, "promise")),
+        "categories": FrozenOrderedDict({
+            "correctness": "deny",
+            "style": "deny",
+            "perf": "deny",
+        }),
+        "rules": FrozenOrderedDict({**OX_RULES})
+        | FrozenOrderedDict({
             "no-console": "deny",
-            "react/jsx-max-depth": ["deny", {"max": 3}],
+            "react/jsx-max-depth": FrozenList((
+                "deny",
+                FrozenOrderedDict({"max": 3}),
+            )),
             "nursery-rule": "allow",
-            "no-restricted-globals": [
+            "no-restricted-globals": FrozenList((
                 *OX_RESTRICTED_GLOBALS,
-                {"name": "window", "message": "x"},
-            ],
-        },
-        "overrides": [
+                FrozenOrderedDict({"name": "window", "message": "x"}),
+            )),
+        }),
+        "overrides": FrozenList((
             *OX_OVERRIDES,
-            {
-                "files": ["src/**"],
-                "rules": {"no-console": "deny", "nursery-rule": "allow"},
-            },
-        ],
-    }
+            FrozenOrderedDict({
+                "files": FrozenList(("src/**",)),
+                "rules": FrozenOrderedDict({
+                    "no-console": "deny",
+                    "nursery-rule": "allow",
+                }),
+            }),
+        )),
+    })
     assert oxlint_drift_of(EXTENDING, raised) == ()
 
 
 def test_an_oxlint_config_that_weakens_every_check() -> None:
-    weak = {
-        "plugins": ["typescript"],
-        "categories": {"style": "warn"},
-        "rules": {
+    weak = FrozenOrderedDict({
+        "plugins": FrozenList(("typescript",)),
+        "categories": FrozenOrderedDict({"style": "warn"}),
+        "rules": FrozenOrderedDict({
             "no-bitwise": "warn",
             "no-console": "warn",
-            "typescript/no-explicit-any": ["allow", {"fixToUnknown": False}],
+            "typescript/no-explicit-any": FrozenList((
+                "allow",
+                FrozenOrderedDict({"fixToUnknown": False}),
+            )),
             "no-magic-numbers": "deny",
-            "no-restricted-globals": ["deny", "process"],
-            "no-restricted-imports": ["deny", {"paths": ["fs"]}],
-        },
-        "overrides": [
+            "no-restricted-globals": FrozenList(("deny", "process")),
+            "no-restricted-imports": FrozenList((
+                "deny",
+                FrozenOrderedDict({"paths": FrozenList(("fs",))}),
+            )),
+        }),
+        "overrides": FrozenList((
             *OX_OVERRIDES,
-            {"files": ["src/**", "lib/**"], "rules": {"no-bitwise": "allow"}},
-            {"files": ["x/**"], "rules": {"no-bitwise": "deny"}},
-        ],
-        "options": {
+            FrozenOrderedDict({
+                "files": FrozenList(("src/**", "lib/**")),
+                "rules": FrozenOrderedDict({"no-bitwise": "allow"}),
+            }),
+            FrozenOrderedDict({
+                "files": FrozenList(("x/**",)),
+                "rules": FrozenOrderedDict({"no-bitwise": "deny"}),
+            }),
+        )),
+        "options": FrozenOrderedDict({
             "typeAware": False,
             "respectEslintDisableDirectives": False,
-        },
-        "ignorePatterns": ["gen/**"],
-    }
+        }),
+        "ignorePatterns": FrozenList(("gen/**",)),
+    })
     restricted = "rules.eslint/no-restricted"
     assert oxlint_drift_of(
         STANDARD_OXLINT_SOURCE + "\n", weak, extends=False
@@ -256,20 +317,29 @@ def test_an_oxlint_config_that_weakens_every_check() -> None:
 def resolved_drift(
     standard: Mapping[str, object], project: Mapping[str, object]
 ) -> FrozenList[Issue]:
-    files = {OXLINT: EXTENDING, "vitest.config.ts": KEPT_RUNS}
-    resolved = {
-        OXLINT: dumps({**project}),
-        "packages/typescript/config/oxlint.config.ts": dumps({**standard}),
-    }
-    return FrozenList(
+    files = FrozenOrderedDict({
+        OXLINT: EXTENDING,
+        "vitest.config.ts": KEPT_RUNS,
+    })
+    resolved = FrozenOrderedDict({
+        OXLINT: dumps(FrozenOrderedDict({**project}), default=dict),
+        "packages/typescript/config/oxlint.config.ts": dumps(
+            FrozenOrderedDict({**standard}), default=dict
+        ),
+    })
+    return ok(
         typescript_drift(snapshot(files, TYPESCRIPT_STANDARDS, (), resolved))
     )
 
 
 def test_an_oxlint_config_weakening_a_scoped_plugins_rule() -> None:
     found = resolved_drift(
-        {"rules": {"@nkzw/no-instanceof": "deny"}},
-        {"rules": {"@nkzw/no-instanceof": "allow"}},
+        FrozenOrderedDict({
+            "rules": FrozenOrderedDict({"@nkzw/no-instanceof": "deny"})
+        }),
+        FrozenOrderedDict({
+            "rules": FrozenOrderedDict({"@nkzw/no-instanceof": "allow"})
+        }),
     )
     assert found == issues(
         Drift(
@@ -281,8 +351,12 @@ def test_an_oxlint_config_weakening_a_scoped_plugins_rule() -> None:
 
 
 def test_a_rule_the_standard_warns_on_is_weakened_by_leaving_it_out() -> None:
-    standard = {"rules": {"no-console": "warn", "no-debugger": "off"}}
-    assert resolved_drift(standard, {"rules": {}}) == issues(
+    standard = FrozenOrderedDict({
+        "rules": FrozenOrderedDict({"no-console": "warn", "no-debugger": "off"})
+    })
+    assert resolved_drift(
+        standard, FrozenOrderedDict({"rules": EMPTY_MAPPING})
+    ) == issues(
         Drift(
             OXLINT,
             "rules.eslint/no-console",
@@ -292,10 +366,17 @@ def test_a_rule_the_standard_warns_on_is_weakened_by_leaving_it_out() -> None:
 
 
 def test_an_override_turning_off_a_rule_the_standard_warns_on() -> None:
-    standard = {"rules": {"no-console": "warn"}}
-    project = standard | {
-        "overrides": [{"files": ["src/**"], "rules": {"no-console": "off"}}]
-    }
+    standard = FrozenOrderedDict({
+        "rules": FrozenOrderedDict({"no-console": "warn"})
+    })
+    project = standard | FrozenOrderedDict({
+        "overrides": FrozenList((
+            FrozenOrderedDict({
+                "files": FrozenList(("src/**",)),
+                "rules": FrozenOrderedDict({"no-console": "off"}),
+            }),
+        ))
+    })
     assert resolved_drift(standard, project) == issues(
         Drift(
             OXLINT,
@@ -306,20 +387,20 @@ def test_an_override_turning_off_a_rule_the_standard_warns_on() -> None:
 
 
 def test_the_standard_s_own_ignore_patterns_are_no_drift() -> None:
-    config = {"ignorePatterns": ["dist/**"]}
+    config = FrozenOrderedDict({"ignorePatterns": FrozenList(("dist/**",))})
     assert resolved_drift(config, config) == ()
 
 
 @pytest.mark.parametrize(
     ("rule", "expected"),
-    [
+    FrozenList((
         ("no-bitwise", "eslint/no-bitwise"),
         ("jsx_a11y/alt-text", "jsx-a11y/alt-text"),
         ("react/rules-of-hooks", "react-hooks/rules-of-hooks"),
         ("react/jsx-max-depth", "react/jsx-max-depth"),
         ("local/exhaustive-deps", "local/exhaustive-deps"),
         ("jsx_a11y/local/alt-text", "jsx_a11y/local/alt-text"),
-    ],
+    )),
 )
 def test_a_rule_is_named_as_oxlint_prints_it(rule: str, expected: str) -> None:
     assert printed(rule) == expected
@@ -341,22 +422,26 @@ def test_an_oxlint_config_importing_the_standard_must_extend_it() -> None:
 
 
 def test_an_unresolved_oxlint_config_has_no_evidence_of_drift() -> None:
-    project = {OXLINT: "export default {};\n", "vitest.config.ts": KEPT_RUNS}
+    project = FrozenOrderedDict({
+        OXLINT: "export default {};\n",
+        "vitest.config.ts": KEPT_RUNS,
+    })
     found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    assert FrozenList(found) == ()
+    assert ok(found) == ()
 
 
 def test_a_project_without_a_vitest_config_runs_the_standard_s() -> None:
     assert (
-        FrozenList(typescript_drift(snapshot({}, TYPESCRIPT_STANDARDS))) == ()
+        ok(typescript_drift(snapshot(EMPTY_MAPPING, TYPESCRIPT_STANDARDS)))
+        == ()
     )
 
 
 def test_a_vite_config_without_the_modes_runs_fewer_cases() -> None:
-    project = {"vite.config.ts": "export default { test: {} };\n"}
-    found = FrozenList(
-        typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    )
+    project = FrozenOrderedDict({
+        "vite.config.ts": "export default { test: {} };\n"
+    })
+    found = ok(typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS)))
     assert found == issues(
         Drift(
             "vite.config.ts",
@@ -377,29 +462,41 @@ def test_a_vite_config_without_the_modes_runs_fewer_cases() -> None:
 
 
 def test_typescript_project_that_weakens_every_check() -> None:
-    project = {
-        "tsconfig.json": dumps({
-            "compilerOptions": {
-                "strict": False,
-                "noImplicitAny": False,
-                "target": False,
-            }
-        }),
-        "stryker.config.json": dumps({
-            "mutate": ["src/**", "!src/**/*.test.ts", "!src/skip.ts", "lib/**"]
-        }),
-        "knip.jsonc": dumps({
-            "ignore": ["dist/**", "gen/**"],
-            "ignoreDependencies": "lodash",
-            "other": ["x"],
-        }),
+    project = FrozenOrderedDict({
+        "tsconfig.json": dumps(
+            FrozenOrderedDict({
+                "compilerOptions": FrozenOrderedDict({
+                    "strict": False,
+                    "noImplicitAny": False,
+                    "target": False,
+                })
+            }),
+            default=dict,
+        ),
+        "stryker.config.json": dumps(
+            FrozenOrderedDict({
+                "mutate": FrozenList((
+                    "src/**",
+                    "!src/**/*.test.ts",
+                    "!src/skip.ts",
+                    "lib/**",
+                ))
+            }),
+            default=dict,
+        ),
+        "knip.jsonc": dumps(
+            FrozenOrderedDict({
+                "ignore": FrozenList(("dist/**", "gen/**")),
+                "ignoreDependencies": "lodash",
+                "other": FrozenList(("x",)),
+            }),
+            default=dict,
+        ),
         "vitest.config.ts": (
             "fast: { runs: 9 }, full: { runs: 5000 }, mutation: { runs: 10 }"
         ),
-    }
-    found = FrozenList(
-        typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    )
+    })
+    found = ok(typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS)))
     assert found == issues(
         Drift(
             "tsconfig.json",
@@ -442,16 +539,21 @@ def test_typescript_project_that_weakens_every_check() -> None:
 
 
 def test_typescript_strict_off_without_a_standard_flag() -> None:
-    standards = {**TYPESCRIPT_STANDARDS} | {
-        "packages/typescript/config/tsconfig.base.json": dumps({
-            "compilerOptions": {}
-        })
-    }
-    project = {
-        "tsconfig.json": dumps({"compilerOptions": {"strict": False}}),
+    standards = FrozenOrderedDict({**TYPESCRIPT_STANDARDS}) | FrozenOrderedDict({
+        "packages/typescript/config/tsconfig.base.json": dumps(
+            FrozenOrderedDict({"compilerOptions": EMPTY_MAPPING}), default=dict
+        )
+    })
+    project = FrozenOrderedDict({
+        "tsconfig.json": dumps(
+            FrozenOrderedDict({
+                "compilerOptions": FrozenOrderedDict({"strict": False})
+            }),
+            default=dict,
+        ),
         "vitest.config.ts": KEPT_RUNS,
-    }
-    assert FrozenList(typescript_drift(snapshot(project, standards))) == issues(
+    })
+    assert ok(typescript_drift(snapshot(project, standards))) == issues(
         Drift(
             "tsconfig.json",
             "compilerOptions.strict",
@@ -461,11 +563,11 @@ def test_typescript_strict_off_without_a_standard_flag() -> None:
 
 
 def test_compiler_flags_in_a_commented_tsconfig_are_checked() -> None:
-    project = {
+    project = FrozenOrderedDict({
         "tsconfig.json": '{// settings\n"compilerOptions":{"strict":false,},}'
-    }
+    })
     found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    assert FrozenList(found) == issues(
+    assert ok(found) == issues(
         Drift(
             "tsconfig.json",
             "compilerOptions.strict",
@@ -476,27 +578,29 @@ def test_compiler_flags_in_a_commented_tsconfig_are_checked() -> None:
 
 @pytest.mark.parametrize(
     ("text", "expected"),
-    [
+    FrozenList((
         (
             "fast: { runs: 12 }, full: {runs:3, seed: 1}",
-            {"fast": 12, "full": 3},
+            FrozenOrderedDict({"fast": 12, "full": 3}),
         ),
-        ("mutation: { seed: 42, runs: 4 }", {"mutation": 4}),
-        ("fast: { seed: 4 }, full: 3", {}),
-        ("", {}),
-    ],
+        ("mutation: { seed: 42, runs: 4 }", FrozenOrderedDict({"mutation": 4})),
+        ("fast: { seed: 4 }, full: 3", EMPTY_MAPPING),
+        ("", EMPTY_MAPPING),
+    )),
 )
 def test_vitest_runs(text: str, expected: Mapping[str, int]) -> None:
     assert vitest_runs(text) == expected
 
 
 def test_typescript_knip_json_is_checked() -> None:
-    project = {
-        "knip.json": dumps({"ignore": ["gen/**"]}),
+    project = FrozenOrderedDict({
+        "knip.json": dumps(
+            FrozenOrderedDict({"ignore": FrozenList(("gen/**",))}), default=dict
+        ),
         "vitest.config.ts": KEPT_RUNS,
-    }
+    })
     found = typescript_drift(snapshot(project, TYPESCRIPT_STANDARDS))
-    assert FrozenList(found) == refused((
+    assert ok(found) == refused((
         "knip.json",
         "ignore sets `gen/**`, which takes files out of the dead-code checks; fix: remove it, or, if they must stay out, an `unused` exception for them with its reason",
     ))
@@ -504,42 +608,67 @@ def test_typescript_knip_json_is_checked() -> None:
 
 @pytest.mark.parametrize(
     ("stage", "config", "setting"),
-    [
-        ("project", {"rules": {"no-console": "mistyped"}}, "rules.no-console"),
-        ("standard", {"categories": {"style": "mistyped"}}, "categories.style"),
+    FrozenList((
         (
             "project",
-            {
-                "overrides": [
-                    {"files": ["src/**"], "rules": {"no-console": ["mistyped"]}}
-                ]
-            },
+            FrozenOrderedDict({
+                "rules": FrozenOrderedDict({"no-console": "mistyped"})
+            }),
+            "rules.no-console",
+        ),
+        (
+            "standard",
+            FrozenOrderedDict({
+                "categories": FrozenOrderedDict({"style": "mistyped"})
+            }),
+            "categories.style",
+        ),
+        (
+            "project",
+            FrozenOrderedDict({
+                "overrides": FrozenList((
+                    FrozenOrderedDict({
+                        "files": FrozenList(("src/**",)),
+                        "rules": FrozenOrderedDict({
+                            "no-console": FrozenList(("mistyped",))
+                        }),
+                    }),
+                ))
+            }),
             r"overrides\[0\].rules.no-console",
         ),
-    ],
+    )),
 )
 def test_oxlint_rejects_an_unknown_severity_naming_its_setting(
     stage: str, config: Mapping[str, object], setting: str
 ) -> None:
-    inspection = {"extendsStandard": True, stage: [config]}
-    resolved = {f"{OXLINT}#inspection": dumps(inspection)}
+    inspection = FrozenOrderedDict({
+        "extendsStandard": True,
+        stage: FrozenList((config,)),
+    })
+    resolved = FrozenOrderedDict({
+        f"{OXLINT}#inspection": dumps(inspection, default=dict)
+    })
     path = (
         OXLINT if stage == "project" else f"packages/typescript/config/{OXLINT}"
     )
-    with pytest.raises(ValueError, match=f"^{path}: {setting}"):
-        _ = FrozenList(
-            typescript_drift(
-                snapshot(
-                    {OXLINT: EXTENDING}, TYPESCRIPT_STANDARDS, (), resolved
-                )
-            )
+    found = typescript_drift(
+        snapshot(
+            FrozenOrderedDict({OXLINT: EXTENDING}),
+            TYPESCRIPT_STANDARDS,
+            (),
+            resolved,
         )
+    )
+    assert search(f"^{path}: {setting}", refusal(found))
 
 
 def test_a_pnpm_workspace_is_refused() -> None:
     files = ("package.json", "pnpm-workspace.yaml")
-    found = typescript_drift(snapshot({}, TYPESCRIPT_STANDARDS, files))
-    assert FrozenList(found) == refused((
+    found = typescript_drift(
+        snapshot(EMPTY_MAPPING, TYPESCRIPT_STANDARDS, files)
+    )
+    assert ok(found) == refused((
         "pnpm-workspace.yaml",
         (
             "declares pnpm workspaces, which knip reads in place of package.json's,"
@@ -550,44 +679,69 @@ def test_a_pnpm_workspace_is_refused() -> None:
 
 
 def test_a_strict_flag_that_is_no_boolean_is_refused() -> None:
-    standards = {**TYPESCRIPT_STANDARDS} | {
-        "packages/typescript/config/tsconfig.base.json": dumps({
-            "compilerOptions": {}
-        })
-    }
-    project = {"tsconfig.json": dumps({"compilerOptions": {"strict": 1}})}
-    with pytest.raises(
-        InvalidInputError,
-        match=r"^tsconfig.json: compilerOptions.strict must be a boolean$",
-    ):
-        _ = FrozenList(typescript_drift(snapshot(project, standards)))
+    standards = FrozenOrderedDict({**TYPESCRIPT_STANDARDS}) | FrozenOrderedDict({
+        "packages/typescript/config/tsconfig.base.json": dumps(
+            FrozenOrderedDict({"compilerOptions": EMPTY_MAPPING}), default=dict
+        )
+    })
+    project = FrozenOrderedDict({
+        "tsconfig.json": dumps(
+            FrozenOrderedDict({
+                "compilerOptions": FrozenOrderedDict({"strict": 1})
+            }),
+            default=dict,
+        )
+    })
+    assert (
+        refusal(typescript_drift(snapshot(project, standards)))
+        == "tsconfig.json: compilerOptions.strict must be a boolean"
+    )
 
 
 def test_an_oxlint_config_without_a_resolved_standard_is_held_to_none() -> None:
-    files = {OXLINT: EXTENDING, "vitest.config.ts": KEPT_RUNS}
-    resolved = {OXLINT: dumps({"rules": {"no-console": "allow"}})}
+    files = FrozenOrderedDict({
+        OXLINT: EXTENDING,
+        "vitest.config.ts": KEPT_RUNS,
+    })
+    resolved = FrozenOrderedDict({
+        OXLINT: dumps(
+            FrozenOrderedDict({
+                "rules": FrozenOrderedDict({"no-console": "allow"})
+            }),
+            default=dict,
+        )
+    })
     found = typescript_drift(
         snapshot(files, TYPESCRIPT_STANDARDS, (), resolved)
     )
-    assert FrozenList(found) == ()
+    assert ok(found) == ()
 
 
 @pytest.mark.parametrize(
-    "side", [OXLINT, f"packages/typescript/config/{OXLINT}"]
+    "side", FrozenList((OXLINT, f"packages/typescript/config/{OXLINT}"))
 )
 def test_a_resolved_oxlint_config_with_an_unknown_severity_is_named(
     side: str,
 ) -> None:
-    files = {OXLINT: EXTENDING, "vitest.config.ts": KEPT_RUNS}
-    resolved = {OXLINT: "{}", f"packages/typescript/config/{OXLINT}": "{}"} | {
-        side: dumps({"rules": {"no-console": "loud"}})
-    }
-    with pytest.raises(InvalidInputError, match=f"^{side}: rules.no-console"):
-        _ = FrozenList(
-            typescript_drift(
-                snapshot(files, TYPESCRIPT_STANDARDS, (), resolved)
-            )
+    files = FrozenOrderedDict({
+        OXLINT: EXTENDING,
+        "vitest.config.ts": KEPT_RUNS,
+    })
+    resolved = FrozenOrderedDict({
+        OXLINT: "{}",
+        f"packages/typescript/config/{OXLINT}": "{}",
+    }) | FrozenOrderedDict({
+        side: dumps(
+            FrozenOrderedDict({
+                "rules": FrozenOrderedDict({"no-console": "loud"})
+            }),
+            default=dict,
         )
+    })
+    found = typescript_drift(
+        snapshot(files, TYPESCRIPT_STANDARDS, (), resolved)
+    )
+    assert refusal(found).startswith(f"{side}: rules.no-console")
 
 
 EXTENDS: Final = (
@@ -596,8 +750,8 @@ EXTENDS: Final = (
 
 
 def test_oxlint_validate_fails_a_config_that_extends_no_standard() -> None:
-    outcome = oxlint_validate(
-        OxlintInspection(extends_standard=False), load(None)
+    outcome = validated(
+        OxlintInspection(extends_standard=False), exceptions=load(None)
     )
     assert outcome.status == 1
     (line,) = outcome.lines
@@ -605,14 +759,16 @@ def test_oxlint_validate_fails_a_config_that_extends_no_standard() -> None:
 
 
 def test_oxlint_validate_passes_an_excepted_or_extending_config() -> None:
-    excepted = load(entry("oxlint.config.ts", "drift:extends"))
-    clean = Outcome(FrozenList(), 0)
+    excepted = load(entry("oxlint.config.ts", rule="drift:extends"))
+    clean = Outcome(lines=FrozenList(), status=0)
     assert (
-        oxlint_validate(OxlintInspection(extends_standard=False), excepted)
+        validated(OxlintInspection(extends_standard=False), exceptions=excepted)
         == clean
     )
     assert (
-        oxlint_validate(OxlintInspection(extends_standard=True), load(None))
+        validated(
+            OxlintInspection(extends_standard=True), exceptions=load(None)
+        )
         == clean
     )
 
@@ -622,11 +778,11 @@ def test_oxlint_validate_names_the_standard_config_holding_a_bad_severity() -> (
 ):
     bad = OxlintConfig(categories=FrozenOrderedDict({"style": "loud"}))
     inspection = OxlintInspection(extends_standard=True, standard=(bad,))
-    with pytest.raises(
-        InvalidInputError,
-        match=r"^packages/typescript/config/oxlint\.config\.ts: categories\.style",
-    ):
-        _ = oxlint_validate(inspection, load(None))
+    assert refusal(
+        oxlint_validate(Ok(value=inspection), exceptions=load(None))
+    ).startswith(
+        "packages/typescript/config/oxlint.config.ts: categories.style"
+    )
 
 
 def test_oxlint_validate_holds_only_to_an_exception_for_its_rule_and_file() -> (
@@ -634,8 +790,8 @@ def test_oxlint_validate_holds_only_to_an_exception_for_its_rule_and_file() -> (
 ):
     unextended = OxlintInspection(extends_standard=False)
     for exceptions in (
-        entry("oxlint.config.ts", "drift:other"),
-        entry("other.config.ts", "drift:extends"),
+        entry("oxlint.config.ts", rule="drift:other"),
+        entry("other.config.ts", rule="drift:extends"),
     ):
-        outcome = oxlint_validate(unextended, load(exceptions))
+        outcome = validated(unextended, exceptions=load(exceptions))
         assert outcome.status == 1

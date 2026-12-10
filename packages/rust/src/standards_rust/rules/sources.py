@@ -4,7 +4,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 import tree_sitter_rust
 from checks.base.comments import Attribute, Comment, Source
-from ordered.types import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from tree_sitter import Language, Node, Parser
 
 type SyntaxNode = Node
@@ -67,9 +67,9 @@ def preceded(comment: Node) -> str:
 def rust_comment(node: Node) -> Comment:
     line, text = node.start_point.row + 1, node_text(node).strip()
     if has_doc_marker(node):
-        return Comment(line, "doc", text)
+        return Comment(line=line, kind="doc", text=text)
     kind = "line" if node.type == "line_comment" else "block"
-    return Comment(line, kind, text, precedes=preceded(node))
+    return Comment(line=line, kind=kind, text=text, precedes=preceded(node))
 
 
 def attribute_of(node: Node) -> Node:
@@ -83,7 +83,9 @@ def rust_attribute(node: Node) -> Attribute:
     arguments = next(
         (node_text(child) for child in rest if child.type == "token_tree"), ""
     )
-    return Attribute(node.start_point.row + 1, node_text(path), arguments)
+    return Attribute(
+        line=node.start_point.row + 1, name=node_text(path), arguments=arguments
+    )
 
 
 def predicates(tree: Node) -> Iterator[FrozenList[Node]]:
@@ -144,11 +146,11 @@ def rust_source(text: str) -> Source:
     tree = Parser(RUST).parse(text.encode())
     nodes = FrozenList(named_children(tree.root_node))
     return Source(
-        text,
-        FrozenList(
+        text=text,
+        comments=FrozenList(
             rust_comment(node) for node in nodes if node.type in RUST_COMMENTS
         ),
-        FrozenList(
+        attributes=FrozenList(
             rust_attribute(node) for node in nodes if node.type in ATTRIBUTES
         ),
         complete=not tree.root_node.has_error,
@@ -156,7 +158,7 @@ def rust_source(text: str) -> Source:
     )
 
 
-def parse(_file: str, text: str) -> Source:
+def parse(_file: str, *, text: str) -> Source:
     return rust_source(text)
 
 

@@ -3,7 +3,7 @@ from typing import Final
 lazy from pathlib import Path
 
 from checks.runtime.process import run
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList
 from standards_testkit.helpers import decode_json
 
 from standards_python.gates.python import STANDARD as CONFIG
@@ -40,7 +40,7 @@ def ruff_codes(folder: Path, text: str) -> FrozenList[str | None]:
         "json",
         str(path),
     )
-    found = decode_json(done.stdout, list[RuffFinding])
+    found = decode_json(done.stdout, schema=list[RuffFinding])
     return FrozenList(finding.get("code") for finding in found)
 
 

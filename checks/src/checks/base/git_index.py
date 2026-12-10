@@ -1,13 +1,14 @@
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from fnmatch import fnmatchcase
 from typing import final
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList
+from standards_runtime.records import record
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class File:
     path: str
     blob: str
@@ -18,23 +19,8 @@ class File:
         return mode
 
 
-def parse_record(record: str) -> File:
-    stat, _, path = record.partition("\t")
-    if not path:
-        message = "Git index record has no path"
-        raise ValueError(message)
-    mode, blob, _ = stat.split()
-    return File(path, f"{mode} {blob}")
-
-
-def listing(text: str) -> FrozenList[File]:
-    return FrozenList(
-        parse_record(record) for record in text.split("\0") if record
-    )
-
-
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Entry:
     path: str
     mode: str
@@ -43,7 +29,7 @@ class Entry:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Snapshot:
     root: str
     prefix: str
@@ -55,19 +41,6 @@ class Snapshot:
 
 def path_bytes(path: str) -> bytes:
     return path.encode(errors="surrogateescape")
-
-
-def records(entries: Sequence[Entry]) -> bytes:
-    return b"".join(
-        b"%s %s %d\t%s\0"
-        % (
-            entry.mode.encode(),
-            entry.blob.encode(),
-            entry.stage,
-            path_bytes(entry.path),
-        )
-        for entry in entries
-    )
 
 
 def project_ignored(taken: Snapshot) -> FrozenList[str]:
@@ -90,13 +63,15 @@ def project_entries(taken: Snapshot | None) -> FrozenList[Entry]:
     return project(taken) if taken else FrozenList()
 
 
-def matching(paths: Sequence[str], globs: Sequence[str]) -> FrozenList[str]:
+def matching(paths: Sequence[str], *, globs: Sequence[str]) -> FrozenList[str]:
     return FrozenList(
         path for path in paths if any(fnmatchcase(path, glob) for glob in globs)
     )
 
 
-def listed(taken: Snapshot | None, globs: Sequence[str]) -> FrozenList[str]:
+def listed(taken: Snapshot | None, *, globs: Sequence[str]) -> FrozenList[str]:
     if taken is None:
         return FrozenList()
-    return matching(FrozenList(entry.path for entry in project(taken)), globs)
+    return matching(
+        FrozenList(entry.path for entry in project(taken)), globs=globs
+    )

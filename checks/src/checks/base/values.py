@@ -1,16 +1,17 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from functools import cache, reduce
 from pathlib import PurePosixPath
 from re import compile as regex
 from typing import Final, Literal, final
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
+from standards_runtime.records import record
 
 from checks.base.schema import closed_record
 
@@ -19,7 +20,7 @@ DRIVE: Final = regex(r"[A-Za-z]:/")
 
 @final
 @closed_record
-@dataclass(frozen=True, slots=True)
+@record
 class Finding:
     rule: str
     message: str
@@ -28,11 +29,18 @@ class Finding:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@closed_record
+@record
+class Reason:
+    text: str
+    fix: str | None = None
+
+
+@final
+@record
 class Verdict:
     status: Literal["passed", "failed", "flaky", "skipped"]
-    reason: str | None = None
-    fix: str | None = None
+    reason: Reason | None = None
     findings: FrozenList[Finding] = field(default_factory=FrozenList)
     passed: FrozenList[str] = field(default_factory=FrozenList)
     owned: FrozenOrderedDict[str, FrozenList[Finding]] = field(
@@ -41,7 +49,7 @@ class Verdict:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Outcome:
     lines: FrozenList[str] = field(default_factory=FrozenList)
     status: int = 0
@@ -52,7 +60,7 @@ class Outcome:
 
 
 @cache
-def matches(path: str, glob: str) -> bool:
+def matches(path: str, *, glob: str) -> bool:
     return PurePosixPath(path).full_match(glob)
 
 
@@ -73,53 +81,44 @@ def normalized(path: str) -> str:
     return "/".join(reduce(resolve_part, posix(path).split("/"), empty))
 
 
-def absolute(path: str, cwd: str) -> str:
+def absolute(path: str, *, cwd: str) -> str:
     given = posix(path)
     if given.startswith("/") or DRIVE.match(given):
         return given
     return f"{posix(cwd)}/{given}"
 
 
-def relative(path: str, cwd: str) -> str:
-    return normalized(absolute(path, cwd)).removeprefix(f"{normalized(cwd)}/")
+def relative(path: str, *, cwd: str) -> str:
+    return normalized(absolute(path, cwd=cwd)).removeprefix(
+        f"{normalized(cwd)}/"
+    )
 
 
-def within(module: str, roots: Sequence[str]) -> bool:
+def within(module: str, *, roots: Sequence[str]) -> bool:
     return any(
         module == root or module.startswith(f"{root}.") for root in roots
     )
 
 
 def summarized(
-    lines: Sequence[str], passing: str = "All checks passed"
+    lines: Sequence[str], *, passing: str = "All checks passed"
 ) -> Outcome:
     summary = f"Found {len(lines)} issues" if lines else passing
-    return Outcome(FrozenList((*lines, summary)), 1 if lines else 0)
+    return Outcome(
+        lines=FrozenList((*lines, summary)), status=1 if lines else 0
+    )
 
 
 def listing(lines: Sequence[str]) -> Outcome:
-    return Outcome(FrozenList(line for line in lines if line))
+    return Outcome(lines=FrozenList(line for line in lines if line))
 
 
-@final
-@dataclass(frozen=True, slots=True)
-class Missing:
-    pass
-
-
-def required[K, V](mapping: Mapping[K, V], key: K) -> V:
-    value = mapping.get(key, Missing())
-    if isinstance(value, Missing):
-        raise KeyError(key)
-    return value
-
-
-def text(texts: Mapping[str, str], path: str) -> str:
+def text(texts: Mapping[str, str], *, path: str) -> str:
     return texts.get(path, "")
 
 
 def reach(
-    names: OrderedSet[str], edges: Mapping[str, Sequence[str]]
+    names: OrderedSet[str], *, edges: Mapping[str, Sequence[str]]
 ) -> FrozenOrderedSet[str]:
     more = FrozenOrderedSet(
         other
@@ -128,11 +127,11 @@ def reach(
         if other not in names
     )
     return (
-        reach(FrozenOrderedSet((*names, *more)), edges)
+        reach(FrozenOrderedSet((*names, *more)), edges=edges)
         if more
         else FrozenOrderedSet(names)
     )
 
 
-def any_match(path: str, globs: Sequence[str]) -> bool:
-    return any(matches(path, glob) for glob in globs)
+def any_match(path: str, *, globs: Sequence[str]) -> bool:
+    return any(matches(path, glob=glob) for glob in globs)

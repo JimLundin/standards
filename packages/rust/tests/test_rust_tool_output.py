@@ -3,7 +3,7 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.values import Finding
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import decode_json
 
 from standards_rust.rules.cargo import (
@@ -31,7 +31,11 @@ MAIN: Final = "/work/app/src/main.rs"
 def span(
     file: str = MAIN, line: int | None = 3, *, primary: bool = True
 ) -> Mapping[str, object]:
-    return {"file_name": file, "line_start": line, "is_primary": primary}
+    return FrozenOrderedDict({
+        "file_name": file,
+        "line_start": line,
+        "is_primary": primary,
+    })
 
 
 def record(
@@ -42,17 +46,20 @@ def record(
     spans: Sequence[Mapping[str, object]] = (),
     rendered: str | None = None,
 ) -> str:
-    return dumps({
-        "reason": "compiler-message",
-        "target": {"src_path": MAIN},
-        "message": {
-            "level": level,
-            "message": text,
-            "code": {"code": code} if code else None,
-            "spans": FrozenList(spans),
-            "rendered": rendered,
-        },
-    })
+    return dumps(
+        FrozenOrderedDict({
+            "reason": "compiler-message",
+            "target": FrozenOrderedDict({"src_path": MAIN}),
+            "message": FrozenOrderedDict({
+                "level": level,
+                "message": text,
+                "code": FrozenOrderedDict({"code": code}) if code else None,
+                "spans": FrozenList(spans),
+                "rendered": rendered,
+            }),
+        }),
+        default=dict,
+    )
 
 
 def messages(*lines: str) -> FrozenList[CompilerMessage]:
@@ -60,14 +67,22 @@ def messages(*lines: str) -> FrozenList[CompilerMessage]:
 
 
 def diagnostic(text: str, *spans: DiagnosticSpan) -> Diagnostic:
-    return Diagnostic(text, "error", DiagnosticCode("rule"), spans)
+    return Diagnostic(
+        message=text,
+        level="error",
+        code=DiagnosticCode(code="rule"),
+        spans=spans,
+    )
 
 
 def test_compiler_messages_keep_only_compiler_messages() -> None:
-    artifact = dumps({
-        "reason": "compiler-artifact",
-        "manifest_path": "/work/app/Cargo.toml",
-    })
+    artifact = dumps(
+        FrozenOrderedDict({
+            "reason": "compiler-artifact",
+            "manifest_path": "/work/app/Cargo.toml",
+        }),
+        default=dict,
+    )
     (found,) = messages(artifact, "plain text", record("used `unwrap()`"))
     assert found.message.message == "used `unwrap()`"
     assert found.target.src_path == MAIN
@@ -75,9 +90,9 @@ def test_compiler_messages_keep_only_compiler_messages() -> None:
 
 
 def test_the_primary_span_is_the_first_marked_primary() -> None:
-    first = DiagnosticSpan("a.rs", is_primary=False, line_start=1)
-    second = DiagnosticSpan("b.rs", is_primary=True, line_start=2)
-    third = DiagnosticSpan("c.rs", is_primary=True, line_start=3)
+    first = DiagnosticSpan(file_name="a.rs", is_primary=False, line_start=1)
+    second = DiagnosticSpan(file_name="b.rs", is_primary=True, line_start=2)
+    third = DiagnosticSpan(file_name="c.rs", is_primary=True, line_start=3)
     assert primary(diagnostic("x", first, second, third)) is second
     assert primary(diagnostic("x", first)) is None
     assert primary(diagnostic("x")) is None
@@ -109,22 +124,22 @@ def test_rendered_messages_skip_tallies_and_repeats() -> None:
 
 def test_a_clippy_finding_names_the_rule_path_and_line() -> None:
     message = diagnostic("used `unwrap()`")
-    inside = DiagnosticSpan(MAIN, is_primary=True, line_start=3)
-    assert clippy_finding(message, inside, ROOT) == Finding(
-        "rule", "used `unwrap()`", "app/src/main.rs", 3
+    inside = DiagnosticSpan(file_name=MAIN, is_primary=True, line_start=3)
+    assert clippy_finding(message, span=inside, root=ROOT) == Finding(
+        rule="rule", message="used `unwrap()`", path="app/src/main.rs", line=3
     )
-    bare = Diagnostic("unused", "warning")
-    assert clippy_finding(bare, inside, ROOT) == Finding(
-        "rustc", "unused", "app/src/main.rs", 3
+    bare = Diagnostic(message="unused", level="warning")
+    assert clippy_finding(bare, span=inside, root=ROOT) == Finding(
+        rule="rustc", message="unused", path="app/src/main.rs", line=3
     )
 
 
 def test_a_clippy_finding_outside_the_project_names_no_path() -> None:
     message = diagnostic("missing")
     for file in ("/elsewhere/Cargo.toml", "../other/src/lib.rs"):
-        outside = DiagnosticSpan(file, is_primary=True, line_start=1)
-        assert clippy_finding(message, outside, ROOT) == Finding(
-            "rule", "missing"
+        outside = DiagnosticSpan(file_name=file, is_primary=True, line_start=1)
+        assert clippy_finding(message, span=outside, root=ROOT) == Finding(
+            rule="rule", message="missing"
         )
 
 
@@ -138,21 +153,29 @@ def test_clippy_findings_keep_reported_levels_with_a_primary_span() -> None:
         record("nowhere", spans=(span(primary=False),)),
         record("aborting due to 1 previous error"),
     )
-    assert clippy_findings(ROOT, found) == FrozenList((
-        Finding("clippy::unwrap_used", "used `unwrap()`", "app/src/main.rs", 3),
-        Finding("rustc", "unused", "app/src/main.rs", 4),
+    assert clippy_findings(ROOT, messages=found) == FrozenList((
+        Finding(
+            rule="clippy::unwrap_used",
+            message="used `unwrap()`",
+            path="app/src/main.rs",
+            line=3,
+        ),
+        Finding(rule="rustc", message="unused", path="app/src/main.rs", line=4),
     ))
 
 
 def test_compiler_messages_decode_the_diagnostic() -> None:
     (found,) = messages(record("x", spans=(span(line=None),), rendered="r"))
     assert found.message == decode_json(
-        dumps({
-            "message": "x",
-            "level": "error",
-            "code": {"code": "clippy::unwrap_used"},
-            "spans": [span(line=None)],
-            "rendered": "r",
-        }),
-        Diagnostic,
+        dumps(
+            FrozenOrderedDict({
+                "message": "x",
+                "level": "error",
+                "code": FrozenOrderedDict({"code": "clippy::unwrap_used"}),
+                "spans": [span(line=None)],
+                "rendered": "r",
+            }),
+            default=dict,
+        ),
+        schema=Diagnostic,
     )

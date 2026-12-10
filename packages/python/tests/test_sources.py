@@ -1,21 +1,22 @@
 import pytest
 from checks.base.comments import Comment
 from checks.rules.repository.policy import is_source
-lazy from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList
 
 from standards_python.rules.drift import PYTHON
 from standards_python.rules.policy import parse
 
 
 def found(file: str, text: str) -> FrozenList[Comment]:
-    return parse(file, text).comments
+    return parse(file, text=text).comments
 
 
 @pytest.mark.parametrize(
-    ("file", "expected"), [("a.py", True), ("a.pyw", True), ("a.pyi", False)]
+    ("file", "expected"),
+    FrozenList((("a.py", True), ("a.pyw", True), ("a.pyi", False))),
 )
 def test_is_source(file: str, *, expected: bool) -> None:
-    assert is_source(PYTHON, file) is expected
+    assert is_source(PYTHON, file=file) is expected
 
 
 def test_python_comments_and_docstrings() -> None:
@@ -31,27 +32,27 @@ def test_python_comments_and_docstrings() -> None:
         "# last\n"
     )
     assert found("a.py", text) == (
-        Comment(1, "docstring", '"""Module."""'),
-        Comment(2, "line", "# a comment"),
-        Comment(4, "docstring", "'''Class.'''"),
-        Comment(6, "docstring", '"""Method."""'),
-        Comment(9, "line", "# last"),
+        Comment(line=1, kind="docstring", text='"""Module."""'),
+        Comment(line=2, kind="line", text="# a comment"),
+        Comment(line=4, kind="docstring", text="'''Class.'''"),
+        Comment(line=6, kind="docstring", text='"""Method."""'),
+        Comment(line=9, kind="line", text="# last"),
     )
 
 
 def test_python_that_does_not_parse_has_no_docstrings() -> None:
     assert found("a.py", '"""Doc."""\nx = = 1\ny = 2  # c\n') == (
-        Comment(3, "line", "# c"),
+        Comment(line=3, kind="line", text="# c"),
     )
 
 
 def test_a_python_shebang_is_no_comment() -> None:
     assert found("a.py", "#!/usr/bin/env python\nx = 1  # c\n") == (
-        Comment(2, "line", "# c"),
+        Comment(line=2, kind="line", text="# c"),
     )
 
 
 def test_a_python_docstring_keeps_all_its_lines() -> None:
     assert found("a.py", '"""Doc.\n\nMore."""\n') == (
-        Comment(1, "docstring", '"""Doc.\n\nMore."""'),
+        Comment(line=1, kind="docstring", text='"""Doc.\n\nMore."""'),
     )

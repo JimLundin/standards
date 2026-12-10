@@ -1,6 +1,6 @@
 from typing import Final
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import EXCEPTION_DOCUMENT, Issue
 from checks.base.schema import Wanted
@@ -19,12 +19,16 @@ FIX: Final = ", or, if it can't apply, a `drift:{}` exception with its reason"
 
 def drifted(path: str, rule: str, problem: str, fix: str) -> Issue:
     return Issue(
-        path, f"{problem}; fix: {fix}{FIX.format(rule)}", f"drift:{rule}"
+        path=path,
+        message=f"{problem}; fix: {fix}{FIX.format(rule)}",
+        rule=f"drift:{rule}",
     )
 
 
 def test_extra_names_each_item_the_standard_lacks() -> None:
-    assert FrozenList(extra("p.toml", "select", ("A", "B"), ("A",))) == (
+    assert FrozenList(
+        extra("p.toml", key="select", project=("A", "B"), standard=("A",))
+    ) == (
         drifted(
             "p.toml", "select:B", "select adds `B`", "remove `B` from select"
         ),
@@ -32,9 +36,13 @@ def test_extra_names_each_item_the_standard_lacks() -> None:
 
 
 def test_present_names_each_set_key_that_hides_code() -> None:
-    data = {"exclude": ["x"], "ignore": [], "other": True}
+    data = FrozenOrderedDict({
+        "exclude": FrozenList(("x",)),
+        "ignore": FrozenList(),
+        "other": True,
+    })
     assert FrozenList(
-        present("p.toml", data, ("exclude", "ignore"), "lint")
+        present("p.toml", data=data, keys=("exclude", "ignore"), prefix="lint")
     ) == (
         drifted(
             "p.toml",
@@ -48,10 +56,10 @@ def test_present_names_each_set_key_that_hides_code() -> None:
 def test_intensity_names_each_setting_below_the_standard() -> None:
     found = intensity(
         "p.toml",
-        "profile",
-        "max_examples",
-        {"ci": 100, "dev": 10},
-        {"ci": 99, "dev": 10},
+        key="profile",
+        setting="max_examples",
+        standard=FrozenOrderedDict({"ci": 100, "dev": 10}),
+        project=FrozenOrderedDict({"ci": 99, "dev": 10}),
     )
     assert FrozenList(found) == (
         drifted(
@@ -64,25 +72,31 @@ def test_intensity_names_each_setting_below_the_standard() -> None:
 
 
 def test_missing_names_each_item_the_project_lacks() -> None:
-    assert FrozenList(missing("p.toml", "select", ("A", "B"), ("B",))) == (
+    assert FrozenList(
+        missing("p.toml", key="select", standard=("A", "B"), project=("B",))
+    ) == (
         drifted("p.toml", "select:A", "select lacks `A`", "add `A` to select"),
     )
 
 
 def test_a_refusal_names_its_fix_and_no_rule() -> None:
-    assert refusal("p.toml", "bad", "fix it") == Issue(
-        "p.toml", "bad; fix: fix it"
+    assert refusal("p.toml", problem="bad", fix="fix it") == Issue(
+        path="p.toml", message="bad; fix: fix it"
     )
 
 
 def test_recorded_reads_the_record_of_a_present_source() -> None:
     record = object()
     snapshot = Snapshot(
-        FrozenList(),
-        FrozenOrderedDict(),
-        FrozenOrderedDict(),
-        FrozenOrderedDict(),
-        FrozenOrderedDict({Wanted(EXCEPTION_DOCUMENT, "text"): record}),
+        files=FrozenList(),
+        project=FrozenOrderedDict(),
+        standards=FrozenOrderedDict(),
+        resolved=FrozenOrderedDict(),
+        records=FrozenOrderedDict({
+            Wanted(schema=EXCEPTION_DOCUMENT, text="text"): record
+        }),
     )
-    assert recorded(snapshot, EXCEPTION_DOCUMENT, "text") is record
-    assert recorded(snapshot, EXCEPTION_DOCUMENT, None) is None
+    assert (
+        recorded(snapshot, schema=EXCEPTION_DOCUMENT, source="text") is record
+    )
+    assert recorded(snapshot, schema=EXCEPTION_DOCUMENT, source=None) is None

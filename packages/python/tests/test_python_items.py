@@ -1,6 +1,7 @@
 from typing import Final
 lazy from pathlib import Path
 
+from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.gates import unnamed
 from standards_testkit.helpers import entry
 
@@ -14,7 +15,7 @@ class TestSizes:
         assert size
 """
 NAMED: Final = (
-    entry("tests/test_sizes.py", "list-map-filter")
+    entry("tests/test_sizes.py", rule="list-map-filter")
     + 'names = ["TestSizes.test_size"]\n'
 )
 
@@ -22,6 +23,12 @@ NAMED: Final = (
 def test_a_decorator_s_finding_is_named_by_the_function_it_decorates(
     tmp_path: Path,
 ) -> None:
-    files = {"tests/test_sizes.py": TESTS, "exceptions.toml": NAMED}
+    files = FrozenOrderedDict({
+        "tests/test_sizes.py": TESTS,
+        "exceptions.toml": NAMED,
+    })
     rules = ("list-map-filter",)
-    assert unnamed("python", tmp_path / "project", files, rules) == ()
+    assert (
+        unnamed("python", root=tmp_path / "project", files=files, rules=rules)
+        == ()
+    )

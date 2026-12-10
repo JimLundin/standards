@@ -1,0 +1,47 @@
+id: record-tagged-union-discriminator
+valid:
+  - |
+    from standards_runtime.records import record
+
+
+    @record
+    class Circle:
+        radius: float
+  - |
+    from standards_runtime.records import record
+
+
+    @record
+    class Shape:
+        kind: str
+        radius: float | None = None
+        side: float = 0.0
+  - |
+    from standards_runtime.records import record
+
+
+    @record
+    class Shape:
+        name: str
+        radius: float | None = None
+        side: float | None = None
+invalid:
+  - |
+    from standards_runtime.records import record
+
+
+    @record
+    class Shape:
+        kind: str
+        radius: float | None = None
+        side: None | float = None
+  - |
+    from standards_runtime.records import record
+
+
+    @record
+    class Shape:
+        kind: str
+        name: str
+        radius: float | None
+        side: float | None = None

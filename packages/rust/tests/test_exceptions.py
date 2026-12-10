@@ -3,8 +3,11 @@ from typing import Final
 import pytest
 from checks.base.catalog import validate
 from checks.base.exceptions import Issue
-from checks.base.values import required
-from ordered.types import FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.helpers import entry, load
 
@@ -17,35 +20,35 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
     None
 ):
     exceptions = load(
-        entry("src/lib.rs", "Bad-Rule")
-        + entry("gone/**", "dead_code")
-        + entry("src/lib.rs", "clippy::b")
-        + entry("src/lib.rs", "clippy::a")
+        entry("src/lib.rs", rule="Bad-Rule")
+        + entry("gone/**", rule="dead_code")
+        + entry("src/lib.rs", rule="clippy::b")
+        + entry("src/lib.rs", rule="clippy::a")
     )
     issues = validate(
         RUST_RULES,
-        exceptions,
-        ("src/lib.rs",),
-        FrozenOrderedSet((("src/lib.rs", "clippy::a"),)),
+        exceptions=exceptions,
+        files=("src/lib.rs",),
+        attributes=FrozenOrderedSet((("src/lib.rs", "clippy::a"),)),
     )
     assert issues == (
         Issue(
-            "exceptions.toml (src/lib.rs, Bad-Rule)",
-            (
+            path="exceptions.toml (src/lib.rs, Bad-Rule)",
+            message=(
                 "unknown rule for rust; fix: name a rule the rust checks print,"
                 " or remove the entry"
             ),
         ),
         Issue(
-            "exceptions.toml (gone/**, dead_code)",
-            (
+            path="exceptions.toml (gone/**, dead_code)",
+            message=(
                 "path matches no tracked file; fix: point the path at a tracked"
                 " file, or remove the entry"
             ),
         ),
         Issue(
-            "exceptions.toml (src/lib.rs, clippy::b)",
-            "no matching #[expect] attribute; fix: remove the entry",
+            path="exceptions.toml (src/lib.rs, clippy::b)",
+            message="no matching #[expect] attribute; fix: remove the entry",
         ),
     )
     assert_each_names_the_fix(issues)
@@ -53,7 +56,7 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
 
 @pytest.mark.parametrize(
     ("language", "rule", "expected"),
-    [
+    FrozenList((
         ("rust", "mutation", "mutation"),
         ("rust", "std", "attribute"),
         ("rust", "api", "api"),
@@ -65,7 +68,9 @@ def test_validate_names_the_fix_for_each_entry_that_applies_to_nothing() -> (
         ("rust", "Dead-Code", ""),
         ("rust", "workflows/expression", "workflows"),
         ("rust", "workflows/shellcheck/2086", ""),
-    ],
+    )),
 )
 def test_kind(language: str, rule: str, expected: str) -> None:
-    assert required(CATALOGS, language).kind(rule) == expected
+    found = CATALOGS.get(language)
+    assert found is not None
+    assert found.kind(rule) == expected

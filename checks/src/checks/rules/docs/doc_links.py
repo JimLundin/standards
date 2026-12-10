@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from functools import reduce
 from itertools import pairwise
 from pathlib import PurePosixPath
@@ -9,23 +8,23 @@ from urllib.parse import unquote, urlsplit
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from markdown_it import MarkdownIt, rules_inline
-from ordered.types import (
+from markdown_it.token import Token
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
+from standards_runtime.records import record
 lazy from markdown_it.parser_inline import RuleFuncInlineType
 lazy from markdown_it.rules_inline import StateInline
-lazy from markdown_it.token import Token
 
-from checks.base.git_index import listing
 from checks.base.values import normalized, summarized, text
 lazy from checks.base.values import Outcome
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Link:
     destination: str
     target: str
@@ -33,7 +32,7 @@ class Link:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Span:
     line: int
     content: str
@@ -41,7 +40,7 @@ class Span:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Scope:
     prefix: str
     files: FrozenOrderedSet[str]
@@ -65,14 +64,18 @@ class Scope:
         return FrozenList(
             (source, link)
             for source in self.sources
-            for destination in destinations(parse(text(texts, source)))
-            if (link := relative_link(source, destination)) is not None
+            for destination in destinations(parse(text(texts, path=source)))
+            if (link := relative_link(source, destination=destination))
+            is not None
         )
 
 
-def scope_of(index: str, prefix: str, parts: Sequence[str] = ()) -> Scope:
-    files = FrozenOrderedSet(file.path for file in listing(index))
-    return Scope(prefix, files, FrozenList(parts))
+def scope_of(
+    files: Sequence[str], *, prefix: str, parts: Sequence[str] = ()
+) -> Scope:
+    return Scope(
+        prefix=prefix, files=FrozenOrderedSet(files), parts=FrozenList(parts)
+    )
 
 
 def is_markdown(path: str) -> bool:
@@ -84,18 +87,22 @@ SLUG_PUNCTUATION: Final = FrozenOrderedSet(" _-")
 
 
 def source_breaks(rule: RuleFuncInlineType) -> RuleFuncInlineType:
-    def apply(state: StateInline, silent: object) -> bool:
+    def apply(state: StateInline, *, silent: object) -> bool:
         start = state.pos
         previous = len(state.tokens)
         matched = rule(state, silent is True)
         if matched and silent is not True:
             represented = sum(map(line_breaks, state.tokens[previous:]))
             skipped = state.src.count("\n", start, state.pos) - represented
-            for _ in range(skipped):
-                _ = state.push(SOURCE_BREAK, "", 0)
+            breaks = FrozenList(
+                Token(SOURCE_BREAK, "", 0, level=state.level)
+                for _ in range(skipped)
+            )
+            state.tokens.extend(breaks)
+            state.tokens_meta.extend(None for _ in breaks)
         return matched
 
-    return apply
+    return lambda state, silent: apply(state, silent=silent)
 
 
 def parse(source: str) -> FrozenList[Token]:
@@ -123,7 +130,7 @@ def destinations(tokens: Sequence[Token]) -> FrozenList[str]:
     )
 
 
-def relative_link(source: str, destination: str) -> Link | None:
+def relative_link(source: str, *, destination: str) -> Link | None:
     if destination.startswith("/"):
         return None
     url = urlsplit(destination)
@@ -131,18 +138,18 @@ def relative_link(source: str, destination: str) -> Link | None:
         return None
     target = normalized(str(PurePosixPath(source).parent / unquote(url.path)))
     return Link(
-        destination,
-        (target or ".") if url.path else source,
-        unquote(url.fragment),
+        destination=destination,
+        target=(target or ".") if url.path else source,
+        anchor=unquote(url.fragment),
     )
 
 
-def targets(scope: Scope, sources: Mapping[str, str]) -> FrozenList[str]:
+def targets(scope: Scope, *, sources: Mapping[str, str]) -> FrozenList[str]:
     return FrozenList(
         FrozenOrderedSet(
             link.target
             for _, link in scope.links(sources)
-            if heading_target(link, scope.files)
+            if heading_target(link, files=scope.files)
         )
     )
 
@@ -165,13 +172,15 @@ def slug(title: str) -> str:
     )
 
 
-def add_anchor(
-    used: OrderedSet[str], base: str, suffix: int = 0
-) -> FrozenOrderedSet[str]:
+def free_anchor(used: OrderedSet[str], *, base: str, suffix: int = 0) -> str:
     anchor = f"{base}-{suffix}" if suffix else base
     if anchor not in used:
-        return used | FrozenOrderedSet((anchor,))
-    return add_anchor(used, base, suffix + 1)
+        return anchor
+    return free_anchor(used, base=base, suffix=suffix + 1)
+
+
+def add_anchor(used: OrderedSet[str], base: str) -> FrozenOrderedSet[str]:
+    return used | FrozenOrderedSet((free_anchor(used, base=base),))
 
 
 def anchors(source: str) -> FrozenOrderedSet[str]:
@@ -223,7 +232,9 @@ def inline_spans(inline: Token) -> Iterator[Span]:
     children = inline.children or ()
     return (
         Span(
-            first + sum(map(line_breaks, children[:index])), token.content, path
+            line=first + sum(map(line_breaks, children[:index])),
+            content=token.content,
+            path=path,
         )
         for index, token in enumerate(children)
         if token.type == "code_inline" and (path := span_path(token.content))
@@ -240,7 +251,7 @@ def path_spans(tokens: Sequence[Token]) -> FrozenList[Span]:
 
 
 def span_resolves(
-    source: str, path: str, paths: OrderedSet[str], names: OrderedSet[str]
+    source: str, *, path: str, paths: OrderedSet[str], names: OrderedSet[str]
 ) -> bool:
     if "/" not in path:
         return path in names
@@ -251,7 +262,7 @@ def span_resolves(
     )
 
 
-def heading_target(link: Link, files: OrderedSet[str]) -> bool:
+def heading_target(link: Link, *, files: OrderedSet[str]) -> bool:
     return (
         bool(link.anchor) and link.target in files and is_markdown(link.target)
     )
@@ -259,6 +270,7 @@ def heading_target(link: Link, files: OrderedSet[str]) -> bool:
 
 def finding(
     source: str,
+    *,
     link: Link,
     paths: OrderedSet[str],
     headings: Mapping[str, FrozenOrderedSet[str]],
@@ -275,22 +287,22 @@ def finding(
 
 
 def span_findings(
-    scope: Scope, texts: Mapping[str, str], paths: OrderedSet[str]
+    scope: Scope, *, texts: Mapping[str, str], paths: OrderedSet[str]
 ) -> FrozenList[str]:
     names = FrozenOrderedSet(PurePosixPath(file).name for file in scope.files)
     return FrozenList(
         f"{source.removeprefix(scope.prefix)}:{span.line}: `{span.content}`; {SPAN_FIX}"
         for source in scope.sources
-        for span in path_spans(parse(text(texts, source)))
-        if not span_resolves(source, span.path, paths, names)
+        for span in path_spans(parse(text(texts, path=source)))
+        if not span_resolves(source, path=span.path, paths=paths, names=names)
     )
 
 
-def run(scope: Scope, texts: Mapping[str, str]) -> Outcome:
-    return summarized(findings(scope, texts))
+def run(scope: Scope, *, texts: Mapping[str, str]) -> Outcome:
+    return summarized(findings(scope, texts=texts))
 
 
-def findings(scope: Scope, texts: Mapping[str, str]) -> FrozenList[str]:
+def findings(scope: Scope, *, texts: Mapping[str, str]) -> FrozenList[str]:
     links = scope.links(texts)
     paths = scope.files | FrozenOrderedSet(
         str(parent)
@@ -298,15 +310,18 @@ def findings(scope: Scope, texts: Mapping[str, str]) -> FrozenList[str]:
         for parent in PurePosixPath(file).parents
     )
     headings = FrozenOrderedDict(
-        (target, anchors(text(texts, target)))
-        for target in targets(scope, texts)
+        (target, anchors(text(texts, path=target)))
+        for target in targets(scope, sources=texts)
     )
     return FrozenList(
         issue
         for source, link in links
         if (
             issue := finding(
-                source.removeprefix(scope.prefix), link, paths, headings
+                source.removeprefix(scope.prefix),
+                link=link,
+                paths=paths,
+                headings=headings,
             )
         )
-    ) + span_findings(scope, texts, paths)
+    ) + span_findings(scope, texts=texts, paths=paths)

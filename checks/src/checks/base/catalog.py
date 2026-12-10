@@ -1,11 +1,11 @@
-from dataclasses import dataclass
 from pathlib import PurePosixPath
 from re import DOTALL, Pattern
 from re import compile as regex
-from typing import Final, final
-lazy from collections.abc import Callable, Container, Sequence
+from typing import Final, Protocol, TypedDict, Unpack, final
+lazy from collections.abc import Container, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
 
 from checks.base.exceptions import (
     COMMENT,
@@ -39,7 +39,7 @@ KNIP_PATTERN: Final = regex(r"[*+\\(|{^$]")
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Rule:
     kind: str
     statement: str
@@ -50,7 +50,7 @@ class Rule:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Family:
     kind: str
     statement: str
@@ -62,48 +62,76 @@ class Family:
 
 
 RULE_FAMILY: Final = Family(
-    RULES, "Code avoids the shapes the ast-grep rules ban.", RULE_KEY
+    kind=RULES,
+    statement="Code avoids the shapes the ast-grep rules ban.",
+    pattern=RULE_KEY,
 )
 
 
 type Entry = Rule | Family
-type Known = Callable[[str, Container[RuleKey]], bool]
 
 
-def known_to_entries(_rule: str, _defined: Container[RuleKey]) -> bool:
+class Defined(TypedDict, closed=True):
+    defined: Container[RuleKey]
+
+
+class Known(Protocol):
+    @staticmethod
+    def __call__(rule: str, /, **defined: Unpack[Defined]) -> bool: ...
+
+
+def known_to_entries(_rule: str, **_: Unpack[Defined]) -> bool:
     return True
 
 
 CORE: Final[FrozenList[Entry]] = FrozenList((
     Rule(
-        MUTATION,
-        f"Tests kill at least {MUTATION_SCORE}% of each unit's counted mutants.",
+        kind=MUTATION,
+        statement=f"Tests kill at least {MUTATION_SCORE}% of each unit's counted mutants.",
     ),
-    Rule(COMMENT, "Source files hold no comments."),
-    Rule(RECORD_FORMAT, "A record format is read and written typed."),
-    Rule(MODE, "A tracked file's execute bit matches its shebang."),
-    Rule(SHELL_SCRIPT, "A project's scripts are Python, not shell."),
-    Rule(YAML_CONFIG, "A project's configuration is TOML, not YAML."),
-    Rule(PARTS, "Every tracked source file belongs to a declared part."),
+    Rule(kind=COMMENT, statement="Source files hold no comments."),
     Rule(
-        MARKDOWN,
-        (
+        kind=RECORD_FORMAT,
+        statement="A record format is read and written typed.",
+    ),
+    Rule(
+        kind=MODE, statement="A tracked file's execute bit matches its shebang."
+    ),
+    Rule(
+        kind=SHELL_SCRIPT,
+        statement="A project's scripts are Python, not shell.",
+    ),
+    Rule(
+        kind=YAML_CONFIG,
+        statement="A project's configuration is TOML, not YAML.",
+    ),
+    Rule(
+        kind=PARTS,
+        statement="Every tracked source file belongs to a declared part.",
+    ),
+    Rule(
+        kind=MARKDOWN,
+        statement=(
             "A repository keeps only its few Markdown files, each within"
             " budget, and its agent skills' files under .agents/skills."
         ),
         exceptable=False,
     ),
     Family(
-        "workflows",
-        "Workflows pass actionlint and the run-step rules.",
-        WORKFLOWS,
+        kind="workflows",
+        statement="Workflows pass actionlint and the run-step rules.",
+        pattern=WORKFLOWS,
     ),
-    Family("drift", "Shipped tool configuration equals the standards'.", DRIFT),
+    Family(
+        kind="drift",
+        statement="Shipped tool configuration equals the standards'.",
+        pattern=DRIFT,
+    ),
 ))
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Catalog:
     language: str
     entries: FrozenList[Entry]
@@ -124,23 +152,27 @@ class Catalog:
 
 
 def catalog(
-    language: str, entries: Sequence[Entry], known: Known = known_to_entries
+    language: str, *, entries: Sequence[Entry], known: Known = known_to_entries
 ) -> Catalog:
-    return Catalog(language, CORE + FrozenList(entries), known)
+    return Catalog(
+        language=language, entries=CORE + FrozenList(entries), known=known
+    )
 
 
 def supported_kind(
-    catalog: Catalog, rule: str, defined: Container[RuleKey]
+    catalog: Catalog, *, rule: str, defined: Container[RuleKey]
 ) -> str:
-    kind = catalog.kind(rule) if catalog.known(rule, defined) else ""
-    return "" if kind == RULES and RuleKey(rule) not in defined else kind
+    kind = catalog.kind(rule) if catalog.known(rule, defined=defined) else ""
+    return (
+        "" if kind == RULES and RuleKey(rule_id=rule) not in defined else kind
+    )
 
 
 def rule_problem(
-    catalog: Catalog, rule: str, defined: Container[RuleKey]
+    catalog: Catalog, *, rule: str, defined: Container[RuleKey]
 ) -> str:
     language = catalog.language
-    if not supported_kind(catalog, rule, defined):
+    if not supported_kind(catalog, rule=rule, defined=defined):
         return (
             f"unknown rule for {language}; fix: name a rule the {language}"
             " checks print, or remove the entry"
@@ -154,7 +186,7 @@ def rule_problem(
 
 
 def names_problem(
-    entry: ExceptionEntry, rule_kind: str, matched: Sequence[str]
+    entry: ExceptionEntry, *, rule_kind: str, matched: Sequence[str]
 ) -> str:
     if not entry.names:
         return ""
@@ -175,26 +207,29 @@ def names_problem(
     manifests = FrozenList(
         file for file in matched if PurePosixPath(file).name == MANIFEST
     )
-    return manifest_names(entry, manifests) if manifests else ""
+    return manifest_names(entry, manifests=manifests) if manifests else ""
 
 
 def invalidity(
     catalog: Catalog,
+    *,
     entry: ExceptionEntry,
     files: Sequence[str],
     attributes: Container[tuple[str, str]],
     defined: Container[RuleKey],
 ) -> str:
-    if problem := rule_problem(catalog, entry.rule, defined):
+    if problem := rule_problem(catalog, rule=entry.rule, defined=defined):
         return problem
     rule_kind = catalog.kind(entry.rule)
-    matched = FrozenList(file for file in files if matches(file, entry.path))
+    matched = FrozenList(
+        file for file in files if matches(file, glob=entry.path)
+    )
     if rule_kind not in UNPATHED and not matched:
         return (
             "path matches no tracked file; fix: point the path at a tracked"
             " file, or remove the entry"
         )
-    if problem := names_problem(entry, rule_kind, matched):
+    if problem := names_problem(entry, rule_kind=rule_kind, matched=matched):
         return problem
     if rule_kind == "attribute" and not any(
         (file, entry.rule) in attributes for file in matched
@@ -203,7 +238,7 @@ def invalidity(
     return ""
 
 
-def manifest_names(entry: ExceptionEntry, manifests: Sequence[str]) -> str:
+def manifest_names(entry: ExceptionEntry, *, manifests: Sequence[str]) -> str:
     if manifests != (entry.path,):
         covered = ", ".join(f"`{file}`" for file in manifests)
         return (
@@ -224,13 +259,24 @@ def manifest_names(entry: ExceptionEntry, manifests: Sequence[str]) -> str:
 
 def validate(
     catalog: Catalog,
+    *,
     exceptions: Exceptions,
     files: Sequence[str],
     attributes: Container[tuple[str, str]],
     defined: Container[RuleKey] = (),
 ) -> FrozenList[Issue]:
     return exceptions.problems + FrozenList(
-        Issue(f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message)
+        Issue(
+            path=f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message=message
+        )
         for entry in exceptions.entries
-        if (message := invalidity(catalog, entry, files, attributes, defined))
+        if (
+            message := invalidity(
+                catalog,
+                entry=entry,
+                files=files,
+                attributes=attributes,
+                defined=defined,
+            )
+        )
     )

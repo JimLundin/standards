@@ -1,19 +1,27 @@
-from dataclasses import dataclass, field, replace
+from dataclasses import field, replace
 from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.exceptions import UNNAMED
+from checks.base.schema import Malformed
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Outcome, normalized, text
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records
 
 from standards_rust.rules.cargo import (
     CargoMetadata,
     CompilerMessage,
+    Complete,
     Diagnostic,
     Library,
     cargo_records,
@@ -44,17 +52,21 @@ TESTS_ONLY: Final = (
 )
 
 
-def libraries(metadata: CargoMetadata) -> FrozenList[Library]:
+def libraries(metadata: CargoMetadata) -> Complete[FrozenList[Library]]:
     root = metadata.root
-    return FrozenList(
-        library
+    groups = collected(
+        library_of(package, root=root)
         for package in core_packages(metadata.packages)
-        for library in library_of(package, root)
+    )
+    if isinstance(groups, Err):
+        return groups
+    return Ok(
+        value=FrozenList(library for group in groups.value for library in group)
     )
 
 
 def core_files(
-    found: Sequence[Library], files: Sequence[str]
+    found: Sequence[Library], *, files: Sequence[str]
 ) -> FrozenList[str]:
     return FrozenList(
         file for file in files if any(library.holds(file) for library in found)
@@ -69,7 +81,7 @@ def code_lines(source: str) -> FrozenList[str]:
     )
 
 
-def std_findings(path: str, source: str) -> Iterator[Finding]:
+def std_findings(path: str, *, source: str) -> Iterator[Finding]:
     code = FrozenList(
         (number, line)
         for number, line in enumerate(code_lines(source), start=1)
@@ -82,26 +94,28 @@ def std_findings(path: str, source: str) -> Iterator[Finding]:
             and not line.startswith(TEST_ONLY)
             and TEST_ONLY not in before
         ):
-            yield Finding(path, number, TESTS_ONLY)
+            yield Finding(path=path, line=number, message=TESTS_ONLY)
 
 
 def source_findings(
-    found: Sequence[Library], files: Sequence[str], texts: Mapping[str, str]
+    found: Sequence[Library], *, files: Sequence[str], texts: Mapping[str, str]
 ) -> Iterator[Finding]:
     for library in found:
         root = texts.get(library.root)
         if root is not None and not any(
             NO_STD.fullmatch(line) for line in code_lines(root)
         ):
-            yield Finding(library.root, 1, UNCONDITIONAL)
-    for file in core_files(found, files):
-        yield from std_findings(file, text(texts, file))
+            yield Finding(path=library.root, line=1, message=UNCONDITIONAL)
+    for file in core_files(found, files=files):
+        yield from std_findings(file, source=text(texts, path=file))
 
 
-def primary(message: Diagnostic, root: str) -> Finding | None:
+def primary(message: Diagnostic, *, root: str) -> Finding | None:
     span = next((span for span in message.spans if span.is_primary), None)
     return (
-        Finding(relative(span.file_name, root), span.line_start or 0)
+        Finding(
+            path=relative(span.file_name, root=root), line=span.line_start or 0
+        )
         if span is not None
         else None
     )
@@ -120,20 +134,26 @@ def pointer_of(message: Diagnostic) -> str:
     return named.group(1)
 
 
-def sourceless_at_target_root(where: Finding, target_root: str) -> Finding:
-    return where if where.path.endswith(".rs") else Finding(target_root, 1)
+def sourceless_at_target_root(where: Finding, *, target_root: str) -> Finding:
+    return (
+        where
+        if where.path.endswith(".rs")
+        else Finding(path=target_root, line=1)
+    )
 
 
 def diagnostic_finding(
-    record: CompilerMessage, sources: Sequence[str], root: str
+    record: CompilerMessage, *, sources: Sequence[str], root: str
 ) -> Finding | None:
     message = record.message
-    where = primary(message, root)
+    where = primary(message, root=root)
     if where is None:
         return None
     target = record.target.src_path
     if message.level == "error":
-        located = sourceless_at_target_root(where, relative(target, root))
+        located = sourceless_at_target_root(
+            where, target_root=relative(target, root=root)
+        )
         return replace(
             located, message=f"{message.message}; fix: {BUILDS_NO_STD}"
         )
@@ -147,28 +167,39 @@ def diagnostic_finding(
 
 
 def diagnostic_findings(
-    ran: CoreRun, found: Sequence[Library], root: str
-) -> Iterator[Finding]:
+    ran: CoreRun, *, found: Sequence[Library], root: str
+) -> Result[FrozenList[Finding], Malformed]:
     if ran.diagnostics is None:
-        return
+        return Ok(value=FrozenList())
+    records = cargo_records(ran.diagnostics, records=ran.records)
+    if isinstance(records, Err):
+        return records
     sources = FrozenList(library.source for library in found)
-    for record in cargo_records(ran.diagnostics, ran.records):
-        if isinstance(record, CompilerMessage) and (
-            finding := diagnostic_finding(record, sources, root)
-        ):
-            yield finding
+    return Ok(
+        value=FrozenList(
+            finding
+            for message in records.value
+            if isinstance(message, CompilerMessage)
+            and (
+                finding := diagnostic_finding(
+                    message, sources=sources, root=root
+                )
+            )
+        )
+    )
 
 
 def sources_of(
-    metadata: CargoMetadata, files: Sequence[str]
+    found: Sequence[Library], *, files: Sequence[str]
 ) -> FrozenList[str]:
-    found = libraries(metadata)
     roots = FrozenList(library.root for library in found)
-    return FrozenList(dict.fromkeys((*roots, *core_files(found, files))))
+    return FrozenList(
+        FrozenOrderedSet((*roots, *core_files(found, files=files)))
+    )
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class CoreRun:
     metadata: CargoMetadata
     diagnostics: str | None
@@ -178,37 +209,44 @@ class CoreRun:
 
 def run(
     ran: CoreRun,
+    *,
+    found: Sequence[Library],
     files: Sequence[str],
     sources: Mapping[str, str],
     exceptions: Exceptions,
-) -> Outcome:
-    metadata = ran.metadata
-    found = libraries(metadata)
-    root = metadata.root
+) -> Result[Outcome, Malformed]:
+    root = ran.metadata.root
+    diagnosed = diagnostic_findings(ran, found=found, root=root)
+    if isinstance(diagnosed, Err):
+        return diagnosed
     findings = FrozenList((
-        *source_findings(found, files, sources),
-        *diagnostic_findings(ran, found, root),
+        *source_findings(found, files=files, texts=sources),
+        *diagnosed.value,
     ))
     pointers = FrozenList(
-        ExceptionFinding(finding.path, BOX)
+        ExceptionFinding(path=finding.path, rule=BOX)
         for finding in findings
         if finding.rule == BOX
     )
     stale = (
-        stale_exceptions(exceptions.entries, pointers, rule=BOX)
+        stale_exceptions(exceptions.entries, found=pointers, rule=BOX)
         if ran.completed and ran.diagnostics is not None
         else FrozenList()
     )
-    names = " ".join(dict.fromkeys(library.name for library in found))
-    return reported(
-        FrozenList(
-            finding.reported("core")
-            for finding in sorted(
-                dict.fromkeys(findings),
-                key=lambda f: (f.path, f.line, f.message),
-            )
-            if not exceptions.covers(finding.rule, finding.path, UNNAMED)
-        ),
-        stale,
-        f"no_std: {names}" if names else "no libraries",
+    names = " ".join(FrozenOrderedSet(library.name for library in found))
+    return Ok(
+        value=reported(
+            FrozenList(
+                finding.reported("core")
+                for finding in sorted(
+                    FrozenOrderedSet(findings),
+                    key=lambda f: (f.path, f.line, f.message),
+                )
+                if not exceptions.covers(
+                    finding.rule, path=finding.path, name=UNNAMED
+                )
+            ),
+            stale=stale,
+            passing=f"no_std: {names}" if names else "no libraries",
+        )
     )

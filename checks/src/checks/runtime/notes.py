@@ -1,9 +1,13 @@
-from dataclasses import dataclass
 from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterable, Mapping
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime import records
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 
 from checks.plan.declaration import Invocation
 from checks.runtime.git import IDENTITY, annotate, annotated, has_remote, top
@@ -22,7 +26,7 @@ USERINFO: Final = regex(r"(?<=://)[^/\s]+@")
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@records.record
 class Failure:
     operation: str
     diagnostic: str
@@ -34,110 +38,151 @@ def redacted(diagnostic: str) -> str:
 
 def git(
     repo: Repository,
+    *arguments: str,
     environment: Mapping[str, str],
     tools: Tools,
-    *arguments: str,
 ) -> Finished:
     argv = FrozenList(("git", *IDENTITY, *arguments))
     return tools.run(
-        Invocation(argv, top(repo), FrozenOrderedDict(environment))
+        Invocation(argv=argv, cwd=top(repo), env=FrozenOrderedDict(environment))
     )
 
 
 def attempt(
     repo: Repository,
+    *arguments: str,
     environment: Mapping[str, str],
     tools: Tools,
     operation: str,
-    *arguments: str,
 ) -> Failure | None:
-    done = git(repo, environment, tools, *arguments)
+    done = git(repo, *arguments, environment=environment, tools=tools)
     if done.status == 0:
         return None
-    return Failure(f"git {operation}", redacted(done.stderr.decode()))
+    return Failure(
+        operation=f"git {operation}", diagnostic=redacted(done.stderr.decode())
+    )
 
 
 def has_origin(repo: Repository) -> bool:
-    return has_remote(repo, "origin")
+    return has_remote(repo, name="origin")
 
 
 def lookup(repo: Repository) -> FrozenList[str] | None:
-    return annotated(repo, REF)
+    return annotated(repo, ref=REF)
 
 
 def unpushed(repo: Repository) -> FrozenList[str]:
-    held = FrozenOrderedSet(annotated(repo, FETCHED) or ())
+    held = FrozenOrderedSet(annotated(repo, ref=FETCHED) or ())
     return FrozenList(key for key in lookup(repo) or () if key not in held)
 
 
-def described(repo: Repository, key: str) -> str:
+def described(repo: Repository, *, key: str) -> str:
     return ", ".join(repo.lookup_note(key, REF).message.splitlines())
 
 
 def record(
-    repo: Repository, passes: Iterable[tuple[str, str]]
+    repo: Repository, *, passes: Iterable[tuple[str, str]]
 ) -> FrozenList[str]:
     return FrozenList(
         key
         for key, message in passes
-        if KEY.fullmatch(key) and annotate(repo, REF, key, f"{message}\n")
+        if KEY.fullmatch(key)
+        and annotate(repo, ref=REF, key=key, message=f"{message}\n")
     )
 
 
 def probed(
     repo: Repository,
+    *,
     environment: Mapping[str, str],
     tools: Tools,
     failed: Failure,
 ) -> Failure | None:
     probe = git(
-        repo, environment, tools, "ls-remote", "--exit-code", "origin", REF
+        repo,
+        "ls-remote",
+        "--exit-code",
+        "origin",
+        REF,
+        environment=environment,
+        tools=tools,
     )
     if probe.status == REF_ABSENT:
         return None
     told = (failed.diagnostic, redacted(probe.stderr.decode()))
-    return Failure(failed.operation, "\n".join(filter(None, told)))
+    return Failure(
+        operation=failed.operation, diagnostic="\n".join(filter(None, told))
+    )
 
 
 def fetch(
     repo: Repository,
-    environment: Mapping[str, str],
     *,
+    environment: Mapping[str, str],
     absent_ok: bool = False,
     tools: Tools = SUBPROCESSES,
 ) -> Failure | None:
     if not has_origin(repo):
         return None
-    fetching = ("fetch", "fetch", "origin", REFSPEC)
-    failed = attempt(repo, environment, tools, *fetching)
+    failed = attempt(
+        repo,
+        "fetch",
+        "origin",
+        REFSPEC,
+        environment=environment,
+        tools=tools,
+        operation="fetch",
+    )
+
     if failed is not None:
-        return probed(repo, environment, tools, failed) if absent_ok else failed
+        return (
+            probed(repo, environment=environment, tools=tools, failed=failed)
+            if absent_ok
+            else failed
+        )
     merge = ("notes", f"--ref={REF}", "merge", "-q", "-s", UNION, FETCHED)
-    return attempt(repo, environment, tools, "notes merge", *merge)
+    return attempt(
+        repo,
+        *merge,
+        environment=environment,
+        tools=tools,
+        operation="notes merge",
+    )
 
 
 def pushed(
     repo: Repository,
+    *,
     environment: Mapping[str, str],
     tools: Tools,
     attempts: int,
 ) -> Failure | None:
-    failed = attempt(repo, environment, tools, "push", "push", "origin", REF)
+    failed = attempt(
+        repo,
+        "push",
+        "origin",
+        REF,
+        environment=environment,
+        tools=tools,
+        operation="push",
+    )
     if failed is None:
         return None
-    _ = fetch(repo, environment, tools=tools)
+    _ = fetch(repo, environment=environment, tools=tools)
     if attempts > 1:
-        return pushed(repo, environment, tools, attempts - 1)
+        return pushed(
+            repo, environment=environment, tools=tools, attempts=attempts - 1
+        )
     return failed
 
 
 def push(
     repo: Repository,
+    *,
     environment: Mapping[str, str],
     attempts: int = PUSH_ATTEMPTS,
-    *,
     tools: Tools = SUBPROCESSES,
 ) -> Failure | None:
     if not has_origin(repo):
         return None
-    return pushed(repo, environment, tools, attempts)
+    return pushed(repo, environment=environment, tools=tools, attempts=attempts)

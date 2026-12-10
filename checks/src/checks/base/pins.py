@@ -1,0 +1,116 @@
+from dataclasses import fields
+from typing import Final, Literal, TypeIs, final
+
+from standards_runtime.collections import FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.records import record
+
+from checks.base.schema import closed_record
+
+type PinName = Literal[
+    "UV",
+    "PYTHON",
+    "NODE",
+    "RUST",
+    "NEXTEST",
+    "SCCACHE",
+    "DX",
+    "CARGO_MUTANTS",
+    "CARGO_MACHETE",
+    "SCC",
+    "RUFF",
+    "BASEDPYRIGHT",
+    "VULTURE",
+    "IMPORT_LINTER",
+    "AST_GREP",
+    "OXLINT",
+    "OXFMT",
+    "OXLINT_TSGOLINT",
+    "CLOUDFLARE_OXLINT_CONFIG",
+    "TYPESCRIPT",
+    "EFFECT_TSGO",
+    "KNIP",
+    "STRYKER",
+    "VITEST",
+    "EFFECT",
+    "JSCPD",
+    "ACTIONLINT",
+    "SHELLCHECK",
+]
+
+
+@final
+@closed_record
+@record
+class Pins:
+    UV: str
+    PYTHON: str
+    NODE: str
+    RUST: str
+    NEXTEST: str
+    SCCACHE: str
+    DX: str
+    CARGO_MUTANTS: str
+    CARGO_MACHETE: str
+    SCC: str
+    RUFF: str
+    BASEDPYRIGHT: str
+    VULTURE: str
+    IMPORT_LINTER: str
+    AST_GREP: str
+    OXLINT: str
+    OXFMT: str
+    OXLINT_TSGOLINT: str
+    CLOUDFLARE_OXLINT_CONFIG: str
+    TYPESCRIPT: str
+    EFFECT_TSGO: str
+    KNIP: str
+    STRYKER: str
+    VITEST: str
+    EFFECT: str
+    JSCPD: str
+    ACTIONLINT: str
+    SHELLCHECK: str
+
+    def versions(self) -> FrozenOrderedDict[PinName, str]:
+        return FrozenOrderedDict[PinName, str]({
+            "UV": self.UV,
+            "PYTHON": self.PYTHON,
+            "NODE": self.NODE,
+            "RUST": self.RUST,
+            "NEXTEST": self.NEXTEST,
+            "SCCACHE": self.SCCACHE,
+            "DX": self.DX,
+            "CARGO_MUTANTS": self.CARGO_MUTANTS,
+            "CARGO_MACHETE": self.CARGO_MACHETE,
+            "SCC": self.SCC,
+            "RUFF": self.RUFF,
+            "BASEDPYRIGHT": self.BASEDPYRIGHT,
+            "VULTURE": self.VULTURE,
+            "IMPORT_LINTER": self.IMPORT_LINTER,
+            "AST_GREP": self.AST_GREP,
+            "OXLINT": self.OXLINT,
+            "OXFMT": self.OXFMT,
+            "OXLINT_TSGOLINT": self.OXLINT_TSGOLINT,
+            "CLOUDFLARE_OXLINT_CONFIG": self.CLOUDFLARE_OXLINT_CONFIG,
+            "TYPESCRIPT": self.TYPESCRIPT,
+            "EFFECT_TSGO": self.EFFECT_TSGO,
+            "KNIP": self.KNIP,
+            "STRYKER": self.STRYKER,
+            "VITEST": self.VITEST,
+            "EFFECT": self.EFFECT,
+            "JSCPD": self.JSCPD,
+            "ACTIONLINT": self.ACTIONLINT,
+            "SHELLCHECK": self.SHELLCHECK,
+        })
+
+    def version(self, pin: PinName) -> str:
+        return next(
+            version for name, version in self.versions().items() if name == pin
+        )
+
+
+PIN_NAMES: Final = FrozenOrderedSet(field.name for field in fields(Pins))
+
+
+def is_pin(name: str) -> TypeIs[PinName]:
+    return name in PIN_NAMES

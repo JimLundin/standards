@@ -1,0 +1,18 @@
+id: core-no-while
+valid:
+  - |
+    def compute(values: tuple[int, ...]) -> int:
+        total = 0
+        for value in values:
+            total += value
+        return total
+invalid:
+  - |
+    def compute():
+        while True:
+            break
+  - |
+    def compute(value: int) -> int:
+        while value > 1:
+            value //= 2
+        return value

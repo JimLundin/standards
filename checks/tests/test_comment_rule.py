@@ -2,7 +2,7 @@ from re import compile as regex
 lazy from collections.abc import Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from checks.base.comments import Attribute, Comment, Source
 from checks.base.exceptions import Issue
@@ -17,26 +17,29 @@ from checks.rules.repository.suppressions import (
 
 def source(text: str, docstring: int = 0) -> Source:
     found = (
-        Comment(number, "docstring", line)
+        Comment(line=number, kind="docstring", text=line)
         if number == docstring
-        else Comment(number, "line", line[line.index("#") :])
+        else Comment(line=number, kind="line", text=line[line.index("#") :])
         for number, line in enumerate(text.splitlines(), 1)
         if number == docstring or ("#" in line and not line.startswith("#!"))
     )
-    return Source(text, FrozenList(found))
+    return Source(text=text, comments=FrozenList(found))
 
 
 def failed(found: Source) -> FrozenList[Issue]:
     kept = FrozenList(c for c in found.comments if "keep" in c.text)
     failures = FrozenOrderedDict(
-        (comment, reshaped(comment, "doc")) for comment in found.comments
+        (comment, reshaped(comment, documentation="doc"))
+        for comment in found.comments
     )
-    return FrozenList(file_issues("a", found, kept, failures))
+    return FrozenList(
+        file_issues("a", source=found, kept=kept, failures=failures)
+    )
 
 
 @pytest.mark.parametrize(
     ("text", "lines"),
-    [
+    FrozenList((
         ("# Copyright 2026 A\n# more\nx\n", ()),
         ("\n#!/bin/sh\n# Copyright 2026 A\n", ("a:3",)),
         ("#!/bin/sh\n# SPDX-License-Identifier: MIT\nx\n", ()),
@@ -45,7 +48,7 @@ def failed(found: Source) -> FrozenList[Issue]:
         ("# Copyright 2026 A\nx  # tail\n", ("a:2",)),
         ("# plain\n# header\nx\n", ("a:1", "a:2")),
         ("# keep\n# drop\n", ("a:2",)),
-    ],
+    )),
 )
 def test_a_licence_header_and_kept_comments_pass(
     text: str, lines: Sequence[str]
@@ -56,14 +59,18 @@ def test_a_licence_header_and_kept_comments_pass(
 def test_a_comment_fails_with_the_failure_its_reader_names() -> None:
     (docstring,) = failed(source('"""Copyright 2026 A."""\n', 1))
     (comment,) = failed(source("x\n# Copyright 2026 A\n"))
-    assert docstring == Issue("a:1", f"doc; {RESHAPE}", "comment")
-    assert comment == Issue("a:2", f"comment; {RESHAPE}", "comment")
+    assert docstring == Issue(
+        path="a:1", message=f"doc; {RESHAPE}", rule="comment"
+    )
+    assert comment == Issue(
+        path="a:2", message=f"comment; {RESHAPE}", rule="comment"
+    )
 
 
 def test_a_doc_comment_is_reshaped_as_documentation() -> None:
-    assert reshaped(Comment(1, "doc", "/// x"), "doc comment") == (
-        f"doc comment; {RESHAPE}"
-    )
+    assert reshaped(
+        Comment(line=1, kind="doc", text="/// x"), documentation="doc comment"
+    ) == (f"doc comment; {RESHAPE}")
 
 
 def test_record_format_lines_are_reported_once_in_order() -> None:
@@ -81,9 +88,9 @@ def test_a_marker_names_the_tool_it_silences() -> None:
         regex(r"# skip"): "second",
     })
     marked = FrozenOrderedDict({
-        "a": FrozenList((Comment(2, "line", "# skip"),))
+        "a": FrozenList((Comment(line=2, kind="line", text="# skip"),))
     })
-    (issue,) = marker_issues(tools, marked)
+    (issue,) = marker_issues(tools, markers=marked)
     assert issue.path == "a:2"
     assert issue.message.startswith("`# skip` silences second; fix: ")
 
@@ -96,10 +103,12 @@ def test_attribute_lints_drop_reasons() -> None:
 
 def test_used_attributes_are_the_lints_each_expect_names() -> None:
     attributes = FrozenList((
-        Attribute(1, "expect", '(a, b, reason = "x")'),
-        Attribute(2, "allow", "(c)"),
+        Attribute(line=1, name="expect", arguments='(a, b, reason = "x")'),
+        Attribute(line=2, name="allow", arguments="(c)"),
     ))
-    sources = FrozenOrderedDict({"a.rs": Source("", FrozenList(), attributes)})
+    sources = FrozenOrderedDict({
+        "a.rs": Source(text="", comments=FrozenList(), attributes=attributes)
+    })
     assert FrozenList(used_attributes(sources)) == (
         ("a.rs", "a"),
         ("a.rs", "b"),

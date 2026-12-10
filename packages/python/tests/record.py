@@ -5,7 +5,7 @@ from tempfile import mkdtemp
 from typing import Final
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.recorded import overlaid
 from standards_testkit.recordings import Recorder, gated, record
 lazy from standards_testkit.catalogued import Case
@@ -17,22 +17,22 @@ COMMAND: Final = (
 )
 OUTPUTS: Final = FrozenOrderedDict({
     "ruff.json": FrozenList(("RUFF",)),
-    **dict.fromkeys(SCANS, FrozenList(("AST_GREP",))),
+    **FrozenOrderedDict((scan, FrozenList(("AST_GREP",))) for scan in SCANS),
     "actionlint.jsonl": FrozenList(("ACTIONLINT", "SHELLCHECK")),
 })
 
 
 def example(case: Case) -> FrozenOrderedDict[str, str]:
-    return overlaid(EXAMPLE, case.files, case.removed)
+    return overlaid(EXAMPLE, files=case.files, removed=case.removed)
 
 
 def main(chosen: Sequence[str]) -> int:
     scratch = Path(mkdtemp(prefix="recorded."))
-    recorder = Recorder(example, RECORDED, OUTPUTS)
+    recorder = Recorder(laid=example, folder=RECORDED, outputs=OUTPUTS)
     cases = FrozenList(
         case for case in CASES if not chosen or case.record in chosen
     )
-    names = record(recorder, cases, scratch, gated("python"))
+    names = record(recorder, cases=cases, scratch=scratch, gate=gated("python"))
     _ = sys.stdout.write(f"recorded {len(names)} cases in {RECORDED}\n")
     rmtree(scratch)
     return 0

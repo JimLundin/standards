@@ -3,8 +3,10 @@ lazy from collections.abc import Iterator
 
 import pytest
 from checks.base.exceptions import Issue
-from checks.base.schema import JSON_TABLE, Wanted
+from checks.base.schema import EMPTY_MAPPING, JSON_TABLE, Wanted
 from checks.runtime.schemas import KINDS
+from standards_runtime.collections import FrozenOrderedDict
+from standards_runtime.results import Ok
 lazy from checks.rules.repository.drift import Snapshot
 
 from standards_testkit.drift import Drift, issues, refused
@@ -15,45 +17,59 @@ SECOND: Final = '{"b": 2}'
 
 
 def wanted(snapshot: Snapshot) -> Iterator[Wanted]:
-    yield Wanted(JSON_TABLE, snapshot.project.get("a.json", ""))
+    yield Wanted(schema=JSON_TABLE, text=snapshot.project.get("a.json", ""))
     if snapshot.records:
-        yield Wanted(JSON_TABLE, SECOND)
+        yield Wanted(schema=JSON_TABLE, text=SECOND)
 
 
 def test_a_drifted_snapshot_holds_its_files_and_their_staged_records() -> None:
-    found = Snapshots(KINDS, wanted)({"a.json": FIRST}, {"std.toml": "x"})
+    found = Snapshots(kinds=KINDS, want=wanted)(
+        FrozenOrderedDict({"a.json": FIRST}),
+        FrozenOrderedDict({"std.toml": "x"}),
+    )
     assert found.files == ("a.json",)
-    assert found.project == {"a.json": FIRST}
-    assert found.standards == {"std.toml": "x"}
-    assert found.resolved == {}
-    assert found.records == {
-        Wanted(JSON_TABLE, FIRST): {"a": 1},
-        Wanted(JSON_TABLE, SECOND): {"b": 2},
-    }
+    assert found.project == FrozenOrderedDict({"a.json": FIRST})
+    assert found.standards == FrozenOrderedDict({"std.toml": "x"})
+    assert found.resolved == EMPTY_MAPPING
+    assert found.records == FrozenOrderedDict({
+        Wanted(schema=JSON_TABLE, text=FIRST): Ok(
+            value=FrozenOrderedDict({"a": 1})
+        ),
+        Wanted(schema=JSON_TABLE, text=SECOND): Ok(
+            value=FrozenOrderedDict({"b": 2})
+        ),
+    })
 
 
 def test_a_drifted_snapshot_may_list_more_files_and_resolve_some() -> None:
-    snapshot = Snapshots(KINDS, wanted)
-    found = snapshot({"a.json": FIRST}, {}, ("a.json", "b.txt"), {"b": "c"})
+    snapshot = Snapshots(kinds=KINDS, want=wanted)
+    found = snapshot(
+        FrozenOrderedDict({"a.json": FIRST}),
+        EMPTY_MAPPING,
+        ("a.json", "b.txt"),
+        FrozenOrderedDict({"b": "c"}),
+    )
     assert found.files == ("a.json", "b.txt")
-    assert found.resolved == {"b": "c"}
+    assert found.resolved == FrozenOrderedDict({"b": "c"})
 
 
 def test_a_drift_issue_names_its_key_and_the_exception_it_allows() -> None:
     assert issues(Drift("a.toml", "tool.x", "x is off; fix: turn it on")) == (
         Issue(
-            "a.toml",
-            (
+            path="a.toml",
+            message=(
                 "x is off; fix: turn it on, or, if it can't apply, a"
                 " `drift:tool.x` exception with its reason"
             ),
-            "drift:tool.x",
+            rule="drift:tool.x",
         ),
     )
 
 
 def test_a_refusal_is_the_issue_it_names() -> None:
-    assert refused(("a.py", "no; fix: yes")) == (Issue("a.py", "no; fix: yes"),)
+    assert refused(("a.py", "no; fix: yes")) == (
+        Issue(path="a.py", message="no; fix: yes"),
+    )
 
 
 def test_drift_issues_must_name_the_fix() -> None:

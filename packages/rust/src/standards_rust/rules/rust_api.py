@@ -1,13 +1,15 @@
-from dataclasses import dataclass
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.exceptions import UNNAMED
+from checks.base.schema import Malformed
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, posix
-from ordered.types import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records, Wanted
 
@@ -52,7 +54,7 @@ ONLY_DATA: Final = (
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Finding:
     path: str
     line: int
@@ -60,15 +62,20 @@ class Finding:
     rule: str = ""
 
     def reported(self, check: str) -> Reported:
-        return Reported(self.rule or check, self.message, self.path, self.line)
+        return Reported(
+            rule=self.rule or check,
+            message=self.message,
+            path=self.path,
+            line=self.line,
+        )
 
 
-def problems(item: Item, crate: Crate) -> Iterator[str]:
+def problems(item: Item, *, crate: Crate) -> Iterator[str]:
     if item.async_function:
         yield "is async"
     for effect in item.effects:
         match effect:
-            case TraitObject(traits):
+            case TraitObject(traits=traits):
                 names = ", ".join(map(crate.trait_name, traits))
                 yield f"takes a trait object `dyn {names}`"
             case FunctionPointer():
@@ -86,17 +93,20 @@ def crate_findings(crate: Crate | UnsupportedFormat) -> Iterator[Finding]:
             f"rustdoc JSON format {version} is untested; fix: check"
             f" rustdoc.py against it and add {version} to FORMATS"
         )
-        yield Finding("rustdoc.py", 0, message)
+        yield Finding(path="rustdoc.py", line=0, message=message)
         return
     for item in crate.items:
-        for message in dict.fromkeys(problems(item, crate)):
+        for message in FrozenOrderedSet(problems(item, crate=crate)):
             yield Finding(
-                item.path, item.line, f"`{item.name}` {message}{ONLY_DATA}", API
+                path=item.path,
+                line=item.line,
+                message=f"`{item.name}` {message}{ONLY_DATA}",
+                rule=API,
             )
 
 
 def documents(
-    metadata: CargoMetadata, packages: Sequence[str]
+    metadata: CargoMetadata, *, packages: Sequence[str]
 ) -> FrozenList[str]:
     if metadata.target_directory is None:
         return FrozenList()
@@ -115,33 +125,36 @@ def documents(
 
 
 def wanted(
-    documented: Sequence[str | None], records: Records
+    documented: Sequence[str | None], *, records: Records
 ) -> FrozenList[Wanted]:
     return FrozenList(
         found
         for document in documented
-        for found in crate_wanted(document, records)
+        for found in crate_wanted(document, records=records)
     )
 
 
 def run(
     documented: Sequence[str | None],
+    *,
     exceptions: Exceptions,
     records: Records,
-    *,
     completed: bool,
-) -> Outcome:
-    crates = FrozenList(
-        read_crate(document, records) for document in documented
+) -> Result[Outcome, Malformed]:
+    read = collected(
+        read_crate(document, records=records) for document in documented
     )
+    if isinstance(read, Err):
+        return read
+    crates = read.value
     findings = FrozenOrderedSet(
         finding for crate in crates for finding in crate_findings(crate)
     )
     stale = (
         stale_exceptions(
             exceptions.entries,
-            FrozenList(
-                ExceptionFinding(finding.path, finding.rule)
+            found=FrozenList(
+                ExceptionFinding(path=finding.path, rule=finding.rule)
                 for finding in findings
             ),
             rule=API,
@@ -151,13 +164,17 @@ def run(
         and all(isinstance(crate, Crate) for crate in crates)
         else FrozenList()
     )
-    return reported(
-        FrozenList(
-            finding.reported(API)
-            for finding in sorted(
-                findings, key=lambda f: (f.path, f.line, f.message)
-            )
-            if not exceptions.covers(finding.rule, finding.path, UNNAMED)
-        ),
-        stale,
+    return Ok(
+        value=reported(
+            FrozenList(
+                finding.reported(API)
+                for finding in sorted(
+                    findings, key=lambda f: (f.path, f.line, f.message)
+                )
+                if not exceptions.covers(
+                    finding.rule, path=finding.path, name=UNNAMED
+                )
+            ),
+            stale=stale,
+        )
     )

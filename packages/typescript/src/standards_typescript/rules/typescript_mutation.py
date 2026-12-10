@@ -1,14 +1,20 @@
-from dataclasses import dataclass, field, replace
+from dataclasses import field, replace
 from typing import Literal, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, Exceptions
-from checks.base.schema import Malformed, valid
+from checks.base.schema import Malformed
 from checks.base.sides import side_of
 from checks.base.stale import Finding, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, Verdict, matches, normalized
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.mutation import Tally
 
 from standards_typescript.rules.reports import stryker_tally
@@ -21,7 +27,7 @@ from standards_typescript.rules.typescript_stale import audited_entries, result
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Mutant:
     status: Literal[
         "Pending",
@@ -36,45 +42,53 @@ class Mutant:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class MutationFile:
     mutants: Sequence[Mutant]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class MutationReport:
     files: Mapping[str, MutationFile]
 
 
-def mutation_scope(
-    scope: Sequence[str] | Malformed, cwd: str
-) -> FrozenOrderedSet[str]:
+def mutation_scope(scope: Sequence[str], *, cwd: str) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
-        normalized(path).removeprefix(f"{normalized(cwd)}/")
-        for path in valid(scope)
+        normalized(path).removeprefix(f"{normalized(cwd)}/") for path in scope
     )
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class MutationRun:
-    report: MutationReport | Malformed
-    scope: Sequence[str] | Malformed
+    report: Result[MutationReport, Malformed]
+    scope: Result[Sequence[str], Malformed]
     cwd: str
-    layer_maps: FrozenList[Sequence[Mapped] | Malformed] = field(
+    layer_maps: FrozenList[Result[Sequence[Mapped], Malformed]] = field(
         default_factory=FrozenList
     )
     files: FrozenList[str] = field(default_factory=FrozenList)
 
 
-def mutation(ran: MutationRun, exceptions: Exceptions) -> Outcome:
-    files = valid(ran.report).files
-    checked = mutation_scope(ran.scope, ran.cwd)
+def mutation(
+    ran: MutationRun, *, exceptions: Exceptions
+) -> Result[Outcome, Malformed]:
+    report = ran.report
+    if isinstance(report, Err):
+        return report
+    scope = ran.scope
+    if isinstance(scope, Err):
+        return scope
+    layer_maps = collected(ran.layer_maps)
+    if isinstance(layer_maps, Err):
+        return layer_maps
+    files = report.value.files
+    checked = mutation_scope(scope.value, cwd=ran.cwd)
     candidates = ran.files + FrozenList(
         item.get("path")
-        for layer_map in ran.layer_maps
-        for item in valid(layer_map)
+        for layer_map in layer_maps.value
+        for item in layer_map
         if item.get("layer") == Layer.CORE
     )
     unchecked = FrozenList(
@@ -85,58 +99,71 @@ def mutation(ran: MutationRun, exceptions: Exceptions) -> Outcome:
         if any(mutant.status == "Pending" for mutant in info.mutants)
     )
     found = FrozenList(
-        Finding(normalized(path), MUTATION)
+        Finding(path=normalized(path), rule=MUTATION)
         for path, info in files.items()
         if not stryker_tally(
             FrozenList(mutant.status for mutant in info.mutants)
         ).passes()
     )
-    entries = audited_entries(MUTATION, exceptions)
-    return result(stale_exceptions(entries, found, unchecked))
+    entries = audited_entries(MUTATION, exceptions=exceptions)
+    return Ok(
+        value=result(
+            stale_exceptions(entries, found=found, unchecked=unchecked)
+        )
+    )
 
 
-def globbed(path: str, globs: Sequence[str]) -> bool:
+def globbed(path: str, *, globs: Sequence[str]) -> bool:
     return any(
-        matches(path, alternative)
+        matches(path, glob=alternative)
         for glob in globs
         for alternative in alternatives(glob)
     )
 
 
-def mutated_by(path: str, globs: Sequence[str]) -> bool:
+def mutated_by(path: str, *, globs: Sequence[str]) -> bool:
     return globbed(
-        path, FrozenList(glob for glob in globs if not glob.startswith("!"))
+        path,
+        globs=FrozenList(glob for glob in globs if not glob.startswith("!")),
     ) and not globbed(
-        path, FrozenList(glob[1:] for glob in globs if glob.startswith("!"))
+        path,
+        globs=FrozenList(glob[1:] for glob in globs if glob.startswith("!")),
     )
 
 
-def mutable(scripts: Sequence[str], globs: Sequence[str]) -> FrozenList[str]:
+def mutable(scripts: Sequence[str], *, globs: Sequence[str]) -> FrozenList[str]:
     return FrozenList(
         path
         for path in scripts
-        if side_of(path) == "sources" and mutated_by(path, globs)
+        if side_of(path) == "sources" and mutated_by(path, globs=globs)
     )
 
 
-def skipped(sources: Sequence[str], selected: Sequence[str]) -> FrozenList[str]:
+def skipped(
+    sources: Sequence[str], *, selected: Sequence[str]
+) -> FrozenList[str]:
     if not selected:
         return FrozenList()
     return FrozenList(path for path in sources if path not in selected)
 
 
 def scored(
-    scores: Mapping[str, Tally], survivors: Sequence[Reported], status: int
+    scores: Mapping[str, Tally], *, survivors: Sequence[Reported], status: int
 ) -> Outcome:
     return Outcome(
-        FrozenList(f"{path}: {tally.text()}" for path, tally in scores.items()),
-        max(status, int(not all(tally.passes() for tally in scores.values()))),
+        lines=FrozenList(
+            f"{path}: {tally.text()}" for path, tally in scores.items()
+        ),
+        status=max(
+            status, int(not all(tally.passes() for tally in scores.values()))
+        ),
         findings=FrozenList(survivors),
     )
 
 
 def credited(
     scores: Mapping[str, Tally],
+    *,
     findings: Sequence[Reported],
     selected: Sequence[str],
 ) -> FrozenList[str]:
@@ -151,19 +178,22 @@ def credited(
 
 def credit(
     verdict: Verdict,
+    *,
     scores: Mapping[str, Tally],
     found: Sequence[Reported],
     audited: Sequence[Reported],
     selected: Sequence[str],
 ) -> Verdict:
-    passed = credited(scores, audited, selected)
+    passed = credited(scores, findings=audited, selected=selected)
     if verdict.status == "failed" and not passed:
         return verdict
-    return replace(verdict, passed=passed, owned=owned(found, selected))
+    return replace(
+        verdict, passed=passed, owned=owned(found, selected=selected)
+    )
 
 
 def owned(
-    findings: Sequence[Reported], selected: Sequence[str]
+    findings: Sequence[Reported], *, selected: Sequence[str]
 ) -> FrozenOrderedDict[str, FrozenList[Reported]]:
     return FrozenOrderedDict(
         (path, FrozenList(found for found in findings if found.path == path))

@@ -1,7 +1,7 @@
 id: generic-with-any
 language: python
 severity: error
-message: "`<Container>[..., Any, ...]` - specify concrete element types or use a `TypedDict`/`@dataclass`/`Protocol`"
+message: "`<Container>[..., Any, ...]` - specify concrete element types or use a `TypedDict`/`@record`/`Protocol`"
 metadata:
   category: banned
 rule:
@@ -21,7 +21,4 @@ rule:
 constraints:
   C:
     not:
-      any:
-      - regex: "^Union$"
-      - regex: "^Optional$"
-      - regex: "^Callable$"
+      regex: "^Callable$"

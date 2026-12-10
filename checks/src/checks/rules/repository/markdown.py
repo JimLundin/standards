@@ -2,7 +2,7 @@ from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import MARKDOWN
 from checks.base.stale import reported
@@ -21,7 +21,7 @@ SKILLS: Final = PurePosixPath(".agents/skills")
 FIX: Final = "fix: put behaviour in tests, names or types, and research in a research issue"
 
 
-def over(text: str, budget: int) -> str | None:
+def over(text: str, *, budget: int) -> str | None:
     lines = len(text.splitlines())
     if lines > budget:
         return f"has {lines} lines, over its budget of {budget}; {FIX}"
@@ -32,13 +32,13 @@ def in_skill(path: str) -> bool:
     return PurePosixPath(path).parent.parent == SKILLS
 
 
-def problem(path: str, text: str) -> str | None:
+def problem(path: str, *, text: str) -> str | None:
     if in_skill(path):
         return None
     name = PurePosixPath(path).name
     for allowed, budget in BUDGETS.items():
         if allowed == name:
-            return over(text, budget)
+            return over(text, budget=budget)
     return (
         f"is Markdown, which only {', '.join(BUDGETS)} may be,"
         f" besides a skill's files in .agents/skills/<name>/; {FIX}"
@@ -48,8 +48,9 @@ def problem(path: str, text: str) -> str | None:
 def budgeted(texts: Mapping[str, str]) -> Outcome:
     return reported(
         FrozenList(
-            Finding(MARKDOWN, found, path)
+            Finding(rule=MARKDOWN, message=found, path=path)
             for path, text in texts.items()
-            if is_markdown(path) and (found := problem(path, text)) is not None
+            if is_markdown(path)
+            and (found := problem(path, text=text)) is not None
         )
     )

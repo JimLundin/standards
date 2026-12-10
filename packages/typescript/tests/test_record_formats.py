@@ -1,7 +1,7 @@
 lazy from collections.abc import Sequence
 
 import pytest
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList
 from tree_sitter import Parser
 
 from standards_typescript.rules.policy import (
@@ -14,7 +14,7 @@ from standards_typescript.rules.policy import (
 
 @pytest.mark.parametrize(
     ("file", "text", "expected"),
-    [
+    FrozenList((
         (
             "data.ts",
             """
@@ -30,18 +30,18 @@ console.log(fields.join("|"));
 result.stdout.split("|");
 """,
             FrozenList((5, 6, 7)),
-        )
-    ],
+        ),
+    )),
 )
 def test_only_flags_delimiters_at_file_io(
     file: str, text: str, expected: Sequence[int]
 ) -> None:
-    assert FrozenList(record_lines(parse(file, text))) == expected
+    assert FrozenList(record_lines(parse(file, text=text))) == expected
 
 
 @pytest.mark.parametrize(
     ("file", "text", "flagged"),
-    [
+    FrozenList((
         (
             "a.ts",
             (
@@ -123,12 +123,12 @@ def test_only_flags_delimiters_at_file_io(
             ),
             False,
         ),
-    ],
+    )),
 )
 def test_only_a_delimiter_in_the_data_or_separator_argument_is_flagged(
     file: str, text: str, *, flagged: bool
 ) -> None:
-    found = FrozenList(record_lines(parse(file, text)))
+    found = FrozenList(record_lines(parse(file, text=text)))
     assert found == (FrozenList((text.count("\n"),)) if flagged else ())
 
 

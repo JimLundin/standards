@@ -1,13 +1,12 @@
-from dataclasses import dataclass
-from itertools import accumulate, dropwhile, repeat
+from itertools import dropwhile
 from re import Match
 from re import compile as regex
-from typing import Final, final
+from typing import Final, Protocol, assert_never, final
 lazy from collections.abc import Iterator
 
-from checks.base.schema import InvalidInputError
-from checks.base.values import required
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result, collected
 
 DOCUMENTS: Final = 2
 RELATIVE_PATH: Final = 1
@@ -33,7 +32,7 @@ DESCRIPTOR: Final = regex(DESCRIPTOR_PATTERN)
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Occurrence:
     line: int
     column: int
@@ -50,14 +49,14 @@ class Occurrence:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Document:
     path: str
     occurrences: FrozenList[Occurrence]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Field:
     number: int
     wire: int
@@ -65,144 +64,182 @@ class Field:
     data: bytes = b""
 
 
-class MalformedIndexError(InvalidInputError):
-    def __init__(self, problem: str) -> None:
-        super().__init__(f"the SCIP index {problem}")
+@final
+@record
+class MalformedIndex:
+    problem: str
+
+    @property
+    def message(self) -> str:
+        return f"the SCIP index {self.problem}"
 
 
-VARINT_END: Final = "ends inside a varint"
-FIELD_END: Final = "ends inside a field"
+type Parsed[T] = Result[T, MalformedIndex]
 
 
-def varint(data: bytes, start: int) -> tuple[int, int]:
+class Reader[T](Protocol):
+    @staticmethod
+    def __call__(data: bytes, /, *, start: int) -> Parsed[tuple[T, int]]: ...
+
+
+VARINT_END: Final = MalformedIndex(problem="ends inside a varint")
+FIELD_END: Final = MalformedIndex(problem="ends inside a field")
+
+
+def varint(data: bytes, *, start: int) -> Parsed[tuple[int, int]]:
     window = data[start : start + LONGEST_VARINT]
     ends = (
         offset + 1 for offset, byte in enumerate(window) if byte < CONTINUED
     )
     if not (end := next(ends, 0)):
-        raise MalformedIndexError(VARINT_END)
+        return Err(error=VARINT_END)
     payload = enumerate(window[:end])
     value = sum(
         (byte & PAYLOAD_BITS) << (7 * offset) for offset, byte in payload
     )
-    return value, start + end
+    return Ok(value=(value, start + end))
 
 
-def sized(data: bytes, at: int, wire: int) -> tuple[int, int]:
-    if wire != LENGTH and wire not in WIDTHS:
-        problem = f"has an unknown wire type {wire}"
-        raise MalformedIndexError(problem)
-    return varint(data, at) if wire == LENGTH else (required(WIDTHS, wire), at)
+def sized(data: bytes, *, at: int, wire: int) -> Parsed[tuple[int, int]]:
+    if wire == LENGTH:
+        return varint(data, start=at)
+    match WIDTHS.get(wire):
+        case None:
+            return Err(
+                error=MalformedIndex(problem=f"has an unknown wire type {wire}")
+            )
+        case width:
+            return Ok(value=(width, at))
 
 
-def field_at(data: bytes, start: int) -> tuple[Field, int]:
-    key, at = varint(data, start)
-    number, wire = key >> 3, key & 7
+def payload(
+    data: bytes, *, number: int, wire: int, at: int
+) -> Parsed[tuple[Field, int]]:
     if wire == VARINT:
-        value, at = varint(data, at)
-        return Field(number, wire, value), at
-    size, at = sized(data, at, wire)
+        step = varint(data, start=at)
+        if isinstance(step, Err):
+            return step
+        value, end = step.value
+        return Ok(value=(Field(number=number, wire=wire, value=value), end))
+    step = sized(data, at=at, wire=wire)
+    if isinstance(step, Err):
+        return step
+    return spanned(data, number=number, wire=wire, step=step.value)
+
+
+def spanned(
+    data: bytes, *, number: int, wire: int, step: tuple[int, int]
+) -> Parsed[tuple[Field, int]]:
+    size, at = step
     if at + size > len(data):
-        raise MalformedIndexError(FIELD_END)
-    return Field(number, wire, data=data[at : at + size]), at + size
+        return Err(error=FIELD_END)
+    found = Field(number=number, wire=wire, data=data[at : at + size])
+    return Ok(value=(found, at + size))
 
 
-def field_after(
-    step: tuple[Field, int] | None, data: bytes
-) -> tuple[Field, int] | None:
-    match step:
-        case (_, at) if at < len(data):
-            return field_at(data, at)
-        case _:
-            return None
+def field_at(data: bytes, *, start: int) -> Parsed[tuple[Field, int]]:
+    step = varint(data, start=start)
+    if isinstance(step, Err):
+        return step
+    key, at = step.value
+    return payload(data, number=key >> 3, wire=key & 7, at=at)
 
 
-def varint_after(
-    step: tuple[int, int] | None, data: bytes
-) -> tuple[int, int] | None:
-    match step:
-        case (_, at) if at < len(data):
-            return varint(data, at)
-        case _:
-            return None
-
-
-def fields(data: bytes) -> Iterator[Field]:
-    first = field_at(data, 0) if data else None
-    for step in accumulate(repeat(data), field_after, initial=first):
-        match step:
-            case (value, _):
-                yield value
-            case None:
+def steps[T](data: bytes, *, read: Reader[T]) -> Iterator[Parsed[T]]:
+    at = 0
+    for _ in data:
+        if at >= len(data):
+            return
+        match step := read(data, start=at):
+            case Ok(value=(found, at)):
+                yield Ok(value=found)
+            case Err():
+                yield step
                 return
+            case _:
+                assert_never(step)
 
 
-def packed(data: bytes) -> Iterator[int]:
-    first = varint(data, 0) if data else None
-    for step in accumulate(repeat(data), varint_after, initial=first):
-        match step:
-            case (value, _):
-                yield value
-            case None:
-                return
+def fields(data: bytes) -> Parsed[FrozenList[Field]]:
+    return collected(steps(data, read=field_at))
 
 
-def positions(found: Field) -> Iterator[int]:
+def positions(found: Field) -> Parsed[FrozenList[int]]:
     if found.wire == VARINT:
-        yield found.value
-    else:
-        yield from packed(found.data)
+        return Ok(value=FrozenList((found.value,)))
+    return collected(steps(found.data, read=varint))
 
 
-def occurrence(data: bytes) -> Occurrence:
-    found = FrozenList(fields(data))
-    span = FrozenList(
-        position
-        for part in found
-        if part.number == RANGE
-        for position in positions(part)
+def occurrence(data: bytes) -> Parsed[Occurrence]:
+    found = fields(data)
+    if isinstance(found, Err):
+        return found
+    parts = found.value
+    spans = collected(positions(part) for part in parts if part.number == RANGE)
+    if isinstance(spans, Err):
+        return spans
+    line, column, *_ = (
+        *(position for span in spans.value for position in span),
+        0,
+        0,
     )
-    symbol = next(
-        (part.data.decode() for part in found if part.number == SYMBOL), ""
+    return Ok(
+        value=Occurrence(
+            line=line,
+            column=column,
+            symbol=next(
+                (part.data.decode() for part in parts if part.number == SYMBOL),
+                "",
+            ),
+            roles=next(
+                (part.value for part in parts if part.number == ROLES), 0
+            ),
+        )
     )
-    roles = next((part.value for part in found if part.number == ROLES), 0)
-    line, column, *_ = (*span, 0, 0)
-    return Occurrence(line, column, symbol, roles)
 
 
-def document(data: bytes) -> Document:
-    found = FrozenList(fields(data))
+def document(data: bytes) -> Parsed[Document]:
+    found = fields(data)
+    if isinstance(found, Err):
+        return found
+    occurrences = collected(
+        occurrence(part.data)
+        for part in found.value
+        if part.number == OCCURRENCES and part.wire == LENGTH
+    )
+    if isinstance(occurrences, Err):
+        return occurrences
     path = next(
-        (part.data.decode() for part in found if part.number == RELATIVE_PATH),
+        (
+            part.data.decode()
+            for part in found.value
+            if part.number == RELATIVE_PATH
+        ),
         "",
     )
-    return Document(
-        path,
-        FrozenList(
-            occurrence(part.data)
-            for part in found
-            if part.number == OCCURRENCES and part.wire == LENGTH
-        ),
-    )
+    return Ok(value=Document(path=path, occurrences=occurrences.value))
 
 
-def index(data: bytes) -> FrozenList[Document]:
-    return FrozenList(
-        document(found.data)
-        for found in fields(data)
-        if found.number == DOCUMENTS and found.wire == LENGTH
+def index(data: bytes) -> Parsed[FrozenList[Document]]:
+    found = fields(data)
+    if isinstance(found, Err):
+        return found
+    return collected(
+        document(part.data)
+        for part in found.value
+        if part.number == DOCUMENTS and part.wire == LENGTH
     )
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Descriptor:
     name: str
     suffix: str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Implementation:
     target: str
     trait: str
@@ -211,10 +248,11 @@ class Implementation:
 def descriptor(match: Match[str]) -> Descriptor:
     parameter = match.group("parameter")
     if parameter is not None:
-        return Descriptor(parameter.strip("`"), "[")
+        return Descriptor(name=parameter.strip("`"), suffix="[")
     name = match.group("name").strip("`")
     return Descriptor(
-        name, "()" if match.group("method") else match.group("suffix")
+        name=name,
+        suffix="()" if match.group("method") else match.group("suffix"),
     )
 
 
@@ -223,14 +261,14 @@ def descriptors(text: str) -> FrozenList[Descriptor]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Symbol:
     package: str
     path: FrozenList[Descriptor]
 
     @property
     def last(self) -> Descriptor:
-        return next(reversed(self.path), Descriptor("", ""))
+        return next(reversed(self.path), Descriptor(name="", suffix=""))
 
     @property
     def name(self) -> str:
@@ -248,7 +286,7 @@ class Symbol:
             "",
             "",
         )
-        return Implementation(target, trait)
+        return Implementation(target=target, trait=trait)
 
     @property
     def owner(self) -> str:
@@ -264,7 +302,7 @@ def symbol(text: str) -> Symbol | None:
     if len(words) < SYMBOL_WORDS:
         return None
     *_, package, _, path = words
-    return Symbol(package, descriptors(path))
+    return Symbol(package=package, path=descriptors(path))
 
 
 def base(name: str) -> str:

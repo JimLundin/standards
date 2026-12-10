@@ -2,9 +2,11 @@ from typing import Final
 
 import pytest
 from checks.base.git_index import Entry, File, Snapshot
+from checks.base.schema import EMPTY_MAPPING
 from checks.plan.declaration import Command, Context, Unit
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
+from standards_testkit.helpers import pinned
 from standards_testkit.planned import labelled
 from standards_testkit.unit_keys import (
     ROOT,
@@ -15,50 +17,87 @@ from standards_testkit.unit_keys import (
 )
 
 BLOB: Final = "a1" + "0" * 38
-TRUE: Final = Command(FrozenList(("true",)))
-LINT: Final = Unit("lint", "project", TRUE, tools=FrozenList(("NODE",)))
+TRUE: Final = Command(argv=FrozenList(("true",)))
+LINT: Final = Unit(
+    check="lint", scope="project", run=TRUE, tools=FrozenList(("NODE",))
+)
 
 
 def test_a_snapshot_tracks_every_file_and_links_claude_md() -> None:
     tracked = FrozenList((
-        Entry("app.py", "100644", BLOB),
-        Entry("CLAUDE.md", "120000", BLOB),
+        Entry(path="app.py", mode="100644", blob=BLOB),
+        Entry(path="CLAUDE.md", mode="120000", blob=BLOB),
     ))
-    assert snapshot({"app.py": "a1", "CLAUDE.md": "a1"}) == Snapshot(
-        ROOT, "", "tree", tracked, tracked, FrozenList()
+    assert snapshot(
+        FrozenOrderedDict({"app.py": "a1", "CLAUDE.md": "a1"})
+    ) == Snapshot(
+        root=ROOT,
+        prefix="",
+        tree="tree",
+        index=tracked,
+        worktree=tracked,
+        ignored=FrozenList(),
     )
 
 
 def test_the_files_of_a_snapshot_carry_mode_and_blob() -> None:
-    assert files_of({"app.py": "a1"}) == (File("app.py", f"100644 {BLOB}"),)
+    assert files_of(FrozenOrderedDict({"app.py": "a1"})) == (
+        File(path="app.py", blob=f"100644 {BLOB}"),
+    )
 
 
 def test_units_are_labelled_by_check_and_scope_under_the_given_facts() -> None:
-    plain = labelled({"app.py": "a1"}, (LINT,), Given(suites=""))
+    plain = labelled(
+        FrozenOrderedDict({"app.py": "a1"}),
+        declared=(LINT,),
+        given=Given(suites=""),
+    )
     assert FrozenList(plain) == ("lint .",)
     differing = (
-        Given("python", suites=""),
+        Given(language="python", suites=""),
         Given(standards="other", suites=""),
         Given(toolchain="other", suites=""),
         Given(generated="g", suites=""),
-        Given(pins="NODE=1\n", suites=""),
+        Given(pins=pinned(FrozenOrderedDict({"NODE": "1"})), suites=""),
     )
     for given in differing:
-        assert labelled({"app.py": "a1"}, (LINT,), given) != plain
-    assert labelled({"app.py": "a2"}, (LINT,), Given(suites="")) != plain
+        assert (
+            labelled(
+                FrozenOrderedDict({"app.py": "a1"}),
+                declared=(LINT,),
+                given=given,
+            )
+            != plain
+        )
+    assert (
+        labelled(
+            FrozenOrderedDict({"app.py": "a2"}),
+            declared=(LINT,),
+            given=Given(suites=""),
+        )
+        != plain
+    )
 
 
 def test_exceptions_reach_the_keys_of_the_units_they_cover() -> None:
-    unused = Unit("unused", "project", TRUE, side="sources")
-    files = {"app.py": "a1", "tests/test_a.py": "a2"}
+    unused = Unit(check="unused", scope="project", run=TRUE, side="sources")
+    files = FrozenOrderedDict({"app.py": "a1", "tests/test_a.py": "a2"})
     mixed = '[[exception]]\npath = "**/*.py"\nrule = "unused"\nreason = "r"\n'
-    assert labelled(files, (unused,), Given("python", suites="")) != labelled(
-        files, (unused,), Given("python", exceptions=mixed, suites="")
+    assert labelled(
+        files, declared=(unused,), given=Given(language="python", suites="")
+    ) != labelled(
+        files,
+        declared=(unused,),
+        given=Given(language="python", exceptions=mixed, suites=""),
     )
 
 
 def test_labelled_suites_join_the_units() -> None:
-    found = labelled({"tools/scrub.py": "a1"}, (LINT,), Given(pins="NODE=1\n"))
+    found = labelled(
+        FrozenOrderedDict({"tools/scrub.py": "a1"}),
+        declared=(LINT,),
+        given=Given(pins=pinned(FrozenOrderedDict({"NODE": "1"}))),
+    )
     assert "lint ." in found
     assert "suite scrub" in found
 
@@ -67,11 +106,13 @@ def test_labelling_fails_on_key_errors() -> None:
     def untaken(_: Context) -> None:
         return None
 
-    broken = Unit("lint", "project", TRUE, inputs=untaken)
+    broken = Unit(check="lint", scope="project", run=TRUE, inputs=untaken)
     with pytest.raises(AssertionError):
-        _ = labelled({}, (broken,), Given(suites=""))
+        _ = labelled(EMPTY_MAPPING, declared=(broken,), given=Given(suites=""))
 
 
 def test_changed_keys_are_the_units_whose_key_moved() -> None:
-    before = {"a": "1", "b": "2", "c": "3"}
-    assert changed_keys(before, {"a": "1", "b": "9"}) == ("b", "c")
+    before = FrozenOrderedDict({"a": "1", "b": "2", "c": "3"})
+    assert changed_keys(
+        before, after=FrozenOrderedDict({"a": "1", "b": "9"})
+    ) == ("b", "c")

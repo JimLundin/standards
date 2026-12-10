@@ -1,0 +1,65 @@
+id: the-core-touches-nothing
+valid:
+  - |
+    from datetime import datetime
+
+
+    def is_expired(expires_at: datetime, *, now: datetime) -> bool:
+        return expires_at < now
+  - |
+    open = 1
+    print(x)
+  - |
+    def computed(open, hash, id):
+        open(id)
+        return hash()
+  - "size = len(values)"
+  - "stamp = clock.now()"
+  - "handle = files.open(path)"
+  - "found = lookup(id=1)"
+  - "keyed = sorted(rows, key=lambda id: id)"
+  - "names = [id for id in ids]"
+  - |
+    def open(path: str, *, id: int = 0) -> str:
+        return path
+  - |
+    match node:
+        case Name(id=name):
+            return name
+invalid:
+  - "x = open"
+  - "x = input"
+  - "x = eval"
+  - "x = exec"
+  - "x = compile"
+  - "x = __import__"
+  - "x = breakpoint"
+  - "x = exit"
+  - "x = quit"
+  - "x = help"
+  - "x = globals"
+  - "x = hash"
+  - "x = id"
+  - |
+    def computed():
+        return open("data.txt").read()
+  - |
+    def keyed(value: object) -> int:
+        return hash(value)
+  - |
+    def identity(value: object) -> int:
+        return id(value)
+  - |
+    def stop():
+        breakpoint()
+  - |
+    def computed(random, environ):
+        return hash(random)
+  - |
+    class Pair:
+        def __hash__(self) -> int:
+            return id(self)
+  - |
+    class Pair:
+        def __hash__(self) -> int:
+            return hash((self.left, self.right))

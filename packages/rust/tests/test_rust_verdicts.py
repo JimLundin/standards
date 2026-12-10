@@ -1,7 +1,7 @@
 from typing import Final
 
-from checks.base.values import Finding, Verdict
-from ordered.types import FrozenList, FrozenOrderedDict
+from checks.base.values import Finding, Reason, Verdict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_rust.rules.rust_layers import Layers
 from standards_rust.rules.verdicts import (
@@ -14,20 +14,28 @@ from standards_rust.rules.verdicts import (
     nextest_verdict,
 )
 
-MISSING: Final = Verdict("skipped", "cargo not installed", "install cargo")
+MISSING: Final = Verdict(
+    status="skipped",
+    reason=Reason(text="cargo not installed", fix="install cargo"),
+)
 LIBRARIES: Final = FrozenList(("core", "model"))
-RUN: Final = Finding("nextest:failure", "app t: boom")
-LISTED: Final = Finding("stale-exception", "no test matches")
+RUN: Final = Finding(rule="nextest:failure", message="app t: boom")
+LISTED: Final = Finding(rule="stale-exception", message="no test matches")
 
 
 def test_the_library_checks_and_their_fixed_verdicts() -> None:
     assert FrozenList(("core", "api")) == LIBRARY_CHECKS
-    assert Verdict("passed", "no libraries") == NO_LIBRARIES
+    assert (
+        Verdict(status="passed", reason=Reason(text="no libraries"))
+        == NO_LIBRARIES
+    )
     assert (
         Verdict(
-            "skipped",
-            "no libraries, as the Cargo manifests could not be read",
-            "make each Cargo.toml parse",
+            status="skipped",
+            reason=Reason(
+                text="no libraries, as the Cargo manifests could not be read",
+                fix="make each Cargo.toml parse",
+            ),
         )
         == UNDESCRIBED
     )
@@ -38,7 +46,7 @@ def test_the_library_checks_and_their_fixed_verdicts() -> None:
 
 
 def test_libraries_come_only_from_layers() -> None:
-    assert libraries_of(Layers(LIBRARIES)) == LIBRARIES
+    assert libraries_of(Layers(libraries=LIBRARIES)) == LIBRARIES
     assert libraries_of(Layers(problem="broken")) == FrozenList()
     assert libraries_of(MISSING) == FrozenList()
 
@@ -46,27 +54,33 @@ def test_libraries_come_only_from_layers() -> None:
 def test_library_verdicts_settle_the_checks_without_libraries() -> None:
     assert library_verdicts(MISSING) == every(MISSING)
     assert library_verdicts(Layers(problem="broken")) == FrozenOrderedDict({
-        "core": Verdict("failed", "broken"),
+        "core": Verdict(status="failed", reason=Reason(text="broken")),
         "api": UNDESCRIBED,
     })
     assert library_verdicts(Layers()) == every(NO_LIBRARIES)
-    assert library_verdicts(Layers(LIBRARIES)) == FrozenOrderedDict()
+    assert library_verdicts(Layers(libraries=LIBRARIES)) == FrozenOrderedDict()
 
 
 def test_a_failed_flaky_listing_carries_the_run_findings() -> None:
-    stale = Verdict("failed", "listing failed", findings=FrozenList((LISTED,)))
-    assert nextest_verdict((RUN,), stale, retried=True) == Verdict(
-        "failed", "listing failed", findings=FrozenList((RUN, LISTED))
+    stale = Verdict(
+        status="failed",
+        reason=Reason(text="listing failed"),
+        findings=FrozenList((LISTED,)),
     )
-    skipped = Verdict("skipped", "no exceptions")
-    assert nextest_verdict((), skipped, retried=False) == skipped
+    assert nextest_verdict((RUN,), stale=stale, retried=True) == Verdict(
+        status="failed",
+        reason=Reason(text="listing failed"),
+        findings=FrozenList((RUN, LISTED)),
+    )
+    skipped = Verdict(status="skipped", reason=Reason(text="no exceptions"))
+    assert nextest_verdict((), stale=skipped, retried=False) == skipped
 
 
 def test_a_passed_run_is_flaky_only_when_retried() -> None:
-    passed = Verdict("passed", findings=FrozenList((LISTED,)))
-    assert nextest_verdict((RUN,), passed, retried=False) == Verdict(
-        "passed", findings=FrozenList((RUN,))
+    passed = Verdict(status="passed", findings=FrozenList((LISTED,)))
+    assert nextest_verdict((RUN,), stale=passed, retried=False) == Verdict(
+        status="passed", findings=FrozenList((RUN,))
     )
-    assert nextest_verdict((RUN,), passed, retried=True) == Verdict(
-        "flaky", findings=FrozenList((RUN,))
+    assert nextest_verdict((RUN,), stale=passed, retried=True) == Verdict(
+        status="flaky", findings=FrozenList((RUN,))
     )

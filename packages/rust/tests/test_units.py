@@ -1,4 +1,4 @@
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from functools import partial
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
@@ -8,41 +8,40 @@ from checks.base.git_index import File
 from checks.plan import suites
 from checks.plan.declaration import Unit
 from checks.plan.keys import Facts, keys
-from checks.plan.units import (
-    Context,
-    digest,
-    fingerprint,
-    key,
-    pins_of,
-    project_inputs,
+from checks.plan.units import Context, digest, fingerprint, key, project_inputs
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
 )
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.records import record
 from standards_testkit.helpers import (
+    PINS,
     entry,
     exception_document,
     load,
     load_suites,
+    pinned,
 )
 from standards_testkit.keyed import TRUE
 from standards_testkit.unit_keys import (
     FILES,
-    PINS,
     SUITES,
     changed_keys,
     files_of,
     snapshot,
 )
+lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.sides import Language
 lazy from checks.plan import declaration
 
-from standards_rust.rules.cargo import workspace
 from standards_rust.rules.inputs import (
     ProjectFiles,
     package_inputs,
     workspace_files,
 )
 from tests.test_attribution import METADATA, ROOT
-from tests.texts import read_metadata
+from tests.texts import read_metadata, workspace
 
 PACKAGE_UNITS: Final = FrozenList(
     f"{check} {name}"
@@ -53,11 +52,11 @@ SUITE_SCOPED: Final = FrozenOrderedSet(("format",))
 
 
 def scoped(found: ProjectFiles, _: declaration.Context) -> str | None:
-    return project_inputs(found.rust_inputs, None, found.shared)
+    return project_inputs(found.rust_inputs, side=None, shared=found.shared)
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Given:
     language: Language = "rust"
     standards: str = "tree"
@@ -65,7 +64,7 @@ class Given:
     generated: str = ""
     exceptions: str | None = None
     config: str = ""
-    pins: str = PINS
+    pins: Pins = PINS
     suites: str = SUITES
     metadata: str = METADATA
 
@@ -73,30 +72,36 @@ class Given:
 def labelled(
     files: Mapping[str, str], declared: Sequence[Unit], given: Given
 ) -> FrozenOrderedDict[str, str]:
-    pins = pins_of(given.pins)
     metadata = read_metadata(given.metadata)
     packages = workspace(metadata)
     loaded = load_suites(
         given.suites,
-        given.language,
-        FrozenList(package.name for package in packages),
-        FrozenList(pins),
+        language=given.language,
+        packages=FrozenList(package.name for package in packages),
     )
     found = workspace_files(
-        files_of(files), metadata, packages, loaded, load(given.exceptions)
+        files_of(files),
+        metadata=metadata,
+        packages=packages,
+        loaded=loaded,
+        exceptions=load(given.exceptions),
     )
     facts = Facts(
-        given.language,
-        given.standards,
-        given.toolchain,
-        given.generated,
-        FrozenOrderedDict(found.packages),
-        exception_document(given.exceptions),
+        language=given.language,
+        standards=given.standards,
+        toolchain=given.toolchain,
+        generated=given.generated,
+        packages=FrozenOrderedDict(found.packages),
+        exceptions=exception_document(given.exceptions),
     )
     context = declaration.Context(
-        ROOT, "/standards", pins, snapshot(files), "/logs"
+        project=ROOT,
+        standards="/standards",
+        pins=given.pins,
+        snapshot=snapshot(files),
+        logs="/logs",
     )
-    taken = keys(facts, context, declared, loaded)
+    taken = keys(facts, context=context, declared=declared, suites=loaded)
     assert not taken.errors
     return FrozenOrderedDict(
         (f"{check} {scope}", unit_key)
@@ -111,30 +116,39 @@ def rust_units(
     packages = workspace(metadata)
     found = workspace_files(
         files_of(files),
-        metadata,
-        packages,
-        load_suites(
+        metadata=metadata,
+        packages=packages,
+        loaded=load_suites(
             given.suites,
-            "rust",
-            FrozenList(package.name for package in packages),
-            FrozenList(pins_of(given.pins)),
+            language="rust",
+            packages=FrozenList(package.name for package in packages),
         ),
-        load(None),
+        exceptions=load(None),
     )
     return FrozenList((
         *(
             Unit(
-                check,
-                "project",
-                TRUE,
+                check=check,
+                scope="project",
+                run=TRUE,
                 inputs=partial(scoped, found)
                 if check in SUITE_SCOPED
                 else None,
             )
             for check in projects
         ),
-        Unit("lint", "packages", TRUE, tools=FrozenList(("LINT",))),
-        Unit("test", "packages", TRUE, tools=FrozenList(("NEXTEST",))),
+        Unit(
+            check="lint",
+            scope="packages",
+            run=TRUE,
+            tools=FrozenList(("RUST",)),
+        ),
+        Unit(
+            check="test",
+            scope="packages",
+            run=TRUE,
+            tools=FrozenList(("NEXTEST",)),
+        ),
     ))
 
 
@@ -146,9 +160,12 @@ def keyed(
     lint: str = "clippy 0.1.95",
 ) -> FrozenOrderedDict[str, str]:
     chosen = given or Given()
-    tools = f"LINT={lint}\nNEXTEST=cargo-nextest 0.9.100\n"
-    pinned = replace(chosen, pins=f"{chosen.pins}{tools}")
-    return labelled(files, rust_units(files, pinned, projects), pinned)
+    tools: FrozenOrderedDict[PinName, str] = FrozenOrderedDict({
+        "RUST": lint,
+        "NEXTEST": "cargo-nextest 0.9.100",
+    })
+    linted = replace(chosen, pins=pinned(tools, base=chosen.pins))
+    return labelled(files, rust_units(files, linted, projects), linted)
 
 
 def edited(*paths: str) -> FrozenOrderedDict[str, str]:
@@ -158,7 +175,7 @@ def edited(*paths: str) -> FrozenOrderedDict[str, str]:
 
 
 def rerun(*paths: str) -> FrozenList[str]:
-    return changed_keys(keyed(), keyed(edited(*paths)))
+    return changed_keys(keyed(), after=keyed(edited(*paths)))
 
 
 PROJECT_UNITS: Final = ("exceptions .", "format .")
@@ -177,11 +194,10 @@ def test_each_check_is_a_unit_of_the_project_or_of_each_package() -> None:
 
 def test_each_declared_check_runs_its_command() -> None:
     names = FrozenList(("proto", "client", "home", "app"))
-    pins = pins_of(PINS)
-    loaded = load_suites(SUITES, "rust", names, FrozenList(pins))
+    loaded = load_suites(SUITES, language="rust", packages=names)
     assert not loaded.problems
     assert FrozenList(
-        (suite.name, "\t".join(suites.argv(suite, pins)))
+        (suite.name, "\t".join(suites.argv(suite, pins=PINS)))
         for suite in loaded.entries
     ) == (
         ("scrub", "tools/scrub.py\t--check"),
@@ -247,39 +263,49 @@ def test_files_outside_every_package_rerun_every_package() -> None:
 
 @pytest.mark.parametrize(
     "path",
-    [
+    FrozenList((
         "web/package.json",
         "web/tsconfig.json",
         "web/src/app.ts",
         "web/public/icon.png",
-    ],
+    )),
 )
 def test_a_suite_owned_typescript_edit_leaves_rust_check_keys_unchanged(
     path: str,
 ) -> None:
     projects = ("exceptions", "format")
-    before = keyed({**FILES, "CLAUDE.md": "doc"}, projects=projects)
-    after = keyed({**edited(path), "CLAUDE.md": "doc"}, projects=projects)
-    assert changed_keys(before, after) == ("exceptions .", "suite browser")
+    before = keyed(
+        FrozenOrderedDict({**FILES, "CLAUDE.md": "doc"}), projects=projects
+    )
+    after = keyed(
+        FrozenOrderedDict({**edited(path), "CLAUDE.md": "doc"}),
+        projects=projects,
+    )
+    assert changed_keys(before, after=after) == (
+        "exceptions .",
+        "suite browser",
+    )
 
 
 @pytest.mark.parametrize(
     "path",
-    [
+    FrozenList((
         "crates/app/web/data.json",
         "fixtures/replay.json",
         "web/src/interop.rs",
         "web/rustfmt.toml",
         "web/Cargo.toml",
         "web/rust-target.inc",
-    ],
+    )),
 )
 def test_rust_project_keys_keep_rust_and_shared_inputs(path: str) -> None:
     projects = ("format",)
     before = keyed(projects=projects)
-    after = keyed({**FILES, path: "changed"}, projects=projects)
+    after = keyed(
+        FrozenOrderedDict({**FILES, path: "changed"}), projects=projects
+    )
     assert FrozenOrderedSet(("format .",)) <= FrozenOrderedSet(
-        changed_keys(before, after)
+        changed_keys(before, after=after)
     )
 
 
@@ -290,7 +316,7 @@ def test_rust_project_keys_keep_workspace_inputs_when_metadata_is_missing() -> (
     given = Given(metadata="{}")
     before = keyed(given=given, projects=projects)
     after = keyed(edited("web/src/app.ts"), given=given, projects=projects)
-    assert changed_keys(before, after) == ("format .",)
+    assert changed_keys(before, after=after) == ("format .",)
 
 
 def test_cargo_package_ownership_takes_precedence_over_suite_ownership() -> (
@@ -345,26 +371,27 @@ def test_a_manifest_reruns_its_crate_and_its_dependents() -> None:
 def test_the_toolchain_and_the_standards_are_in_every_key() -> None:
     keys = keyed()
     newer = keyed(given=Given(toolchain="cargo 1.96.0-nightly"))
-    assert changed_keys(keys, newer) == FrozenList(keys)
+    assert changed_keys(keys, after=newer) == FrozenList(keys)
     changed = keyed(given=Given(standards="other"))
-    assert changed_keys(keys, changed) == FrozenList(keys)
+    assert changed_keys(keys, after=changed) == FrozenList(keys)
 
 
 def test_keys_hash_the_language_check_scope_and_inputs() -> None:
     context = Context(
-        "rust",
-        "tree",
-        "cargo 1.95.0-nightly",
-        FrozenOrderedDict({"lint": "clippy 0.1.95"}),
+        language="rust",
+        standards="tree",
+        toolchain="cargo 1.95.0-nightly",
+        tools=FrozenOrderedDict({"lint": "clippy 0.1.95"}),
     )
     files = FrozenList(
-        File(path, f"100644 {blob:0<40}") for path, blob in FILES.items()
+        File(path=path, blob=f"100644 {blob:0<40}")
+        for path, blob in FILES.items()
     )
     whole = fingerprint(files)
     scoped = package_inputs(
         files,
-        workspace(read_metadata(METADATA)),
-        (
+        packages=workspace(read_metadata(METADATA)),
+        suite_owned=(
             "web/package.json",
             "web/tsconfig.json",
             "web/src/app.ts",
@@ -373,29 +400,38 @@ def test_keys_hash_the_language_check_scope_and_inputs() -> None:
     )
     keys = keyed()
     assert keys.get("lint app", "") == key(
-        context, "lint", "app", scoped.get("app", "")
+        context, check="lint", scope="app", inputs=scoped.get("app", "")
     )
-    assert keys.get("exceptions .") == key(context, "exceptions", ".", whole)
+    assert keys.get("exceptions .") == key(
+        context, check="exceptions", scope=".", inputs=whole
+    )
     assert keys.get("format .") != key(
-        Context("python", "tree", "cargo 1.95.0-nightly"), "format", ".", whole
+        Context(
+            language="python",
+            standards="tree",
+            toolchain="cargo 1.95.0-nightly",
+        ),
+        check="format",
+        scope=".",
+        inputs=whole,
     )
-    assert key(context, "lint", ".", whole) != key(
-        context, "lint", "app", whole
+    assert key(context, check="lint", scope=".", inputs=whole) != key(
+        context, check="lint", scope="app", inputs=whole
     )
     scrub = fingerprint(
         FrozenList(file for file in files if file.path == "tools/scrub.py")
     )
     assert keys.get("suite scrub") == key(
         context,
-        "suite tools/scrub.py --check",
-        "scrub",
-        digest((digest((scrub,)), fingerprint(()))),
+        check="suite tools/scrub.py --check",
+        scope="scrub",
+        inputs=digest((digest((scrub,)), fingerprint(()))),
     )
     assert len(FrozenOrderedSet(keys.values())) == len(keys)
 
 
 def test_a_tool_s_version_is_in_its_check_s_keys_only() -> None:
-    changed = changed_keys(keyed(), keyed(lint="clippy 0.1.96"))
+    changed = changed_keys(keyed(), after=keyed(lint="clippy 0.1.96"))
     assert changed == FrozenList(
         unit for unit in PACKAGE_UNITS if "lint" in unit
     )
@@ -410,7 +446,7 @@ def test_changing_a_browser_scenario_reruns_the_browser_suite() -> None:
     assert "suite browser" not in rerun("README.md")
 
 
-def suite_keys(pins: str) -> FrozenOrderedDict[str, str]:
+def suite_keys(pins: Pins) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
         (unit.removeprefix("suite "), unit_key)
         for unit, unit_key in keyed(given=Given(pins=pins)).items()
@@ -420,24 +456,26 @@ def suite_keys(pins: str) -> FrozenOrderedDict[str, str]:
 
 def test_a_suite_s_key_holds_the_pins_of_its_tools() -> None:
     before = suite_keys(PINS)
-    after = suite_keys(PINS.replace("26.13.1", "26.14.0"))
-    assert changed_keys(before, after) == ("browser",)
-    assert suite_keys(PINS.replace("DX=0.7.10", "DX=0.8.0")) == before
+    after = suite_keys(pinned(FrozenOrderedDict({"NODE": "26.14.0"})))
+    assert changed_keys(before, after=after) == ("browser",)
+    assert suite_keys(pinned(FrozenOrderedDict({"DX": "0.8.0"}))) == before
 
 
 def test_workspace_files_share_the_paths_of_named_unused_exceptions() -> None:
     metadata = read_metadata(METADATA)
     packages = workspace(metadata)
     exceptions = load(
-        entry("crates/proto/src/lib.rs", "unused")
+        entry("crates/proto/src/lib.rs", rule="unused")
         + 'names = ["f"]\n'
-        + entry("crates/home/src/lib.rs", "unused")
+        + entry("crates/home/src/lib.rs", rule="unused")
     )
     found = workspace_files(
         files_of(FILES),
-        metadata,
-        packages,
-        load_suites(None, "rust", FrozenList(p.name for p in packages)),
-        exceptions,
+        metadata=metadata,
+        packages=packages,
+        loaded=load_suites(
+            None, language="rust", packages=FrozenList(p.name for p in packages)
+        ),
+        exceptions=exceptions,
     )
     assert found.shared == ("crates/proto/src/lib.rs",)

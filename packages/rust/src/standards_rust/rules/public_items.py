@@ -1,22 +1,26 @@
 from collections.abc import Sequence
-from dataclasses import dataclass
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping
 
-from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
-from ordered.types import FrozenList, FrozenOrderedSet
-
-from standards_rust.rules.rustdoc import (
-    FORMATS,
-    RUSTDOC_ENVELOPE,
-    RustdocEnvelope,
+from checks.base.schema import (
+    JsonValue,
+    Malformed,
+    Records,
+    Schema,
+    Wanted,
+    decoded,
 )
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
+
+from standards_rust.rules.rustdoc import FORMATS, RUSTDOC_ENVELOPE
 
 type Identifier = int | str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Member:
     identifier: Identifier
     owner: str
@@ -25,7 +29,7 @@ class Member:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class PublicSpan:
     filename: str = "?"
     begin: Sequence[int] = ()
@@ -33,20 +37,20 @@ class PublicSpan:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class StructInner:
     kind: JsonValue = None
     fields: Sequence[Identifier] = ()
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class EnumInner:
     variants: Sequence[Identifier] = ()
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class TraitInner:
     items: Sequence[Identifier] = ()
 
@@ -57,7 +61,7 @@ ImplInner: Final = TypedDict(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class PublicInner:
     struct: StructInner | None = None
     union: StructInner | None = None
@@ -72,7 +76,7 @@ class PublicInner:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class PublicEntry:
     crate_id: int
     inner: PublicInner
@@ -82,16 +86,16 @@ class PublicEntry:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class PublicDocument:
     index: Mapping[str, PublicEntry]
 
 
-PUBLIC_DOCUMENT: Final[Schema[PublicDocument]] = Schema("PublicDocument")
+PUBLIC_DOCUMENT: Final[Schema[PublicDocument]] = Schema(name="PublicDocument")
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class PublicItem:
     name: str
     path: str
@@ -167,8 +171,8 @@ def located(entry: PublicEntry) -> PublicSpan | None:
 
 def item_of(
     entry: PublicEntry,
-    owner: str = "",
     *,
+    owner: str = "",
     trait_item: bool = False,
     tuple_field: bool = False,
 ) -> PublicItem | None:
@@ -178,13 +182,13 @@ def item_of(
     begin, *_ = span.begin
     end, *_ = (*span.end, begin)
     return PublicItem(
-        entry.name or "",
-        span.filename,
-        begin,
-        end,
-        owner,
-        trait_item,
-        tuple_field,
+        name=entry.name or "",
+        path=span.filename,
+        begin=begin,
+        end=end,
+        owner=owner,
+        trait_item=trait_item,
+        tuple_field=tuple_field,
     )
 
 
@@ -203,35 +207,38 @@ def field_ids(inner: StructInner) -> tuple[FrozenList[Identifier], bool]:
 
 
 def field_members(
-    index: Mapping[str, PublicEntry], name: str, owned: StructInner
+    index: Mapping[str, PublicEntry], *, name: str, owned: StructInner
 ) -> Iterator[Member]:
     found, tuple_field = field_ids(owned)
     for field in found:
         entry = index.get(str(field))
         if entry is not None and entry.visibility == "public":
-            yield Member(field, name, tuple_field=tuple_field)
+            yield Member(identifier=field, owner=name, tuple_field=tuple_field)
 
 
 def members(
-    index: Mapping[str, PublicEntry], name: str, inner: PublicInner
+    index: Mapping[str, PublicEntry], *, name: str, inner: PublicInner
 ) -> Iterator[Member]:
     for owned in (inner.struct, inner.union):
         if owned is not None:
-            yield from field_members(index, name, owned)
+            yield from field_members(index, name=name, owned=owned)
     variants = inner.enum.variants if inner.enum is not None else ()
-    yield from (Member(variant, name) for variant in variants)
+    yield from (Member(identifier=variant, owner=name) for variant in variants)
     items = inner.trait.items if inner.trait is not None else ()
-    yield from (Member(member, name, trait_item=True) for member in items)
+    yield from (
+        Member(identifier=member, owner=name, trait_item=True)
+        for member in items
+    )
 
 
 def impl_members(
-    index: Mapping[str, PublicEntry], implementation: ImplInner
+    index: Mapping[str, PublicEntry], *, implementation: ImplInner
 ) -> Iterator[Member]:
     owner = rendered(implementation.get("for"))
     for member in implementation.get("items", ()):
         entry = index.get(str(member))
         if entry is not None and entry.visibility == "public":
-            yield Member(member, owner)
+            yield Member(identifier=member, owner=owner)
 
 
 def owned_items(index: Mapping[str, PublicEntry]) -> Iterator[Member]:
@@ -240,9 +247,9 @@ def owned_items(index: Mapping[str, PublicEntry]) -> Iterator[Member]:
             continue
         inner = entry.inner
         if inner.impl is not None:
-            yield from impl_members(index, inner.impl)
+            yield from impl_members(index, implementation=inner.impl)
         elif entry.visibility == "public":
-            yield from members(index, entry.name or "", inner)
+            yield from members(index, name=entry.name or "", inner=inner)
 
 
 def exported(entry: PublicEntry) -> bool:
@@ -261,7 +268,7 @@ def public_items(index: Mapping[str, PublicEntry]) -> FrozenList[PublicItem]:
     inner = (
         item_of(
             entry,
-            member.owner,
+            owner=member.owner,
             trait_item=member.trait_item,
             tuple_field=member.tuple_field,
         )
@@ -274,40 +281,48 @@ def public_items(index: Mapping[str, PublicEntry]) -> FrozenList[PublicItem]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class UnreadDocument:
     version: int | None
 
 
 def public_wanted(
-    sources: Sequence[str | None], records: Records
+    sources: Sequence[str | None], *, records: Records
 ) -> FrozenList[Wanted]:
     return FrozenList(
         wanted
         for source in sources
-        for wanted in source_wanted(source, records)
+        for wanted in source_wanted(source, records=records)
     )
 
 
-def source_wanted(source: str | None, records: Records) -> FrozenList[Wanted]:
+def source_wanted(
+    source: str | None, *, records: Records
+) -> FrozenList[Wanted]:
     if source is None:
         return FrozenList()
-    envelope = Wanted(RUSTDOC_ENVELOPE, source)
-    version = records.get(envelope)
+    envelope = Wanted(schema=RUSTDOC_ENVELOPE, text=source)
+    version = decoded(records, schema=RUSTDOC_ENVELOPE, source=source)
     if (
-        not isinstance(version, RustdocEnvelope)
-        or version.format_version not in FORMATS
+        not isinstance(version, Ok)
+        or version.value.format_version not in FORMATS
     ):
         return FrozenList((envelope,))
-    return FrozenList((envelope, Wanted(PUBLIC_DOCUMENT, source)))
+    return FrozenList((envelope, Wanted(schema=PUBLIC_DOCUMENT, text=source)))
 
 
 def read_public(
-    source: str | None, records: Records
-) -> FrozenList[PublicItem] | UnreadDocument:
+    source: str | None, *, records: Records
+) -> Result[FrozenList[PublicItem] | UnreadDocument, Malformed]:
     if source is None:
-        return UnreadDocument(None)
-    version = accepted(records, RUSTDOC_ENVELOPE, source).format_version
+        return Ok(value=UnreadDocument(version=None))
+    envelope = decoded(records, schema=RUSTDOC_ENVELOPE, source=source)
+    if isinstance(envelope, Err):
+        return envelope
+    version = envelope.value.format_version
     if version not in FORMATS:
-        return UnreadDocument(version)
-    return public_items(accepted(records, PUBLIC_DOCUMENT, source).index)
+        return Ok(value=UnreadDocument(version=version))
+    document = decoded(records, schema=PUBLIC_DOCUMENT, source=source)
+    if isinstance(document, Err):
+        return document
+    return Ok(value=public_items(document.value.index))

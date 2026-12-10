@@ -1,24 +1,37 @@
-lazy from collections.abc import Callable, Mapping, Sequence
+lazy from collections.abc import Mapping, Sequence
 
+from standards_runtime.results import Result
+from standards_testkit.helpers import ok
+
+from checks.base.schema import EMPTY_MAPPING
 from checks.rules.repository import workflows
 from checks.runtime import schemas
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Records, Wanted
+lazy from checks.base.schema import Malformed, Records, Wanted
 lazy from checks.base.values import Outcome
 
 
 def known(wanted: Sequence[Wanted]) -> Records:
-    return schemas.known(schemas.KINDS, wanted)
+    return schemas.known(schemas.KINDS, wanted=wanted)
 
 
-def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
-    return schemas.staged(schemas.KINDS, want)
+def staged(want: schemas.Want) -> Records:
+    return schemas.staged(schemas.KINDS, want=want)
+
+
+def workflows_result(
+    errors: str, exceptions: Exceptions, files: Mapping[str, str] | None = None
+) -> Result[Outcome, Malformed]:
+    given = files or EMPTY_MAPPING
+    return workflows.run(
+        errors,
+        files=given,
+        exceptions=exceptions,
+        records=known(workflows.wanted(errors, files=given)),
+    )
 
 
 def workflows_run(
     errors: str, exceptions: Exceptions, files: Mapping[str, str] | None = None
 ) -> Outcome:
-    given = files or {}
-    return workflows.run(
-        errors, given, exceptions, known(workflows.wanted(errors, given))
-    )
+    return ok(workflows_result(errors, exceptions, files))

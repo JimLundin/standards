@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from typing import Final, final
 lazy from collections.abc import Container, Mapping, Sequence
 
@@ -6,7 +5,12 @@ from checks.base.exceptions import EXCEPTIONS, named
 from checks.base.values import any_match
 from checks.plan import units
 from checks.plan.suites import SUITES, owned_by_suites
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.git_index import File
 lazy from checks.plan.suites import Suites
@@ -16,18 +20,21 @@ lazy from standards_rust.rules.cargo import CargoMetadata, Package
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Reads:
     inputs: Sequence[str]
     unread: Sequence[str]
     shared: Sequence[str]
 
     def claims(self, path: str) -> bool:
-        return any_match(path, self.inputs) or any_match(path, self.shared)
+        return any_match(path, globs=self.inputs) or any_match(
+            path, globs=self.shared
+        )
 
 
 def unresolved(
     file: File,
+    *,
     targets: Container[str | None],
     packages: Sequence[Package],
     reads: Reads,
@@ -35,14 +42,15 @@ def unresolved(
     return file.mode not in {"100644", "100755"} and (
         file.mode != "120000"
         or file.path in targets
-        or bool(owned(file.path, packages))
+        or bool(owned(file.path, packages=packages))
         or reads.claims(file.path)
-        or not any_match(file.path, reads.unread)
+        or not any_match(file.path, globs=reads.unread)
     )
 
 
 def suite_files(
     files: Sequence[File],
+    *,
     metadata: CargoMetadata,
     packages: Sequence[Package],
     globs: Sequence[str],
@@ -52,19 +60,20 @@ def suite_files(
         return FrozenOrderedSet()
     listed = FrozenOrderedSet(file.path for file in files)
     targets = FrozenOrderedSet(
-        relative(target.source, metadata.root) if target.source else None
+        relative(target.source, root=metadata.root) if target.source else None
         for package in metadata.packages
         for target in package.targets
     )
     if targets - listed or any(
-        unresolved(file, targets, packages, reads) for file in files
+        unresolved(file, targets=targets, packages=packages, reads=reads)
+        for file in files
     ):
         return FrozenOrderedSet()
     return (
         FrozenOrderedSet(
             file.path
             for file in files
-            if any_match(file.path, globs) and not reads.claims(file.path)
+            if any_match(file.path, globs=globs) and not reads.claims(file.path)
         )
         - targets
     )
@@ -90,7 +99,7 @@ RUST_INPUTS: Final = FrozenList((
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class ProjectFiles:
     rust_inputs: Sequence[File]
     shared: Sequence[str]
@@ -99,23 +108,25 @@ class ProjectFiles:
 
 def package_inputs(
     files: Sequence[File],
+    *,
     packages: Sequence[Package],
     suite_owned: Container[str],
 ) -> FrozenOrderedDict[str, str]:
     return units.package_inputs(
         files,
-        FrozenOrderedDict(
-            (file.path, owned(file.path, packages)) for file in files
+        owners=FrozenOrderedDict(
+            (file.path, owned(file.path, packages=packages)) for file in files
         ),
-        FrozenOrderedDict(
+        edges=FrozenOrderedDict(
             (package.name, package.dependencies) for package in packages
         ),
-        suite_owned,
+        excluded=suite_owned,
     )
 
 
 def workspace_files(
     files: Sequence[File],
+    *,
     metadata: CargoMetadata,
     packages: Sequence[Package],
     loaded: Suites,
@@ -124,17 +135,21 @@ def workspace_files(
     shared = FrozenList(entry.path for entry in named(exceptions.entries))
     exclusive = suite_files(
         files,
-        metadata,
-        packages,
-        owned_by_suites(loaded),
-        Reads(RUST_INPUTS, units.READ_BY_NO_CHECK, shared),
+        metadata=metadata,
+        packages=packages,
+        globs=owned_by_suites(loaded),
+        reads=Reads(
+            inputs=RUST_INPUTS, unread=units.READ_BY_NO_CHECK, shared=shared
+        ),
     )
     return ProjectFiles(
-        FrozenList(
+        rust_inputs=FrozenList(
             file
             for file in files
-            if file.path not in exclusive or owned(file.path, packages)
+            if file.path not in exclusive or owned(file.path, packages=packages)
         ),
-        shared,
-        package_inputs(files, packages, exclusive),
+        shared=shared,
+        packages=package_inputs(
+            files, packages=packages, suite_owned=exclusive
+        ),
     )

@@ -1,12 +1,12 @@
 from typing import Final
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList
 
 NPX: Final = FrozenList(("npx", "--no-install"))
 
 
-def vitest_argv(config: str, report: str) -> FrozenList[str]:
+def vitest_argv(config: str, *, report: str) -> FrozenList[str]:
     return FrozenList((
         *NPX,
         "vitest",
@@ -21,5 +21,5 @@ def vitest_argv(config: str, report: str) -> FrozenList[str]:
     ))
 
 
-def stryker_argv(config: str, flags: Sequence[str]) -> FrozenList[str]:
+def stryker_argv(config: str, *, flags: Sequence[str]) -> FrozenList[str]:
     return FrozenList((*NPX, "stryker", "run", config, *flags))

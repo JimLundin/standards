@@ -14,18 +14,18 @@ def path_of(node: SyntaxNode) -> str:
 
 
 def use_entries(
-    node: SyntaxNode, prefix: str = ""
+    node: SyntaxNode, *, prefix: str = ""
 ) -> Iterator[tuple[str, str]]:
     path = node.child_by_field_name("path")
     match node.type:
         case "use_list":
             for child in node.named_children:
-                yield from use_entries(child, prefix)
+                yield from use_entries(child, prefix=prefix)
         case "scoped_use_list":
             group = node.child_by_field_name("list")
             scope = f"{path_of(path)}::" if path is not None else ""
             if group is not None:
-                yield from use_entries(group, f"{prefix}{scope}")
+                yield from use_entries(group, prefix=f"{prefix}{scope}")
         case "use_wildcard":
             child = next(iter(node.named_children), None)
             imported = (

@@ -2,7 +2,7 @@ from pathlib import PurePath
 from typing import Final
 
 from checks.plan.selection import Selection
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList
 
 from standards_testkit.contexts import logs_of
 from standards_testkit.fakes import chosen, edited, keys_of, path_of
@@ -23,7 +23,7 @@ def test_missing_notes_are_no_keys() -> None:
 
 def test_a_run_without_a_selection_runs_every_check() -> None:
     assert chosen(None) == Selection()
-    picked = Selection("verify")
+    picked = Selection(mode="verify")
     assert chosen(picked) is picked
 
 
@@ -33,6 +33,10 @@ def test_only_edit_edits_its_arguments() -> None:
 
 
 def test_logs_sit_beside_the_project_or_above_it_unless_given() -> None:
-    assert logs_of(WORK, None, beside=True) == PurePath("/t/logs")
-    assert logs_of(WORK / "part", None, beside=False) == PurePath("/t/logs")
-    assert logs_of(WORK, PurePath("/kept"), beside=True) == PurePath("/kept")
+    assert logs_of(WORK, logs=None, beside=True) == PurePath("/t/logs")
+    assert logs_of(WORK / "part", logs=None, beside=False) == PurePath(
+        "/t/logs"
+    )
+    assert logs_of(WORK, logs=PurePath("/kept"), beside=True) == PurePath(
+        "/kept"
+    )

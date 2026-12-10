@@ -1,10 +1,11 @@
-from dataclasses import dataclass
 from typing import Final, Literal, final
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
 
 from checks.base.schema import closed_record
+from checks.base.values import Reason
 lazy from checks.base.values import Finding
 
 type Kind = Literal["check", "suite"]
@@ -27,7 +28,15 @@ EXIT_CODES: Final[FrozenList[RunStatus]] = FrozenList((
 
 @final
 @closed_record
-@dataclass(frozen=True, slots=True)
+@record
+class Logged:
+    log: str
+    seconds: float
+
+
+@final
+@closed_record
+@record
 class UnitResult:
     language: str
     kind: Kind
@@ -35,25 +44,15 @@ class UnitResult:
     scope: str
     key: str | None
     status: Status
-    reason: str | None
-    fix: str | None
-    log: str | None
-    seconds: float | None
+    reason: Reason | None
+    logged: Logged | None
     findings: Sequence[Finding]
     record: Literal["unit"] = "unit"
-
-    def __post_init__(self) -> None:
-        if (self.log is None) != (self.seconds is None):
-            message = "a unit that ran has both a log and its seconds"
-            raise ValueError(message)
-        if self.fix is not None and self.reason is None:
-            message = "a fix stands beside the reason it answers"
-            raise ValueError(message)
 
 
 @final
 @closed_record
-@dataclass(frozen=True, slots=True)
+@record
 class RunResult:
     status: RunStatus
     errors: Sequence[str]
@@ -61,7 +60,9 @@ class RunResult:
     record: Literal["run"] = "run"
 
 
-def run_status(statuses: Sequence[Status], errors: Sequence[str]) -> RunStatus:
+def run_status(
+    statuses: Sequence[Status], *, errors: Sequence[str]
+) -> RunStatus:
     if errors:
         return "error"
     return (

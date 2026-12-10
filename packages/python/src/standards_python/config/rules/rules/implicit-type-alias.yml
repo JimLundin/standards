@@ -1,0 +1,65 @@
+id: implicit-type-alias
+language: python
+severity: error
+message: "This assignment names a type without saying so; readers and type checkers can't tell it from a value"
+note: "Declare it with the type keyword: `type Name = ...`."
+metadata:
+  category: banned
+utils:
+  type-name:
+    any:
+      - kind: none
+      - kind: identifier
+        regex: "^(_?[A-Z][A-Za-z0-9]*[a-z][A-Za-z0-9]*|int|str|bytes|float|bool|complex|object|bytearray)$"
+      - kind: attribute
+        has:
+          field: attribute
+          regex: "^_?[A-Z][A-Za-z0-9]*[a-z][A-Za-z0-9]*$"
+  generic-base:
+    any:
+      - kind: identifier
+        regex: "^(_?[A-Z][A-Za-z0-9]*[a-z][A-Za-z0-9]*|list|dict|set|frozenset|tuple|type)$"
+      - kind: attribute
+        has:
+          field: attribute
+          regex: "^_?[A-Z][A-Za-z0-9]*[a-z][A-Za-z0-9]*$"
+  generic-type:
+    kind: subscript
+    has:
+      field: value
+      matches: generic-base
+    any:
+      - has:
+          field: value
+          regex: "^(typing[.])?(Literal|Annotated)$"
+      - kind: subscript
+        not:
+          has:
+            field: subscript
+            regex: "."
+            not:
+              any:
+                - matches: type-operand
+                - kind: ellipsis
+                - kind: list
+  type-operand:
+    any:
+      - matches: type-name
+      - matches: generic-type
+      - matches: union-type
+  union-type:
+    kind: binary_operator
+    all:
+      - has: { field: operator, regex: "^[|]$" }
+      - has: { field: left, matches: type-operand }
+      - has: { field: right, matches: type-operand }
+rule:
+  kind: assignment
+  all:
+    - has: { field: left, kind: identifier }
+    - not: { has: { field: type, regex: "." } }
+    - has:
+        field: right
+        any:
+          - matches: generic-type
+          - matches: union-type

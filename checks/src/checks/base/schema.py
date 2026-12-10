@@ -1,11 +1,16 @@
-from dataclasses import dataclass
 from datetime import date, datetime, time
-from typing import Annotated, Final, TypeIs, final
+from typing import Annotated, Final, Literal, Never, TypeIs, final
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
 from pydantic import BeforeValidator, ConfigDict, Field, with_config
 from pydantic.alias_generators import to_camel
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.records import record
+from standards_runtime.results import Err, Result
 
 closed_record: Final = with_config(ConfigDict(extra="forbid"))
 camel_record: Final = with_config(ConfigDict(alias_generator=to_camel))
@@ -28,8 +33,8 @@ type TomlValue = (
     | datetime
     | date
     | time
-    | list[TomlValue]
-    | dict[str, TomlValue]
+    | Sequence[TomlValue]
+    | Mapping[str, TomlValue]
 )
 
 
@@ -44,20 +49,26 @@ type Recoverable[T] = Annotated[
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Malformed:
     message: str
 
+    def at(self, origin: str) -> Malformed:
+        return Malformed(message=f"{origin}: {self.message}")
+
+
+type Form = Literal["json", "jsonc", "toml", "yaml", "data"]
+
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Schema[T]:
     name: str
-    form: str = "json"
+    form: Form = "json"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Wanted:
     schema: Schema[object]
     text: str
@@ -67,7 +78,7 @@ type Records = FrozenOrderedDict[Wanted, object]
 
 
 def is_mapping(value: object) -> TypeIs[Mapping[object, object]]:
-    return isinstance(value, dict)
+    return isinstance(value, Mapping)
 
 
 def is_schema_sequence(value: object) -> TypeIs[Sequence[object]]:
@@ -89,7 +100,7 @@ def allows_untyped(value: object) -> bool:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Refusal:
     origin: str
     name: str
@@ -101,12 +112,12 @@ def leading(location: object) -> object:
 
 
 def refusal_message(
-    refusal: Refusal, fields: object, locations: Sequence[object]
+    refusal: Refusal, *, fields: object, locations: Sequence[object]
 ) -> str:
     present = (
         fields if is_mapping(fields) else FrozenOrderedDict[object, object]()
     )
-    named_fields = dict.fromkeys(
+    named_fields = FrozenOrderedSet(
         field
         for location in locations
         if isinstance(field := leading(location), str) and field in present
@@ -119,54 +130,50 @@ def refusal_message(
     )
 
 
-class InvalidInputError(ValueError):
-    def __init__(self, detail: str, origin: str = "") -> None:
-        super().__init__(f"{origin}: {detail}" if origin else detail)
-
-
-def valid[T](record: T | Malformed, origin: str = "") -> T:
-    if isinstance(record, Malformed):
-        raise InvalidInputError(record.message, origin)
-    return record
-
-
 ABSENT: Final = object()
+EMPTY_MAPPING: Final = FrozenOrderedDict[str, Never]()
 
 
 def is_record[T](
-    record: object, records: Records, schema: Schema[T], source: str
-) -> TypeIs[T | Malformed]:
-    return records.get(Wanted(schema, source), ABSENT) is record
+    record: object, *, records: Records, schema: Schema[T], source: str
+) -> TypeIs[Result[T, Malformed]]:
+    return records.get(Wanted(schema=schema, text=source), ABSENT) is record
 
 
 def decoded[T](
-    records: Records, schema: Schema[T], source: str
-) -> T | Malformed:
-    record = records.get(Wanted(schema, source))
-    if not is_record(record, records, schema, source):
-        raise KeyError(schema.name)
-    return record
-
-
-def accepted[T](
-    records: Records, schema: Schema[T], source: str, origin: str = ""
-) -> T:
-    return valid(decoded(records, schema, source), origin)
+    records: Records, *, schema: Schema[T], source: str, origin: str = ""
+) -> Result[T, Malformed]:
+    record = records.get(Wanted(schema=schema, text=source))
+    if not is_record(record, records=records, schema=schema, source=source):
+        return Err(error=Malformed(message=f"{schema.name} was not staged"))
+    match record:
+        case Err(error=error) if origin:
+            return Err(error=error.at(origin))
+        case _:
+            return record
 
 
 def recorded[T](
-    records: Records, schema: Schema[T], source: str | None
-) -> T | Malformed | None:
-    return decoded(records, schema, source) if source is not None else None
+    records: Records, *, schema: Schema[T], source: str | None
+) -> Result[T, Malformed] | None:
+    return (
+        decoded(records, schema=schema, source=source)
+        if source is not None
+        else None
+    )
 
 
 def sought(schema: Schema[object], *sources: str | None) -> FrozenList[Wanted]:
     return FrozenList(
-        Wanted(schema, source) for source in sources if source is not None
+        Wanted(schema=schema, text=source)
+        for source in sources
+        if source is not None
     )
 
 
-JSON_TABLE: Final[Schema[dict[str, JsonValue]]] = Schema("dict[str, JsonValue]")
+JSON_TABLE: Final[Schema[dict[str, JsonValue]]] = Schema(
+    name="dict[str, JsonValue]"
+)
 JSONC_TABLE: Final[Schema[dict[str, JsonValue]]] = Schema(
-    "commented dict[str, JsonValue]", "jsonc"
+    name="commented dict[str, JsonValue]", form="jsonc"
 )

@@ -1,7 +1,7 @@
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from ordered.types import FrozenOrderedSet
+from standards_runtime.collections import FrozenOrderedSet
 
 from checks.base.exceptions import RECORD_FORMAT, Issue
 
@@ -27,12 +27,12 @@ def record_format_issues(lines: Mapping[str, Sequence[int]]) -> Iterator[Issue]:
     for file, found in lines.items():
         yield from (
             Issue(
-                f"{file}:{line}",
-                (
+                path=f"{file}:{line}",
+                message=(
                     "[record-format] handwritten delimited file record;"
                     " fix: use a codec with a declared record type"
                 ),
-                RECORD_FORMAT,
+                rule=RECORD_FORMAT,
             )
             for line in sorted(FrozenOrderedSet(found))
         )

@@ -3,13 +3,13 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.imports import source
-from checks.base.values import required
-from ordered.types import FrozenList, FrozenOrderedDict
+from checks.base.schema import EMPTY_MAPPING
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
 
-from tests.texts import core_modules, shell_paths
+from tests.texts import core_modules, core_paths, shell_paths
 from tests.texts import purity_run as run
 
 ONLY_DATA: Final = (
@@ -39,7 +39,7 @@ layers = ["(__main__)", "shell", "core"]
 def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
     return run(
         texts.get("pyproject.toml"),
-        FrozenOrderedDict((path, required(texts, path)) for path in paths),
+        FrozenOrderedDict((path, texts.get(path, "")) for path in paths),
         load(texts.get("exceptions.toml")),
     )
 
@@ -50,7 +50,11 @@ def findings(
     texts = FrozenOrderedDict({
         "pyproject.toml": PYPROJECT,
         path: code,
-        **({"exceptions.toml": exceptions} if exceptions is not None else {}),
+        **(
+            FrozenOrderedDict({"exceptions.toml": exceptions})
+            if exceptions is not None
+            else EMPTY_MAPPING
+        ),
     })
     outcome = checked((path,), texts)
     assert_lines_name_the_fix(
@@ -65,7 +69,7 @@ def findings(
 
 @pytest.mark.parametrize(
     ("pyproject", "expected"),
-    [
+    FrozenList((
         (PYPROJECT, ("app.core",)),
         (
             '[[tool.importlinter.contracts]]\ntype = "layers"\ncontainers = ["a", "b"]\nlayers = ["x", "(c | d : e)"]\n',
@@ -80,7 +84,7 @@ def findings(
             (),
         ),
         (None, ()),
-    ],
+    )),
 )
 def test_core_modules(pyproject: str | None, expected: Sequence[str]) -> None:
     assert core_modules(pyproject) == expected
@@ -91,15 +95,28 @@ def test_shell_paths_are_the_layered_modules_outside_the_core() -> None:
     assert shell_paths(PYPROJECT, paths) == ("src/app/shell.py",)
 
 
+def test_conftest_files_are_neither_core_nor_shell() -> None:
+    paths = ("src/app/conftest.py", "src/app/core/conftest.py")
+    assert shell_paths(PYPROJECT, paths) == ()
+    assert findings("import os\n", "src/app/core/conftest.py") == ()
+
+
+def test_a_test_support_part_is_neither_core_nor_shell() -> None:
+    support = f'[project]\nname = "standards-testkit"\n{PYPROJECT}'
+    paths = ("src/app/shell.py", "src/app/core/m.py")
+    assert shell_paths(support, paths) == ()
+    assert core_paths(support, paths) == ()
+
+
 @pytest.mark.parametrize(
     ("path", "module", "package"),
-    [
+    FrozenList((
         ("src/app/core/m.py", "app.core.m", False),
         ("app/core/__init__.py", "app.core", True),
         ("src/app.py", "app", False),
         ("src/__init__.py", "", True),
         ("lib/src/app.py", "lib.src.app", False),
-    ],
+    )),
 )
 def test_source(path: str, module: str, *, package: bool) -> None:
     found = source(path)
@@ -116,9 +133,9 @@ def test_only_core_files_are_checked() -> None:
 
 @pytest.mark.parametrize(
     "code",
-    [
+    FrozenList((
         "import json\nimport collections.abc\nfrom typing import cast\n",
-        "from ordered.types import FrozenList\n",
+        "from standards_runtime.collections import FrozenList\n",
         "import ast\nimport tomllib\nfrom urllib.parse import quote\n",
         "from pathlib import PurePosixPath, PureWindowsPath, PurePath\n",
         "from tokenize import COMMENT, TokenError, generate_tokens\n",
@@ -130,7 +147,7 @@ def test_only_core_files_are_checked() -> None:
         "from app import core\n",
         "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import os\n",
         "import typing\nif typing.TYPE_CHECKING:\n    from os import path\n",
-    ],
+    )),
 )
 def test_pure_imports(code: str) -> None:
     assert findings(code) == ()
@@ -138,7 +155,7 @@ def test_pure_imports(code: str) -> None:
 
 @pytest.mark.parametrize(
     ("code", "module"),
-    [
+    FrozenList((
         ("import os\n", "os"),
         ("import urllib.request\n", "urllib.request"),
         ("from pathlib import Path\n", "pathlib"),
@@ -154,7 +171,8 @@ def test_pure_imports(code: str) -> None:
         ("from xml.parsers import expat, other\n", "xml.parsers"),
         ("import xml.parsers\n", "xml.parsers"),
         ("import markdown_itx\n", "markdown_itx"),
-    ],
+        ("from random import choice\n", "random"),
+    )),
 )
 def test_impure_imports(code: str, module: str) -> None:
     assert findings(code) == (f"1:1: PUR001 {imports(module)}",)
@@ -177,34 +195,8 @@ def test_relative_imports_from_a_package() -> None:
 
 
 @pytest.mark.parametrize(
-    "name",
-    [
-        "open",
-        "input",
-        "eval",
-        "exec",
-        "compile",
-        "__import__",
-        "breakpoint",
-        "exit",
-        "quit",
-        "help",
-        "globals",
-    ],
-)
-def test_effect_builtins(name: str) -> None:
-    assert findings(f"x = {name}\n") == (
-        f"1:5: PUR002 the core uses the builtin `{name}`; fix: call it in the shell and pass its result into the core",
-    )
-
-
-def test_assigning_a_builtin_name_is_not_a_use() -> None:
-    assert findings("open = 1\nprint(x)\n") == ()
-
-
-@pytest.mark.parametrize(
     ("code", "taken"),
-    [
+    FrozenList((
         ("def f(x: Callable[[], int]) -> None: ...\n", "Callable"),
         ("def f(*, x: Iterable[int]) -> None: ...\n", "Iterable"),
         ("def f(x, /, y: typing.Iterator[int]) -> None: ...\n", "Iterator"),
@@ -213,7 +205,7 @@ def test_assigning_a_builtin_name_is_not_a_use() -> None:
         ("def f(x: 'type[int]') -> None: ...\n", "type"),
         ("def f[T: AsyncIterable[int]](x: T) -> None: ...\n", "AsyncIterable"),
         ("def __init__(x: Awaitable[int]) -> None: ...\n", "Awaitable"),
-    ],
+    )),
 )
 def test_functions_take_only_data(code: str, taken: str) -> None:
     declaration, _, _ = code.partition("(")
@@ -265,6 +257,26 @@ def test_ports_defined_in_the_core() -> None:
     )
 
 
+def test_a_callback_protocol_is_not_a_port() -> None:
+    texts = FrozenOrderedDict({
+        "pyproject.toml": PYPROJECT,
+        "src/app/core/ports.py": (
+            "class Judge(Protocol):\n"
+            "    @staticmethod\n"
+            "    def __call__(root: str, /, *, scope: str) -> bool: ...\n"
+            "class Store(Protocol):\n"
+            "    def __call__(self) -> None: ...\n"
+            "    def save(self) -> None: ...\n"
+        ),
+        "src/app/core/use.py": "def a(j: Judge, s: Store) -> None: ...\n",
+    })
+    outcome = checked(("src/app/core/ports.py", "src/app/core/use.py"), texts)
+    assert FrozenList(outcome.lines) == (
+        f"src/app/core/use.py:1:1: PUR003 `a` takes `Store`; {ONLY_DATA}",
+        "Found 1 issues",
+    )
+
+
 def test_each_forbidden_type_is_reported_once() -> None:
     code = "def f(a: Callable, b: Callable, c: Iterable) -> Callable: ...\n"
     assert findings(code) == (
@@ -282,15 +294,16 @@ def test_async_anywhere_in_the_core() -> None:
 
 
 def test_findings_sort_by_position() -> None:
-    code = "x = open\nimport os\n"
+    code = "async def f() -> None: ...\nimport os\n"
     assert FrozenList(
         code
         for _, code, _ in (line.split(maxsplit=2) for line in findings(code))
-    ) == ("PUR002", "PUR001")
+    ) == ("PUR003", "PUR001")
 
 
 IMPURE: Final = (
-    "import attrs\nimport attrs.x\nimport attrsx\nimport os\nx = open\n"
+    "import attrs\nimport attrs.x\nimport attrsx\nimport os\n"
+    "async def f() -> None: ...\n"
 )
 API: Final = "def f(a: Callable) -> None: ...\nasync def g() -> None: ...\n"
 
@@ -324,40 +337,40 @@ def test_no_exceptions_file_covers_nothing() -> None:
 
 @pytest.mark.parametrize(
     ("path", "rule", "kept"),
-    [
+    FrozenList((
         ("src/app/core/m.py", "PUR001:attrs", ("attrsx", "os")),
         ("src/app/core/*.py", "PUR001:attrs.x", ("attrs", "attrsx", "os")),
         ("src/app/core/*.py", "PUR001", ()),
         ("other.py", "PUR001:attrs", ("attrs", "attrs.x", "attrsx", "os")),
-        ("src/**", "PUR002:attrs", ("attrs", "attrs.x", "attrsx", "os")),
-    ],
+        ("src/**", "PUR003:attrs", ("attrs", "attrs.x", "attrsx", "os")),
+    )),
 )
 def test_a_module_exception_covers_the_module_and_its_submodules(
     path: str, rule: str, kept: Sequence[str]
 ) -> None:
-    assert imported_modules(entry(path, rule)) == kept
+    assert imported_modules(entry(path, rule=rule)) == kept
 
 
 @pytest.mark.parametrize(
     ("path", "rule", "kept"),
-    [
+    FrozenList((
         ("src/**", "PUR003", ()),
         ("tests/**", "PUR003", ("PUR003", "PUR003")),
         ("src/**", "PUR003:f", ("PUR003", "PUR003")),
         ("src/**", "PUR001", ("PUR003", "PUR003")),
-    ],
+    )),
 )
 def test_a_bare_rule_covers_its_findings_in_matching_paths(
     path: str, rule: str, kept: Sequence[str]
 ) -> None:
-    assert codes(API, entry(path, rule)) == kept
+    assert codes(API, entry(path, rule=rule)) == kept
 
 
 def test_a_bare_rule_leaves_other_rules() -> None:
-    assert codes(IMPURE, entry("src/**", "PUR002")) == ("PUR001",) * 4
-    assert codes(IMPURE, entry("src/**", "PUR002:open")) == (
+    assert codes(IMPURE, entry("src/**", rule="PUR003")) == ("PUR001",) * 4
+    assert codes(IMPURE, entry("src/**", rule="PUR003:g")) == (
         *("PUR001",) * 4,
-        "PUR002",
+        "PUR003",
     )
 
 
@@ -370,7 +383,10 @@ def test_summary() -> None:
     *_, summary = outcome.lines
     assert summary == "Found 1 issues"
     assert outcome.status == 1
-    clean = checked(("src/app/core/m.py",), texts | {"src/app/core/m.py": ""})
+    clean = checked(
+        ("src/app/core/m.py",),
+        texts | FrozenOrderedDict({"src/app/core/m.py": ""}),
+    )
     assert FrozenList(clean.lines) == ("All checks passed",)
     assert clean.status == 0
 
@@ -414,7 +430,7 @@ def test_syntax_errors_name_the_file() -> None:
 
 
 def test_completed_purity_reports_stale_exceptions() -> None:
-    found = findings("", exceptions=entry("**/*.py", "PUR001:attrs"))
+    found = findings("", exceptions=entry("**/*.py", rule="PUR001:attrs"))
     assert any(
         "exceptions.toml (**/*.py, PUR001:attrs)" in line for line in found
     )

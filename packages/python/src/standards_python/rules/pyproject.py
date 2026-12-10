@@ -1,9 +1,10 @@
 from collections.abc import Mapping, Sequence
 from typing import Final, TypedDict
 
-from checks.base.schema import Malformed, Schema, TomlValue, valid
-from ordered.types import FrozenOrderedDict
+from checks.base.schema import Malformed, Schema, TomlValue
 from pydantic import BaseModel, Field
+from standards_runtime.collections import FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.results import Err, Ok, Result
 
 TidyImports: Final = TypedDict(
     "TidyImports", {"banned-api": Mapping[str, TomlValue]}, total=False
@@ -59,6 +60,8 @@ class ImportContract(BaseModel, frozen=True):
 
 
 class ImportLinter(BaseModel, frozen=True):
+    root_package: str = ""
+    root_packages: Sequence[str] = ()
     contracts: Sequence[ImportContract] = ()
 
 
@@ -101,12 +104,37 @@ class Pyproject(BaseModel, frozen=True):
     tool: PythonTools = Field(default_factory=PythonTools)
 
 
-PYPROJECT: Final[Schema[Pyproject]] = Schema("Pyproject", "toml")
+COMPANION: Final = "standards-runtime"
+TEST_SUPPORT: Final = "standards-testkit"
+COMPANION_RULES: Final = FrozenOrderedSet((
+    "IMM004",
+    "IMM005",
+    "IMM006",
+    "PUR003",
+    "immutable-constructors",
+    "immutable-literals",
+    "no-dataclass",
+    "no-fromkeys",
+    "variadic-tuple",
+))
+PYPROJECT: Final[Schema[Pyproject]] = Schema(name="Pyproject", form="toml")
 
 
 def load_pyproject(
-    document: Pyproject | Malformed | None, *, path: str = "pyproject.toml"
-) -> Pyproject:
-    if document is None:
-        return Pyproject()
-    return valid(document, path)
+    document: Result[Pyproject, Malformed] | None,
+    *,
+    path: str = "pyproject.toml",
+) -> Result[Pyproject, Malformed]:
+    match document:
+        case None:
+            return Ok(value=Pyproject())
+        case Err(error=error):
+            return Err(error=error.at(path))
+        case _:
+            return document
+
+
+def skipped_rules(document: Pyproject) -> FrozenOrderedSet[str]:
+    if document.project.name == COMPANION:
+        return COMPANION_RULES
+    return FrozenOrderedSet()

@@ -1,7 +1,7 @@
 id: deep-dict-access
 language: python
 severity: error
-message: "4+ levels of `d[a][b][c][d]` - use a dataclass or `operator.itemgetter`"
+message: "4+ levels of `d[a][b][c][d]` - use a `@record` or `operator.itemgetter`"
 metadata:
   category: banned
 rule:

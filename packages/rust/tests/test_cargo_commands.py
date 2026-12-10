@@ -1,6 +1,10 @@
 from typing import Final
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 
 from standards_rust.rules.cargo_commands import (
     LIBRARY,
@@ -50,33 +54,37 @@ def test_nextest_runs_the_selection_with_the_standard_config() -> None:
         "all",
     )
     assert NEXTEST == "nextest"
-    assert nextest_argv(CARGO, (), "/logs/nextest.toml") == FrozenList((
-        *common,
-        *rest,
-    ))
-    assert nextest_argv(CARGO, ("app",), "/logs/nextest.toml") == FrozenList((
-        *common,
-        "-E",
-        "package(=app)",
-        *rest,
-    ))
+    assert nextest_argv(
+        CARGO, selected=(), config="/logs/nextest.toml"
+    ) == FrozenList((*common, *rest))
+    assert nextest_argv(
+        CARGO, selected=("app",), config="/logs/nextest.toml"
+    ) == FrozenList((*common, "-E", "package(=app)", *rest))
 
 
 def test_mutation_options_use_the_test_profile_unless_one_is_declared() -> None:
     with_test = FrozenList(("--config", CONFIG, "--profile", "test"))
-    assert mutation_options(CONFIG, None) == with_test
-    assert mutation_options(CONFIG, "") == with_test
-    assert mutation_options(CONFIG, "[profile.release]\n") == with_test
-    assert mutation_options(CONFIG, "x = '[profile.mutants]'\n") == with_test
+    assert mutation_options(CONFIG, manifest=None) == with_test
+    assert mutation_options(CONFIG, manifest="") == with_test
+    assert mutation_options(CONFIG, manifest="[profile.release]\n") == with_test
+    assert (
+        mutation_options(CONFIG, manifest="x = '[profile.mutants]'\n")
+        == with_test
+    )
     assert mutation_options(
-        CONFIG, "[package]\n\n[profile.mutants]\ninherits = 'test'\n"
+        CONFIG, manifest="[package]\n\n[profile.mutants]\ninherits = 'test'\n"
     ) == FrozenList(("--config", CONFIG))
 
 
 def test_mutants_flags_name_the_tester_and_each_package() -> None:
     assert FrozenOrderedSet((0, 2, 3)) == MUTATED
-    assert mutants_flags((), ()) == FrozenList(("--test-tool", "nextest"))
-    assert mutants_flags(("--config", CONFIG), ("core", "app")) == FrozenList((
+    assert mutants_flags((), selected=()) == FrozenList((
+        "--test-tool",
+        "nextest",
+    ))
+    assert mutants_flags(
+        ("--config", CONFIG), selected=("core", "app")
+    ) == FrozenList((
         "--config",
         CONFIG,
         "--package",

@@ -1,13 +1,14 @@
 from typing import Final
 
 import pytest
-from checks.base.schema import InvalidInputError
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList
+from standards_runtime.results import Err, Ok
 
 from standards_rust.rules.scip import (
     Descriptor,
     Document,
     Implementation,
+    MalformedIndex,
     Occurrence,
     base,
     index,
@@ -44,17 +45,33 @@ def document(path: str, *occurrences: bytes) -> bytes:
     )
 
 
+def documents(data: bytes) -> FrozenList[Document]:
+    found = index(data)
+    assert isinstance(found, Ok)
+    return found.value
+
+
 def test_index_reads_each_document_and_its_occurrences() -> None:
     data = (
         sized(1, b"metadata")
         + sized(2, document("a/src/lib.rs", occurrence(3, 7, "s", 1)))
         + sized(2, document("b/src/lib.rs", occurrence(30, 2, "t", 2)))
     )
-    assert index(data) == (
-        Document("a/src/lib.rs", FrozenList((Occurrence(3, 7, "s", 1),))),
-        Document("b/src/lib.rs", FrozenList((Occurrence(30, 2, "t", 2),))),
+    assert documents(data) == (
+        Document(
+            path="a/src/lib.rs",
+            occurrences=FrozenList((
+                Occurrence(line=3, column=7, symbol="s", roles=1),
+            )),
+        ),
+        Document(
+            path="b/src/lib.rs",
+            occurrences=FrozenList((
+                Occurrence(line=30, column=2, symbol="t", roles=2),
+            )),
+        ),
     )
-    first, second = (found.occurrences for found in index(data))
+    first, second = (found.occurrences for found in documents(data))
     assert [(found.defines, found.imports) for found in (*first, *second)] == [
         (True, False),
         (False, True),
@@ -66,7 +83,7 @@ FIXED: Final = tagged(9, 1) + b"\xff" * 8 + tagged(9, 5) + b"\xff" * 4
 
 @pytest.mark.parametrize(
     ("data", "expected"),
-    [
+    FrozenList((
         (
             sized(
                 2,
@@ -76,31 +93,47 @@ FIXED: Final = tagged(9, 1) + b"\xff" * 8 + tagged(9, 5) + b"\xff" * 4
                 ),
             )
             + FIXED,
-            Document("x.rs", FrozenList((Occurrence(500, 9, "s", 0),))),
+            Document(
+                path="x.rs",
+                occurrences=FrozenList((
+                    Occurrence(line=500, column=9, symbol="s", roles=0),
+                )),
+            ),
         ),
         (
             sized(1, b"metadata") + sized(2, sized(2, b"")),
-            Document("", FrozenList((Occurrence(0, 0, "", 0),))),
+            Document(
+                path="",
+                occurrences=FrozenList((
+                    Occurrence(line=0, column=0, symbol="", roles=0),
+                )),
+            ),
         ),
-    ],
+    )),
 )
 def test_index_reads_unpacked_ranges_skips_fixed_fields_and_fills_gaps(
     data: bytes, expected: Document
 ) -> None:
-    assert index(data) == (expected,)
+    assert documents(data) == (expected,)
 
 
 @pytest.mark.parametrize(
     ("data", "problem"),
-    [
+    FrozenList((
         (b"\x80", "ends inside a varint"),
         (sized(2, b"abc")[:-1], "ends inside a field"),
         (tagged(2, 3), "has an unknown wire type 3"),
-    ],
+    )),
 )
 def test_index_refuses_a_malformed_file(data: bytes, problem: str) -> None:
-    with pytest.raises(InvalidInputError, match=problem):
-        _ = index(data)
+    assert index(data) == Err(error=MalformedIndex(problem=problem))
+
+
+def test_a_malformed_index_says_what_is_wrong() -> None:
+    assert (
+        MalformedIndex(problem="ends inside a field").message
+        == "the SCIP index ends inside a field"
+    )
 
 
 def test_symbol_reads_the_package_and_descriptors() -> None:
@@ -112,35 +145,35 @@ def test_symbol_reads_the_package_and_descriptors() -> None:
         "XmlNode",
     )
     assert found.path == (
-        Descriptor("lib", "/"),
-        Descriptor("a b", "/"),
-        Descriptor("XmlNode", "#"),
-        Descriptor("get", "()"),
+        Descriptor(name="lib", suffix="/"),
+        Descriptor(name="a b", suffix="/"),
+        Descriptor(name="XmlNode", suffix="#"),
+        Descriptor(name="get", suffix="()"),
     )
     assert found.implementation is None
 
 
 @pytest.mark.parametrize(
     ("text", "name", "implementation"),
-    [
+    FrozenList((
         (
             "lib/impl#[XmlNode][Speak]speak().",
             "speak",
-            Implementation("XmlNode", "Speak"),
+            Implementation(target="XmlNode", trait="Speak"),
         ),
-        ("lib/impl#[G1]get(+1).", "get", Implementation("G1", "")),
+        ("lib/impl#[G1]get(+1).", "get", Implementation(target="G1", trait="")),
         (
             "lib/impl#[`Bounded<u8, MIN, MAX>`]get().",
             "get",
-            Implementation("Bounded<u8, MIN, MAX>", ""),
+            Implementation(target="Bounded<u8, MIN, MAX>", trait=""),
         ),
         (
             "lib/ops/impl#[u8][`Add<Self>`]add().",
             "add",
-            Implementation("u8", "Add<Self>"),
+            Implementation(target="u8", trait="Add<Self>"),
         ),
-        ("lib/impl#", "impl", Implementation("", "")),
-    ],
+        ("lib/impl#", "impl", Implementation(target="", trait="")),
+    )),
 )
 def test_symbol_reads_an_implementation(
     text: str, name: str, implementation: Implementation
@@ -150,7 +183,9 @@ def test_symbol_reads_an_implementation(
     assert (found.name, found.implementation) == (name, implementation)
 
 
-@pytest.mark.parametrize("text", ["local 4", "rust-analyzer cargo a"])
+@pytest.mark.parametrize(
+    "text", FrozenList(("local 4", "rust-analyzer cargo a"))
+)
 def test_symbol_skips_local_and_short_symbols(text: str) -> None:
     assert symbol(text) is None
 
@@ -169,7 +204,11 @@ def test_symbol_reads_variants_macros_and_top_level_names() -> None:
 
 @pytest.mark.parametrize(
     ("name", "expected"),
-    [("crate::Bounded<u8>", "Bounded"), ("Speak", "Speak"), ("", "")],
+    FrozenList((
+        ("crate::Bounded<u8>", "Bounded"),
+        ("Speak", "Speak"),
+        ("", ""),
+    )),
 )
 def test_base_drops_the_path_and_arguments(name: str, expected: str) -> None:
     assert base(name) == expected

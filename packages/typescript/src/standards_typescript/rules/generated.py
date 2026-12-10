@@ -1,10 +1,10 @@
 from hashlib import sha256
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList
 
 
-def inside(folder: str, directory: str, root: str) -> bool:
+def inside(folder: str, *, directory: str, root: str) -> bool:
     return bool(folder) and directory == f"{root}/{folder}"
 
 

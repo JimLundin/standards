@@ -1,41 +1,39 @@
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from hashlib import sha256
 from os import defpath, getenv, link, pathsep
 from pathlib import Path
 from re import compile as regex
 from shutil import copyfile, copytree, ignore_patterns
 from tempfile import mkdtemp
-from typing import Final, final
+from typing import Final, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.values import Finding, required
+from checks.base.schema import EMPTY_MAPPING
+from checks.base.values import Finding
 from checks.runtime.git import git as run_git
 from checks.runtime.process import run as started
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.records import record
 from standards_testkit.helpers import STANDARDS, Gated, entry, gated
-lazy from checks.plan.results import UnitResult
+lazy from checks.plan.results import Status, UnitResult
 
 TYPESCRIPT: Final = STANDARDS / "packages/typescript/config"
 FIXTURES: Final = TYPESCRIPT / "fixtures"
 COMPLIANT: Final = "compliant"
 COPIED: Final = FrozenList(("stryker.config.json", "tsconfig.base.json"))
-OUTCOMES: Final = FrozenOrderedDict({
-    "passed": "ok",
-    "recorded": "ok",
-    "flaky": "flaky",
-    "skipped": "skip",
-    "failed": "FAIL",
-    "unproven": "FAIL",
-})
 NO_FILES: Final[FrozenOrderedDict[str, str]] = FrozenOrderedDict()
 
 ANSI: Final = regex(r"\x1b\[[0-9;]*m")
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Verdict:
     outcome: str
     summary: str
@@ -44,7 +42,7 @@ class Verdict:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Checked:
     status: int
     units: FrozenOrderedDict[str, Verdict]
@@ -58,7 +56,7 @@ class Checked:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Fixtures:
     root: Path
     template: Path
@@ -75,20 +73,22 @@ class Fixtures:
     def gate(self, project: Path, *checks: str, mode: str = "run") -> Gated:
         return gated(
             "typescript",
-            project,
             *checks,
+            project=project,
             mode=mode,
-            environment={
+            environment=FrozenOrderedDict({
                 "XDG_CACHE_HOME": str(self.root / "cache"),
                 **self.path(),
-            },
+            }),
         )
 
     def path(self) -> Mapping[str, str]:
         if self.blocked is None:
-            return {}
+            return EMPTY_MAPPING
         inherited = getenv("PATH", defpath)
-        return {"PATH": f"{self.blocked}{pathsep}{inherited}"}
+        return FrozenOrderedDict({
+            "PATH": f"{self.blocked}{pathsep}{inherited}"
+        })
 
     def project(self, tree: str, files: Mapping[str, str]) -> Path:
         work = Path(mkdtemp(prefix=f"{tree}.", dir=self.root))
@@ -141,10 +141,24 @@ def finding_line(finding: Finding) -> str:
     return f"{place}{finding.message} [{finding.rule}]"
 
 
+def outcome_of(status: Status) -> str:
+    match status:
+        case "passed" | "recorded":
+            return "ok"
+        case "flaky":
+            return "flaky"
+        case "skipped":
+            return "skip"
+        case "failed" | "unproven":
+            return "FAIL"
+        case _:
+            assert_never(status)
+
+
 def verdict_of(result: UnitResult) -> Verdict:
     log = (
-        Path(result.log).read_text(encoding="utf-8", errors="replace")
-        if result.log
+        Path(result.logged.log).read_text(encoding="utf-8", errors="replace")
+        if result.logged
         else ""
     )
     plain = ANSI.sub("", log)
@@ -154,7 +168,9 @@ def verdict_of(result: UnitResult) -> Verdict:
         if result.status == "recorded"
         else "no recorded pass"
         if result.status == "unproven"
-        else result.reason or last
+        else result.reason.text
+        if result.reason
+        else last
     )
     lines = "".join(
         f"{finding_line(found)}\n"
@@ -162,10 +178,10 @@ def verdict_of(result: UnitResult) -> Verdict:
         if found.message not in plain
     )
     return Verdict(
-        required(OUTCOMES, result.status),
-        summary,
-        plain + lines,
-        len(result.findings),
+        outcome=outcome_of(result.status),
+        summary=summary,
+        findings=plain + lines,
+        count=len(result.findings),
     )
 
 
@@ -183,8 +199,8 @@ def checked(run: Gated) -> Checked:
         (result.unit, verdict_of(result)) for result in run.units
     )
     return Checked(
-        run.status,
-        FrozenOrderedDict(
+        status=run.status,
+        units=FrozenOrderedDict(
             (
                 unit,
                 next(
@@ -202,7 +218,7 @@ def checked(run: Gated) -> Checked:
 
 
 def git(directory: Path, *arguments: str) -> str:
-    done = run_git({}, str(directory), *arguments)
+    done = run_git(EMPTY_MAPPING, *arguments, directory=str(directory))
     assert done.returncode == 0, done.stderr
     return done.stdout
 
@@ -228,7 +244,7 @@ def fixtures(tmp_path_factory: pytest.TempPathFactory) -> Fixtures:
     _ = git(project, "add", "-A")
     _ = git(project, "commit", "-q", "-m", "baseline")
     npm(project, "ci", "--no-audit", "--no-fund", "--loglevel=error")
-    return Fixtures(root, template)
+    return Fixtures(root=root, template=template)
 
 
 def test_fixture_projects_share_a_baseline_and_isolate_changes(
@@ -236,7 +252,9 @@ def test_fixture_projects_share_a_baseline_and_isolate_changes(
 ) -> None:
     path = "packages/core/src/extra.ts"
     baseline = fixtures.project(COMPLIANT, NO_FILES)
-    overlaid = fixtures.project(COMPLIANT, {path: "export const extra = 1;\n"})
+    overlaid = fixtures.project(
+        COMPLIANT, FrozenOrderedDict({path: "export const extra = 1;\n"})
+    )
     assert git(overlaid, "rev-parse", "HEAD^") == git(
         baseline, "rev-parse", "HEAD"
     )
@@ -327,9 +345,13 @@ TESTED_CHECKS: Final = FrozenList((*STATIC_CHECKS, "unused-tests", "test"))
 
 def assert_workflows_only_skipped(run: Checked) -> None:
     assert run.status == 0, run.failing()
-    assert run.failing() == {
-        "workflows": Verdict("skip", "no workflows in .github/workflows", "")
-    }
+    assert run.failing() == FrozenOrderedDict({
+        "workflows": Verdict(
+            outcome="skip",
+            summary="no workflows in .github/workflows",
+            findings="",
+        )
+    })
 
 
 def test_the_compliant_tree_passes_the_static_checks_with_workflows_skipped(
@@ -340,7 +362,8 @@ def test_the_compliant_tree_passes_the_static_checks_with_workflows_skipped(
     assert FrozenList(run.units) == STATIC_CHECKS
 
 
-def assert_full(test: Verdict) -> None:
+def assert_full(test: Verdict | None) -> None:
+    assert test is not None
     assert "checks 1000 cases when slow" in test.findings
     assert "skipped" not in tally(test)
     assert "Coverage report from v8" in test.findings
@@ -366,7 +389,7 @@ def block_npm(home: Path) -> None:
 def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
     fixtures: Fixtures, tmp_path: Path
 ) -> None:
-    shared = Fixtures(tmp_path, fixtures.template)
+    shared = Fixtures(root=tmp_path, template=fixtures.template)
     first = shared.project(COMPLIANT, FULL_RUNS)
     second = shared.project(COMPLIANT, FULL_RUNS)
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -378,7 +401,7 @@ def test_concurrent_tool_installs_are_reused_without_npm_or_npx(
             cold = run.result()
             assert_workflows_only_skipped(cold)
             assert FrozenList(cold.units) == TESTED_CHECKS
-            assert_full(required(cold.units, "test"))
+            assert_full(cold.units.get("test"))
     assert_one_install(tmp_path)
     block_npm(tmp_path)
     _ = git(first, "update-ref", "-d", "refs/notes/checks")
@@ -399,20 +422,21 @@ def test_the_compliant_tree_passes_the_full_tests_and_mutation(
 ) -> None:
     project = fixtures.project(
         COMPLIANT,
-        {
+        FrozenOrderedDict({
             "packages/core/src/runs.test.ts": RUNS.replace(
                 "{fast}", "1000"
             ).replace("{slow}", "1000"),
             "packages/core/src/modes.test.ts": MUTATED_RUNS,
-        },
+        }),
     )
     _ = git(project, "rm", "-q", "stryker.config.json")
     _ = git(project, "commit", "-q", "-m", "Mutate with the fallback config")
     run = fixtures.run(project, "test", "mutation")
     assert run.status == 0, run.failing()
     assert FrozenList(run.units) == ("test", "mutation")
-    assert_full(required(run.units, "test"))
-    mutation = required(run.units, "mutation")
+    assert_full(run.units.get("test"))
+    mutation = run.units.get("mutation")
+    assert mutation is not None
     assert "vitest test runner" in mutation.findings
     assert "counted mutants killed) passes" in mutation.findings
 
@@ -450,7 +474,8 @@ def test_a_tree_breaking_each_static_check_fails_each_naming_its_file(
     run = fixtures.check(STATIC_CHECKS, BREAKS)
     assert run.status == 1
     for unit, path in BROKEN.items():
-        verdict = required(run.units, unit)
+        verdict = run.units.get(unit)
+        assert verdict is not None
         assert verdict.outcome == "FAIL", (unit, verdict)
         assert path in verdict.findings, (unit, verdict)
 
@@ -473,15 +498,16 @@ def test_a_tree_failing_unused_tests_fails_before_its_tests_run(
 ) -> None:
     run = fixtures.check(
         ("unused-tests", "test"),
-        {
+        FrozenOrderedDict({
             **OWN_VITEST,
             **FULL_RUNS,
             "packages/core/src/failing.test.ts": FAILING_TEST,
             HELPER: 'export const named = "Ada";\n',
-        },
+        }),
     )
     assert run.status == 1
-    unused_tests = required(run.units, "unused-tests")
+    unused_tests = run.units.get("unused-tests")
+    assert unused_tests is not None
     assert unused_tests.outcome == "FAIL"
     assert HELPER in unused_tests.findings
     assert "test" not in run.units
@@ -494,19 +520,20 @@ def test_an_uncovered_file_and_a_stale_exception_fail_mutation(
     unmutated = "packages/core/src/named.ts"
     project = fixtures.project(
         COMPLIANT,
-        {
+        FrozenOrderedDict({
             uncovered: (
                 "export const empty = (text: string) => text.length === 0;\n"
             ),
             unmutated: "export type Name = string;\n",
-            "exceptions.toml": entry(unmutated, "mutation"),
-        },
+            "exceptions.toml": entry(unmutated, rule="mutation"),
+        }),
     )
     _ = git(project, "rm", "-q", "stryker.config.json")
     _ = git(project, "commit", "-q", "-m", "Mutate with the fallback config")
     run = fixtures.run(project, "mutation")
     assert run.status == 1
-    mutation = required(run.units, "mutation")
+    mutation = run.units.get("mutation")
+    assert mutation is not None
     assert mutation.outcome == "FAIL", mutation.findings
     assert f"{uncovered}: kill score 0% (0 of" in mutation.findings
     assert (
@@ -536,6 +563,7 @@ def test_an_untracked_file_fails_before_and_after_commit_without_a_recorded_pass
     for run in (untracked, committed):
         assert run.status == 1
         for unit in ("format", "lint"):
-            verdict = required(run.units, unit)
+            verdict = run.units.get(unit)
+            assert verdict is not None
             assert verdict.outcome == "FAIL"
             assert broken in verdict.findings

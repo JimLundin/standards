@@ -1,0 +1,42 @@
+id: record-tagged-union-discriminator
+language: python
+severity: error
+message: "@record with `kind: str` + several `X | None` fields - model as distinct types or a Literal discriminator"
+metadata:
+  category: banned
+utils:
+  nullable-type:
+    kind: type
+    has:
+      kind: binary_operator
+      has: { field: operator, regex: "^[|]$" }
+      any:
+        - has: { field: left, kind: none }
+        - has: { field: right, kind: none }
+  nullable-field:
+    kind: expression_statement
+    has:
+      kind: assignment
+      has: { field: type, matches: nullable-type }
+  discriminator:
+    kind: expression_statement
+    has:
+      kind: assignment
+      all:
+        - has: { field: left, regex: "^(kind|type|tag)$" }
+        - has: { field: type, regex: "^str$" }
+        - not: { has: { field: right, regex: "." } }
+rule:
+  kind: class_definition
+  inside:
+    kind: decorated_definition
+    has:
+      kind: decorator
+      regex: "^@record$"
+  has:
+    field: body
+    all:
+      - has: { matches: discriminator }
+      - has:
+          matches: nullable-field
+          follows: { matches: nullable-field, stopBy: end }

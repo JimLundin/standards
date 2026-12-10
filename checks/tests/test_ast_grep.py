@@ -3,12 +3,17 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from standards_testkit.helpers import entry, load
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.results import Err, Result
+from standards_testkit.helpers import entry, load, ok
 
 from checks.base import ast_grep
-from checks.base.schema import InvalidInputError
-from checks.base.values import Finding
+from checks.base.schema import EMPTY_MAPPING, Malformed
+from checks.base.values import Finding, Outcome
 from checks.runtime.schemas import KINDS, known
 
 RULE: Final = "pub-field-private-struct"
@@ -17,32 +22,44 @@ NO_FILES: Final = FrozenList[str]()
 
 
 def fields(**changed: object) -> Mapping[str, object]:
-    return {
-        "file": "src/a.rs",
-        "range": {
-            "start": {"line": 2, "column": 4},
-            "end": {"line": 2, "column": 9},
-        },
-        "ruleId": RULE,
-        "severity": "error",
-        "note": None,
-        "message": MESSAGE,
-    } | changed
+    return (
+        FrozenOrderedDict({
+            "file": "src/a.rs",
+            "range": FrozenOrderedDict({
+                "start": FrozenOrderedDict({"line": 2, "column": 4}),
+                "end": FrozenOrderedDict({"line": 2, "column": 9}),
+            }),
+            "ruleId": RULE,
+            "severity": "error",
+            "note": None,
+            "message": MESSAGE,
+        })
+        | changed
+    )
 
 
 def record(**changed: object) -> str:
-    return dumps(fields(**changed))
+    return dumps(fields(**changed), default=dict)
 
 
 def without(key: str) -> str:
-    return dumps({
-        name: value for name, value in fields().items() if name != key
-    })
+    return dumps(
+        FrozenOrderedDict({
+            name: value for name, value in fields().items() if name != key
+        }),
+        default=dict,
+    )
+
+
+def parsed_result(*lines: str) -> Result[FrozenList[ast_grep.Match], Malformed]:
+    report = "".join(f"{line}\n" for line in lines)
+    return ast_grep.parsed(
+        report, records=known(KINDS, wanted=ast_grep.wanted(report))
+    )
 
 
 def parsed(*lines: str) -> FrozenList[ast_grep.Match]:
-    report = "".join(f"{line}\n" for line in lines)
-    return ast_grep.parsed(report, known(KINDS, ast_grep.wanted(report)))
+    return ok(parsed_result(*lines))
 
 
 def judged(
@@ -51,15 +68,29 @@ def judged(
     exceptions: str | None = None,
     items: Sequence[str] = (),
 ) -> FrozenList[Finding]:
+    return ok(
+        judged_result(*lines, files=files, exceptions=exceptions, items=items)
+    ).findings
+
+
+def judged_result(
+    *lines: str,
+    files: Sequence[str] = NO_FILES,
+    exceptions: str | None = None,
+    items: Sequence[str] = (),
+) -> Result[Outcome, Malformed]:
     report = "".join(f"{line}\n" for line in lines)
     listed = "".join(f"{line}\n" for line in items)
     return ast_grep.run(
         ast_grep.Scanned(
-            report, FrozenList(files), FrozenOrderedSet((RULE,)), listed
+            report=report,
+            files=FrozenList(files),
+            rules=FrozenOrderedSet((RULE,)),
+            items=listed,
         ),
-        load(exceptions),
-        known(KINDS, ast_grep.wanted(report, listed)),
-    ).findings
+        exceptions=load(exceptions),
+        records=known(KINDS, wanted=ast_grep.wanted(report, items=listed)),
+    )
 
 
 def spanned(
@@ -67,17 +98,24 @@ def spanned(
 ) -> Mapping[str, object]:
     start_line, start_column = start
     end_line, end_column = end
-    return {
-        "start": {"line": start_line, "column": start_column},
-        "end": {"line": end_line, "column": end_column},
-    }
+    return FrozenOrderedDict({
+        "start": FrozenOrderedDict({
+            "line": start_line,
+            "column": start_column,
+        }),
+        "end": FrozenOrderedDict({"line": end_line, "column": end_column}),
+    })
 
 
 def item(name: str, start: tuple[int, int], end: tuple[int, int]) -> str:
     return record(
         range=spanned(start, end),
         ruleId=ast_grep.ITEM,
-        metaVariables={"single": {"NAME": {"text": name}}},
+        metaVariables=FrozenOrderedDict({
+            "single": FrozenOrderedDict({
+                "NAME": FrozenOrderedDict({"text": name})
+            })
+        }),
     )
 
 
@@ -109,17 +147,40 @@ def test_a_match_without_a_note_keeps_its_message() -> None:
 
 def test_a_match_reads_its_place_rule_and_file_count() -> None:
     found = parsed(
-        record(file="src\\a.rs", metadata={"min_file_count": 2}),
+        record(
+            file="src\\a.rs", metadata=FrozenOrderedDict({"min_file_count": 2})
+        ),
         without("metadata"),
     )
     assert found == (
-        ast_grep.Match("src/a.rs", 3, 4, RULE, MESSAGE, 2),
-        ast_grep.Match("src/a.rs", 3, 4, RULE, MESSAGE, 0),
+        ast_grep.Match(
+            path="src/a.rs",
+            line=3,
+            column=4,
+            rule=RULE,
+            message=MESSAGE,
+            min_file_count=2,
+        ),
+        ast_grep.Match(
+            path="src/a.rs",
+            line=3,
+            column=4,
+            rule=RULE,
+            message=MESSAGE,
+            min_file_count=0,
+        ),
     )
 
 
 def at(path: str, line: int, column: int, rule: str = RULE) -> ast_grep.Match:
-    return ast_grep.Match(path, line, column, rule, MESSAGE, 2)
+    return ast_grep.Match(
+        path=path,
+        line=line,
+        column=column,
+        rule=rule,
+        message=MESSAGE,
+        min_file_count=2,
+    )
 
 
 def test_a_rule_reports_once_it_reaches_its_count_in_one_file() -> None:
@@ -141,7 +202,7 @@ def test_a_rule_reports_once_it_reaches_its_count_in_one_file() -> None:
 
 
 def test_an_exception_outside_the_scanned_files_is_left_alone() -> None:
-    excepted = entry("src/*.rs", RULE) + entry("src/a.rs", "shell")
+    excepted = entry("src/*.rs", rule=RULE) + entry("src/a.rs", rule="shell")
     assert not judged(files=FrozenList(("lib/a.rs",)), exceptions=excepted)
     (stale,) = judged(
         files=FrozenList(("lib/a.rs", "src/a.rs")), exceptions=excepted
@@ -150,42 +211,48 @@ def test_an_exception_outside_the_scanned_files_is_left_alone() -> None:
 
 
 def test_a_match_without_metadata_reports_at_its_first_finding() -> None:
-    assert judged(record()) == (Finding(RULE, MESSAGE, "src/a.rs", 3),)
+    assert judged(record()) == (
+        Finding(rule=RULE, message=MESSAGE, path="src/a.rs", line=3),
+    )
 
 
 def test_an_exception_covers_a_match_by_its_rule_id() -> None:
-    excepted = entry("src/*.rs", RULE)
+    excepted = entry("src/*.rs", rule=RULE)
     assert not judged(
         record(), files=FrozenList(("src/a.rs",)), exceptions=excepted
     )
 
 
 def test_an_exception_without_a_match_is_stale() -> None:
-    excepted = entry("src/*.rs", RULE)
+    excepted = entry("src/*.rs", rule=RULE)
     (stale,) = judged(files=FrozenList(("src/a.rs",)), exceptions=excepted)
     assert stale.path == "exceptions.toml"
 
 
 @pytest.mark.parametrize(
     ("line", "field"),
-    [
+    FrozenList((
         (without("ruleId"), "ruleId"),
         (without("file"), "file"),
         (without("message"), "message"),
         (without("range"), "range"),
-        (record(range={}), "range"),
-        (record(metadata={"min_file_count": "2"}), "metadata"),
+        (record(range=EMPTY_MAPPING), "range"),
+        (
+            record(metadata=FrozenOrderedDict({"min_file_count": "2"})),
+            "metadata",
+        ),
         ("[1]", ""),
         ("{", ""),
-    ],
+    )),
 )
 def test_a_malformed_record_reports_its_line_and_field(
     line: str, field: str
 ) -> None:
     location = f" in {field}" if field else ""
-    message = f"^ast-grep line 2: Invalid JSON for AstGrepRecord{location} "
-    with pytest.raises(InvalidInputError, match=message):
-        _ = parsed(record(), line)
+    message = f"ast-grep line 2: Invalid JSON for AstGrepRecord{location} "
+    found = parsed_result(record(), line)
+    assert isinstance(found, Err)
+    assert found.error.message.startswith(message)
 
 
 def test_each_rule_reads_its_case_and_the_files_its_config_shares() -> None:
@@ -211,12 +278,12 @@ def test_each_rule_reads_its_case_and_the_files_its_config_shares() -> None:
         "py/utils/shared.yml",
     )
     assert found == ast_grep.Rules(
-        FrozenOrderedDict({
+        configs=FrozenOrderedDict({
             "rules/top.yml": "sgconfig.yml",
             "py/rules/bare.yml": "py/sgconfig.yaml",
             "py/rules/dotted.name.yml": "py/sgconfig.yaml",
         }),
-        FrozenOrderedDict({
+        reads=FrozenOrderedDict({
             "rules/top.yml": FrozenList((
                 "tests/top-test.yml",
                 "sgconfig.yml",
@@ -233,7 +300,7 @@ def test_each_rule_reads_its_case_and_the_files_its_config_shares() -> None:
 
 
 def test_a_named_exception_excuses_only_the_rust_items_it_names() -> None:
-    excepted = entry("src/a.rs", RULE) + 'names = ["Shell.ask"]\n'
+    excepted = entry("src/a.rs", rule=RULE) + 'names = ["Shell.ask"]\n'
     found = judged(
         match_at(2),
         match_at(6),
@@ -243,13 +310,13 @@ def test_a_named_exception_excuses_only_the_rust_items_it_names() -> None:
         items=RUST_ITEMS,
     )
     assert found == (
-        Finding(RULE, MESSAGE, "src/a.rs", 7),
-        Finding(RULE, MESSAGE, "src/a.rs", 12),
+        Finding(rule=RULE, message=MESSAGE, path="src/a.rs", line=7),
+        Finding(rule=RULE, message=MESSAGE, path="src/a.rs", line=12),
     )
 
 
 def test_a_match_outside_every_item_is_not_excused_by_names() -> None:
-    excepted = entry("src/a.rs", RULE) + 'names = ["top"]\n'
+    excepted = entry("src/a.rs", rule=RULE) + 'names = ["top"]\n'
     found = judged(
         match_at(10),
         match_at(13),
@@ -257,11 +324,13 @@ def test_a_match_outside_every_item_is_not_excused_by_names() -> None:
         exceptions=excepted,
         items=RUST_ITEMS,
     )
-    assert found == (Finding(RULE, MESSAGE, "src/a.rs", 14),)
+    assert found == (
+        Finding(rule=RULE, message=MESSAGE, path="src/a.rs", line=14),
+    )
 
 
 def test_a_named_item_without_a_match_is_stale() -> None:
-    excepted = entry("src/a.rs", RULE) + 'names = ["Shell.ask", "gone"]\n'
+    excepted = entry("src/a.rs", rule=RULE) + 'names = ["Shell.ask", "gone"]\n'
     (stale,) = judged(
         match_at(2), files=("src/a.rs",), exceptions=excepted, items=RUST_ITEMS
     )
@@ -272,7 +341,7 @@ def test_a_named_item_without_a_match_is_stale() -> None:
 
 
 def test_an_impl_s_trait_is_named_under_the_impl_s_type() -> None:
-    excepted = entry("src/a.rs", RULE) + 'names = ["Config.Deserialize"]\n'
+    excepted = entry("src/a.rs", rule=RULE) + 'names = ["Config.Deserialize"]\n'
     found = judged(
         match_at(14, 10),
         match_at(17, 11),
@@ -280,12 +349,14 @@ def test_an_impl_s_trait_is_named_under_the_impl_s_type() -> None:
         exceptions=excepted,
         items=RUST_ITEMS,
     )
-    assert found == (Finding(RULE, MESSAGE, "src/a.rs", 18),)
+    assert found == (
+        Finding(rule=RULE, message=MESSAGE, path="src/a.rs", line=18),
+    )
 
 
 def test_an_item_that_binds_no_name_reports_its_line() -> None:
-    with pytest.raises(
-        InvalidInputError,
-        match=r"^item line 1: Invalid JSON for ItemRecord in metaVariables ",
-    ):
-        _ = judged(match_at(2), files=("src/a.rs",), items=(record(),))
+    found = judged_result(match_at(2), files=("src/a.rs",), items=(record(),))
+    assert isinstance(found, Err)
+    assert found.error.message.startswith(
+        "item line 1: Invalid JSON for ItemRecord in metaVariables "
+    )

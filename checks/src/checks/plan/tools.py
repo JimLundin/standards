@@ -1,43 +1,43 @@
-from dataclasses import dataclass
 from re import escape, search
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList
+from standards_runtime.records import record
 
-from checks.base.values import required
+from checks.base.pins import PinName, Pins
 lazy from checks.plan.selection import Mode
 
 PLACEHOLDER: Final = "{}"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Tool:
-    pin: str
+    pin: PinName
     version: FrozenList[str]
     install: str
 
 
-def probed(mode: Mode, tools: Sequence[Tool]) -> FrozenList[Tool]:
+def probed(mode: Mode, *, tools: Sequence[Tool]) -> FrozenList[Tool]:
     return FrozenList(tools) if mode == "run" else FrozenList()
 
 
-def at_pin(found: str, pin: str) -> bool:
+def at_pin(found: str, *, pin: str) -> bool:
     pattern = rf"[^0-9.]{escape(pin)}[^0-9.]"
     return search(pattern, f" {found} ") is not None
 
 
-def probe(tool: Tool, pins: Mapping[str, str]) -> FrozenList[str]:
-    pin = required(pins, tool.pin)
+def probe(tool: Tool, *, pins: Pins) -> FrozenList[str]:
+    pin = pins.version(tool.pin)
     return FrozenList(word.replace(PLACEHOLDER, pin) for word in tool.version)
 
 
 def mismatch(
-    tool: Tool, pins: Mapping[str, str], found: str | None, source: str
+    tool: Tool, *, pins: Pins, found: str | None, source: str
 ) -> str | None:
-    pin = required(pins, tool.pin)
-    if found is not None and at_pin(found, pin):
+    pin = pins.version(tool.pin)
+    if found is not None and at_pin(found, pin=pin):
         return None
     install = tool.install.replace(PLACEHOLDER, pin)
     seen = found if found is not None else "nothing"
@@ -48,7 +48,7 @@ def mismatch(
 
 
 def cache_parts(
-    variables: Mapping[str, str], home: str, *, windows: bool
+    variables: Mapping[str, str], *, home: str, windows: bool
 ) -> FrozenList[str]:
     local = variables.get("LOCALAPPDATA")
     if local and windows:

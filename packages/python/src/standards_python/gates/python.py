@@ -1,5 +1,5 @@
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from functools import partial
 from glob import escape
 from hashlib import sha256
@@ -7,14 +7,14 @@ from importlib.resources import files
 from pathlib import Path
 from posixpath import basename, relpath
 from sys import stdlib_module_names
-from typing import Final, final
+from typing import Final, Unpack, final
 
 from checks.base import ast_grep
 from checks.base.git_index import project_entries
 from checks.base.imports import Module, source
-from checks.base.schema import InvalidInputError, JsonValue, valid
-from checks.base.sides import LANGUAGES, language_of, side_of
-from checks.base.values import Finding, Outcome, Verdict, posix, required
+from checks.base.schema import JsonValue, Malformed
+from checks.base.sides import files_of, language_of, side_of
+from checks.base.values import Finding, Outcome, Reason, Verdict, posix
 from checks.gates.judging import (
     exceptions_at,
     read,
@@ -35,43 +35,42 @@ from checks.gates.shared import (
     item_report,
     policed,
     repository_units,
-    stopping,
     volume,
 )
 from checks.gates.shared import files as indexed
 from checks.plan.declaration import Command, Rule, Unit
 from checks.plan.units import digest, fingerprint
-from checks.plan.verdicts import (
-    FAILED,
-    StoppedError,
-    ensured,
-    exited,
-    present,
-    started,
-    succeeded,
-)
+from checks.plan.verdicts import FAILED, NOT_STARTED, exited, stopped
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, validate
 from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, invoked, removed
 from checks.runtime.runner import log_of
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Side
-lazy from checks.plan.declaration import Context
+lazy from checks.plan.declaration import Context, Selected
 lazy from checks.plan.tools import Tool
+lazy from checks.runtime.package import Project
 lazy from checks.runtime.schemas import Kinds
 
 from standards_python.gates import unused
 from standards_python.gates.lexing import reworded_keys
 from standards_python.gates.sourced import (
     PYPROJECT,
-    Manifest,
     SourceJudge,
     checked,
+    declared_exceptions,
     pyproject_at,
+    pyproject_loaded,
     sourced,
 )
 from standards_python.gates.workspace import (
@@ -86,8 +85,10 @@ from standards_python.rules import (
     policy,
     purity,
     pyproject,
+    vendor_calls,
 )
 from standards_python.rules import structure as structure_rule
+from standards_python.rules.catalog import GUARDED_VENDOR_CALLS
 from standards_python.rules.dependencies import (
     called_side,
     dependent_use,
@@ -119,7 +120,7 @@ from standards_python.rules.mutmut import (
     mutmut_outcome,
     passing_modules,
 )
-from standards_python.rules.pyproject import Pyproject, load_pyproject
+from standards_python.rules.pyproject import Pyproject
 from standards_python.rules.python_commands import (
     conftests,
     import_linter,
@@ -147,40 +148,49 @@ from standards_python.rules.vulture import pairs_tests
 lazy from standards_python.rules.dependencies import Use
 
 KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
-    schemas.declared(pyproject.PYPROJECT, Pyproject),
+    schemas.declared(pyproject.PYPROJECT, kind=Pyproject),
 ))
 HOME: Final = Path(str(files("standards_python"))).as_posix()
 PACKAGE: Final = "packages/python/src/standards_python"
 PROFILE: Final = FrozenList((f"{PACKAGE}/{PYTHON_STANDARD}",))
 READS: Final = ConfigReads(
-    FrozenList((*PROFILE, f"{PACKAGE}/{RULES_FOLDER}/**")),
-    FrozenList((
+    exceptions=FrozenList((*PROFILE, f"{PACKAGE}/{RULES_FOLDER}/**")),
+    rules=FrozenList((
         f"{PACKAGE}/{CONFIG}/rules/**",
         f"{PACKAGE}/{CONFIG}/rules-core/**",
     )),
 )
 STANDARD_POLICY: Final = Standard(
-    replace(PYTHON, home=HOME),
-    python_drift,
-    python_wanted,
-    Readers(policy.parse, policy.findings, policy.suppressions),
+    configuration=replace(PYTHON, home=HOME),
+    drift=python_drift,
+    wanted=python_wanted,
+    readers=Readers(
+        parse=policy.parse,
+        findings=policy.findings,
+        suppressions=policy.suppressions,
+    ),
 )
 
 
 def known(wanted: Sequence[Wanted]) -> Records:
-    return schemas.known(KINDS, wanted)
+    return schemas.known(KINDS, wanted=wanted)
 
 
-def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
-    return schemas.staged(KINDS, want)
+def staged(want: schemas.Want) -> Records:
+    return schemas.staged(KINDS, want=want)
 
 
 LOCK: Final = "uv.lock"
 CONTRACTS: Final = ".importlinter"
-NO_LOCK: Final = Verdict("skipped", "no uv.lock")
-NO_UV: Final = Verdict("skipped", "uv not installed", "install uv")
+NO_LOCK: Final = Verdict(status="skipped", reason=Reason(text="no uv.lock"))
+NO_UV: Final = Verdict(
+    status="skipped", reason=Reason(text="uv not installed", fix="install uv")
+)
 NO_FORK: Final = Verdict(
-    "skipped", "mutmut needs os.fork", "run it on Linux, macOS or WSL"
+    status="skipped",
+    reason=Reason(
+        text="mutmut needs os.fork", fix="run it on Linux, macOS or WSL"
+    ),
 )
 UV_RUN: Final = FrozenList(("uv", "run", "--frozen", "-q"))
 FORK: Final = "import os; os.fork"
@@ -204,7 +214,7 @@ NOTHING_MATCHES: Final = b"Filtered for specific mutants, but nothing matches"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Sides:
     files: FrozenList[str]
     sources: FrozenList[str]
@@ -218,18 +228,18 @@ def sides_of(context: Context) -> Sides:
         if language_of(entry.path) == "python" and (side := side_of(entry.path))
     )
     return Sides(
-        FrozenList(path for _, path in found),
-        FrozenList(path for side, path in found if side == "sources"),
-        FrozenList(path for side, path in found if side == "tests"),
+        files=FrozenList(path for _, path in found),
+        sources=FrozenList(path for side, path in found if side == "sources"),
+        tests=FrozenList(path for side, path in found if side == "tests"),
     )
 
 
-def holds(context: Context, name: str, text: bytes) -> bool:
+def holds(context: Context, *, name: str, text: bytes) -> bool:
     found = Path(context.project, name)
     return found.is_file() and text in found.read_bytes()
 
 
-def configured(context: Context, section: str) -> bool:
+def configured(context: Context, *, section: str) -> bool:
     found = Path(context.project, PYPROJECT)
     return found.is_file() and any(
         line.startswith(section)
@@ -238,7 +248,7 @@ def configured(context: Context, section: str) -> bool:
 
 
 def workspace(context: Context) -> str:
-    found = invoked(context, ("uv", "workspace", "dir"))
+    found = invoked(context, argv=("uv", "workspace", "dir"))
     root = found.stdout.decode().strip()
     return root if found.status == 0 and root else context.project
 
@@ -263,24 +273,29 @@ STANDARD: Final = Path(HOME, PYTHON_STANDARD).as_posix()
 
 
 def ruff_of(context: Context) -> FrozenList[str]:
-    return FrozenList(("uvx", "-q", f"ruff@{required(context.pins, 'RUFF')}"))
+    return FrozenList(("uvx", "-q", f"ruff@{context.pins.RUFF}"))
 
 
 def config_line(
-    context: Context, shell: Sequence[str] = (), *, excepted: bool = True
-) -> str:
-    entries = exceptions_at(context.project).entries if excepted else ()
-    return ruff_config(entries, shell)
+    context: Context, *, shell: Sequence[str] = (), excepted: bool = True
+) -> Result[str, Malformed]:
+    declared = declared_exceptions(context.project)
+    if isinstance(declared, Err):
+        return declared
+    entries = declared.value.entries if excepted else ()
+    return Ok(
+        value=ruff_config(entries, shell=shell, skipped=declared.value.skipped)
+    )
 
 
 def ruff_base(context: Context) -> FrozenList[str]:
-    if configured(context, "[tool.ruff"):
+    if configured(context, section="[tool.ruff"):
         return FrozenList()
     return FrozenList(("--config", STANDARD))
 
 
 def ruff(
-    context: Context, command: str, config: str, *flags: str
+    context: Context, *, command: str, config: str, flags: Sequence[str]
 ) -> FrozenList[str]:
     return FrozenList((
         *ruff_of(context),
@@ -293,175 +308,256 @@ def ruff(
     ))
 
 
-def executed(context: Context, check: str, argv: Sequence[str]) -> int:
-    return appended(context, argv, log_of(context, check))
+def executed(context: Context, *, check: str, argv: Sequence[str]) -> int:
+    return appended(context, argv=argv, log=log_of(context, name=check))
 
 
-@stopping
 def formatted(
-    flags: Sequence[str], context: Context, _: Sequence[str]
+    context: Context, *, flags: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
-    try:
-        excepted = config_line(context)
-    except InvalidInputError as error:
-        return undecoded(context, "format", error)
+    excepted = config_line(context)
+    if isinstance(excepted, Err):
+        return undecoded(context, check="format", error=excepted.error)
     status = executed(
-        context, "format", ruff(context, "format", excepted, *flags)
+        context,
+        check="format",
+        argv=ruff(
+            context, command="format", config=excepted.value, flags=flags
+        ),
     )
-    return exited(status, NO_UVX)
+    return exited(status, missing=NO_UVX)
 
 
-def logged_text(context: Context, name: str) -> str:
+def logged_text(context: Context, *, name: str) -> str:
     return Path(context.logs, name).read_bytes().decode()
 
 
 def stale_ruff(
-    context: Context, defaults: str, sources: Sequence[str]
-) -> Outcome:
+    context: Context, *, defaults: str, sources: Sequence[str]
+) -> Outcome | Verdict:
     files = into(
         context,
-        "lint",
-        "ruff-files",
-        ruff(context, "check", defaults, "--show-files"),
-    )
-    succeeded(files, FAILED)
-    status = into(
-        context,
-        "lint",
-        "ruff-findings.json",
-        ruff(context, "check", defaults, "--output-format=json"),
-    )
-    ensured(FAILED, condition=status <= 1)
-    ran = RuffRun(
-        logged_text(context, "ruff-files"),
-        decode_json(
-            logged_text(context, "ruff-findings.json"), list[StaleFinding]
+        check="lint",
+        name="ruff-files",
+        argv=ruff(
+            context, command="check", config=defaults, flags=("--show-files",)
         ),
-        context.project,
     )
-    return ruff_stale(ran, sources, exceptions_at(context.project))
-
-
-def lint_config(
-    sources: Sequence[str], context: Context, *, excepted: bool = True
-) -> str:
-    shell = purity.shell_paths(pyproject_at(context.project), sources)
-    return config_line(context, shell, excepted=excepted)
-
-
-@stopping
-def relinted(
-    sources: Sequence[str], context: Context, _: Sequence[str]
-) -> Verdict:
-    try:
-        excepted = lint_config(sources, context)
-    except InvalidInputError as error:
-        return undecoded(context, "lint", error)
-    status = executed(
-        context, "lint", ruff(context, "check", excepted, "--fix")
-    )
-    return exited(status, NO_UVX)
-
-
-@stopping
-def linted(
-    sources: Sequence[str], context: Context, _: Sequence[str]
-) -> Verdict:
-    try:
-        excepted = lint_config(sources, context)
-        defaults = lint_config(sources, context, excepted=False)
-    except InvalidInputError as error:
-        return undecoded(context, "lint", error)
+    if files:
+        return FAILED
     status = into(
         context,
-        "lint",
-        "ruff.json",
-        ruff(context, "check", excepted, "--output-format=json"),
+        check="lint",
+        name="ruff-findings.json",
+        argv=ruff(
+            context,
+            command="check",
+            config=defaults,
+            flags=("--output-format=json",),
+        ),
     )
-    ensured(FAILED, condition=started(status, NO_UVX) <= 1)
-    try:
-        found = ruff_findings(
-            decode_json(logged_text(context, "ruff.json"), list[RuffFinding]),
-            context.project,
-        )
-        stale = (
-            stale_ruff(context, defaults, sources)
-            if defaults != excepted
-            else Outcome()
-        )
-    except InvalidInputError as error:
-        return undecoded(context, "lint", error)
-    return told(context, "lint", lint_outcome(found, status, stale))
+    if status > 1:
+        return FAILED
+    ran = RuffRun(
+        files=logged_text(context, name="ruff-files"),
+        report=decode_json(
+            logged_text(context, name="ruff-findings.json"),
+            schema=list[StaleFinding],
+        ),
+        cwd=context.project,
+    )
+    stale = ruff_stale(
+        ran, tracked=sources, exceptions=exceptions_at(context.project)
+    )
+    if isinstance(stale, Err):
+        return undecoded(context, check="lint", error=stale.error)
+    return stale.value
+
+
+@final
+@record
+class LintConfigs:
+    excepted: str
+    defaults: str
+
+
+def lint_configs(
+    context: Context, *, sources: Sequence[str]
+) -> Result[LintConfigs, Malformed]:
+    loaded = pyproject_loaded(context.project)
+    if isinstance(loaded, Err):
+        return loaded
+    shell = purity.shell_paths(loaded.value, paths=sources)
+    excepted = config_line(context, shell=shell)
+    if isinstance(excepted, Err):
+        return excepted
+    defaults = config_line(context, shell=shell, excepted=False)
+    if isinstance(defaults, Err):
+        return defaults
+    return Ok(
+        value=LintConfigs(excepted=excepted.value, defaults=defaults.value)
+    )
+
+
+def ruff_stale_of(
+    context: Context, *, configs: LintConfigs, sources: Sequence[str]
+) -> Outcome | Verdict:
+    if configs.defaults == configs.excepted:
+        return Outcome()
+    return stale_ruff(context, defaults=configs.defaults, sources=sources)
+
+
+def lint_judged(
+    context: Context,
+    *,
+    configs: LintConfigs,
+    sources: Sequence[str],
+    status: int,
+) -> Outcome | Verdict:
+    found = ruff_findings(
+        decode_json(
+            logged_text(context, name="ruff.json"), schema=list[RuffFinding]
+        ),
+        root=context.project,
+    )
+    if isinstance(found, Err):
+        return undecoded(context, check="lint", error=found.error)
+    stale = ruff_stale_of(context, configs=configs, sources=sources)
+    if isinstance(stale, Verdict):
+        return stale
+    return lint_outcome(found.value, status=status, stale=stale)
+
+
+def relinted(
+    context: Context, *, sources: Sequence[str], **_: Unpack[Selected]
+) -> Verdict:
+    configs = lint_configs(context, sources=sources)
+    if isinstance(configs, Err):
+        return undecoded(context, check="lint", error=configs.error)
+    status = executed(
+        context,
+        check="lint",
+        argv=ruff(
+            context,
+            command="check",
+            config=configs.value.excepted,
+            flags=("--fix",),
+        ),
+    )
+    return exited(status, missing=NO_UVX)
+
+
+def linted(
+    context: Context, *, sources: Sequence[str], **_: Unpack[Selected]
+) -> Verdict:
+    configs = lint_configs(context, sources=sources)
+    if isinstance(configs, Err):
+        return undecoded(context, check="lint", error=configs.error)
+    excepted = configs.value.excepted
+    status = into(
+        context,
+        check="lint",
+        name="ruff.json",
+        argv=ruff(
+            context,
+            command="check",
+            config=excepted,
+            flags=("--output-format=json",),
+        ),
+    )
+    stop = stopped(status, missing=NO_UVX, failure=FAILED, tolerated=1)
+    if stop is not None:
+        return stop
+    judged = lint_judged(
+        context, configs=configs.value, sources=sources, status=status
+    )
+    if isinstance(judged, Verdict):
+        return judged
+    return told(context, check="lint", outcome=judged)
 
 
 def types_config(context: Context) -> str | None:
-    if configured(context, "[tool.basedpyright]"):
+    if configured(context, section="[tool.basedpyright]"):
         return PYPROJECT
     root = Path(context.project).as_posix()
     path = STANDARD
-    try:
-        config = basedpyright_config(
-            path,
-            decode_toml(Path(path).read_text("utf-8"), Pyproject),
-            (f"{root}/src", root),
-        )
-    except (InvalidInputError, KeyError) as error:
-        _ = Path(log_of(context, "types")).write_text(
-            f"types: {error}\n", encoding="utf-8"
+    config = basedpyright_config(
+        path,
+        pyproject=decode_toml(Path(path).read_text("utf-8"), schema=Pyproject),
+        extra_paths=(f"{root}/src", root),
+    )
+    if isinstance(config, Err):
+        _ = Path(log_of(context, name="types")).write_text(
+            f"types: {config.error.message}\n", encoding="utf-8"
         )
         return None
     _ = Path(context.logs, "pyrightconfig.json").write_text(
-        f"{config}\n", encoding="utf-8"
+        f"{config.value}\n", encoding="utf-8"
     )
     return Path(context.logs).as_posix()
 
 
-@stopping
-def typed(files: Sequence[str], context: Context, _: Sequence[str]) -> Verdict:
-    config = present(types_config(context), FAILED)
+def type_report(context: Context) -> Result[FrozenList[Finding], Malformed]:
+    report = decode_json(
+        logged_text(context, name="basedpyright.json"),
+        schema=Mapping[str, JsonValue],
+    )
+    diagnostics = diagnostics_of(report)
+    if isinstance(diagnostics, Err):
+        return diagnostics
+    return type_findings(
+        validate(diagnostics.value, schema=list[Diagnostic]),
+        root=context.project,
+    )
+
+
+def typed(
+    context: Context, *, files: Sequence[str], **_: Unpack[Selected]
+) -> Verdict:
+    config = types_config(context)
+    if config is None:
+        return FAILED
     probe = into(
         context,
-        "types",
-        "environment",
-        ("uv", "run", "--frozen", "-q", "python", "-c", ENVIRONMENT),
+        check="types",
+        name="environment",
+        argv=("uv", "run", "--frozen", "-q", "python", "-c", ENVIRONMENT),
     )
-    succeeded(started(probe, NO_UV), FAILED)
-    status = started(
-        into(
-            context,
-            "types",
-            "basedpyright.json",
-            (
-                "uvx",
-                "-q",
-                f"basedpyright@{required(context.pins, 'BASEDPYRIGHT')}",
-                "--project",
-                config,
-                "--pythonpath",
-                logged_text(context, "environment").strip(),
-                "--outputjson",
-                *files,
-            ),
+    if probe == NOT_STARTED:
+        return NO_UV
+    if probe:
+        return FAILED
+    status = into(
+        context,
+        check="types",
+        name="basedpyright.json",
+        argv=(
+            "uvx",
+            "-q",
+            f"basedpyright@{context.pins.BASEDPYRIGHT}",
+            "--project",
+            config,
+            "--pythonpath",
+            logged_text(context, name="environment").strip(),
+            "--outputjson",
+            *files,
         ),
-        NO_UVX,
     )
-    try:
-        report = decode_json(
-            logged_text(context, "basedpyright.json"), Mapping[str, JsonValue]
-        )
-        found = type_findings(
-            validate(diagnostics_of(report), list[Diagnostic]), context.project
-        )
-    except InvalidInputError as error:
-        return undecoded(context, "types", error)
-    return told(context, "types", reported(found, status))
+    if status == NOT_STARTED:
+        return NO_UVX
+    found = type_report(context)
+    if isinstance(found, Err):
+        return undecoded(context, check="types", error=found.error)
+    return told(
+        context, check="types", outcome=reported(found.value, status=status)
+    )
 
 
-def types(context: Context, files: Sequence[str]) -> Unit:
+def types(context: Context, *, files: Sequence[str]) -> Unit:
     return Unit(
-        "types",
-        "project",
-        partial(typed, files) if locked(context) else NO_LOCK,
+        check="types",
+        scope="project",
+        run=partial(typed, files=files) if locked(context) else NO_LOCK,
         tools=FrozenList(("BASEDPYRIGHT",)),
         config=PROFILE,
     )
@@ -481,33 +577,31 @@ def thorough(context: Context) -> FrozenList[str]:
     )
 
 
-def failed_tests(context: Context, check: str, report: Path) -> Verdict:
-    try:
-        found = (
-            failures(
-                context.project,
-                decode_xml(report.read_bytes().decode(errors="replace")),
-            )
-            if report.is_file()
-            else FrozenList[Finding]()
-        )
-    except InvalidInputError as error:
-        return undecoded(context, check, error)
-    return Verdict("failed", findings=found)
+def failed_tests(context: Context, *, check: str, report: Path) -> Verdict:
+    if not report.is_file():
+        return Verdict(status="failed")
+    decoded = decode_xml(report.read_bytes().decode(errors="replace"))
+    if isinstance(decoded, Err):
+        return undecoded(context, check=check, error=decoded.error)
+    return Verdict(
+        status="failed",
+        findings=failures(context.project, report=decoded.value),
+    )
 
 
 def pytested(
     context: Context,
+    *,
     check: str,
     runner: Sequence[str],
     arguments: Sequence[str],
-) -> None:
+) -> Verdict | None:
     report = Path(context.logs, f"{check}.xml")
     report.unlink(missing_ok=True)
     status = executed(
         context,
-        check,
-        (
+        check=check,
+        argv=(
             *UV_RUN,
             "python",
             "-m",
@@ -520,66 +614,92 @@ def pytested(
             "junit_family=xunit1",
         ),
     )
-    if started(status, NO_UV):
-        raise StoppedError(failed_tests(context, check, report))
+    if status == NOT_STARTED:
+        return NO_UV
+    if status:
+        return failed_tests(context, check=check, report=report)
+    return None
 
 
-@stopping
-def measured(context: Context, _: Sequence[str]) -> Verdict:
-    pytested(context, "test", ("coverage", "run", "-m"), thorough(context))
-    status = executed(
-        context, "test", (*UV_RUN, "python", "-m", "coverage", "report")
+def measured(context: Context, **_: Unpack[Selected]) -> Verdict:
+    failed = pytested(
+        context,
+        check="test",
+        runner=("coverage", "run", "-m"),
+        arguments=thorough(context),
     )
-    return Verdict("passed" if status == 0 else "failed")
+    if failed is not None:
+        return failed
+    status = executed(
+        context,
+        check="test",
+        argv=(*UV_RUN, "python", "-m", "coverage", "report"),
+    )
+    return Verdict(status="passed" if status == 0 else "failed")
 
 
 def tests(context: Context) -> FrozenList[Unit]:
     if not locked(context):
-        return FrozenList((Unit("test", "project", NO_LOCK),))
-    return FrozenList((Unit("test", "project", measured),))
+        return FrozenList((Unit(check="test", scope="project", run=NO_LOCK),))
+    return FrozenList((Unit(check="test", scope="project", run=measured),))
 
 
 def survived(
-    context: Context, modules: Sequence[str], log: Path
-) -> MutmutJudgement:
+    context: Context, *, modules: Sequence[str], log: Path
+) -> Result[MutmutJudgement, Malformed]:
+    diffs = collected(
+        FrozenList(
+            decode_json(text, schema=Mapping[str, str])
+            for text in texts(
+                context.project, paths=map(mutant_diffs, modules)
+            ).values()
+        )
+    )
+    if isinstance(diffs, Err):
+        return diffs
     ran = MutmutRun(
-        read(context.project, log.as_posix()) or "",
-        FrozenOrderedDict(
-            (path, decode_json(text, MutmutMetadata))
+        log=read(context.project, path=log.as_posix()) or "",
+        metadata=FrozenOrderedDict(
+            (path, decode_json(text, schema=MutmutMetadata))
             for path, text in texts(
-                context.project, map(mutant_metadata, modules)
+                context.project, paths=map(mutant_metadata, modules)
             ).items()
         ),
-        FrozenOrderedSet(
-            key
-            for text in texts(
-                context.project, map(mutant_diffs, modules)
-            ).values()
-            for key in reworded_keys(
-                valid(decode_json(text, Mapping[str, str]))
-            )
+        reworded=FrozenOrderedSet(
+            key for diff in diffs.value for key in reworded_keys(diff)
         ),
     )
-    return judge_mutmut(ran, modules, exceptions_at(context.project))
+    return judge_mutmut(
+        ran, paths=modules, exceptions=exceptions_at(context.project)
+    )
 
 
 def mutation_verdict(
-    context: Context, judged: MutmutJudgement, modules: Sequence[str]
+    context: Context, *, judged: MutmutJudgement, modules: Sequence[str]
 ) -> Verdict:
     return replace(
-        told(context, "mutation", mutmut_outcome(judged)),
-        passed=passing_modules(judged, modules),
-        owned=module_findings(judged, modules),
+        told(context, check="mutation", outcome=mutmut_outcome(judged)),
+        passed=passing_modules(judged, modules=modules),
+        owned=module_findings(judged, modules=modules),
     )
 
 
-def shell_only(context: Context, sources: Sequence[str]) -> FrozenList[str]:
-    cores = purity.core_modules(pyproject_at(context.project))
-    return FrozenList(path for path in sources if purity.in_shell(path, cores))
+def shell_only(
+    context: Context, *, sources: Sequence[str]
+) -> Result[FrozenList[str], Malformed]:
+    loaded = pyproject_loaded(context.project)
+    if isinstance(loaded, Err):
+        return loaded
+    cores = purity.core_modules(loaded.value)
+    return Ok(
+        value=FrozenList(
+            path for path in sources if purity.in_shell(path, cores=cores)
+        )
+    )
 
 
 def mutmut_run(
-    shell: Sequence[str], modules: Sequence[str], jobs: int
+    shell: Sequence[str], *, modules: Sequence[str], jobs: int
 ) -> FrozenList[str]:
     names = ("--max-children", str(jobs), *mutant_patterns(modules))
     if not shell:
@@ -596,52 +716,86 @@ def mutmut_run(
     ))
 
 
-@stopping
 def mutated(
-    sources: Sequence[str], context: Context, modules: Sequence[str]
+    context: Context, *, sources: Sequence[str], selected: Sequence[str]
 ) -> Verdict:
-    try:
-        shell = shell_only(context, sources)
-    except InvalidInputError as error:
-        return undecoded(context, "mutation", error)
-    probe = executed(context, "mutation", (*UV_RUN, "python", "-c", FORK))
-    succeeded(started(probe, NO_UV), NO_FORK)
+    found = shell_only(context, sources=sources)
+    if isinstance(found, Err):
+        return undecoded(context, check="mutation", error=found.error)
+    shell = found.value
+    probe = executed(
+        context, check="mutation", argv=(*UV_RUN, "python", "-c", FORK)
+    )
+    stop = stopped(probe, missing=NO_UV, failure=NO_FORK)
+    if stop is not None:
+        return stop
     removed(Path(context.project, "mutants").as_posix())
     run_log = Path(context.logs, "mutmut-run")
     status = appended(
-        context, mutmut_run(shell, modules, context.jobs), str(run_log)
+        context,
+        argv=mutmut_run(shell, modules=selected, jobs=context.jobs),
+        log=str(run_log),
     )
+    return mutants_judged(
+        context, shell=shell, selected=selected, status=status, run_log=run_log
+    )
+
+
+def mutants_judged(
+    context: Context,
+    *,
+    shell: Sequence[str],
+    selected: Sequence[str],
+    status: int,
+    run_log: Path,
+) -> Verdict:
     told_run = run_log.read_bytes()
-    with Path(log_of(context, "mutation")).open("ab") as log:
+    with Path(log_of(context, name="mutation")).open("ab") as log:
         _ = log.write(told_run)
     if NOTHING_MATCHES in told_run:
-        return Verdict("passed")
-    succeeded(status, FAILED)
-    mutable = FrozenList(path for path in modules if path not in shell)
+        return Verdict(status="passed")
+    if status:
+        return FAILED
+    mutable = FrozenList(path for path in selected if path not in shell)
     diffed = executed(
-        context, "mutation", (*UV_RUN, "python", "-c", MUTMUT_DIFFS, *mutable)
+        context,
+        check="mutation",
+        argv=(*UV_RUN, "python", "-c", MUTMUT_DIFFS, *mutable),
     )
-    succeeded(diffed, FAILED)
-    try:
-        judged = survived(context, mutable, run_log)
-    except InvalidInputError as error:
-        return undecoded(context, "mutation", error)
-    return mutation_verdict(context, judged, modules)
+    if diffed:
+        return FAILED
+    judged = survived(context, modules=mutable, log=run_log)
+    if isinstance(judged, Err):
+        return undecoded(context, check="mutation", error=judged.error)
+    return mutation_verdict(context, judged=judged.value, modules=selected)
 
 
-def own_modules(context: Context, paths: Sequence[str]) -> Iterator[Module]:
-    for path, text in texts(context.project, paths).items():
-        yield Module(path, source(path), text)
+def own_modules(context: Context, *, paths: Sequence[str]) -> Iterator[Module]:
+    for path, text in texts(context.project, paths=paths).items():
+        yield Module(path=path, origin=source(path), text=text)
 
 
-def dependency_modules(context: Context, taken: Snapshot) -> FrozenList[Module]:
-    return located(
-        taken.root,
-        FrozenList(
-            Located(folder, entry.path, read(taken.root, entry.path))
-            for folder in dependency_folders(context, taken)
-            for entry in python_entries(taken, folder, "sources")
-        ),
+def dependency_modules(
+    context: Context, *, taken: Snapshot
+) -> Result[FrozenList[Module], Malformed]:
+    folders = dependency_folders(context, taken=taken)
+    if isinstance(folders, Err):
+        return folders
+    return Ok(
+        value=located(
+            taken.root,
+            found=FrozenList(
+                Located(
+                    folder=folder,
+                    path=entry.path,
+                    text=read(taken.root, path=entry.path),
+                )
+                for folder in folders.value
+                for entry in python_entries(
+                    taken, folder=folder, side="sources"
+                )
+            ),
+        )
     )
 
 
@@ -652,24 +806,27 @@ def reach_inputs(
     if taken is None:
         return None
     found = sides_of(context)
-    try:
-        modules = FrozenList((
-            *own_modules(context, found.files),
-            *dependency_modules(context, taken),
-        ))
-    except InvalidInputError:
+    owned = FrozenList(own_modules(context, paths=found.files))
+    others = dependency_modules(context, taken=taken)
+    if isinstance(others, Err):
         return None
-    return reached(modules, found.sources, found.tests)
+    return reached(
+        FrozenList((*owned, *others.value)),
+        sources=found.sources,
+        tests=found.tests,
+    )
 
 
-def mutation(context: Context, sources: Sequence[str]) -> FrozenList[Unit]:
+def mutation(context: Context, *, sources: Sequence[str]) -> FrozenList[Unit]:
     if not sources:
         return FrozenList()
     return FrozenList((
         Unit(
-            "mutation",
-            "modules",
-            partial(mutated, sources) if locked(context) else NO_LOCK,
+            check="mutation",
+            scope="modules",
+            run=partial(mutated, sources=sources)
+            if locked(context)
+            else NO_LOCK,
             packages=FrozenList(sources),
             reached=reach_inputs,
             parallel=True,
@@ -679,109 +836,182 @@ def mutation(context: Context, sources: Sequence[str]) -> FrozenList[Unit]:
 
 STANDARD_MODULES: Final = FrozenList(sorted(stdlib_module_names))
 
+
+def guarded_calls(
+    context: Context, *, files: Sequence[str]
+) -> Result[Outcome, Malformed]:
+    root = context.project
+    declared = pyproject_loaded(root)
+    if isinstance(declared, Err):
+        return declared
+    exceptions = declared_exceptions(root)
+    if isinstance(exceptions, Err):
+        return exceptions
+    return Ok(
+        value=vendor_calls.run(
+            declared.value,
+            sources=texts(root, paths=files),
+            exceptions=exceptions.value,
+            standard=STANDARD_MODULES,
+        )
+    )
+
+
 RULES: Final[FrozenOrderedDict[str, Rule[SourceJudge]]] = FrozenOrderedDict({
-    "immutability": Rule(partial(sourced, immutability.run)),
-    "purity": Rule(pure, inputs=purity_inputs),
-    "structure": Rule(partial(sourced, structure_rule.run)),
+    "immutability": Rule(judge=partial(sourced, judge=immutability.run)),
+    "purity": Rule(judge=pure, inputs=purity_inputs),
+    "structure": Rule(judge=partial(sourced, judge=structure_rule.run)),
+    GUARDED_VENDOR_CALLS: Rule(judge=guarded_calls),
 })
 
 
-def rule_unit(check: str, row: Rule[SourceJudge], found: Sides) -> Unit:
+def rule_unit(check: str, *, row: Rule[SourceJudge], found: Sides) -> Unit:
     return Unit(
-        check,
-        row.scope,
-        partial(checked, check, row.judge, found.files),
+        check=check,
+        scope=row.scope,
+        run=partial(checked, check=check, judge=row.judge, files=found.files),
         inputs=row.inputs,
     )
 
 
-def rule_scans(files: Sequence[str], context: Context) -> FrozenList[Scan]:
+def rule_scans(
+    files: Sequence[str], *, declared: Pyproject
+) -> FrozenList[Scan]:
     return FrozenList((
         Scan(
-            Path(HOME, RULES_CONFIG).as_posix(),
-            FrozenList(files),
+            config=Path(HOME, RULES_CONFIG).as_posix(),
+            files=FrozenList(files),
             names_items=True,
         ),
         Scan(
-            Path(HOME, RULES_CORE_CONFIG).as_posix(),
-            purity.core_paths(pyproject_at(context.project), files),
+            config=Path(HOME, RULES_CORE_CONFIG).as_posix(),
+            files=purity.core_paths(declared, paths=files),
             names_items=False,
         ),
     ))
 
 
-@stopping
 def scanned(
-    files: Sequence[str], context: Context, _: Sequence[str]
+    context: Context, *, files: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
-    scans = rule_scans(files, context)
-    report = ast_grep_report(context, scans)
-    items = item_report(context, scans)
+    loaded = pyproject_loaded(context.project)
+    if isinstance(loaded, Err):
+        return undecoded(context, check="rules", error=loaded.error)
+    scans = rule_scans(files, declared=loaded.value)
+    report = ast_grep_report(context, scans=scans)
+    if isinstance(report, Verdict):
+        return report
+    items = item_report(context, scans=scans)
+    if isinstance(items, Verdict):
+        return items
     return ruled(
         context,
-        "rules",
-        lambda: banned.run(
-            ast_grep.named(
-                report, items, known(ast_grep.wanted(report, items))
-            ),
-            texts(context.project, files),
-            exceptions_at(context.project),
-            STANDARD_MODULES,
+        check="rules",
+        judge=partial(
+            banned_judged, context, report=report, items=items, files=files
         ),
     )
 
 
-def dependency_folders(context: Context, taken: Snapshot) -> FrozenList[str]:
+def banned_judged(
+    context: Context, *, report: str, items: str, files: Sequence[str]
+) -> Result[Outcome, Malformed]:
+    declared = declared_exceptions(context.project)
+    if isinstance(declared, Err):
+        return declared
+    matched = ast_grep.named(
+        report, items=items, records=known(ast_grep.wanted(report, items=items))
+    )
+    if isinstance(matched, Err):
+        return matched
+    return Ok(
+        value=banned.run(
+            matched.value,
+            sources=texts(context.project, paths=files),
+            exceptions=declared.value,
+            standard=STANDARD_MODULES,
+        )
+    )
+
+
+def dependency_folders(
+    context: Context, *, taken: Snapshot
+) -> Result[FrozenList[str], Malformed]:
     root = Path(taken.root).resolve()
-    return FrozenList(
-        found.relative_to(root).as_posix() or "."
-        for dependency in dependencies(context)
-        if (found := dependency.resolve()).is_relative_to(root)
+    found = dependencies(context)
+    if isinstance(found, Err):
+        return found
+    return Ok(
+        value=FrozenList(
+            resolved.relative_to(root).as_posix() or "."
+            for dependency in found.value
+            if (resolved := dependency.resolve()).is_relative_to(root)
+        )
     )
 
 
 def dependents(
-    taken: Snapshot, folder: str, name: str
+    taken: Snapshot, *, folder: str, name: str
 ) -> Iterator[tuple[str, Use]]:
-    for dependent in manifest_folders(taken, folder):
+    for dependent in manifest_folders(taken, folder=folder):
         declared = pyproject_at(Path(taken.root, dependent).as_posix())
-        if use := dependent_use(declared, dependent, folder, name):
+        if use := dependent_use(
+            declared, dependent=dependent, folder=folder, name=name
+        ):
             yield dependent, use
 
 
-def caller_entries(context: Context, side: Side) -> FrozenList[Entry]:
+def caller_entries(
+    context: Context, *, side: Side
+) -> Result[FrozenList[Entry], Malformed]:
     taken = context.snapshot
     if taken is None:
-        return FrozenList()
+        return Ok(value=FrozenList())
     folder = folder_of(taken)
-    name = load_pyproject(pyproject_at(context.project)).project.name
-    return FrozenList((
-        *own_callers(taken, side),
-        *(
-            entry
-            for found in dependency_folders(context, taken)
-            for entry in python_entries(taken, found, "sources")
-        ),
-        *(
-            entry
-            for found, use in dependents(taken, folder, name)
-            for entry in python_entries(taken, found, called_side(use))
-        ),
-    ))
+    declared = pyproject_loaded(context.project)
+    if isinstance(declared, Err):
+        return declared
+    folders = dependency_folders(context, taken=taken)
+    if isinstance(folders, Err):
+        return folders
+    name = declared.value.project.name
+    return Ok(
+        value=FrozenList((
+            *own_callers(taken, side=side),
+            *(
+                entry
+                for found in folders.value
+                for entry in python_entries(taken, folder=found, side="sources")
+            ),
+            *(
+                entry
+                for found, use in dependents(taken, folder=folder, name=name)
+                for entry in python_entries(
+                    taken, folder=found, side=called_side(use)
+                )
+            ),
+        ))
+    )
 
 
-def callers(context: Context, side: Side) -> FrozenList[str]:
+def callers(
+    context: Context, *, side: Side
+) -> Result[FrozenList[str], Malformed]:
     taken = context.snapshot
     if taken is None:
-        return FrozenList()
-    return FrozenList(
-        relpath(entry.path, folder_of(taken))
-        for entry in caller_entries(context, side)
+        return Ok(value=FrozenList())
+    found = caller_entries(context, side=side)
+    if isinstance(found, Err):
+        return found
+    return Ok(
+        value=FrozenList(
+            relpath(entry.path, folder_of(taken)) for entry in found.value
+        )
     )
 
 
 def loaded(
-    declared: Manifest, paths: Sequence[str]
+    declared: Pyproject, *, paths: Sequence[str]
 ) -> FrozenList[tuple[str, str]]:
     found = entry_points(declared)
     return FrozenList(
@@ -794,9 +1024,8 @@ def loaded(
 
 def unused_inputs(side: Side) -> Callable[[Context], str | None]:
     def inputs(context: Context) -> str | None:
-        try:
-            found = caller_entries(context, side)
-        except InvalidInputError:
+        found = caller_entries(context, side=side)
+        if isinstance(found, Err):
             return None
         manifests = FrozenList(
             entry
@@ -805,45 +1034,72 @@ def unused_inputs(side: Side) -> Callable[[Context], str | None]:
         )
         return digest((
             python_inputs(context),
-            fingerprint(indexed(found)),
+            fingerprint(indexed(found.value)),
             fingerprint(indexed(manifests)),
         ))
 
     return inputs
 
 
-def vultured(side: Side, paths: Sequence[str], context: Context) -> Outcome:
+def tested_callers(
+    context: Context, *, paired: bool
+) -> Result[FrozenList[str] | None, Malformed]:
+    if not paired:
+        return Ok(value=None)
+    found = callers(context, side="tests")
+    if isinstance(found, Err):
+        return found
+    return Ok(value=found.value)
+
+
+def vultured(
+    side: Side, *, paths: Sequence[str], context: Context
+) -> Result[Outcome, Malformed]:
     cwd = context.project
     excepted = exceptions_at(cwd)
-    paired = pairs_tests(side, excepted.entries, paths)
+    paired = pairs_tests(side, entries=excepted.entries, paths=paths)
+    found = callers(context, side=side)
+    if isinstance(found, Err):
+        return found
+    tested = tested_callers(context, paired=paired)
+    if isinstance(tested, Err):
+        return tested
+    declared = pyproject_loaded(cwd)
+    if isinstance(declared, Err):
+        return declared
     reach = unused.Reach(
-        callers(context, side),
-        callers(context, "tests") if paired else None,
-        loaded(pyproject_at(cwd), paths),
+        callers=found.value,
+        tests=tested.value,
+        loaded=loaded(declared.value, paths=paths),
     )
-    found = texts(cwd, (*paths, *reach.callers, *(reach.tests or ())))
-    return unused.swept(side, paths, reach, found, excepted)
+    sources = texts(cwd, paths=(*paths, *reach.callers, *(reach.tests or ())))
+    return Ok(
+        value=unused.swept(
+            side, paths=paths, reach=reach, sources=sources, excepted=excepted
+        )
+    )
 
 
 def swept(
+    context: Context,
+    *,
     check: str,
     side: Side,
     files: Sequence[str],
-    context: Context,
-    _: Sequence[str],
+    **_: Unpack[Selected],
 ) -> Verdict:
-    try:
-        outcome = vultured(side, files, context)
-    except InvalidInputError as error:
-        return undecoded(context, check, error)
-    return told(context, check, outcome)
+    return ruled(
+        context,
+        check=check,
+        judge=partial(vultured, side, paths=files, context=context),
+    )
 
 
-def unused_unit(check: str, side: Side, files: Sequence[str]) -> Unit:
+def unused_unit(check: str, *, side: Side, files: Sequence[str]) -> Unit:
     return Unit(
-        check,
-        "project",
-        partial(swept, check, side, files),
+        check=check,
+        scope="project",
+        run=partial(swept, check=check, side=side, files=files),
         tools=FrozenList(("VULTURE",)),
         side=side,
         inputs=unused_inputs(side),
@@ -853,12 +1109,12 @@ def unused_unit(check: str, side: Side, files: Sequence[str]) -> Unit:
 def unused_units(found: Sides) -> FrozenList[Unit]:
     return FrozenList((
         *(
-            (unused_unit("unused", "sources", found.files),)
+            (unused_unit("unused", side="sources", files=found.files),)
             if found.sources
             else ()
         ),
         *(
-            (unused_unit("unused-tests", "tests", found.files),)
+            (unused_unit("unused-tests", side="tests", files=found.files),)
             if found.tests
             else ()
         ),
@@ -867,29 +1123,27 @@ def unused_units(found: Sides) -> FrozenList[Unit]:
 
 def imports(context: Context) -> FrozenList[Unit]:
     if (
-        not holds(context, PYPROJECT, b"tool.importlinter")
+        not holds(context, name=PYPROJECT, text=b"tool.importlinter")
         and not Path(context.project, CONTRACTS).is_file()
     ):
         return FrozenList()
     argv = import_linter(context.pins, locked=locked(context))
     return FrozenList((
         Unit(
-            "imports",
-            "project",
-            Command(argv),
+            check="imports",
+            scope="project",
+            run=Command(argv=argv),
             tools=FrozenList(("IMPORT_LINTER",)),
         ),
     ))
 
 
-def tools(_standards: str, _project: str) -> FrozenList[Tool]:
+def tools(_standards: str, **_: Unpack[Project]) -> FrozenList[Tool]:
     return FrozenList((SCC,))
 
 
 def toolchain(context: Context) -> str:
-    return " ".join(
-        f"{pin}={required(context.pins, pin)}" for pin in ("UV", "PYTHON")
-    )
+    return " ".join((f"UV={context.pins.UV}", f"PYTHON={context.pins.PYTHON}"))
 
 
 def units(context: Context) -> FrozenList[Unit]:
@@ -897,43 +1151,46 @@ def units(context: Context) -> FrozenList[Unit]:
     return FrozenList((
         *repository_units(
             context,
-            partial(policed, STANDARD_POLICY, KINDS),
-            partial(scanned, found.files),
-            (*required(LANGUAGES, "python").files, PYPROJECT),
-            READS,
+            policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
+            scan=partial(scanned, files=found.files),
+            rules=(*files_of("python").files, PYPROJECT),
+            reads=READS,
         ),
         Unit(
-            "format",
-            "project",
-            partial(formatted, ("--check",)),
+            check="format",
+            scope="project",
+            run=partial(formatted, flags=("--check",)),
             tools=FrozenList(("RUFF",)),
             config=PROFILE,
-            fix=partial(formatted, ()),
+            fix=partial(formatted, flags=()),
         ),
         Unit(
-            "lint",
-            "project",
-            partial(linted, found.files),
+            check="lint",
+            scope="project",
+            run=partial(linted, sources=found.files),
             tools=FrozenList(("RUFF",)),
             config=PROFILE,
-            fix=partial(relinted, found.files),
+            fix=partial(relinted, sources=found.files),
         ),
-        types(context, found.files),
+        types(context, files=found.files),
         *tests(context),
-        *(rule_unit(check, row, found) for check, row in RULES.items()),
+        *(
+            rule_unit(check, row=row, found=found)
+            for check, row in RULES.items()
+        ),
         *unused_units(found),
         *imports(context),
-        *mutation(context, found.sources),
-        duplication(context, "python"),
+        *mutation(context, sources=found.sources),
+        duplication(context, formats="python"),
         volume("py,pyw"),
     ))
 
 
 LANGUAGE: Final = Package(
-    "python",
-    tools,
-    units,
-    toolchain,
+    language="python",
+    tools=tools,
+    units=units,
+    toolchain=toolchain,
     generated=workspace_lock,
     config=FrozenList((f"{PACKAGE}/{CONFIG}/**",)),
 )

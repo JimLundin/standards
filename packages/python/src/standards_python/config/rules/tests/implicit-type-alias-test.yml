@@ -1,0 +1,74 @@
+id: implicit-type-alias
+valid:
+  - |
+    type Items = list[int]
+  - |
+    type Key = int | str
+  - |
+    READ = 1
+    WRITE = 2
+    FLAGS = READ | WRITE
+  - |
+    from enum import Flag
+
+
+    class Perm(Flag):
+        READ = 1
+        WRITE = 2
+
+
+    BOTH = Perm.READ | Perm.WRITE
+  - |
+    from enum import Enum
+
+
+    class Color(Enum):
+        RED = 1
+
+
+    FAVOURITE = Color["RED"]
+  - |
+    TABLE = {"a": 1}
+    FIRST = TABLE["a"]
+  - |
+    COUNT = sizes[index]
+  - |
+    def pick(rows: list[str], index: int) -> str:
+        row = rows[index]
+        return row
+  - |
+    from typing import Final
+
+    ITEMS: Final = (1, 2)
+invalid:
+  - |
+    Items = list[int]
+  - |
+    Key = int | str
+  - |
+    MaybePath = Path | None
+  - |
+    from concurrent.futures import Future
+
+    IntFuture = Future[int]
+  - |
+    import collections.abc
+
+    Pairs = collections.abc.Mapping[str, tuple[int, ...]]
+  - |
+    from typing import Literal
+
+    Mode = Literal["r", "w"]
+  - |
+    from collections.abc import Callable
+
+    Handler = Callable[[int], str | None]
+  - |
+    def build() -> None:
+        local = int | None
+        print(local)
+  - |
+    class Holder:
+        Items = list[int]
+  - |
+    Nested = dict[str, list[int] | None] | None

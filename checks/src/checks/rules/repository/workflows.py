@@ -1,12 +1,14 @@
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result, collected
 
 from checks.base.exceptions import UNNAMED
-from checks.base.schema import Records, Schema, Wanted, accepted, decoded
+from checks.base.schema import Malformed, Records, Schema, Wanted, decoded
 from checks.base.stale import Finding, issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, summarized
@@ -19,7 +21,7 @@ SHELLCHECK_CODE: Final = regex(r"\bSC\d+\b")
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class ActionlintError:
     message: str
     filepath: str
@@ -28,21 +30,26 @@ class ActionlintError:
     kind: str
 
 
-def actionlint_failed(status: int, errors: str) -> bool:
+def actionlint_failed(status: int, *, errors: str) -> bool:
     return status > 1 or (status == 1 and not errors)
 
 
-ACTIONLINT_ERROR: Final[Schema[ActionlintError]] = Schema("ActionlintError")
+ACTIONLINT_ERROR: Final[Schema[ActionlintError]] = Schema(
+    name="ActionlintError"
+)
 
 
 def reported_lines(errors: str) -> FrozenList[str]:
     return FrozenList(line for line in errors.splitlines() if line)
 
 
-def wanted(errors: str, files: Mapping[str, str]) -> FrozenList[Wanted]:
+def wanted(errors: str, *, files: Mapping[str, str]) -> FrozenList[Wanted]:
     return FrozenList((
-        *(Wanted(ACTIONLINT_ERROR, line) for line in reported_lines(errors)),
-        *(Wanted(STEP_FILE, text) for text in files.values()),
+        *(
+            Wanted(schema=ACTIONLINT_ERROR, text=line)
+            for line in reported_lines(errors)
+        ),
+        *(Wanted(schema=STEP_FILE, text=text) for text in files.values()),
     ))
 
 
@@ -65,17 +72,20 @@ def reported(error: ActionlintError) -> str:
 
 
 def step_findings(
-    files: Mapping[str, str], records: Records
+    files: Mapping[str, str], *, records: Records
 ) -> FrozenList[StepFinding]:
     parsed = FrozenOrderedDict(
-        (path, decoded(records, STEP_FILE, text))
+        (path, found.value)
         for path, text in files.items()
+        if isinstance(
+            found := decoded(records, schema=STEP_FILE, source=text), Ok
+        )
     )
     return FrozenList((
         *(
-            StepFinding(run_steps.RULE, path, found)
+            StepFinding(rule=run_steps.RULE, path=path, line=found)
             for path, file in parsed.items()
-            for found in run_steps.findings(path, file)
+            for found in run_steps.findings(path, file=file)
         ),
         *verify_only.findings(parsed),
     ))
@@ -83,6 +93,7 @@ def step_findings(
 
 def stale(
     exceptions: Exceptions,
+    *,
     errors: Sequence[ActionlintError],
     steps: Sequence[StepFinding],
 ) -> FrozenList[Issue]:
@@ -92,55 +103,71 @@ def stale(
             for entry in exceptions.entries
             if entry.rule.startswith("workflows/")
         ),
-        FrozenList((
-            *(Finding(error.filepath, rule_of(error)) for error in errors),
-            *(Finding(step.path, step.rule) for step in steps),
+        found=FrozenList((
+            *(
+                Finding(path=error.filepath, rule=rule_of(error))
+                for error in errors
+            ),
+            *(Finding(path=step.path, rule=step.rule) for step in steps),
         )),
     )
 
 
 def run(
     errors: str,
+    *,
     files: Mapping[str, str],
     exceptions: Exceptions,
     records: Records,
-) -> Outcome:
-    parsed = FrozenList(
-        accepted(records, ACTIONLINT_ERROR, line)
-        for line in reported_lines(errors)
+) -> Result[Outcome, Malformed]:
+    found = collected(
+        FrozenList(
+            decoded(records, schema=ACTIONLINT_ERROR, source=line)
+            for line in reported_lines(errors)
+        )
     )
-    steps = step_findings(files, records)
+    if isinstance(found, Err):
+        return found
+    parsed = found.value
+    steps = step_findings(files, records=records)
     kept = FrozenList(
         error
         for error in parsed
-        if not exceptions.covers(rule_of(error), error.filepath, UNNAMED)
+        if not exceptions.covers(
+            rule_of(error), path=error.filepath, name=UNNAMED
+        )
     )
     unexcepted = FrozenList(
         step
         for step in steps
-        if not exceptions.covers(step.rule, step.path, UNNAMED)
+        if not exceptions.covers(step.rule, path=step.path, name=UNNAMED)
     )
     lines = FrozenList((
         *map(reported, kept),
         *(step.line for step in unexcepted),
-        *map(issue_line, stale(exceptions, parsed, steps)),
+        *map(issue_line, stale(exceptions, errors=parsed, steps=steps)),
     ))
-    return replace(
-        summarized(lines),
-        findings=FrozenList((
-            *(
-                Reported(
-                    rule_of(error), error.message, error.filepath, error.line
-                )
-                for error in kept
-            ),
-            *(
-                Reported(
-                    step.rule,
-                    step.line.removeprefix(f"{step.path}: "),
-                    step.path,
-                )
-                for step in unexcepted
-            ),
-        )),
+    return Ok(
+        value=replace(
+            summarized(lines),
+            findings=FrozenList((
+                *(
+                    Reported(
+                        rule=rule_of(error),
+                        message=error.message,
+                        path=error.filepath,
+                        line=error.line,
+                    )
+                    for error in kept
+                ),
+                *(
+                    Reported(
+                        rule=step.rule,
+                        message=step.line.removeprefix(f"{step.path}: "),
+                        path=step.path,
+                    )
+                    for step in unexcepted
+                ),
+            )),
+        )
     )

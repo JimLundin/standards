@@ -18,4 +18,4 @@ Every rule serves one of these. A rule that serves none is not adopted.
 
 An exception's reason starts with an allowance and says how the case meets it. Avoiding a fix is never an allowance. Whether an exception fits its allowance is a reviewer's call, the one place the rules need judgement.
 
-The allowances: `shell-effect`, `pure-package`, `external-caller`, `interpreter-only`, `third-party-shape`, `loading-convention`, `inherited-signature`, `ordered-implementation` and `equivalent-mutant`.
+The allowances: `shell-effect`, `pure-package`, `external-caller`, `interpreter-only`, `third-party-shape`, `loading-convention`, `inherited-signature` and `equivalent-mutant`.

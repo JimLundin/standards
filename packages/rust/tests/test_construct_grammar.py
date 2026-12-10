@@ -3,10 +3,9 @@ lazy from collections.abc import Iterator
 
 import tree_sitter_rust
 from checks.base.exceptions import RuleDefinition, RuleMatcher
-from checks.base.schema import Malformed
 from checks.runtime.decoder import decode_yaml
-from ordered.types import FrozenList, FrozenOrderedSet
-from standards_testkit.helpers import STANDARDS
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_testkit.helpers import STANDARDS, ok
 from tree_sitter import Language
 
 RULES: Final = STANDARDS / "packages/rust/config/rules/rules"
@@ -167,15 +166,9 @@ def grammar_kinds() -> FrozenOrderedSet[str]:
 
 
 def matchers() -> FrozenList[RuleMatcher]:
-    decoded = FrozenList(
-        decode_yaml(path.read_text(), RuleDefinition)
-        for path in sorted(RULES.glob("*.yml"))
-    )
-    assert [found for found in decoded if isinstance(found, Malformed)] == []
     return FrozenList(
-        found.get("rule")
-        for found in decoded
-        if not isinstance(found, Malformed)
+        ok(decode_yaml(path.read_text(), schema=RuleDefinition)).get("rule")
+        for path in sorted(RULES.glob("*.yml"))
     )
 
 

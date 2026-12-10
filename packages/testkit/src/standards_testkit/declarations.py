@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping
 lazy from types import ModuleType
 
 from checks.base.schema import Schema
-from ordered.types import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 
 
 def members(module: str) -> FrozenList[object]:

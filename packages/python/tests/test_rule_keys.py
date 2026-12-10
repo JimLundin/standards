@@ -7,7 +7,11 @@ from checks.base.imports import Module, source
 from checks.plan import units
 from checks.plan.keys import keys
 from checks.runtime.keying import RUNNER
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_testkit.gates import context as context_of
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.keyed import NO_SUITES, context, files, labelled
@@ -39,9 +43,9 @@ CHECKED_KEYS: Final = ("immutability .", "structure .")
 def modules() -> FrozenList[Module]:
     return FrozenList(
         Module(
-            path.relative_to(STANDARDS).as_posix(),
-            source(path.relative_to(STANDARDS / folder).as_posix()),
-            path.read_text(),
+            path=path.relative_to(STANDARDS).as_posix(),
+            origin=source(path.relative_to(STANDARDS / folder).as_posix()),
+            text=path.read_text(),
         )
         for folder in FOLDERS
         for path in sorted((STANDARDS / folder / "src").rglob("*.py"))
@@ -54,31 +58,40 @@ def rule_keys(edited: str = "") -> Mapping[str, str]:
             (module, "edited" if module.path == edited else module.path)
             for module in modules()
         ),
-        FrozenList(),
-        FrozenOrderedSet(),
-        (RUNNER,),
+        project=FrozenList(),
+        tests=FrozenOrderedSet(),
+        always=(RUNNER,),
     )
-    found = Sides(FrozenList(FILES), FrozenList(FILES), FrozenList())
+    found = Sides(
+        files=FrozenList(FILES), sources=FrozenList(FILES), tests=FrozenList()
+    )
     declared = FrozenList(
-        rule_unit(check, row, found)
+        rule_unit(check, row=row, found=found)
         for check, row in RULES.items()
         if check in CHECKED
     )
     return labelled(
-        keys(replace(facts(), code=code), context(FILES), declared, NO_SUITES)
+        keys(
+            replace(facts(), code=code),
+            context=context(FILES),
+            declared=declared,
+            suites=NO_SUITES,
+        )
     )
 
 
 def test_an_edit_to_a_rule_module_changes_only_that_rule_s_keys() -> None:
     before = rule_keys()
-    assert changed_keys(before, rule_keys(IMMUTABILITY)) == ("immutability .",)
-    assert changed_keys(before, rule_keys(STRUCTURE)) == ("structure .",)
+    assert changed_keys(before, after=rule_keys(IMMUTABILITY)) == (
+        "immutability .",
+    )
+    assert changed_keys(before, after=rule_keys(STRUCTURE)) == ("structure .",)
 
 
 def test_a_rule_s_key_holds_its_adapter_and_not_the_gate() -> None:
     before = rule_keys()
     assert rule_keys(GATE) == before
-    assert changed_keys(before, rule_keys(SOURCED)) == CHECKED_KEYS
+    assert changed_keys(before, after=rule_keys(SOURCED)) == CHECKED_KEYS
 
 
 def test_purity_and_unused_read_the_python_files_manifest_and_exceptions() -> (
@@ -94,14 +107,25 @@ def test_purity_and_unused_read_the_python_files_manifest_and_exceptions() -> (
         "rules/new.yml": "b1",
         "docs/pyproject.toml": "b2",
     })
-    before = python_inputs(context({**read, **unread}))
+    before = python_inputs(context(FrozenOrderedDict({**read, **unread})))
     assert before == units.fingerprint(files(read))
-    assert python_inputs(context({**read, "rules/new.yml": "b3"})) == before
+    assert (
+        python_inputs(
+            context(FrozenOrderedDict({**read, "rules/new.yml": "b3"}))
+        )
+        == before
+    )
 
 
 def project(tmp_path: Path) -> Path:
     root = repository(tmp_path)
-    write(root, {"pyproject.toml": "[project]\n", "src/tally/core.py": ""})
+    write(
+        root,
+        files=FrozenOrderedDict({
+            "pyproject.toml": "[project]\n",
+            "src/tally/core.py": "",
+        }),
+    )
     tracked(root)
     return root
 
@@ -121,19 +145,23 @@ def test_a_rule_added_at_home_keys_only_the_checks_that_read_rules(
     tmp_path: Path,
 ) -> None:
     given = context_of(project(tmp_path))
-    merged = config_keys(LANGUAGE, given, home("bool", "alpha", "beta"))
+    merged = config_keys(
+        LANGUAGE, given=given, standards=home("bool", "alpha", "beta")
+    )
     for branch in (home("bool"), home("bool", "alpha"), home("bool", "beta")):
-        assert changed_keys(config_keys(LANGUAGE, given, branch), merged) == (
-            "exceptions .",
-            "rules .",
-        )
+        assert changed_keys(
+            config_keys(LANGUAGE, given=given, standards=branch), after=merged
+        ) == ("exceptions .", "rules .")
 
 
 def test_the_ruff_profile_keys_the_checks_that_read_it(tmp_path: Path) -> None:
     given = context_of(project(tmp_path))
     before = home("bool")
-    profile = {**before, f"{PACKAGE}/config/pyproject.toml": "c4"}
+    profile = FrozenOrderedDict({
+        **before,
+        f"{PACKAGE}/config/pyproject.toml": "c4",
+    })
     assert changed_keys(
-        config_keys(LANGUAGE, given, before),
-        config_keys(LANGUAGE, given, profile),
+        config_keys(LANGUAGE, given=given, standards=before),
+        after=config_keys(LANGUAGE, given=given, standards=profile),
     ) == ("exceptions .", "format .", "lint .")

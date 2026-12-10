@@ -2,7 +2,7 @@ from functools import partial
 from tokenize import TokenError, TokenInfo, generate_tokens, tok_name
 lazy from collections.abc import Iterator, Mapping
 
-from ordered.types import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 
 from standards_python.rules.mutmut import Lexeme, diff_side, rewords
 
@@ -17,13 +17,16 @@ def tokens(text: str) -> Iterator[TokenInfo]:
 
 def lexemes(text: str) -> FrozenList[Lexeme]:
     return FrozenList(
-        Lexeme(tok_name.get(token.type, ""), token.string)
+        Lexeme(kind=tok_name.get(token.type, ""), text=token.string)
         for token in tokens(text)
     )
 
 
 def reworded(diff: str) -> bool:
-    return rewords(lexemes(diff_side(diff, "-")), lexemes(diff_side(diff, "+")))
+    return rewords(
+        lexemes(diff_side(diff, marker="-")),
+        after=lexemes(diff_side(diff, marker="+")),
+    )
 
 
 def reworded_keys(diffs: Mapping[str, str]) -> FrozenOrderedSet[str]:

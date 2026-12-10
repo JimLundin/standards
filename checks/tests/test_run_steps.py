@@ -1,11 +1,11 @@
 from typing import Final
 
 import pytest
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Ok
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import entry, load
+from standards_testkit.helpers import entry, load, ok
 
-from checks.base.schema import Malformed
 from checks.rules.repository.run_steps import (
     Defaults,
     Job,
@@ -27,7 +27,12 @@ def named(line: str, end: str) -> str:
 
 def faults(script: str, shell: str | None = None) -> str:
     step = Step(run=script, shell=shell) if shell else Step(run=script)
-    found = findings(PATH, StepFile(jobs={"build": Job(steps=[step])}))
+    found = findings(
+        PATH,
+        file=StepFile(
+            jobs=FrozenOrderedDict({"build": Job(steps=FrozenList((step,)))})
+        ),
+    )
     assert_lines_name_the_fix(found)
     prefix = f"{PATH}: job `build` step 1 uses "
     assert all(line.startswith(prefix) for line in found)
@@ -39,7 +44,7 @@ def faults(script: str, shell: str | None = None) -> str:
 
 @pytest.mark.parametrize(
     "script",
-    [
+    FrozenList((
         "cargo build --release",
         "npm ci --prefix a\nnpm ci --prefix b\n",
         'uv run --project "$ROOT/checks" \\\n  python -I -m checks run "${PART}"\n',
@@ -52,7 +57,7 @@ def faults(script: str, shell: str | None = None) -> str:
         "make \\\n  for",
         "echo '$(date) ${NAME#prefix}'",
         "",
-    ],
+    )),
 )
 def test_plain_commands_pass(script: str) -> None:
     assert not faults(script)
@@ -61,7 +66,7 @@ def test_plain_commands_pass(script: str) -> None:
 
 @pytest.mark.parametrize(
     ("script", "named"),
-    [
+    FrozenList((
         ("go env GOPATH | sed s/a/b/", "`|`"),
         ("make a && make b", "`&&`"),
         ("make a || true", "`||`"),
@@ -91,7 +96,7 @@ def test_plain_commands_pass(script: str) -> None:
         ("node -e 1 -p 2", "inline `node -e` code"),
         ("pyth\\\non -c 1", "inline `python -c` code"),
         ("echo 'unclosed", "an unclosed quote"),
-    ],
+    )),
 )
 def test_shell_logic_and_inline_code_fail(script: str, named: str) -> None:
     assert faults(script) == named
@@ -101,21 +106,25 @@ def test_a_fault_is_named_once_a_step() -> None:
     assert faults("a | b\nc | d\n") == "`|`"
 
 
-@pytest.mark.parametrize("shell", ["python", "pwsh", "sh", "bash -e {0}"])
+@pytest.mark.parametrize(
+    "shell", FrozenList(("python", "pwsh", "sh", "bash -e {0}"))
+)
 def test_a_step_runs_under_bash_alone(shell: str) -> None:
     assert faults("make", shell) == f"`shell: {shell}`"
 
 
 def test_every_place_a_shell_is_set_is_checked() -> None:
-    python = Defaults(run={"shell": "python"})
-    scripted: Step = {"run": "a | b", "shell": "bash"}
+    python = ok(decode_yaml("run:\n  shell: python\n", schema=Defaults))
+    scripted = ok(decode_yaml("run: a | b\nshell: bash\n", schema=Step))
     file = StepFile(
         defaults=python,
-        jobs={"build": Job(defaults=python, steps=[Step()])},
-        runs=Runs(using="composite", steps=[scripted]),
+        jobs=FrozenOrderedDict({
+            "build": Job(defaults=python, steps=FrozenList((Step(),)))
+        }),
+        runs=Runs(using="composite", steps=FrozenList((scripted,))),
     )
     assert FrozenList(
-        named(line, " [") for line in findings("action.yml", file)
+        named(line, " [") for line in findings("action.yml", file=file)
     ) == (
         "action.yml: the defaults uses `shell: python`",
         "action.yml: step 1 uses `|`",
@@ -124,31 +133,32 @@ def test_every_place_a_shell_is_set_is_checked() -> None:
 
 
 def test_a_job_or_action_without_steps_checks_only_its_defaults() -> None:
-    python = Defaults(run={"shell": "python"})
-    file = StepFile(jobs={"build": Job(defaults=python)})
+    python = ok(decode_yaml("run:\n  shell: python\n", schema=Defaults))
+    file = StepFile(jobs=FrozenOrderedDict({"build": Job(defaults=python)}))
     assert FrozenList(
-        named(line, " [") for line in findings("a.yml", file)
+        named(line, " [") for line in findings("a.yml", file=file)
     ) == ("a.yml: the defaults of job `build` uses `shell: python`",)
-    action = {"action.yml": "runs:\n  using: composite\n"}
+    action = FrozenOrderedDict({"action.yml": "runs:\n  using: composite\n"})
     assert run("", load(None), action).lines == ("All checks passed",)
 
 
 def test_a_composite_action_without_steps_keeps_its_runner() -> None:
-    action = decode_yaml("runs:\n  using: composite\n", StepFile)
-    assert action == StepFile(runs=Runs(using="composite"))
-    assert not findings("action.yml", StepFile(runs=Runs(using="composite")))
+    action = decode_yaml("runs:\n  using: composite\n", schema=StepFile)
+    assert action == Ok(value=StepFile(runs=Runs(using="composite")))
+    assert not findings(
+        "action.yml", file=StepFile(runs=Runs(using="composite"))
+    )
 
 
 def test_only_a_composite_action_runs_its_steps() -> None:
-    steps = [Step(run="a | b")]
-    assert not findings("action.yml", StepFile(runs=Runs(steps=steps)))
+    steps = FrozenList((Step(run="a | b"),))
+    assert not findings("action.yml", file=StepFile(runs=Runs(steps=steps)))
     node = Runs(using="node24", steps=steps)
-    assert not findings("action.yml", StepFile(runs=node))
+    assert not findings("action.yml", file=StepFile(runs=node))
 
 
 def test_a_file_that_is_no_workflow_has_no_steps() -> None:
-    assert not findings(PATH, Malformed("Invalid YAML"))
-    assert not findings(PATH, StepFile())
+    assert not findings(PATH, file=StepFile())
 
 
 WORKFLOW: Final = """\
@@ -163,13 +173,13 @@ jobs:
 
 
 def test_the_workflows_unit_reports_and_excepts_a_run_step() -> None:
-    files = {PATH: WORKFLOW}
+    files = FrozenOrderedDict({PATH: WORKFLOW})
     found = run("", load(None), files)
     assert found.status == 1
     first, summary = found.lines
     assert first.startswith(f"{PATH}: job `build` step 2 uses `&&`")
     assert summary == "Found 1 issues"
-    excepting = load(entry(PATH, "workflows/run"))
+    excepting = load(entry(PATH, rule="workflows/run"))
     assert run("", excepting, files).status == 0
-    stale = run("", excepting, {PATH: "on: push\n"})
+    stale = run("", excepting, FrozenOrderedDict({PATH: "on: push\n"}))
     assert "matches no finding" in next(iter(stale.lines))

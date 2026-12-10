@@ -1,13 +1,17 @@
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from itertools import takewhile
 from pathlib import PurePosixPath
 from re import compile as regex
 from typing import Final, TypedDict, final
 
-from ordered.types import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.records import record
 
-from checks.base.schema import JsonValue, Malformed, Schema
+from checks.base.schema import JsonValue, Schema
 
 RULE: Final = "workflows/run"
 COMPOSITE: Final = "composite"
@@ -98,11 +102,11 @@ class StepFile(TypedDict, total=False, extra_items=JsonValue):
     runs: Runs
 
 
-STEP_FILE: Final[Schema[StepFile]] = Schema("StepFile", "yaml")
+STEP_FILE: Final[Schema[StepFile]] = Schema(name="StepFile", form="yaml")
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Located:
     place: str
     run: str | None
@@ -114,21 +118,27 @@ def shell_of(defaults: Defaults | None) -> str | None:
     return run.get("shell") if run else None
 
 
-def default_of(place: str, defaults: Defaults | None) -> Located:
-    return Located(place, None, shell_of(defaults))
+def default_of(place: str, *, defaults: Defaults | None) -> Located:
+    return Located(place=place, run=None, shell=shell_of(defaults))
 
 
-def steps_of(place: str, steps: Sequence[Step]) -> FrozenList[Located]:
+def steps_of(place: str, *, steps: Sequence[Step]) -> FrozenList[Located]:
     return FrozenList(
-        Located(f"{place}step {number}", step.get("run"), step.get("shell"))
+        Located(
+            place=f"{place}step {number}",
+            run=step.get("run"),
+            shell=step.get("shell"),
+        )
         for number, step in enumerate(steps, 1)
     )
 
 
-def job_steps(name: str, job: Job) -> FrozenList[Located]:
+def job_steps(name: str, *, job: Job) -> FrozenList[Located]:
     return FrozenList((
-        default_of(f"the defaults of job `{name}`", job.get("defaults")),
-        *steps_of(f"job `{name}` ", job.get("steps", ())),
+        default_of(
+            f"the defaults of job `{name}`", defaults=job.get("defaults")
+        ),
+        *steps_of(f"job `{name}` ", steps=job.get("steps", ())),
     ))
 
 
@@ -137,12 +147,14 @@ def located(file: StepFile) -> FrozenList[Located]:
     using = runs.get("using")
     steps = runs.get("steps", ()) if using == COMPOSITE else ()
     return FrozenList((
-        default_of("the defaults", file.get("defaults")),
-        *steps_of("", steps),
+        default_of("the defaults", defaults=file.get("defaults")),
+        *steps_of("", steps=steps),
         *(
             found
-            for name, job in file.get("jobs", {}).items()
-            for found in job_steps(name, job)
+            for name, job in file.get(
+                "jobs", FrozenOrderedDict[str, Job]()
+            ).items()
+            for found in job_steps(name, job=job)
         ),
     ))
 
@@ -228,18 +240,16 @@ def faults(step: Located) -> FrozenList[str]:
     return FrozenList(FrozenOrderedSet((*wrong, *found)))
 
 
-def reported(path: str, step: Located, found: Sequence[str]) -> str:
+def reported(path: str, *, step: Located, found: Sequence[str]) -> str:
     return (
         f"{path}: {step.place} uses {', '.join(found)} [{RULE}]; {FIX}, or,"
         f" if it can't apply, a `{RULE}` exception with its reason"
     )
 
 
-def findings(path: str, file: StepFile | Malformed) -> FrozenList[str]:
-    if isinstance(file, Malformed):
-        return FrozenList()
+def findings(path: str, *, file: StepFile) -> FrozenList[str]:
     return FrozenList(
-        reported(path, step, found)
+        reported(path, step=step, found=found)
         for step in located(file)
         if (found := faults(step))
     )

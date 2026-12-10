@@ -1,8 +1,9 @@
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
 
 from checks.base.exceptions import (
     EXCEPTIONS,
@@ -17,18 +18,20 @@ STALE: Final = "stale-exception"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Finding:
     path: str
     rule: ExceptionKey
     name: str = ""
 
 
-def unmatched(entry: ExceptionEntry, found: Sequence[Finding]) -> Iterator[str]:
+def unmatched(
+    entry: ExceptionEntry, *, found: Sequence[Finding]
+) -> Iterator[str]:
     covered = FrozenList(
         finding
         for finding in found
-        if entry.covers(finding.rule, finding.path, finding.name)
+        if entry.covers(finding.rule, path=finding.path, name=finding.name)
     )
     if entry.names:
         names = FrozenOrderedSet(finding.name for finding in covered)
@@ -43,17 +46,21 @@ def unmatched(entry: ExceptionEntry, found: Sequence[Finding]) -> Iterator[str]:
 
 def stale_exceptions(
     entries: Sequence[ExceptionEntry],
+    *,
     found: Sequence[Finding] = (),
     unchecked: Sequence[str] = (),
-    *,
     rule: str | None = None,
 ) -> FrozenList[Issue]:
     return FrozenList(
-        Issue(f"{EXCEPTIONS} ({written(entry)})", message, entry=written(entry))
+        Issue(
+            path=f"{EXCEPTIONS} ({written(entry)})",
+            message=message,
+            entry=written(entry),
+        )
         for entry in entries
         if rule in {None, entry.rule}
-        and not any(matches(path, entry.path) for path in unchecked)
-        for message in unmatched(entry, found)
+        and not any(matches(path, glob=entry.path) for path in unchecked)
+        for message in unmatched(entry, found=found)
     )
 
 
@@ -62,7 +69,9 @@ def written(entry: ExceptionEntry) -> str:
 
 
 def stale_finding(issue: Issue) -> Reported:
-    return Reported(STALE, f"({issue.entry}) {issue.message}", EXCEPTIONS)
+    return Reported(
+        rule=STALE, message=f"({issue.entry}) {issue.message}", path=EXCEPTIONS
+    )
 
 
 def issue_line(issue: Issue) -> str:
@@ -79,11 +88,13 @@ def shown(finding: Reported) -> str:
 
 def reported(
     found: Sequence[Reported],
+    *,
     stale: Sequence[Issue] = (),
     passing: str = "All checks passed",
 ) -> Outcome:
     outcome = summarized(
-        FrozenList((*map(shown, found), *map(issue_line, stale))), passing
+        FrozenList((*map(shown, found), *map(issue_line, stale))),
+        passing=passing,
     )
     return replace(
         outcome, findings=FrozenList((*found, *map(stale_finding, stale)))

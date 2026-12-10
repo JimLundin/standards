@@ -3,14 +3,15 @@ from json import dumps
 from os import fdopen
 from pathlib import Path
 from tempfile import mkdtemp, mkstemp
-from typing import Final
-lazy from collections.abc import Callable, Mapping, Sequence
+from typing import Final, Unpack, assert_never
+lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import FLAKY
 from checks.base.git_index import listed, project
-from checks.base.schema import InvalidInputError, Records, valid
-from checks.base.sides import LANGUAGES
-from checks.base.values import Outcome, Verdict, required
+from checks.base.pins import PinName
+from checks.base.schema import EMPTY_MAPPING, Malformed, Records
+from checks.base.sides import files_of
+from checks.base.values import Outcome, Reason, Verdict
 from checks.gates.judging import exceptions_at, read, ruled, texts, undecoded
 from checks.gates.shared import (
     SCC,
@@ -24,7 +25,6 @@ from checks.gates.shared import (
     repository_units,
     scanned,
     sha256,
-    stopping,
     volume,
     written_in,
 )
@@ -32,16 +32,7 @@ from checks.plan.declaration import Command, Unit
 from checks.plan.suites import SUITES, SuiteDocument, load
 from checks.plan.tools import Tool
 from checks.plan.units import project_inputs
-from checks.plan.verdicts import (
-    FAILED,
-    NOT_STARTED,
-    StoppedError,
-    ensured,
-    exited,
-    settled,
-    started,
-    succeeded,
-)
+from checks.plan.verdicts import FAILED, NOT_STARTED, exited
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
 from checks.runtime.decoder import decode_json, decode_toml, optional
@@ -49,10 +40,16 @@ from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, captured, invoked
 from checks.runtime.runner import log_of
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.results import Err, Ok, Result, collected
+lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Wanted
-lazy from checks.plan.declaration import Context, Step
+lazy from checks.plan.declaration import Context, Selected, Step
 lazy from checks.runtime.schemas import Kinds
 
 from standards_rust.gates.manifests import described
@@ -114,6 +111,8 @@ from standards_rust.rules.policy import suppressions
 from standards_rust.rules.public_items import (
     PUBLIC_DOCUMENT,
     PublicDocument,
+    PublicItem,
+    UnreadDocument,
     public_wanted,
     read_public,
 )
@@ -164,34 +163,38 @@ lazy from standards_rust.rules.cargo import CargoMetadata
 lazy from standards_rust.rules.rust_layers import Layers
 
 KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
-    schemas.declared(ARTIFACT, Artifact),
-    schemas.declared(BOUND_PAYLOAD, BoundPayload),
-    schemas.declared(CARGO_CONFIG, CargoConfig),
-    schemas.declared(CARGO_MANIFEST, CargoManifest),
-    schemas.declared(CARGO_RECORD, CargoRecord),
-    schemas.declared(CLIPPY, ClippyPayload),
-    schemas.declared(COMPILER_MESSAGE, CompilerMessage),
-    schemas.declared(MUTANTS_CONFIG, MutantsConfig),
-    schemas.declared(NEXTEST_CONFIG, NextestConfig),
-    schemas.declared(OBJECT_PAYLOAD, ObjectPayload),
-    schemas.declared(PUBLIC_DOCUMENT, PublicDocument),
-    schemas.declared(RUSTDOC_ENVELOPE, RustdocEnvelope),
-    schemas.declared(RUSTDOC_PAYLOAD, RustdocPayload),
+    schemas.declared(ARTIFACT, kind=Artifact),
+    schemas.declared(BOUND_PAYLOAD, kind=BoundPayload),
+    schemas.declared(CARGO_CONFIG, kind=CargoConfig),
+    schemas.declared(CARGO_MANIFEST, kind=CargoManifest),
+    schemas.declared(CARGO_RECORD, kind=CargoRecord),
+    schemas.declared(CLIPPY, kind=ClippyPayload),
+    schemas.declared(COMPILER_MESSAGE, kind=CompilerMessage),
+    schemas.declared(MUTANTS_CONFIG, kind=MutantsConfig),
+    schemas.declared(NEXTEST_CONFIG, kind=NextestConfig),
+    schemas.declared(OBJECT_PAYLOAD, kind=ObjectPayload),
+    schemas.declared(PUBLIC_DOCUMENT, kind=PublicDocument),
+    schemas.declared(RUSTDOC_ENVELOPE, kind=RustdocEnvelope),
+    schemas.declared(RUSTDOC_PAYLOAD, kind=RustdocPayload),
 ))
 STANDARD_POLICY: Final = Standard(
-    RUST, rust_drift, rust_wanted, Readers(parse, rust_sources, suppressions)
+    configuration=RUST,
+    drift=rust_drift,
+    wanted=rust_wanted,
+    readers=Readers(
+        parse=parse, findings=rust_sources, suppressions=suppressions
+    ),
 )
-
 
 NO_EXTRA: Final = FrozenOrderedDict[str, str]()
 
 
 def known(wanted: Sequence[Wanted]) -> Records:
-    return schemas.known(KINDS, wanted)
+    return schemas.known(KINDS, wanted=wanted)
 
 
-def staged(want: Callable[[Records], Sequence[Wanted]]) -> Records:
-    return schemas.staged(KINDS, want)
+def staged(want: schemas.Want) -> Records:
+    return schemas.staged(KINDS, want=want)
 
 
 MANIFEST: Final = "Cargo.toml"
@@ -201,9 +204,15 @@ TOOLCHAINS: Final = FrozenList(("rust-toolchain", "rust-toolchain.toml"))
 RUST_PIN: Final = "RUST"
 COMPONENTS: Final = "clippy,rustfmt,rust-analyzer"
 RUST_TOOLCHAIN: Final = Tool(
-    RUST_PIN,
-    FrozenList(("rustup", "which", "--toolchain", "{}", "rust-analyzer")),
-    f"rustup toolchain install {{}} --component {COMPONENTS} --target {CORE_TARGET}",
+    pin=RUST_PIN,
+    version=FrozenList((
+        "rustup",
+        "which",
+        "--toolchain",
+        "{}",
+        "rust-analyzer",
+    )),
+    install=f"rustup toolchain install {{}} --component {COMPONENTS} --target {CORE_TARGET}",
 )
 CLIPPY_CONFIGS: Final = FrozenList(("clippy.toml", ".clippy.toml"))
 RUSTFMT_CONFIGS: Final = FrozenList(("rustfmt.toml", ".rustfmt.toml"))
@@ -221,154 +230,178 @@ FLAGS: Final = FrozenOrderedDict({
     "deny": "-D",
     "forbid": "-F",
 })
-NO_CARGO: Final = Verdict("skipped", "cargo not installed", "install cargo")
+NO_CARGO: Final = Verdict(
+    status="skipped",
+    reason=Reason(text="cargo not installed", fix="install cargo"),
+)
 INDEX: Final = "index.scip"
 INDEX_SETTINGS: Final = '{"cfg": {"setTest": false}}\n'
 MUTANTS: Final = "cargo-mutants"
 MACHETE: Final = "cargo-machete"
 TESTER: Final = f"cargo-{NEXTEST}"
-PASSED: Final = Verdict("passed")
+PASSED: Final = Verdict(status="passed")
 RULES_CONFIG: Final = f"{CONFIG}/rules/sgconfig.yml"
 RULES_CORE_CONFIG: Final = f"{CONFIG}/rules-core/sgconfig.yml"
 
 
-def cargo(pin: str, command: str) -> Tool:
+def cargo(pin: PinName, *, command: str) -> Tool:
     return Tool(
-        pin,
-        FrozenList(("cargo", command, "--version")),
-        f"cargo install --locked cargo-{command}@{{}}",
+        pin=pin,
+        version=FrozenList(("cargo", command, "--version")),
+        install=f"cargo install --locked cargo-{command}@{{}}",
     )
 
 
-def tools(_standards: str, project: str) -> FrozenList[Tool]:
+def tools(_standards: str, *, project: str) -> FrozenList[Tool]:
     owned = any(Path(project, name).exists() for name in TOOLCHAINS)
     return FrozenList((
         *(() if owned else (RUST_TOOLCHAIN,)),
-        cargo("NEXTEST", "nextest"),
+        cargo("NEXTEST", command="nextest"),
         Tool(
-            "SCCACHE",
-            FrozenList(("sccache", "--version")),
-            "cargo install --locked sccache@{}",
+            pin="SCCACHE",
+            version=FrozenList(("sccache", "--version")),
+            install="cargo install --locked sccache@{}",
         ),
-        cargo("CARGO_MUTANTS", "mutants"),
-        cargo("CARGO_MACHETE", "machete"),
+        cargo("CARGO_MUTANTS", command="mutants"),
+        cargo("CARGO_MACHETE", command="machete"),
         SCC,
     ))
 
 
-def existing(context: Context, names: Sequence[str]) -> str | None:
+def existing(context: Context, *, names: Sequence[str]) -> str | None:
     return next(
         (name for name in names if Path(context.project, name).exists()), None
     )
 
 
-def uninstalled(context: Context, program: str) -> Verdict:
+def uninstalled(context: Context, *, program: str) -> Verdict:
     fix = install_fix(
-        program, tools(context.standards, context.project), context.pins
+        program,
+        tools=tools(context.standards, project=context.project),
+        pins=context.pins,
     )
-    return Verdict("skipped", f"{program} not installed", fix)
+    return Verdict(
+        status="skipped",
+        reason=Reason(text=f"{program} not installed", fix=fix),
+    )
 
 
-def installed(context: Context, *programs: str) -> None:
+def installed(context: Context, *programs: str) -> Verdict | None:
     absent = (
         program
         for program in ("cargo", *programs)
-        if context.tools.locate(program, context.environment) is None
+        if context.tools.locate(program, environment=context.environment)
+        is None
     )
-    _ = settled(
-        next((uninstalled(context, program) for program in absent), None)
+    return next(
+        (uninstalled(context, program=program) for program in absent), None
     )
 
 
 def cargo_of(context: Context) -> FrozenList[str]:
-    if existing(context, TOOLCHAINS):
+    if existing(context, names=TOOLCHAINS):
         return FrozenList(("cargo",))
-    return FrozenList(("cargo", f"+{required(context.pins, RUST_PIN)}"))
+    return FrozenList(("cargo", f"+{context.pins.RUST}"))
 
 
 def toolchain(context: Context) -> str:
-    if existing(context, TOOLCHAINS):
+    if existing(context, names=TOOLCHAINS):
         return ""
-    return f"{RUST_PIN}={required(context.pins, RUST_PIN)}"
+    return f"{RUST_PIN}={context.pins.RUST}"
 
 
 def environment(
-    context: Context, extra: Mapping[str, str] = NO_EXTRA
+    context: Context, *, extra: Mapping[str, str] = NO_EXTRA
 ) -> FrozenOrderedDict[str, str]:
     current = context.environment
     if (
         not wraps_sccache(current)
-        or context.tools.locate("sccache", current) is None
+        or context.tools.locate("sccache", environment=current) is None
     ):
         return FrozenOrderedDict(extra)
-    _ = invoked(context, ("sccache", "--start-server"))
+    _ = invoked(context, argv=("sccache", "--start-server"))
     return FrozenOrderedDict({"RUSTC_WRAPPER": "sccache", **extra})
 
 
-def metadata_of(context: Context) -> CargoMetadata:
-    return cargo_metadata(described(context.project, context.environment))
+def metadata_of(context: Context) -> Result[CargoMetadata, Malformed]:
+    return cargo_metadata(
+        described(context.project, environment=context.environment)
+    )
 
 
-@stopping
 def layers(context: Context) -> Layers:
-    return rust_layers.layered(described(context.project, context.environment))
+    return rust_layers.layered(
+        described(context.project, environment=context.environment)
+    )
 
 
 def project_files(context: Context) -> ProjectFiles | None:
     taken = context.snapshot
     if taken is None:
         return None
-    try:
-        metadata = metadata_of(context)
-        excepted = exceptions_at(context.project)
-        packages = workspace(metadata)
-        loaded = load(
-            optional(decode_toml, read(context.project, SUITES), SuiteDocument),
-            "rust",
-            FrozenList(package.name for package in packages),
-            FrozenList(context.pins),
-        )
-    except InvalidInputError:
+    metadata = metadata_of(context)
+    if isinstance(metadata, Err):
         return None
+    packages = workspace(metadata.value)
+    if isinstance(packages, Err):
+        return None
+    loaded = load(
+        optional(
+            decode_toml,
+            text=read(context.project, path=SUITES),
+            schema=SuiteDocument,
+        ),
+        language="rust",
+        packages=FrozenList(package.name for package in packages.value),
+    )
     return workspace_files(
-        files(project(taken)), metadata, packages, loaded, excepted
+        files(project(taken)),
+        metadata=metadata.value,
+        packages=packages.value,
+        loaded=loaded,
+        exceptions=exceptions_at(context.project),
     )
 
 
 def suite_scoped_inputs(context: Context) -> str | None:
     found = project_files(context)
     return (
-        project_inputs(found.rust_inputs, None, found.shared) if found else None
+        project_inputs(found.rust_inputs, side=None, shared=found.shared)
+        if found
+        else None
     )
 
 
-def rustfmt(context: Context, *flags: str) -> Command:
+def rustfmt(context: Context, *, flags: Sequence[str] = ()) -> Command:
     options = (
         ()
-        if existing(context, RUSTFMT_CONFIGS)
+        if existing(context, names=RUSTFMT_CONFIGS)
         else (
             "--",
             "--config-path",
             Path(context.standards, CONFIG, "rustfmt.toml").as_posix(),
         )
     )
-    return Command(FrozenList((*cargo_of(context), "fmt", *flags, *options)))
+    return Command(
+        argv=FrozenList((*cargo_of(context), "fmt", *flags, *options))
+    )
 
 
 def declares_lints(context: Context) -> bool:
-    try:
-        manifest = valid(
-            decode_toml(read(context.project, MANIFEST) or "", CargoManifest)
-        )
-    except InvalidInputError:
+    manifest = decode_toml(
+        read(context.project, path=MANIFEST) or "", schema=CargoManifest
+    )
+    if isinstance(manifest, Err):
         return False
-    return "lints" in manifest or "lints" in manifest.get("workspace", {})
+    return "lints" in manifest.value or "lints" in manifest.value.get(
+        "workspace", EMPTY_MAPPING
+    )
 
 
 def fragment_lints(lints: CargoLints) -> FrozenList[str]:
     sections = (
-        ("", lints.get("rust", {})),
-        ("clippy::", lints.get("clippy", {})),
+        ("", lints.get("rust", EMPTY_MAPPING)),
+        ("clippy::", lints.get("clippy", EMPTY_MAPPING)),
     )
     settings = (
         (prefix, name, setting)
@@ -388,21 +421,23 @@ def fragment_lints(lints: CargoLints) -> FrozenList[str]:
     )
 
 
-def lints(context: Context) -> FrozenList[str]:
+def lints(context: Context) -> Result[FrozenList[str], Malformed]:
     if declares_lints(context):
-        return BANS
+        return Ok(value=BANS)
     fragment = read(
-        Path(context.standards, CONFIG).as_posix(), "Cargo.fragment.toml"
+        Path(context.standards, CONFIG).as_posix(), path="Cargo.fragment.toml"
     )
-    manifest = valid(decode_toml(fragment or "", CargoManifest))
-    return fragment_lints(manifest.get("lints", CargoLints()))
+    manifest = decode_toml(fragment or "", schema=CargoManifest)
+    if isinstance(manifest, Err):
+        return manifest
+    return Ok(value=fragment_lints(manifest.value.get("lints", CargoLints())))
 
 
 def text_at(path: Path) -> str:
-    return read(path.parent.as_posix(), path.name) or ""
+    return read(path.parent.as_posix(), path=path.name) or ""
 
 
-def rewritten(target: Path, data: bytes) -> None:
+def rewritten(target: Path, *, data: bytes) -> None:
     if target.is_file() and target.read_bytes() == data:
         return
     handle, work = mkstemp(dir=target.parent, prefix=".", suffix=".toml")
@@ -411,220 +446,282 @@ def rewritten(target: Path, data: bytes) -> None:
     _ = Path(work).replace(target)
 
 
-def configured(context: Context, layer: str, folder: Path) -> None:
+def configured(
+    context: Context, *, layer: str, folder: Path
+) -> Result[None, Malformed]:
     standard = Path(context.standards, CLIPPY_STANDARD)
-    own = existing(context, CLIPPY_CONFIGS)
+    own = existing(context, names=CLIPPY_CONFIGS)
     base = Path(context.project, own) if own else standard
+    based = decode_toml(text_at(base), schema=ClippyPayload)
+    if isinstance(based, Err):
+        return based
+    wanted = decode_toml(text_at(standard), schema=ClippyPayload)
+    if isinstance(wanted, Err):
+        return wanted
     config = rendered(
-        clippy_config(decode_toml(text_at(base), ClippyPayload)),
-        clippy_config(decode_toml(text_at(standard), ClippyPayload)),
+        clippy_config(based.value),
+        standard=clippy_config(wanted.value),
         core=layer == "core",
     )
     folder.mkdir(parents=True, exist_ok=True)
-    rewritten(folder / "clippy.toml", config.encode())
+    rewritten(folder / "clippy.toml", data=config.encode())
+    return Ok(value=None)
 
 
 def cargo_known(text: str | None) -> Records:
     return staged(partial(cargo_wanted, text or ""))
 
 
-def junit_report(context: Context, check: str) -> XmlElement | None:
+def junit_report(context: Context, *, check: str) -> XmlElement | None:
     junit = Path(context.logs, f"{check}.junit.xml")
     if not junit.is_file():
         return None
-    try:
-        return decode_xml(logged_text(str(junit)))
-    except InvalidInputError:
-        return None
+    found = decode_xml(logged_text(str(junit)))
+    return found.value if isinstance(found, Ok) else None
 
 
 def credited(
     context: Context,
+    *,
     check: str,
     selected: Sequence[str],
     checked: Verdict | None = None,
     undocumented: Sequence[str] = (),
 ) -> FrozenList[str]:
-    try:
-        metadata = metadata_of(context)
-    except InvalidInputError:
+    metadata = metadata_of(context)
+    if isinstance(metadata, Err):
         return FrozenList()
     built = logged_text(str(Path(context.logs, f"{check}.jsonl")))
     evidence = Evidence(
-        built,
-        cargo_known(built),
-        analysis_findings(checked),
-        junit_report(context, check),
-        FrozenList(undocumented),
+        built=built,
+        records=cargo_known(built),
+        findings=analysis_findings(checked),
+        tests=junit_report(context, check=check),
+        undocumented=FrozenList(undocumented),
     )
-    return passed(check, "1", evidence, selected, metadata)
+    found = passed(
+        check,
+        status="1",
+        evidence=evidence,
+        selected=selected,
+        metadata=metadata.value,
+    )
+    return found.value if isinstance(found, Ok) else FrozenList()
 
 
-@stopping
-def linted(context: Context, selected: Sequence[str]) -> Verdict:
+def linted(context: Context, *, selected: Sequence[str]) -> Verdict:
     folder = Path(context.logs, "lint")
     report = Path(context.logs, "lint.jsonl")
-    try:
-        flags = lints(context)
-        configured(context, "lint", folder)
-    except InvalidInputError as error:
-        return undecoded(context, "lint", error)
-    status = started(
-        captured(
-            context,
-            (
-                *cargo_of(context),
-                "clippy",
-                "--workspace",
-                "--keep-going",
-                "--all-targets",
-                "--message-format=json",
-                "--",
-                *flags,
-            ),
-            str(report),
-            log_of(context, "lint"),
-            environment(context, {"CLIPPY_CONF_DIR": folder.as_posix()}),
+    flags = lints(context)
+    if isinstance(flags, Err):
+        return undecoded(context, check="lint", error=flags.error)
+    unconfigured = configured(context, layer="lint", folder=folder)
+    if isinstance(unconfigured, Err):
+        return undecoded(context, check="lint", error=unconfigured.error)
+    status = captured(
+        context,
+        argv=(
+            *cargo_of(context),
+            "clippy",
+            "--workspace",
+            "--keep-going",
+            "--all-targets",
+            "--message-format=json",
+            "--",
+            *flags.value,
         ),
-        NO_CARGO,
+        output=str(report),
+        log=log_of(context, name="lint"),
+        env=environment(
+            context,
+            extra=FrozenOrderedDict({"CLIPPY_CONF_DIR": folder.as_posix()}),
+        ),
     )
-    try:
-        emitted = logged_text(str(report))
-        messages = compiler_messages(emitted, cargo_known(emitted))
-    except InvalidInputError as error:
-        return undecoded(context, "lint", error)
-    with Path(log_of(context, "lint")).open("ab") as log:
+    if status == NOT_STARTED:
+        return NO_CARGO
+    emitted = logged_text(str(report))
+    decoded = compiler_messages(emitted, records=cargo_known(emitted))
+    if isinstance(decoded, Err):
+        return undecoded(context, check="lint", error=decoded.error)
+    messages = decoded.value
+    with Path(log_of(context, name="lint")).open("ab") as log:
         _ = log.write(rendered_messages(messages).encode())
-    found = clippy_findings(Path(context.project).as_posix(), messages)
+    found = clippy_findings(Path(context.project).as_posix(), messages=messages)
     return outcome_of(
         context,
-        "lint",
-        Verdict("passed", findings=found),
-        selected,
+        check="lint",
+        checked=Verdict(status="passed", findings=found),
+        selected=selected,
         completed=status == 0,
     )
 
 
 def batch_failed(
     context: Context,
+    *,
     check: str,
     checked: Verdict,
     selected: Sequence[str],
     undocumented: Sequence[str] = (),
 ) -> Verdict:
     return Verdict(
-        "failed",
+        status="failed",
         findings=checked.findings,
-        passed=credited(context, check, selected, checked, undocumented),
+        passed=credited(
+            context,
+            check=check,
+            selected=selected,
+            checked=checked,
+            undocumented=undocumented,
+        ),
     )
 
 
 def outcome_of(
     context: Context,
+    *,
     check: str,
     checked: Verdict,
     selected: Sequence[str],
-    *,
     completed: bool,
 ) -> Verdict:
     if completed and checked.status == "passed":
         return checked
-    return batch_failed(context, check, checked, selected)
+    return batch_failed(
+        context, check=check, checked=checked, selected=selected
+    )
 
 
-def targeted(log: str, status: int) -> None:
+def targeted(log: str, *, status: int) -> Verdict | None:
     fix = f"rustup target add {CORE_TARGET}"
-    if status and UNINSTALLED in logged_text(log):
-        with Path(log).open("ab") as written:
-            _ = written.write(f"{fix}\n".encode())
-        missing = f"the {CORE_TARGET} target {UNINSTALLED}"
-        raise StoppedError(Verdict("failed", missing, fix))
+    if not status or UNINSTALLED not in logged_text(log):
+        return None
+    with Path(log).open("ab") as written:
+        _ = written.write(f"{fix}\n".encode())
+    missing = f"the {CORE_TARGET} target {UNINSTALLED}"
+    return Verdict(status="failed", reason=Reason(text=missing, fix=fix))
 
 
-@stopping
 def cored(
-    libraries: Sequence[str], context: Context, selected: Sequence[str]
+    context: Context, *, libraries: Sequence[str], selected: Sequence[str]
 ) -> Verdict:
     checkout = sha256(Path(context.project).resolve().as_posix().encode())
     folder = cache_root(context.environment) / "clippy" / checkout / "core"
-    try:
-        configured(context, "core", folder)
-    except InvalidInputError as error:
-        return undecoded(context, "core", error)
-    log = log_of(context, "core")
+    unconfigured = configured(context, layer="core", folder=folder)
+    if isinstance(unconfigured, Err):
+        return undecoded(context, check="core", error=unconfigured.error)
+    log = log_of(context, name="core")
     messages = Path(context.logs, "core.jsonl")
-    status = started(
-        captured(
-            context,
-            (
-                *cargo_of(context),
-                "clippy",
-                "--keep-going",
-                "--lib",
-                "--target",
-                CORE_TARGET,
-                "--all-features",
-                "--message-format=json",
-                *(word for library in libraries for word in ("-p", library)),
-                "--",
-                "--cap-lints",
-                "warn",
-            ),
-            str(messages),
-            log,
-            environment(context, {"CLIPPY_CONF_DIR": folder.as_posix()}),
+    status = captured(
+        context,
+        argv=(
+            *cargo_of(context),
+            "clippy",
+            "--keep-going",
+            "--lib",
+            "--target",
+            CORE_TARGET,
+            "--all-features",
+            "--message-format=json",
+            *(word for library in libraries for word in ("-p", library)),
+            "--",
+            "--cap-lints",
+            "warn",
         ),
-        NO_CARGO,
+        output=str(messages),
+        log=log,
+        env=environment(
+            context,
+            extra=FrozenOrderedDict({"CLIPPY_CONF_DIR": folder.as_posix()}),
+        ),
     )
-    targeted(log, status)
-    tracked = listed(context.snapshot, ("*",))
+    if status == NOT_STARTED:
+        return NO_CARGO
+    untargeted = targeted(log, status=status)
+    if untargeted is not None:
+        return untargeted
+    tracked = listed(context.snapshot, globs=("*",))
     checked = ruled(
         context,
-        "core",
-        partial(core_outcome, context, messages, tracked, completed=not status),
+        check="core",
+        judge=partial(
+            core_outcome,
+            context,
+            messages=messages,
+            tracked=tracked,
+            completed=not status,
+        ),
     )
-    return outcome_of(context, "core", checked, selected, completed=not status)
+    return outcome_of(
+        context,
+        check="core",
+        checked=checked,
+        selected=selected,
+        completed=not status,
+    )
 
 
 def core_outcome(
-    context: Context, messages: Path, tracked: Sequence[str], *, completed: bool
-) -> Outcome:
+    context: Context, *, messages: Path, tracked: Sequence[str], completed: bool
+) -> Result[Outcome, Malformed]:
     root = context.project
     metadata = metadata_of(context)
-    diagnostics = read(root, messages.as_posix())
+    if isinstance(metadata, Err):
+        return metadata
+    diagnostics = read(root, path=messages.as_posix())
     ran = rust_core.CoreRun(
-        metadata, diagnostics, completed, cargo_known(diagnostics)
+        metadata=metadata.value,
+        diagnostics=diagnostics,
+        completed=completed,
+        records=cargo_known(diagnostics),
     )
-    sources = texts(root, rust_core.sources_of(metadata, tracked))
-    return rust_core.run(ran, tracked, sources, exceptions_at(root))
+    match found := rust_core.libraries(metadata.value):
+        case Ok(value=libraries):
+            sources = texts(
+                root, paths=rust_core.sources_of(libraries, files=tracked)
+            )
+            return rust_core.run(
+                ran,
+                found=libraries,
+                files=tracked,
+                sources=sources,
+                exceptions=exceptions_at(root),
+            )
+        case Err(error=incomplete):
+            return Err(error=Malformed(message=incomplete.message))
+        case _:
+            assert_never(found)
 
 
 def api_of(
-    context: Context, built: Sequence[str], *, completed: bool
-) -> Outcome:
+    context: Context, *, built: Sequence[str], completed: bool
+) -> Result[Outcome, Malformed]:
     root = context.project
     metadata = metadata_of(context)
-    documents = rust_api.documents(metadata, built)
-    found = texts(root, documents)
+    if isinstance(metadata, Err):
+        return metadata
+    documents = rust_api.documents(metadata.value, packages=built)
+    found = texts(root, paths=documents)
     sources = FrozenList(found.get(document) for document in documents)
     return rust_api.run(
         sources,
-        exceptions_at(root),
-        staged(partial(rust_api.wanted, sources)),
+        exceptions=exceptions_at(root),
+        records=staged(partial(rust_api.wanted, sources)),
         completed=completed,
     )
 
 
 def documented(
     context: Context,
+    *,
     environ: Mapping[str, str],
     library: str,
     check: str = "api",
 ) -> int:
-    log = log_of(context, check)
+    log = log_of(context, name=check)
     status = appended(
         context,
-        (
+        argv=(
             *cargo_of(context),
             "rustdoc",
             "-q",
@@ -637,7 +734,7 @@ def documented(
             "json",
             "--document-hidden-items",
         ),
-        log,
+        log=log,
         env=environ,
     )
     if status and status != NOT_STARTED:
@@ -649,11 +746,11 @@ def documented(
 
 
 def apis(
-    libraries: Sequence[str], context: Context, selected: Sequence[str]
+    context: Context, *, libraries: Sequence[str], selected: Sequence[str]
 ) -> Verdict:
     environ = environment(context)
     statuses = FrozenOrderedDict(
-        (library, documented(context, environ, library))
+        (library, documented(context, environ=environ, library=library))
         for library in libraries
     )
     if NOT_STARTED in statuses.values():
@@ -662,27 +759,47 @@ def apis(
     completed = len(built) == len(libraries)
     if not built:
         return outcome_of(
-            context, "api", Verdict("failed"), selected, completed=False
+            context,
+            check="api",
+            checked=Verdict(status="failed"),
+            selected=selected,
+            completed=False,
         )
     checked = ruled(
-        context, "api", partial(api_of, context, built, completed=completed)
+        context,
+        check="api",
+        judge=partial(api_of, context, built=built, completed=completed),
     )
-    return api_outcome(context, checked, selected, unfinished(statuses))
+    return api_outcome(
+        context,
+        checked=checked,
+        selected=selected,
+        undocumented=unfinished(statuses),
+    )
 
 
 def api_outcome(
     context: Context,
+    *,
     checked: Verdict,
     selected: Sequence[str],
     undocumented: Sequence[str],
 ) -> Verdict:
     if not undocumented and checked.status == "passed":
         return checked
-    return batch_failed(context, "api", checked, selected, undocumented)
+    return batch_failed(
+        context,
+        check="api",
+        checked=checked,
+        selected=selected,
+        undocumented=undocumented,
+    )
 
 
-def nextest_settings(context: Context, junit: Path) -> Path:
-    overrides = nextest_config(exceptions_at(context.project))
+def nextest_settings(
+    context: Context, *, junit: Path, exceptions: Exceptions
+) -> Path:
+    overrides = nextest_config(exceptions)
     config = Path(context.logs, "nextest.toml")
     _ = config.write_bytes(
         "".join(
@@ -698,7 +815,7 @@ def nextest_settings(context: Context, junit: Path) -> Path:
 
 
 def listed_flaky(
-    context: Context, check: str, config: Path, globs: Sequence[str]
+    context: Context, *, check: str, config: Path, globs: Sequence[str]
 ) -> Verdict:
     junit = Path(context.logs, f"{check}.junit.xml")
     reports = FrozenList(
@@ -708,7 +825,7 @@ def listed_flaky(
     for glob, report in reports:
         if captured(
             context,
-            (
+            argv=(
                 *cargo_of(context),
                 "nextest",
                 "list",
@@ -723,103 +840,118 @@ def listed_flaky(
                 "-E",
                 f"test(#{glob})",
             ),
-            str(report),
-            log_of(context, check),
-            environment(context),
+            output=str(report),
+            log=log_of(context, name=check),
+            env=environment(context),
         ):
-            return Verdict("failed")
-    return ruled(context, check, partial(flaked, context, junit, reports))
+            return Verdict(status="failed")
+    return ruled(
+        context,
+        check=check,
+        judge=partial(flaked, context, junit=junit, reports=reports),
+    )
 
 
 def flaky_checked(
-    context: Context, check: str, config: Path, globs: Sequence[str]
+    context: Context, *, check: str, config: Path, globs: Sequence[str]
 ) -> Verdict:
-    return listed_flaky(context, check, config, globs) if globs else PASSED
+    return (
+        listed_flaky(context, check=check, config=config, globs=globs)
+        if globs
+        else PASSED
+    )
 
 
 def flaked(
-    context: Context, junit: Path, reports: Sequence[tuple[str, Path]]
-) -> Outcome:
+    context: Context, *, junit: Path, reports: Sequence[tuple[str, Path]]
+) -> Result[Outcome, Malformed]:
     root = context.project
     listings = FrozenOrderedDict(
-        (glob, decode_json(read(root, report.as_posix()) or "", NextestList))
+        (
+            glob,
+            decode_json(
+                read(root, path=report.as_posix()) or "", schema=NextestList
+            ),
+        )
         for glob, report in reports
     )
+    report = decode_xml(read(root, path=junit.as_posix()) or "")
+    if isinstance(report, Err):
+        return report
     return flaky_run(
-        decode_xml(read(root, junit.as_posix()) or ""),
-        listings,
-        exceptions_at(root),
+        report.value, listings=listings, exceptions=exceptions_at(root)
     )
 
 
 def junit_run(
-    context: Context, check: str, junit: Path
+    context: Context, *, check: str, junit: Path
 ) -> NextestRun | Verdict:
-    try:
-        return (
-            nextest_run(decode_xml(logged_text(str(junit))))
-            if junit.is_file()
-            else NextestRun()
-        )
-    except InvalidInputError as error:
-        return undecoded(context, check, error)
+    if not junit.is_file():
+        return NextestRun()
+    report = decode_xml(logged_text(str(junit)))
+    if isinstance(report, Err):
+        return undecoded(context, check=check, error=report.error)
+    return nextest_run(report.value)
 
 
 def unpassed(
     context: Context,
+    *,
     check: str,
     selected: Sequence[str],
     run: NextestRun,
     status: int,
-) -> None:
-    if status:
-        raise StoppedError(
-            Verdict(
-                "failed",
-                findings=run.findings,
-                passed=credited(context, check, selected),
-            )
-        )
+) -> Verdict | None:
+    if not status:
+        return None
+    return Verdict(
+        status="failed",
+        findings=run.findings,
+        passed=credited(context, check=check, selected=selected),
+    )
 
 
-@stopping
-def nextested(check: str, context: Context, selected: Sequence[str]) -> Verdict:
-    installed(context, TESTER)
+def nextested(
+    context: Context, *, check: str, selected: Sequence[str]
+) -> Verdict:
+    absent = installed(context, TESTER)
+    if absent is not None:
+        return absent
     junit = Path(context.logs, f"{check}.junit.xml")
     junit.unlink(missing_ok=True)
-    try:
-        globs = FrozenList(
-            dict.fromkeys(exceptions_at(context.project).paths(FLAKY))
-        )
-        config = nextest_settings(context, junit)
-    except InvalidInputError as error:
-        return undecoded(context, check, error)
-    status = started(
-        appended(
-            context,
-            (
-                *cargo_commands.nextest_argv(
-                    cargo_of(context), selected, config.as_posix()
-                ),
-                "--test-threads",
-                str(context.jobs),
-            ),
-            log_of(context, check),
-            env=environment(context, PROPTEST_CASES),
-        ),
-        NO_CARGO,
-    )
-    run = settled(junit_run(context, check, junit))
-    unpassed(context, check, selected, run, status)
-    stale = flaky_checked(context, check, config, globs)
-    return nextest_verdict(run.findings, stale, retried=run.flaky)
-
-
-@stopping
-def doctested(context: Context, _: Sequence[str]) -> Verdict:
+    excepted = exceptions_at(context.project)
+    globs = FrozenList(FrozenOrderedSet(excepted.paths(FLAKY)))
+    config = nextest_settings(context, junit=junit, exceptions=excepted)
     status = appended(
         context,
-        (
+        argv=(
+            *cargo_commands.nextest_argv(
+                cargo_of(context), selected=selected, config=config.as_posix()
+            ),
+            "--test-threads",
+            str(context.jobs),
+        ),
+        log=log_of(context, name=check),
+        env=environment(context, extra=PROPTEST_CASES),
+    )
+    if status == NOT_STARTED:
+        return NO_CARGO
+    run = junit_run(context, check=check, junit=junit)
+    if isinstance(run, Verdict):
+        return run
+    failed = unpassed(
+        context, check=check, selected=selected, run=run, status=status
+    )
+    if failed is not None:
+        return failed
+    stale = flaky_checked(context, check=check, config=config, globs=globs)
+    return nextest_verdict(run.findings, stale=stale, retried=run.flaky)
+
+
+def doctested(context: Context, **_: Unpack[Selected]) -> Verdict:
+    status = appended(
+        context,
+        argv=(
             *cargo_of(context),
             "test",
             "--doc",
@@ -827,14 +959,14 @@ def doctested(context: Context, _: Sequence[str]) -> Verdict:
             "--",
             f"--test-threads={context.jobs}",
         ),
-        log_of(context, "doctest"),
-        env=environment(context, PROPTEST_CASES),
+        log=log_of(context, name="doctest"),
+        env=environment(context, extra=PROPTEST_CASES),
     )
-    return exited(status, NO_CARGO)
+    return exited(status, missing=NO_CARGO)
 
 
 def runner_version(context: Context) -> str:
-    return f"{NEXTEST} {required(context.pins, 'NEXTEST')}"
+    return f"{NEXTEST} {context.pins.NEXTEST}"
 
 
 def children_of(folder: Path) -> FrozenList[Path]:
@@ -866,9 +998,9 @@ def has_library(context: Context) -> bool:
 def tests(context: Context) -> FrozenList[Unit]:
     return FrozenList((
         Unit(
-            "test",
-            "packages",
-            partial(nextested, "test"),
+            check="test",
+            scope="packages",
+            run=partial(nextested, check="test"),
             version=runner_version,
             parallel=True,
         ),
@@ -878,7 +1010,7 @@ def tests(context: Context) -> FrozenList[Unit]:
 
 def doctests(context: Context) -> FrozenList[Unit]:
     return FrozenList(
-        (Unit("doctest", "project", doctested, parallel=True),)
+        (Unit(check="doctest", scope="project", run=doctested, parallel=True),)
         if has_library(context)
         else ()
     )
@@ -886,13 +1018,9 @@ def doctests(context: Context) -> FrozenList[Unit]:
 
 def unstarted(log: str) -> Verdict:
     *_, error = ("", *logged_text(log).splitlines())
-    return Verdict("failed", error or None)
-
-
-def ran(status: int, log: str) -> int:
-    if status == NOT_STARTED:
-        raise StoppedError(unstarted(log))
-    return status
+    return Verdict(
+        status="failed", reason=Reason(text=error) if error else None
+    )
 
 
 def mutation_options(context: Context) -> FrozenList[str]:
@@ -900,119 +1028,132 @@ def mutation_options(context: Context) -> FrozenList[str]:
         return FrozenList()
     return cargo_commands.mutation_options(
         Path(context.standards, CONFIG, "mutants.toml").as_posix(),
-        read(context.project, MANIFEST),
+        manifest=read(context.project, path=MANIFEST),
     )
 
 
-def mutation_outcome(context: Context, report: Path, eligible: Path) -> Outcome:
+def mutation_outcome(
+    context: Context, *, report: Path, eligible: Path
+) -> Result[Outcome, Malformed]:
     root = context.project
     return mutation_run(
         MutantsRun(
-            decode_json(
-                read(root, (report / "mutants.json").as_posix()) or "",
-                Sequence[Mutant],
+            mutants=decode_json(
+                read(root, path=(report / "mutants.json").as_posix()) or "",
+                schema=Sequence[Mutant],
             ),
-            optional(
+            outcomes=optional(
                 decode_json,
-                read(root, (report / "outcomes.json").as_posix()),
-                MutationReport,
+                text=read(root, path=(report / "outcomes.json").as_posix()),
+                schema=MutationReport,
             ),
-            optional(
-                decode_json, read(root, eligible.as_posix()), Sequence[Mutant]
+            eligible=optional(
+                decode_json,
+                text=read(root, path=eligible.as_posix()),
+                schema=Sequence[Mutant],
             ),
         ),
-        exceptions_at(root),
+        exceptions=exceptions_at(root),
     )
 
 
-@stopping
 def mutants_run(
-    context: Context, options: Sequence[str], selected: Sequence[str]
+    context: Context, *, options: Sequence[str], selected: Sequence[str]
 ) -> Verdict:
-    log = log_of(context, "mutation")
+    log = log_of(context, name="mutation")
     output = Path(mkdtemp(prefix="mutation.", dir=context.logs))
-    environ = environment(context, {PROPTEST: "32"})
-    status = ran(
-        appended(
-            context,
-            (
-                *cargo_of(context),
-                "mutants",
-                *options,
-                "--jobs",
-                str(context.jobs),
-                "--output",
-                output.as_posix(),
-            ),
-            log,
-            env=environ,
+    environ = environment(context, extra=FrozenOrderedDict({PROPTEST: "32"}))
+    status = appended(
+        context,
+        argv=(
+            *cargo_of(context),
+            "mutants",
+            *options,
+            "--jobs",
+            str(context.jobs),
+            "--output",
+            output.as_posix(),
         ),
-        log,
+        log=log,
+        env=environ,
     )
+    if status == NOT_STARTED:
+        return unstarted(log)
     eligible = output / "eligible.json"
     report = output / "mutants.out"
-    ensured(FAILED, condition=status in MUTATED)
-    succeeded(
-        captured(
-            context,
-            (
-                *cargo_of(context),
-                "mutants",
-                "--workspace",
-                "--no-config",
-                "--list",
-                "--json",
-            ),
-            str(eligible),
-            log,
-            environ,
+    if status not in MUTATED:
+        return FAILED
+    listed_status = captured(
+        context,
+        argv=(
+            *cargo_of(context),
+            "mutants",
+            "--workspace",
+            "--no-config",
+            "--list",
+            "--json",
         ),
-        FAILED,
+        output=str(eligible),
+        log=log,
+        env=environ,
     )
-    ensured(FAILED, condition=(report / "mutants.json").is_file())
+    if listed_status or not (report / "mutants.json").is_file():
+        return FAILED
     checked = ruled(
         context,
-        "mutation",
-        partial(mutation_outcome, context, report, eligible),
+        check="mutation",
+        judge=partial(
+            mutation_outcome, context, report=report, eligible=eligible
+        ),
     )
-    return outcome_of(context, "mutation", checked, selected, completed=True)
+    return outcome_of(
+        context,
+        check="mutation",
+        checked=checked,
+        selected=selected,
+        completed=True,
+    )
 
 
-@stopping
-def mutated(context: Context, selected: Sequence[str]) -> Verdict:
-    installed(context, MUTANTS, TESTER)
-    try:
-        options = mutation_options(context)
-    except InvalidInputError as error:
-        return undecoded(context, "mutation", error)
-    return mutants_run(context, mutants_flags(options, selected), selected)
+def mutated(context: Context, *, selected: Sequence[str]) -> Verdict:
+    absent = installed(context, MUTANTS, TESTER)
+    if absent is not None:
+        return absent
+    return mutants_run(
+        context,
+        options=mutants_flags(mutation_options(context), selected=selected),
+        selected=selected,
+    )
 
 
-@stopping
-def unused_dependencies(context: Context, _: Sequence[str]) -> Verdict:
-    installed(context, MACHETE)
-    log = log_of(context, "unused-dependencies")
-    status = ran(appended(context, (*cargo_of(context), "machete"), log), log)
-    return Verdict("passed" if status == 0 else "failed")
+def unused_dependencies(context: Context, **_: Unpack[Selected]) -> Verdict:
+    absent = installed(context, MACHETE)
+    if absent is not None:
+        return absent
+    log = log_of(context, name="unused-dependencies")
+    status = appended(context, argv=(*cargo_of(context), "machete"), log=log)
+    if status == NOT_STARTED:
+        return unstarted(log)
+    return Verdict(status="passed" if status == 0 else "failed")
 
 
 def releases(context: Context) -> FrozenList[Unit]:
     return FrozenList((
         Unit(
-            "mutation",
-            "packages",
-            mutated,
+            check="mutation",
+            scope="packages",
+            run=mutated,
             tools=FrozenList(("CARGO_MUTANTS",)),
             parallel=True,
         ),
         Unit(
-            "unused-dependencies",
-            "project",
-            unused_dependencies,
+            check="unused-dependencies",
+            scope="project",
+            run=unused_dependencies,
             tools=FrozenList(("CARGO_MACHETE",)),
         ),
-        Unit(UNUSED_PUBLIC, "project", unused_public_items),
-        duplication(context, "rust"),
+        Unit(check=UNUSED_PUBLIC, scope="project", run=unused_public_items),
+        duplication(context, formats="rust"),
         volume("rs"),
     ))
 
@@ -1023,14 +1164,14 @@ def analyzer_of(context: Context) -> FrozenList[str]:
     )
 
 
-def indexed(context: Context, libraries: Sequence[str]) -> int:
+def indexed(context: Context, *, libraries: Sequence[str]) -> int:
     if not libraries:
         return 0
     settings = Path(context.logs, "rust-analyzer.json")
     _ = settings.write_text(INDEX_SETTINGS, encoding="utf-8")
     return appended(
         context,
-        (
+        argv=(
             *analyzer_of(context),
             "scip",
             ".",
@@ -1039,118 +1180,194 @@ def indexed(context: Context, libraries: Sequence[str]) -> int:
             "--output",
             Path(context.logs, INDEX).as_posix(),
         ),
-        log_of(context, UNUSED_PUBLIC),
+        log=log_of(context, name=UNUSED_PUBLIC),
         env=environment(context),
     )
 
 
 def public_documents(
-    context: Context, libraries: Sequence[str]
+    context: Context, *, libraries: Sequence[str]
 ) -> FrozenOrderedDict[str, int]:
     environ = environment(context)
     return FrozenOrderedDict(
-        (library, documented(context, environ, library, UNUSED_PUBLIC))
+        (
+            library,
+            documented(
+                context, environ=environ, library=library, check=UNUSED_PUBLIC
+            ),
+        )
         for library in libraries
+    )
+
+
+def scip_index(
+    context: Context,
+) -> Result[FrozenList[scip.Document], Malformed]:
+    match parsed := scip.index(Path(context.logs, INDEX).read_bytes()):
+        case Ok():
+            return parsed
+        case Err(error=malformed):
+            return Err(error=Malformed(message=malformed.message))
+        case _:
+            assert_never(parsed)
+
+
+def rooted_libraries(
+    found: Sequence[tuple[str, FrozenList[PublicItem] | UnreadDocument]],
+    *,
+    roots: Mapping[str, str],
+) -> Result[FrozenList[unused_public.Library], Malformed]:
+    if unrooted := FrozenList(name for name, _ in found if name not in roots):
+        return Err(
+            error=Malformed(
+                message=f"cargo metadata gives no source root for {', '.join(unrooted)}"
+            )
+        )
+    return Ok(
+        value=FrozenList(
+            unused_public.Library(package=name, root=root, items=items)
+            for name, items in found
+            if (root := roots.get(name)) is not None
+        )
     )
 
 
 def public_of(
     context: Context,
+    *,
     metadata: CargoMetadata,
     built: Sequence[str],
-    *,
     completed: bool,
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
     root = context.project
     documents = FrozenOrderedDict(
-        (name, next(iter(rust_api.documents(metadata, (name,))), None))
+        (name, next(iter(rust_api.documents(metadata, packages=(name,))), None))
         for name in built
     )
     found = texts(
-        root, (document for document in documents.values() if document)
+        root, paths=(document for document in documents.values() if document)
     )
     sources = FrozenOrderedDict(
         (name, found.get(document) if document else None)
         for name, document in documents.items()
     )
     records = staged(partial(public_wanted, FrozenList(sources.values())))
-    index = scip.index(Path(context.logs, INDEX).read_bytes())
-    roots = package_roots(metadata)
-    return unused_public.run(
-        unused_public.workspace(
-            index, roots, texts(root, (document.path for document in index))
-        ),
-        FrozenList(
-            unused_public.Library(
-                name, roots.get(name, ""), read_public(source, records)
-            )
-            for name, source in sources.items()
-        ),
-        exceptions_at(root),
-        completed=completed,
+    index = scip_index(context)
+    if isinstance(index, Err):
+        return index
+    publics = FrozenOrderedDict(
+        (name, read_public(source, records=records))
+        for name, source in sources.items()
     )
+    libraries = collected(
+        public if isinstance(public, Err) else Ok(value=(name, public.value))
+        for name, public in publics.items()
+    )
+    if isinstance(libraries, Err):
+        return libraries
+    match rooted := package_roots(metadata):
+        case Err(error=incomplete):
+            return Err(error=Malformed(message=incomplete.message))
+        case Ok(value=roots):
+            placed = rooted_libraries(libraries.value, roots=roots)
+            if isinstance(placed, Err):
+                return placed
+            return Ok(
+                value=unused_public.run(
+                    unused_public.workspace(
+                        index.value,
+                        roots=roots,
+                        texts=texts(
+                            root,
+                            paths=(document.path for document in index.value),
+                        ),
+                    ),
+                    libraries=placed.value,
+                    exceptions=exceptions_at(root),
+                    completed=completed,
+                )
+            )
+        case _:
+            assert_never(rooted)
 
 
-@stopping
-def unused_public_items(context: Context, _: Sequence[str]) -> Verdict:
-    installed(context)
+def unused_public_items(context: Context, **_: Unpack[Selected]) -> Verdict:
+    absent = installed(context)
+    if absent is not None:
+        return absent
     metadata = metadata_of(context)
-    libraries = unpublished_libraries(metadata)
-    statuses = public_documents(context, libraries)
-    log = log_of(context, UNUSED_PUBLIC)
+    if isinstance(metadata, Err):
+        return undecoded(context, check=UNUSED_PUBLIC, error=metadata.error)
+    libraries = unpublished_libraries(metadata.value)
+    statuses = public_documents(context, libraries=libraries)
+    log = log_of(context, name=UNUSED_PUBLIC)
     stopped = unused_public.stopped(
-        statuses, indexed(context, libraries), logged_text(log)
+        statuses,
+        indexed=indexed(context, libraries=libraries),
+        log=logged_text(log),
     )
     if stopped is not None:
         return stopped
     built = FrozenList(name for name, code in statuses.items() if not code)
     checked = ruled(
         context,
-        UNUSED_PUBLIC,
-        partial(
+        check=UNUSED_PUBLIC,
+        judge=partial(
             public_of,
             context,
-            metadata,
-            built,
+            metadata=metadata.value,
+            built=built,
             completed=len(built) == len(libraries),
         ),
     )
-    return unused_public.settled(checked, statuses)
+    return unused_public.settled(checked, statuses=statuses)
 
 
 def libraries_units(layered: Layers | Verdict) -> FrozenList[Unit]:
     libraries = libraries_of(layered)
     steps: FrozenOrderedDict[str, Step | Verdict] = FrozenOrderedDict({
-        "core": partial(cored, libraries),
-        "api": partial(apis, libraries),
+        "core": partial(cored, libraries=libraries),
+        "api": partial(apis, libraries=libraries),
     })
     return FrozenList(
-        Unit(check, "packages", run, packages=libraries)
+        Unit(check=check, scope="packages", run=run, packages=libraries)
         for check, run in (steps | library_verdicts(layered)).items()
     )
 
 
-def core_scan(context: Context, files: Sequence[str]) -> Scan:
-    try:
-        found = rust_core.libraries(metadata_of(context))
-    except InvalidInputError as error:
-        raise StoppedError(undecoded(context, "rules", error)) from error
-    return Scan(
-        Path(context.standards, RULES_CORE_CONFIG).as_posix(),
-        rust_core.core_files(found, files),
-        names_items=False,
-    )
+def core_scan(context: Context, *, files: Sequence[str]) -> Scan | Verdict:
+    metadata = metadata_of(context)
+    if isinstance(metadata, Err):
+        return undecoded(context, check="rules", error=metadata.error)
+    match found := rust_core.libraries(metadata.value):
+        case Ok(value=libraries):
+            return Scan(
+                config=Path(context.standards, RULES_CORE_CONFIG).as_posix(),
+                files=rust_core.core_files(libraries, files=files),
+                names_items=False,
+            )
+        case Err(error=incomplete):
+            return undecoded(
+                context,
+                check="rules",
+                error=Malformed(message=incomplete.message),
+            )
+        case _:
+            assert_never(found)
 
 
-def rule_scans(context: Context) -> FrozenList[Scan]:
-    files = written_in(context, "rust")
+def rule_scans(context: Context) -> FrozenList[Scan] | Verdict:
+    files = written_in(context, language="rust")
+    core = core_scan(context, files=files)
+    if isinstance(core, Verdict):
+        return core
     return FrozenList((
         Scan(
-            Path(context.standards, RULES_CONFIG).as_posix(),
-            files,
+            config=Path(context.standards, RULES_CONFIG).as_posix(),
+            files=files,
             names_items=True,
         ),
-        core_scan(context, files),
+        core,
     ))
 
 
@@ -1158,19 +1375,19 @@ def units(context: Context) -> FrozenList[Unit]:
     return FrozenList((
         *repository_units(
             context,
-            partial(policed, STANDARD_POLICY, KINDS),
-            partial(scanned, rule_scans),
-            (*required(LANGUAGES, "rust").files, f"**/{MANIFEST}"),
-            READS,
+            policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
+            scan=partial(scanned, scans=rule_scans),
+            rules=(*files_of("rust").files, f"**/{MANIFEST}"),
+            reads=READS,
         ),
         Unit(
-            "format",
-            "project",
-            rustfmt(context, "--check"),
+            check="format",
+            scope="project",
+            run=rustfmt(context, flags=("--check",)),
             inputs=suite_scoped_inputs,
             fix=rustfmt(context),
         ),
-        Unit("lint", "packages", linted),
+        Unit(check="lint", scope="packages", run=linted),
         *libraries_units(layers(context)),
         *tests(context),
         *releases(context),
@@ -1185,15 +1402,15 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 
 
 READS: Final = ConfigReads(
-    FrozenList((f"{CONFIG}/rules/rules/**",)),
-    FrozenList((f"{CONFIG}/rules/**", f"{CONFIG}/rules-core/**")),
+    exceptions=FrozenList((f"{CONFIG}/rules/rules/**",)),
+    rules=FrozenList((f"{CONFIG}/rules/**", f"{CONFIG}/rules-core/**")),
 )
 LANGUAGE: Final = Package(
-    "rust",
-    tools,
-    units,
-    toolchain,
-    workspace_packages,
+    language="rust",
+    tools=tools,
+    units=units,
+    toolchain=toolchain,
+    packages=workspace_packages,
     suite_packages=True,
     config=READS.rules,
 )

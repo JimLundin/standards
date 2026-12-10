@@ -3,7 +3,7 @@ lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.gates import shell
 from standards_testkit.helpers import STANDARDS, load_suites
@@ -32,29 +32,36 @@ command = ["pytest"]
 
 
 def parts(text: str | None) -> Parts:
-    loaded = load(optional(decode_toml, text, PartDocument), LANGUAGES)
+    loaded = load(
+        optional(decode_toml, text=text, schema=PartDocument),
+        languages=LANGUAGES,
+    )
     assert_lines_name_the_fix(loaded.problems)
     return loaded
 
 
 def test_load_reads_parts_in_order() -> None:
     assert parts(DECLARED) == Parts(
-        FrozenList((
-            Part("python", "checks"),
-            Part("python", ".", checks=FrozenList(("workflows", "doc-links"))),
+        entries=FrozenList((
+            Part(language="python", path="checks"),
+            Part(
+                language="python",
+                path=".",
+                checks=FrozenList(("workflows", "doc-links")),
+            ),
         )),
-        FrozenList(),
+        problems=FrozenList(),
     )
 
 
 def test_load_without_a_file_or_parts_declares_none() -> None:
-    assert parts(None) == Parts(FrozenList(), FrozenList())
-    assert parts(SUITE) == Parts(FrozenList(), FrozenList())
+    assert parts(None) == Parts(entries=FrozenList(), problems=FrozenList())
+    assert parts(SUITE) == Parts(entries=FrozenList(), problems=FrozenList())
 
 
 @pytest.mark.parametrize(
     ("text", "problem"),
-    [
+    FrozenList((
         ('[[part]]\nlanguage = "go"\npath = "a"', "no known language"),
         ('[[part]]\nlanguage = "rust"', "no relative folder"),
         ('[[part]]\nlanguage = "rust"\npath = "/a"', "no relative folder"),
@@ -70,7 +77,7 @@ def test_load_without_a_file_or_parts_declares_none() -> None:
             "repeats the path `a`",
         ),
         ("[[part]", "correct the TOML"),
-    ],
+    )),
 )
 def test_load_names_each_problem(text: str, problem: str) -> None:
     (found,) = parts(text).problems
@@ -83,7 +90,7 @@ def test_a_part_with_problems_is_not_declared() -> None:
 
 
 def test_suites_accept_the_part_table_beside_them() -> None:
-    loaded = load_suites(f"{DECLARED}{SUITE}", "python", None)
+    loaded = load_suites(f"{DECLARED}{SUITE}", language="python", packages=None)
     assert not loaded.problems
     assert [suite.name for suite in loaded.entries] == ["fixtures"]
 
@@ -108,7 +115,7 @@ class Invoked(NamedTuple):
 def invoke(
     folder: Path, capsysbinary: pytest.CaptureFixture[bytes], *arguments: str
 ) -> Invoked:
-    status = commanded(shell(folder, known=KNOWN), arguments)
+    status = commanded(shell(folder, known=KNOWN), given=arguments)
     captured = capsysbinary.readouterr()
     return Invoked(status, captured.out.decode(), captured.err.decode())
 
@@ -152,29 +159,34 @@ UNKNOWN: Final = (
 
 @pytest.mark.parametrize(
     ("text", "problems"),
-    [
+    FrozenList((
         (
             "[[part]]\npath = 'a\\b'\nlanguage = \"rust\"",
-            [f"checks.toml: part 1 {FOLDER}"],
+            FrozenList((f"checks.toml: part 1 {FOLDER}",)),
         ),
         (
             '[[part]]\nlanguage = "go"\npath = "a"',
-            [f"checks.toml: part 1 {LANGUAGE}"],
+            FrozenList((f"checks.toml: part 1 {LANGUAGE}",)),
         ),
         (
             BAD_LISTS,
-            [f'checks.toml: part 1 checks {LIST} `checks = ["doc-links"]`'],
+            FrozenList((
+                f'checks.toml: part 1 checks {LIST} `checks = ["doc-links"]`',
+            )),
         ),
-        ('[[part]]\nlanguage = "rust"\npath = "a"\nname = "x"', [UNKNOWN]),
-        (REPEATED, [f"checks.toml: part 3 {LANGUAGE}", REPEATS]),
+        (
+            '[[part]]\nlanguage = "rust"\npath = "a"\nname = "x"',
+            FrozenList((UNKNOWN,)),
+        ),
+        (REPEATED, FrozenList((f"checks.toml: part 3 {LANGUAGE}", REPEATS))),
         (
             TWO_BAD,
-            [
+            FrozenList((
                 f"checks.toml: part 1 {LANGUAGE}",
                 f"checks.toml: part 2 {FOLDER}",
-            ],
+            )),
         ),
-    ],
+    )),
 )
 def test_load_words_each_problem_in_full(
     text: str, problems: Sequence[str]

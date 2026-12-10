@@ -1,4 +1,4 @@
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from enum import Enum
 from pathlib import PurePosixPath
 from typing import Final, final
@@ -8,8 +8,13 @@ from checks.base.exceptions import UNNAMED
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Finding as Reported
-from checks.base.values import Outcome, Verdict, required, text
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from checks.base.values import Outcome, Reason, Verdict, text
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 
 from standards_rust.rules.catalog import UNUSED_PUBLIC
@@ -20,18 +25,27 @@ from standards_rust.rules.scip import symbol as parsed
 TEST_FOLDERS: Final = FrozenOrderedSet(("tests", "benches"))
 NOT_STARTED: Final = 127
 UNKNOWN_BINARY: Final = "Unknown binary 'rust-analyzer'"
-NO_CARGO: Final = Verdict("skipped", "cargo not installed", "install cargo")
-NO_ANALYZER: Final = Verdict(
-    "skipped",
-    "rust-analyzer not installed",
-    "rustup component add rust-analyzer",
+NO_CARGO: Final = Verdict(
+    status="skipped",
+    reason=Reason(text="cargo not installed", fix="install cargo"),
 )
-NO_LIBRARIES: Final = Verdict("passed", "no unpublished libraries")
+NO_ANALYZER: Final = Verdict(
+    status="skipped",
+    reason=Reason(
+        text="rust-analyzer not installed",
+        fix="rustup component add rust-analyzer",
+    ),
+)
+NO_LIBRARIES: Final = Verdict(
+    status="passed", reason=Reason(text="no unpublished libraries")
+)
 UNINDEXED: Final = Verdict(
-    "failed",
-    (
-        "rust-analyzer could not index the workspace, or rustdoc could not"
-        " document a library; see the log"
+    status="failed",
+    reason=Reason(
+        text=(
+            "rust-analyzer could not index the workspace, or rustdoc could not"
+            " document a library; see the log"
+        )
     ),
 )
 
@@ -44,7 +58,7 @@ class Use(Enum):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Library:
     package: str
     root: str
@@ -52,7 +66,7 @@ class Library:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Reference:
     package: str
     path: str
@@ -65,20 +79,21 @@ class Reference:
         return not (self.tested or occurrence.defines or occurrence.imports)
 
 
-type Grouped[K] = FrozenOrderedDict[K, FrozenList[str]]
+type Grouped[K, V] = FrozenOrderedDict[K, FrozenList[V]]
+type NamedSymbol = tuple[str, Symbol]
 
 
 def compact(text: str) -> str:
     return "".join(text.split())
 
 
-def in_tests(path: str, root: str) -> bool:
+def in_tests(path: str, *, root: str) -> bool:
     inner = PurePosixPath(path).relative_to(root)
     folders = FrozenOrderedSet(inner.parent.parts)
     return bool(TEST_FOLDERS & folders)
 
 
-def package_of(roots: Mapping[str, str], path: str) -> tuple[str, str]:
+def package_of(roots: Mapping[str, str], *, path: str) -> tuple[str, str]:
     file = PurePosixPath(path)
     return max(
         (
@@ -90,79 +105,99 @@ def package_of(roots: Mapping[str, str], path: str) -> tuple[str, str]:
     )
 
 
-def grouped[K](pairs: Sequence[tuple[K, str]]) -> Grouped[K]:
-    found: dict[K, dict[str, None]] = {}
-    for key, value in pairs:
-        _ = found.setdefault(key, {}).setdefault(value)
+def keyed_groups[K, V](
+    pairs: Sequence[tuple[K, V]],
+) -> FrozenOrderedDict[K, FrozenList[V]]:
+    keys = FrozenOrderedSet(key for key, _ in pairs)
     return FrozenOrderedDict(
-        (key, FrozenList(values)) for key, values in found.items()
+        (key, FrozenList(value for found, value in pairs if found == key))
+        for key in keys
+    )
+
+
+def grouped[K, V](pairs: Sequence[tuple[K, V]]) -> Grouped[K, V]:
+    return FrozenOrderedDict(
+        (key, FrozenList(FrozenOrderedSet(values)))
+        for key, values in keyed_groups(pairs).items()
     )
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Workspace:
     texts: FrozenOrderedDict[str, str]
     symbols: FrozenOrderedDict[str, Symbol]
     references: FrozenOrderedDict[str, FrozenList[Reference]]
-    definitions: Grouped[tuple[str, int]]
-    named: Grouped[str]
-    implementers: Grouped[str]
-
-    def symbol(self, name: str) -> Symbol:
-        return required(self.symbols, name)
+    definitions: Grouped[tuple[str, int], NamedSymbol]
+    named: Grouped[str, NamedSymbol]
+    implementers: Grouped[str, str]
 
     def uses(self, name: str) -> FrozenList[Reference]:
         return FrozenList(
             reference
-            for reference in required(self.references, name)
+            for reference in self.references.get(name, ())
             if reference.is_use
         )
 
-    def in_package(
-        self, name: str, package: str
-    ) -> Iterator[tuple[str, Symbol]]:
+    def in_package(self, name: str, *, package: str) -> Iterator[NamedSymbol]:
         return (
             (symbol, found)
-            for symbol in self.named.get(name, ())
-            if (found := self.symbol(symbol)).package == package
+            for symbol, found in self.named.get(name, ())
+            if found.package == package
         )
 
-    def called(self, reference: Reference, name: str) -> bool:
-        lines = text(self.texts, reference.path).splitlines()
+    def called(self, reference: Reference, *, found: Symbol) -> bool:
+        lines = text(self.texts, path=reference.path).splitlines()
         at = reference.occurrence.line
-        start = reference.occurrence.column + len(self.symbol(name).name)
+        start = reference.occurrence.column + len(found.name)
         return any(
             line[start:].lstrip().startswith("(") for line in lines[at : at + 1]
         )
 
-    def constructions(self, name: str) -> FrozenList[Reference]:
+    def constructions(
+        self, name: str, *, found: Symbol
+    ) -> FrozenList[Reference]:
         return FrozenList(
             reference
             for reference in self.uses(name)
-            if self.called(reference, name)
+            if self.called(reference, found=found)
+        )
+
+
+def document_references(
+    document: Document, *, roots: Mapping[str, str]
+) -> Iterator[tuple[str, Reference]]:
+    root, package = package_of(roots, path=document.path)
+    tested = in_tests(document.path, root=root)
+    for occurrence in document.occurrences:
+        yield (
+            occurrence.symbol,
+            Reference(
+                package=package,
+                path=document.path,
+                tested=tested,
+                occurrence=occurrence,
+            ),
         )
 
 
 def listed_references(
-    documents: Sequence[Document], roots: Mapping[str, str]
+    documents: Sequence[Document], *, roots: Mapping[str, str]
 ) -> FrozenOrderedDict[str, FrozenList[Reference]]:
-    found: dict[str, list[Reference]] = {}
-    for document in documents:
-        root, package = package_of(roots, document.path)
-        tested = in_tests(document.path, root)
-        for occurrence in document.occurrences:
-            found.setdefault(occurrence.symbol, []).append(
-                Reference(package, document.path, tested, occurrence)
-            )
-    return FrozenOrderedDict(
-        (name, FrozenList(listed)) for name, listed in found.items()
+    return keyed_groups(
+        FrozenList(
+            pair
+            for document in documents
+            for pair in document_references(document, roots=roots)
+        )
     )
 
 
 def implementing_packages(
-    symbols: Mapping[str, Symbol], references: Mapping[str, Sequence[Reference]]
-) -> Grouped[str]:
+    symbols: Mapping[str, Symbol],
+    *,
+    references: Mapping[str, Sequence[Reference]],
+) -> Grouped[str, str]:
     traits = (
         (name, implementation.trait)
         for name, found in symbols.items()
@@ -173,7 +208,7 @@ def implementing_packages(
             (base(trait), reference.package)
             for name, trait in traits
             if trait
-            for reference in required(references, name)
+            for reference in references.get(name, ())
             if reference.occurrence.defines
         )
     )
@@ -181,6 +216,7 @@ def implementing_packages(
 
 def workspace(
     documents: Sequence[Document],
+    *,
     roots: Mapping[str, str],
     texts: Mapping[str, str],
 ) -> Workspace:
@@ -190,28 +226,31 @@ def workspace(
         for occurrence in document.occurrences
         if (found := parsed(occurrence.symbol)) is not None
     )
-    references = listed_references(documents, roots)
+    references = listed_references(documents, roots=roots)
     definitions = grouped(
         FrozenList(
-            ((document.path, occurrence.line), occurrence.symbol)
+            ((document.path, occurrence.line), (occurrence.symbol, symbol))
             for document in documents
             for occurrence in document.occurrences
-            if occurrence.defines and occurrence.symbol in symbols
+            if occurrence.defines
+            and (symbol := symbols.get(occurrence.symbol)) is not None
         )
     )
     return Workspace(
-        FrozenOrderedDict(texts),
-        symbols,
-        references,
-        definitions,
-        grouped(
-            FrozenList((found.name, name) for name, found in symbols.items())
+        texts=FrozenOrderedDict(texts),
+        symbols=symbols,
+        references=references,
+        definitions=definitions,
+        named=grouped(
+            FrozenList(
+                (found.name, (name, found)) for name, found in symbols.items()
+            )
         ),
-        implementing_packages(symbols, references),
+        implementers=implementing_packages(symbols, references=references),
     )
 
 
-def owner_matches(item: PublicItem, found: Symbol) -> bool:
+def owner_matches(item: PublicItem, *, found: Symbol) -> bool:
     implementation = found.implementation
     if implementation is None:
         return not item.owner or found.owner == item.owner
@@ -222,38 +261,38 @@ def owner_matches(item: PublicItem, found: Symbol) -> bool:
     return base(implementation.target) == item.owner
 
 
-def defined(space: Workspace, item: PublicItem) -> FrozenList[str]:
+def defined(space: Workspace, *, item: PublicItem) -> FrozenList[str]:
     found = FrozenOrderedSet(
         name
         for line in range(item.begin - 1, item.end)
-        for name in space.definitions.get((item.path, line), ())
-        if space.symbol(name).name == item.name
-        and owner_matches(item, space.symbol(name))
+        for name, found in space.definitions.get((item.path, line), ())
+        if found.name == item.name and owner_matches(item, found=found)
     )
     return FrozenList(found)[:1]
 
 
 def expanded(
-    space: Workspace, item: PublicItem, package: str
+    space: Workspace, *, item: PublicItem, package: str
 ) -> FrozenList[str]:
     return FrozenList(
         name
-        for name, found in space.in_package(item.name, package)
-        if found.last.suffix not in {"/", "["} and owner_matches(item, found)
+        for name, found in space.in_package(item.name, package=package)
+        if found.last.suffix not in {"/", "["}
+        and owner_matches(item, found=found)
     )
 
 
-def implemented(space: Workspace, item: PublicItem) -> FrozenList[str]:
+def implemented(space: Workspace, *, item: PublicItem) -> FrozenList[str]:
     return FrozenList(
         name
-        for name in space.named.get(item.name, ())
-        if (implementation := space.symbol(name).implementation) is not None
+        for name, found in space.named.get(item.name, ())
+        if (implementation := found.implementation) is not None
         and base(implementation.trait) == item.owner
     )
 
 
 def implemented_elsewhere(
-    space: Workspace, item: PublicItem, package: str
+    space: Workspace, *, item: PublicItem, package: str
 ) -> bool:
     return any(
         found != package for found in space.implementers.get(item.owner, ())
@@ -261,19 +300,19 @@ def implemented_elsewhere(
 
 
 def owner_symbols(
-    space: Workspace, item: PublicItem, package: str
-) -> FrozenList[str]:
+    space: Workspace, *, item: PublicItem, package: str
+) -> FrozenList[NamedSymbol]:
     return FrozenList(
-        name
-        for name, found in space.in_package(item.owner, package)
+        (name, found)
+        for name, found in space.in_package(item.owner, package=package)
         if found.implementation is None and found.last.suffix == "#"
     )
 
 
 def item_references(
-    space: Workspace, item: PublicItem, symbols: Sequence[str]
+    space: Workspace, *, item: PublicItem, symbols: Sequence[str]
 ) -> FrozenList[Reference]:
-    through_impls = implemented(space, item) if item.trait_item else ()
+    through_impls = implemented(space, item=item) if item.trait_item else ()
     return FrozenList(
         reference
         for name in (*symbols, *through_impls)
@@ -282,30 +321,40 @@ def item_references(
 
 
 def tuple_references(
-    space: Workspace, item: PublicItem, package: str
+    space: Workspace, *, item: PublicItem, package: str
 ) -> FrozenList[Reference]:
-    owners = owner_symbols(space, item, package) if item.tuple_field else ()
+    owners = (
+        owner_symbols(space, item=item, package=package)
+        if item.tuple_field
+        else ()
+    )
     return FrozenList(
-        reference for name in owners for reference in space.constructions(name)
+        reference
+        for name, found in owners
+        for reference in space.constructions(name, found=found)
     )
 
 
 def symbols_of(
-    space: Workspace, item: PublicItem, package: str
+    space: Workspace, *, item: PublicItem, package: str
 ) -> FrozenList[str] | None:
-    found = defined(space, item) or expanded(space, item, package)
+    found = defined(space, item=item) or expanded(
+        space, item=item, package=package
+    )
     return found if len(found) <= 1 else None
 
 
-def use_of(space: Workspace, item: PublicItem, package: str) -> Use:
-    symbols = symbols_of(space, item, package)
+def use_of(space: Workspace, *, item: PublicItem, package: str) -> Use:
+    symbols = symbols_of(space, item=item, package=package)
     if symbols is None:
         return Use.UNKNOWN
     found = (
-        *item_references(space, item, symbols),
-        *tuple_references(space, item, package),
+        *item_references(space, item=item, symbols=symbols),
+        *tuple_references(space, item=item, package=package),
     )
-    elsewhere = item.trait_item and implemented_elsewhere(space, item, package)
+    elsewhere = item.trait_item and implemented_elsewhere(
+        space, item=item, package=package
+    )
     if elsewhere or any(reference.package != package for reference in found):
         return Use.OUTSIDE
     return Use.INSIDE if found else Use.NONE
@@ -319,7 +368,7 @@ def rule_of(item: PublicItem) -> str:
     return f"{UNUSED_PUBLIC}:{qualified(item)}"
 
 
-def message(item: PublicItem, use: Use, package: str) -> str:
+def message(item: PublicItem, *, use: Use, package: str) -> str:
     name = f"`{qualified(item)}`"
     exception = f"an `{rule_of(item)}` exception with its reason"
     match use:
@@ -345,7 +394,7 @@ def message(item: PublicItem, use: Use, package: str) -> str:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Finding:
     path: str
     line: int
@@ -353,42 +402,48 @@ class Finding:
     rule: str
 
     def reported(self) -> Reported:
-        return Reported(self.rule, self.message, self.path, self.line)
+        return Reported(
+            rule=self.rule, message=self.message, path=self.path, line=self.line
+        )
 
 
-def unread(library: Library, version: int | None) -> Finding:
+def unread(library: Library, *, version: int | None) -> Finding:
     text = (
         f"rustdoc JSON format {version} for `{library.package}` is"
         f" untested; fix: check public_items.py against it and add"
         f" {version} to FORMATS"
     )
-    return Finding(library.root or ".", 0, text, UNUSED_PUBLIC)
+    return Finding(
+        path=library.root or ".", line=0, message=text, rule=UNUSED_PUBLIC
+    )
 
 
-def library_findings(space: Workspace, library: Library) -> Iterator[Finding]:
+def library_findings(
+    space: Workspace, *, library: Library
+) -> Iterator[Finding]:
     if isinstance(library.items, UnreadDocument):
-        yield unread(library, library.items.version)
+        yield unread(library, version=library.items.version)
         return
     for item in library.items:
-        use = use_of(space, item, library.package)
+        use = use_of(space, item=item, package=library.package)
         if use is not Use.OUTSIDE:
             yield Finding(
-                item.path,
-                item.begin,
-                message(item, use, library.package),
-                rule_of(item),
+                path=item.path,
+                line=item.begin,
+                message=message(item, use=use, package=library.package),
+                rule=rule_of(item),
             )
 
 
 def findings(
-    space: Workspace, libraries: Sequence[Library]
+    space: Workspace, *, libraries: Sequence[Library]
 ) -> FrozenList[Finding]:
     return FrozenList(
         sorted(
             FrozenOrderedSet(
                 finding
                 for library in libraries
-                for finding in library_findings(space, library)
+                for finding in library_findings(space, library=library)
             ),
             key=lambda found: (found.path, found.line, found.rule),
         )
@@ -397,12 +452,12 @@ def findings(
 
 def run(
     space: Workspace,
+    *,
     libraries: Sequence[Library],
     exceptions: Exceptions,
-    *,
     completed: bool,
 ) -> Outcome:
-    found = findings(space, libraries)
+    found = findings(space, libraries=libraries)
     stale = (
         stale_exceptions(
             FrozenList(
@@ -410,8 +465,8 @@ def run(
                 for entry in exceptions.entries
                 if entry.rule.startswith(f"{UNUSED_PUBLIC}:")
             ),
-            FrozenList(
-                ExceptionFinding(finding.path, finding.rule)
+            found=FrozenList(
+                ExceptionFinding(path=finding.path, rule=finding.rule)
                 for finding in found
             ),
         )
@@ -422,14 +477,16 @@ def run(
         FrozenList(
             finding.reported()
             for finding in found
-            if not exceptions.covers(finding.rule, finding.path, UNNAMED)
+            if not exceptions.covers(
+                finding.rule, path=finding.path, name=UNNAMED
+            )
         ),
-        stale,
+        stale=stale,
     )
 
 
 def stopped(
-    statuses: Mapping[str, int], indexed: int, log: str
+    statuses: Mapping[str, int], *, indexed: int, log: str
 ) -> Verdict | None:
     if not statuses:
         return NO_LIBRARIES
@@ -442,7 +499,7 @@ def stopped(
     return None
 
 
-def settled(checked: Verdict, statuses: Mapping[str, int]) -> Verdict:
+def settled(checked: Verdict, *, statuses: Mapping[str, int]) -> Verdict:
     if any(statuses.values()):
         return replace(UNINDEXED, findings=checked.findings)
     return checked

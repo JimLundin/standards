@@ -4,7 +4,8 @@ lazy from collections.abc import Mapping
 
 from checks.base.ast_grep import ITEM
 from checks.base.exceptions import RULES
-from ordered.types import FrozenList
+from checks.base.schema import EMPTY_MAPPING
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
 
@@ -22,17 +23,19 @@ def fields(
     metadata: Mapping[str, object] | None = None,
     severity: str = "warning",
 ) -> Mapping[str, object]:
-    return {
+    return FrozenOrderedDict({
         "file": path,
-        "range": {
-            "start": {"line": line, "column": 4},
-            "end": {"line": line, "column": 9},
-        },
+        "range": FrozenOrderedDict({
+            "start": FrozenOrderedDict({"line": line, "column": 4}),
+            "end": FrozenOrderedDict({"line": line, "column": 9}),
+        }),
         "ruleId": rule,
         "severity": severity,
         "message": MESSAGE,
-        "metadata": metadata if metadata is not None else {"min_file_count": 2},
-    }
+        "metadata": metadata
+        if metadata is not None
+        else FrozenOrderedDict({"min_file_count": 2}),
+    })
 
 
 def finding(
@@ -42,7 +45,7 @@ def finding(
     metadata: Mapping[str, object] | None = None,
     severity: str = "warning",
 ) -> str:
-    return dumps(fields(path, line, rule, metadata, severity))
+    return dumps(fields(path, line, rule, metadata, severity), default=dict)
 
 
 def scanned(*findings: str, exceptions: str | None = None) -> Outcome:
@@ -88,7 +91,7 @@ def test_a_rule_gates_whatever_its_severity() -> None:
 
 
 def test_a_rule_without_a_file_count_reports_its_first_finding() -> None:
-    outcome = scanned(finding("src/a.py", 0, "for-range-len", {}))
+    outcome = scanned(finding("src/a.py", 0, "for-range-len", EMPTY_MAPPING))
     assert outcome.lines == (
         f"src/a.py:1:5: for-range-len {MESSAGE}",
         "Found 1 issues",
@@ -99,7 +102,12 @@ def test_a_rule_with_metadata_but_no_file_count_reports_its_first_finding() -> (
     None
 ):
     outcome = scanned(
-        finding("src/a.py", 0, "for-range-len", {"category": "banned"})
+        finding(
+            "src/a.py",
+            0,
+            "for-range-len",
+            FrozenOrderedDict({"category": "banned"}),
+        )
     )
     assert outcome.lines == (
         f"src/a.py:1:5: for-range-len {MESSAGE}",
@@ -111,7 +119,7 @@ def test_an_exception_drops_the_findings_of_its_rule_in_its_paths() -> None:
     outcome = scanned(
         finding("src/a.py", 2),
         finding("src/a.py", 9),
-        exceptions=entry("src/*.py", f"{SENTINEL}"),
+        exceptions=entry("src/*.py", rule=f"{SENTINEL}"),
     )
     assert outcome.lines == ("All checks passed",)
 
@@ -120,7 +128,7 @@ def test_an_exception_of_another_rule_drops_nothing() -> None:
     outcome = scanned(
         finding("src/a.py", 2),
         finding("src/a.py", 9),
-        exceptions=entry("src/*.py", "for-range-len"),
+        exceptions=entry("src/*.py", rule="for-range-len"),
     )
     *_, summary = outcome.lines
     assert summary == "Found 2 issues"
@@ -129,7 +137,7 @@ def test_an_exception_of_another_rule_drops_nothing() -> None:
 def test_a_rule_exception_needs_a_finding_at_the_file_threshold() -> None:
     path = "src/a.py"
     rule = f"{SENTINEL}"
-    exceptions = load(entry("src/*.py", rule) + entry(path, rule))
+    exceptions = load(entry("src/*.py", rule=rule) + entry(path, rule=rule))
     one = f"{finding(path, 2)}\n"
     live = run(f"{one}{finding(path, 9)}\n", (path,), exceptions)
     assert live.status == 0
@@ -147,14 +155,21 @@ def test_a_rule_exception_needs_a_finding_at_the_file_threshold() -> None:
 
 
 def item(name: str, start: int, end: int) -> str:
-    return dumps({
-        **fields("src/a.py", start, ITEM),
-        "range": {
-            "start": {"line": start, "column": 0},
-            "end": {"line": end, "column": 8},
-        },
-        "metaVariables": {"single": {"NAME": {"text": name}}},
-    })
+    return dumps(
+        FrozenOrderedDict({
+            **fields("src/a.py", start, ITEM),
+            "range": FrozenOrderedDict({
+                "start": FrozenOrderedDict({"line": start, "column": 0}),
+                "end": FrozenOrderedDict({"line": end, "column": 8}),
+            }),
+            "metaVariables": FrozenOrderedDict({
+                "single": FrozenOrderedDict({
+                    "NAME": FrozenOrderedDict({"text": name})
+                })
+            }),
+        }),
+        default=dict,
+    )
 
 
 ITEMS: Final = "".join(
@@ -164,7 +179,7 @@ ITEMS: Final = "".join(
 
 
 def test_a_named_exception_excuses_only_the_python_items_it_names() -> None:
-    excepted = entry("src/a.py", GUARD) + 'names = ["Store.load"]\n'
+    excepted = entry("src/a.py", rule=GUARD) + 'names = ["Store.load"]\n'
     report = "".join(
         f"{finding('src/a.py', line, GUARD)}\n" for line in (2, 3, 6)
     )
@@ -177,7 +192,7 @@ def test_a_named_exception_excuses_only_the_python_items_it_names() -> None:
 
 def test_a_named_python_item_without_a_finding_is_stale() -> None:
     excepted = (
-        entry("src/a.py", GUARD) + 'names = ["Store.load", "Store.drop"]\n'
+        entry("src/a.py", rule=GUARD) + 'names = ["Store.load", "Store.drop"]\n'
     )
     report = "".join(f"{finding('src/a.py', line, GUARD)}\n" for line in (2, 3))
     outcome = run(report, ("src/a.py",), load(excepted), ITEMS)

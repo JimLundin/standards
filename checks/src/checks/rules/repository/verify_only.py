@@ -1,12 +1,11 @@
-from dataclasses import dataclass
 from re import Pattern
 from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 
-from checks.base.schema import Malformed
 lazy from checks.rules.repository.run_steps import Job, StepFile
 
 RULE: Final = "workflows/verify-only"
@@ -34,7 +33,7 @@ def events(file: StepFile) -> FrozenList[str]:
     return FrozenList(on)
 
 
-def allowed(job: Job, every: Sequence[str]) -> FrozenList[str]:
+def allowed(job: Job, *, every: Sequence[str]) -> FrozenList[str]:
     condition = job.get("if")
     if condition is False:
         return FrozenList()
@@ -51,7 +50,7 @@ def allowed(job: Job, every: Sequence[str]) -> FrozenList[str]:
     )
 
 
-def runs(job: Job, command: Pattern[str]) -> bool:
+def runs(job: Job, *, command: Pattern[str]) -> bool:
     return any(
         command.search(run)
         for step in job.get("steps", ())
@@ -59,43 +58,43 @@ def runs(job: Job, command: Pattern[str]) -> bool:
     )
 
 
-def ran(path: str, file: StepFile) -> FrozenList[str]:
+def ran(path: str, *, file: StepFile) -> FrozenList[str]:
     return FrozenList(
         (
             f"{path}: job `{name}` runs `checks run`, so CI runs the checks"
             f" [{RULE}]; {FIX}, or, if it can't apply, a `{RULE}` exception"
             " with its reason"
         )
-        for name, job in file.get("jobs", {}).items()
-        if runs(job, RUN)
+        for name, job in file.get("jobs", FrozenOrderedDict[str, Job]()).items()
+        if runs(job, command=RUN)
     )
 
 
-def placeholders(path: str, file: StepFile) -> FrozenList[str]:
+def placeholders(path: str, *, file: StepFile) -> FrozenList[str]:
     every = events(file)
-    jobs = file.get("jobs", {})
+    jobs = file.get("jobs", FrozenOrderedDict[str, Job]())
     checks = FrozenList(
         f"{job.get('name', name)} / "
         for name, job in jobs.items()
-        if runs(job, VERIFY)
+        if runs(job, command=VERIFY)
     )
     return FrozenList(
-        skipped(path, name, title)
+        skipped(path, job=name, title=title)
         for name, job in jobs.items()
         if (title := job.get("name", "")).startswith(checks)
-        and is_placeholder(job, every)
+        and is_placeholder(job, every=every)
     )
 
 
-def is_placeholder(job: Job, every: Sequence[str]) -> bool:
+def is_placeholder(job: Job, *, every: Sequence[str]) -> bool:
     return (
         MERGE_GROUP in every
-        and not runs(job, VERIFY)
-        and MERGE_GROUP not in allowed(job, every)
+        and not runs(job, command=VERIFY)
+        and MERGE_GROUP not in allowed(job, every=every)
     )
 
 
-def skipped(path: str, job: str, title: str) -> str:
+def skipped(path: str, *, job: str, title: str) -> str:
     return (
         f"{path}: job `{job}` reports `{title}` but skips `merge_group`, so"
         f" the merge queue counts the skipped check as passed [{SKIPPED}];"
@@ -105,30 +104,23 @@ def skipped(path: str, job: str, title: str) -> str:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class StepFinding:
     rule: str
     path: str
     line: str
 
 
-def findings(
-    files: Mapping[str, StepFile | Malformed],
-) -> FrozenList[StepFinding]:
-    parsed = FrozenOrderedDict(
-        (path, file)
-        for path, file in files.items()
-        if not isinstance(file, Malformed)
-    )
+def findings(files: Mapping[str, StepFile]) -> FrozenList[StepFinding]:
     return FrozenList((
         *(
-            StepFinding(RULE, path, found)
-            for path, file in parsed.items()
-            for found in ran(path, file)
+            StepFinding(rule=RULE, path=path, line=found)
+            for path, file in files.items()
+            for found in ran(path, file=file)
         ),
         *(
-            StepFinding(SKIPPED, path, found)
-            for path, file in parsed.items()
-            for found in placeholders(path, file)
+            StepFinding(rule=SKIPPED, path=path, line=found)
+            for path, file in files.items()
+            for found in placeholders(path, file=file)
         ),
     ))

@@ -4,8 +4,9 @@ from re import compile as regex
 from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import entry, lines, load
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Ok, Result
+from standards_testkit.helpers import entry, lines, load, ok
 
 from checks.base.catalog import Family, catalog
 from checks.base.comments import Attribute, Comment, Source
@@ -16,8 +17,8 @@ from checks.base.exceptions import (
     read_python_key,
 )
 from checks.base.git_index import Snapshot as Taken
-from checks.base.schema import Wanted
-from checks.base.values import Finding, Outcome, required
+from checks.base.schema import Malformed, Wanted
+from checks.base.values import Finding, Outcome
 from checks.gates.shared import Standard, standard_run, standard_wanted
 from checks.rules.repository.comment_rule import file_issues, reshaped
 from checks.rules.repository.drift import Configuration, Snapshot, drift
@@ -50,10 +51,15 @@ def numbered(text: str, prefix: str) -> Iterator[tuple[int, str]]:
 
 def parse(_file: str, text: str) -> Source:
     return Source(
-        text,
-        FrozenList(Comment(n, "line", line) for n, line in numbered(text, "#")),
-        FrozenList(
-            Attribute(n, "expect", line.removeprefix("expect"))
+        text=text,
+        comments=FrozenList(
+            Comment(line=n, kind="line", text=line)
+            for n, line in numbered(text, "#")
+        ),
+        attributes=FrozenList(
+            Attribute(
+                line=n, name="expect", arguments=line.removeprefix("expect")
+            )
             for n, line in numbered(text, "expect(")
         ),
         complete="broken" not in text,
@@ -76,12 +82,16 @@ def suppressed(
 def findings(
     _snapshot: Snapshot, parsed: Mapping[str, Source]
 ) -> Iterator[Issue]:
-    kept = suppressed(parsed)
     for file, source in parsed.items():
-        failures = FrozenOrderedDict(
-            (comment, reshaped(comment, "doc")) for comment in source.comments
+        yield from file_issues(
+            file,
+            source=source,
+            kept=FrozenList(filter(is_suppression, source.comments)),
+            failures=FrozenOrderedDict(
+                (comment, reshaped(comment, documentation="doc"))
+                for comment in source.comments
+            ),
         )
-        yield from file_issues(file, source, required(kept, file), failures)
     yield from record_format_issues(
         FrozenOrderedDict(
             (file, FrozenList(n for n, _ in numbered(source.text, "split")))
@@ -91,9 +101,9 @@ def findings(
 
 
 def suppressions(
-    parsed: Mapping[str, Source], _exceptions: Exceptions
+    parsed: Mapping[str, Source], **_: Exceptions
 ) -> Iterator[Issue]:
-    yield from marker_issues(TOOLS, suppressed(parsed))
+    yield from marker_issues(TOOLS, markers=suppressed(parsed))
 
 
 def defined(rule: str, defined: Container[RuleKey]) -> bool:
@@ -101,9 +111,19 @@ def defined(rule: str, defined: Container[RuleKey]) -> bool:
     return not isinstance(key, RuleKey) or key in defined
 
 
-def drifted(snapshot: Snapshot) -> Iterator[Issue]:
-    if snapshot.project.get("tool.cfg") != snapshot.standards.get("tool.cfg"):
-        yield drift("tool.cfg", "setting", "differs", "copy the standard's")
+def drifted(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
+    if snapshot.project.get("tool.cfg") == snapshot.standards.get("tool.cfg"):
+        return Ok(value=FrozenList())
+    return Ok(
+        value=FrozenList((
+            drift(
+                "tool.cfg",
+                key="setting",
+                problem="differs",
+                fix="copy the standard's",
+            ),
+        ))
+    )
 
 
 def nothing_wanted(_snapshot: Snapshot) -> FrozenList[Wanted]:
@@ -112,38 +132,59 @@ def nothing_wanted(_snapshot: Snapshot) -> FrozenList[Wanted]:
 
 RULES: Final = catalog(
     "fake",
-    (
-        Family("rules", "No banned shapes.", regex(r"[a-z-]+")),
-        Family("attribute", "No lint fires.", regex(r"lint::.+")),
+    entries=(
+        Family(
+            kind="rules",
+            statement="No banned shapes.",
+            pattern=regex(r"[a-z-]+"),
+        ),
+        Family(
+            kind="attribute",
+            statement="No lint fires.",
+            pattern=regex(r"lint::.+"),
+        ),
     ),
-    defined,
+    known=defined,
 )
 FAKE: Final = Configuration(
-    FrozenList((".src",)),
-    FrozenList(("tool.cfg",)),
-    FrozenList(("tool.cfg",)),
-    RULES,
-    "rules",
+    extensions=FrozenList((".src",)),
+    project=FrozenList(("tool.cfg",)),
+    standards=FrozenList(("tool.cfg",)),
+    rules=RULES,
+    rule_folder="rules",
 )
 STANDARD: Final = Standard(
-    FAKE, drifted, nothing_wanted, Readers(parse, findings, suppressions)
+    configuration=FAKE,
+    drift=drifted,
+    wanted=nothing_wanted,
+    readers=Readers(parse=parse, findings=findings, suppressions=suppressions),
 )
 SHARED: Final = FrozenOrderedDict({"tool.cfg": "", f"{STD}/tool.cfg": ""})
 
 
 def run(policy: Policy, texts: Mapping[str, str]) -> Outcome:
-    shared = {**SHARED, **texts}
+    shared = FrozenOrderedDict({**SHARED, **texts})
     held = schemas.staged(
-        schemas.KINDS, partial(standard_wanted, policy, STANDARD, shared)
+        schemas.KINDS,
+        want=partial(standard_wanted, policy, standard=STANDARD, found=shared),
     )
-    return standard_run(policy, STANDARD, shared, held)
+    return ok(standard_run(policy, standard=STANDARD, found=shared, held=held))
 
 
 def checked(
     texts: Mapping[str, str], files: Sequence[str] | None = None
 ) -> FrozenList[str]:
     listed = FrozenList(path for path in texts if path != "exceptions.toml")
-    return lines(run(Policy(FAKE, STD, FrozenList(files or listed)), texts))
+    return lines(
+        run(
+            Policy(
+                configuration=FAKE,
+                standards=STD,
+                files=FrozenList(files or listed),
+            ),
+            texts,
+        )
+    )
 
 
 def stale(path: str, rule: str) -> str:
@@ -151,21 +192,21 @@ def stale(path: str, rule: str) -> str:
 
 
 def test_a_source_is_a_file_with_a_reader_s_extension() -> None:
-    assert is_source(FAKE, "a.src")
-    assert not is_source(FAKE, "a.go")
+    assert is_source(FAKE, file="a.src")
+    assert not is_source(FAKE, file="a.go")
 
 
 def test_paths_list_the_project_then_the_shared_resolved_and_definition_files() -> (
     None
 ):
     policy = Policy(
-        FAKE,
-        STD,
-        FrozenList(("b.src", "README.md", "tool.cfg")),
-        FrozenOrderedDict({"lint": "/logs/lint.json"}),
+        configuration=FAKE,
+        standards=STD,
+        files=FrozenList(("b.src", "README.md", "tool.cfg")),
+        resolved=FrozenOrderedDict({"lint": "/logs/lint.json"}),
     )
-    excepted = load(entry("b.src", "tidy"))
-    assert paths(policy, excepted) == (
+    excepted = load(entry("b.src", rule="tidy"))
+    assert paths(policy, exceptions=excepted) == (
         "exceptions.toml",
         "tool.cfg",
         "b.src",
@@ -176,32 +217,43 @@ def test_paths_list_the_project_then_the_shared_resolved_and_definition_files() 
     at_home = replace(
         policy, configuration=replace(FAKE, home="/home", rule_folder="")
     )
-    assert paths(at_home, excepted)[3:] == ("/home/tool.cfg", "/logs/lint.json")
-
-
-def test_a_clean_project_passes() -> None:
-    assert run(Policy(FAKE, STD, FrozenList(("a.src",))), {"a.src": "x\n"}) == (
-        Outcome(FrozenList(("All checks passed",)), 0)
+    assert paths(at_home, exceptions=excepted)[3:] == (
+        "/home/tool.cfg",
+        "/logs/lint.json",
     )
 
 
+def test_a_clean_project_passes() -> None:
+    assert run(
+        Policy(configuration=FAKE, standards=STD, files=FrozenList(("a.src",))),
+        FrozenOrderedDict({"a.src": "x\n"}),
+    ) == (Outcome(lines=FrozenList(("All checks passed",)), status=0))
+
+
 def test_the_policy_reports_each_kind_of_problem_in_order() -> None:
-    texts = {
+    texts = FrozenOrderedDict({
         "exceptions.toml": "[[exception]]\npath = 'x'\n"
-        + entry("gone/**", "comment")
-        + entry("tool.cfg", "drift:other"),
+        + entry("gone/**", rule="comment")
+        + entry("tool.cfg", rule="drift:other"),
         "tool.cfg": "weak",
         "a.src": "# allow it\n\n# note\nsplit(',')\n",
-    }
+    })
     outcome = run(
-        Policy(FAKE, STD, FrozenList(texts), ignored=FrozenList(("tool.cfg",))),
+        Policy(
+            configuration=FAKE,
+            standards=STD,
+            files=FrozenList(texts),
+            ignored=FrozenList(("tool.cfg",)),
+        ),
         texts,
     )
     differs = (
         "differs; fix: copy the standard's, or, if it can't apply, a"
         " `drift:setting` exception with its reason"
     )
-    comment = reshaped(Comment(3, "line", "# note"), "doc")
+    comment = reshaped(
+        Comment(line=3, kind="line", text="# note"), documentation="doc"
+    )
     record = (
         "[record-format] handwritten delimited file record; fix: use a codec"
         " with a declared record type"
@@ -232,30 +284,33 @@ def test_the_policy_reports_each_kind_of_problem_in_order() -> None:
     )
     assert outcome.status == 1
     assert outcome.findings == (
-        Finding("comment", comment, "a.src", 3),
-        Finding("record-format", record, "a.src", 4),
-        Finding("drift:setting", differs, "tool.cfg"),
+        Finding(rule="comment", message=comment, path="a.src", line=3),
+        Finding(rule="record-format", message=record, path="a.src", line=4),
+        Finding(rule="drift:setting", message=differs, path="tool.cfg"),
     )
 
 
 def test_exceptions_cover_findings_by_path_and_fail_when_stale() -> None:
-    texts = {
-        "exceptions.toml": entry("a.src", "comment")
-        + entry("b.src", "record-format")
-        + entry("tool.cfg", "drift:setting"),
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("a.src", rule="comment")
+        + entry("b.src", rule="record-format")
+        + entry("tool.cfg", rule="drift:setting"),
         "tool.cfg": "weak",
         "a.src": "# note\n",
         "b.src": "x\n",
-    }
+    })
     assert checked(texts) == (stale("b.src", "record-format"), "Found 1 issues")
 
 
 def test_an_exception_for_a_source_that_does_not_parse_is_not_stale() -> None:
-    texts = {"exceptions.toml": entry("*.src", "comment"), "a.src": "broken\n"}
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("*.src", rule="comment"),
+        "a.src": "broken\n",
+    })
     assert checked(texts, files=FrozenList(("a.src", "c.src"))) == (
         "All checks passed",
     )
-    assert checked({**texts, "a.src": "x\n"}) == (
+    assert checked(FrozenOrderedDict({**texts, "a.src": "x\n"})) == (
         stale("*.src", "comment"),
         "Found 1 issues",
     )
@@ -264,7 +319,10 @@ def test_an_exception_for_a_source_that_does_not_parse_is_not_stale() -> None:
 def test_a_leftover_debug_tag_fails_in_a_source_alone() -> None:
     probe = "a1F2"
     tag = f"[DEBUG-{probe}]"
-    texts = {"a.src": f"x [DEBUG-123]\ny {tag}\n", "README.md": tag}
+    texts = FrozenOrderedDict({
+        "a.src": f"x [DEBUG-123]\ny {tag}\n",
+        "README.md": tag,
+    })
     assert checked(texts) == (
         f"a.src:2: leftover debug tag {tag}; fix: remove the temporary instrumentation",
         "Found 1 issues",
@@ -272,28 +330,32 @@ def test_a_leftover_debug_tag_fails_in_a_source_alone() -> None:
 
 
 def test_a_rule_exception_needs_its_definition() -> None:
-    texts = {"exceptions.toml": entry("a.src", "tidy"), "a.src": "x\n"}
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("a.src", rule="tidy"),
+        "a.src": "x\n",
+    })
     unknown = (
         "exceptions.toml (a.src, tidy): unknown rule for fake; fix: name a"
         " rule the fake checks print, or remove the entry"
     )
     assert checked(texts) == (unknown, "Found 1 issues")
-    defined_texts = {
+    defined_texts = FrozenOrderedDict({
         **texts,
         f"{STD}/rules/tidy.yml": "id: tidy\nrule:\n  kind: x\n",
-    }
+    })
     assert run(
-        Policy(FAKE, STD, FrozenList(("a.src",))), defined_texts
+        Policy(configuration=FAKE, standards=STD, files=FrozenList(("a.src",))),
+        defined_texts,
     ).lines == ("All checks passed",)
 
 
 def test_an_attribute_exception_needs_an_expect_of_its_lint() -> None:
-    texts = {
-        "exceptions.toml": entry("a.src", "lint::a"),
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("a.src", rule="lint::a"),
         "a.src": "expect(lint::a)\n",
-    }
+    })
     assert checked(texts) == ("All checks passed",)
-    assert checked({**texts, "a.src": "x\n"}) == (
+    assert checked(FrozenOrderedDict({**texts, "a.src": "x\n"})) == (
         (
             "exceptions.toml (a.src, lint::a): no matching #[expect] attribute;"
             " fix: remove the entry"
@@ -304,48 +366,64 @@ def test_an_attribute_exception_needs_an_expect_of_its_lint() -> None:
 
 def test_asked_holds_the_files_resolved_outputs_and_ignored_paths() -> None:
     files = ("a.src",)
-    assert asked(FAKE, STD, files, None, None) == Policy(
-        FAKE, STD, FrozenList(files)
-    )
+    assert asked(
+        FAKE, standards=STD, files=files, resolved=None, taken=None
+    ) == Policy(configuration=FAKE, standards=STD, files=FrozenList(files))
     resolved = FrozenOrderedDict({"lint": "/logs/lint.json"})
     taken = Taken(
-        "/work",
-        "part/",
-        "tree",
-        FrozenList(),
-        FrozenList(),
-        FrozenList(("part/a.log", "other/b.log")),
+        root="/work",
+        prefix="part/",
+        tree="tree",
+        index=FrozenList(),
+        worktree=FrozenList(),
+        ignored=FrozenList(("part/a.log", "other/b.log")),
     )
-    assert asked(FAKE, STD, files, resolved, taken) == Policy(
-        FAKE, STD, FrozenList(files), resolved, FrozenList(("a.log",))
+    assert asked(
+        FAKE, standards=STD, files=files, resolved=resolved, taken=taken
+    ) == Policy(
+        configuration=FAKE,
+        standards=STD,
+        files=FrozenList(files),
+        resolved=resolved,
+        ignored=FrozenList(("a.log",)),
     )
 
 
 def test_a_snapshot_holds_the_texts_the_policy_reads_and_the_records() -> None:
     files = FrozenList(("a.src",))
     resolved = FrozenOrderedDict({"lint": "/logs/lint.json", "x": "/none"})
-    texts = {
+    texts = FrozenOrderedDict({
         "a.src": "x\n",
         "tool.cfg": "p",
         f"{STD}/tool.cfg": "s",
         "/logs/lint.json": "[]",
-    }
-    records = FrozenOrderedDict({Wanted(EXCEPTION_DOCUMENT, ""): object()})
-    taken = snapshot_of(Policy(FAKE, STD, files, resolved), texts, records)
+    })
+    records = FrozenOrderedDict({
+        Wanted(schema=EXCEPTION_DOCUMENT, text=""): object()
+    })
+    taken = snapshot_of(
+        Policy(
+            configuration=FAKE, standards=STD, files=files, resolved=resolved
+        ),
+        texts=texts,
+        records=records,
+    )
     assert taken == Snapshot(
-        files,
-        FrozenOrderedDict({"tool.cfg": "p", "a.src": "x\n"}),
-        FrozenOrderedDict({"tool.cfg": "s"}),
-        FrozenOrderedDict({"lint": "[]"}),
-        records,
+        files=files,
+        project=FrozenOrderedDict({"tool.cfg": "p", "a.src": "x\n"}),
+        standards=FrozenOrderedDict({"tool.cfg": "s"}),
+        resolved=FrozenOrderedDict({"lint": "[]"}),
+        records=records,
     )
     assert taken.records is records
 
 
 def test_a_finding_s_line_is_split_from_the_last_colon() -> None:
-    issue = Issue("c:d/a.src:3", "bad", "rule")
+    issue = Issue(path="c:d/a.src:3", message="bad", rule="rule")
     assert source_path(issue) == "c:d/a.src"
-    assert found_in(issue) == Finding("rule", "bad", "c:d/a.src", 3)
-    assert found_in(Issue("c:d", "bad", "rule")) == Finding(
-        "rule", "bad", "c:d"
+    assert found_in(issue) == Finding(
+        rule="rule", message="bad", path="c:d/a.src", line=3
+    )
+    assert found_in(Issue(path="c:d", message="bad", rule="rule")) == Finding(
+        rule="rule", message="bad", path="c:d"
     )

@@ -3,9 +3,10 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base import ast_grep
 from checks.base.exceptions import RULES, Exceptions
 from checks.base.stale import Finding as ExceptionFinding
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList
 lazy from checks.base.values import Outcome
 
+from standards_python.rules.hook_bases import from_own_package
 from standards_python.rules.module_reach import module_reaches
 from standards_python.rules.python_source import (
     Finding,
@@ -17,31 +18,42 @@ from standards_python.rules.python_source import (
 
 def finding(match: ast_grep.Match) -> Finding:
     return Finding(
-        match.line, match.column, RULES, match.message, match.rule, match.item
+        line=match.line,
+        column=match.column,
+        code=RULES,
+        message=match.message,
+        scope=match.rule,
+        item=match.item,
     )
 
 
 def run(
     matched: Sequence[ast_grep.Match],
+    *,
     sources: Mapping[str, str],
     exceptions: Exceptions,
     standard: Sequence[str],
 ) -> Outcome:
     files = FrozenList(sources)
     found = FrozenList((
-        *((match.path, finding(match)) for match in matched),
-        *module_reaches(sources, standard),
+        *(
+            (match.path, finding(match))
+            for match in from_own_package(matched, sources=sources)
+        ),
+        *module_reaches(sources, standard=standard),
     ))
     evidence = FrozenList(
-        ExceptionFinding(path, judged.key(), judged.item)
+        ExceptionFinding(path=path, rule=judged.key(), name=judged.item)
         for path, judged in found
     )
     return concluded(
         RULES,
-        FrozenList(
+        found=FrozenList(
             (path, judged)
             for path, judged in found
-            if not excepted(path, judged, exceptions)
+            if not excepted(path, finding=judged, exceptions=exceptions)
         ),
-        stale_found(RULES, files, exceptions, evidence),
+        stale=stale_found(
+            RULES, paths=files, exceptions=exceptions, found=evidence
+        ),
     )

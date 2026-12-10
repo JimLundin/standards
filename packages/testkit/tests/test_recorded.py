@@ -1,6 +1,9 @@
 import pytest
-from ordered.types import FrozenOrderedDict
+from standards_runtime.collections import FrozenOrderedDict
+from standards_runtime.results import Err, Ok
 
+from standards_testkit.fixes import assert_names_the_fix
+from standards_testkit.helpers import PINS, pinned
 from standards_testkit.recorded import (
     Output,
     Recording,
@@ -13,8 +16,8 @@ from standards_testkit.recorded import (
 
 def test_a_recording_is_encoded_as_sorted_indented_json() -> None:
     recording = Recording(
-        FrozenOrderedDict({"RUFF": "2", "OXLINT": "1"}),
-        FrozenOrderedDict({"ruff.json": Output(1, "{}")}),
+        tools=FrozenOrderedDict({"RUFF": "2", "OXLINT": "1"}),
+        outputs=FrozenOrderedDict({"ruff.json": Output(status=1, text="{}")}),
     )
 
     assert encoded(recording) == (
@@ -40,24 +43,39 @@ def test_a_word_is_named_by_the_file_after_its_option() -> None:
     )
 
 
-def test_a_recording_pins_only_logged_outputs_and_defaults_the_rest() -> None:
+def test_a_recording_pins_the_tools_of_its_logged_outputs() -> None:
     recording = recording_of(
         FrozenOrderedDict({"ruff.json": "a", "extra.log": "b"}),
-        FrozenOrderedDict({"ruff.json": 1}),
-        FrozenOrderedDict({
-            "ruff.json": ("RUFF", "TY"),
+        statuses=FrozenOrderedDict({"ruff.json": 1, "extra.log": 0}),
+        outputs=FrozenOrderedDict({
+            "ruff.json": ("RUFF", "VULTURE"),
             "absent.json": ("OXLINT",),
         }),
-        FrozenOrderedDict({"RUFF": "0.9"}),
+        versions=pinned(FrozenOrderedDict({"RUFF": "0.9"})),
     )
 
-    assert recording == Recording(
-        FrozenOrderedDict({"RUFF": "0.9", "TY": ""}),
-        FrozenOrderedDict({
-            "ruff.json": Output(1, "a"),
-            "extra.log": Output(0, "b"),
-        }),
+    assert recording == Ok(
+        value=Recording(
+            tools=FrozenOrderedDict({"RUFF": "0.9", "VULTURE": PINS.VULTURE}),
+            outputs=FrozenOrderedDict({
+                "ruff.json": Output(status=1, text="a"),
+                "extra.log": Output(status=0, text="b"),
+            }),
+        )
     )
+
+
+def test_an_output_no_command_wrote_has_no_recording() -> None:
+    recording = recording_of(
+        FrozenOrderedDict({"ruff.json": "a", "extra.log": "b"}),
+        statuses=FrozenOrderedDict({"ruff.json": 1}),
+        outputs=FrozenOrderedDict({"ruff.json": ("RUFF",)}),
+        versions=PINS,
+    )
+
+    assert isinstance(recording, Err)
+    assert recording.error.message.startswith("extra.log: ")
+    assert_names_the_fix(recording.error.message)
 
 
 def test_changed_files_are_listed_in_the_failure() -> None:

@@ -1,9 +1,10 @@
 from typing import Final, NotRequired, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import JsonValue, Malformed, valid
+from checks.base.schema import JsonValue, Malformed
 from checks.base.values import Finding, Outcome, relative
-from ordered.types import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.markup import XmlElement
 
 FAILURES: Final = FrozenOrderedSet(("failure", "error"))
@@ -38,38 +39,46 @@ class Diagnostic(TypedDict, extra_items=JsonValue):
     rule: NotRequired[str]
 
 
-def ruff_finding(root: str, found: RuffFinding) -> Finding:
+def ruff_finding(root: str, *, found: RuffFinding) -> Finding:
     location = found.get("location")
     return Finding(
-        found.get("code") or "invalid-syntax",
-        found.get("message"),
-        relative(found.get("filename"), root),
-        location.get("row") if location else None,
+        rule=found.get("code") or "invalid-syntax",
+        message=found.get("message"),
+        path=relative(found.get("filename"), cwd=root),
+        line=location.get("row") if location else None,
     )
 
 
 def ruff_findings(
-    report: Sequence[RuffFinding] | Malformed, root: str
-) -> FrozenList[Finding]:
-    return FrozenList(ruff_finding(root, item) for item in valid(report))
+    report: Result[Sequence[RuffFinding], Malformed], *, root: str
+) -> Result[FrozenList[Finding], Malformed]:
+    if isinstance(report, Err):
+        return report
+    return Ok(
+        value=FrozenList(
+            ruff_finding(root, found=item) for item in report.value
+        )
+    )
 
 
 def finding_line(finding: Finding) -> str:
     return f"{finding.path}:{finding.line}: {finding.rule} {finding.message}"
 
 
-def reported(found: Sequence[Finding], status: int) -> Outcome:
+def reported(found: Sequence[Finding], *, status: int) -> Outcome:
     return Outcome(
-        FrozenList(map(finding_line, found)), status, findings=FrozenList(found)
+        lines=FrozenList(map(finding_line, found)),
+        status=status,
+        findings=FrozenList(found),
     )
 
 
 def lint_outcome(
-    found: Sequence[Finding], status: int, stale: Outcome
+    found: Sequence[Finding], *, status: int, stale: Outcome
 ) -> Outcome:
     return Outcome(
-        FrozenList((*map(finding_line, found), *stale.lines)),
-        max(status, stale.status),
+        lines=FrozenList((*map(finding_line, found), *stale.lines)),
+        status=max(status, stale.status),
         findings=FrozenList((*found, *stale.findings)),
     )
 
@@ -81,26 +90,34 @@ def line_of(span: Span | None) -> int | None:
     return start.get("line") + 1
 
 
-def diagnosed(root: str, found: Diagnostic) -> Finding:
+def diagnosed(root: str, *, found: Diagnostic) -> Finding:
     return Finding(
-        found.get("rule") or "types",
-        found.get("message"),
-        relative(found.get("file"), root),
-        line_of(found.get("range")),
+        rule=found.get("rule") or "types",
+        message=found.get("message"),
+        path=relative(found.get("file"), cwd=root),
+        line=line_of(found.get("range")),
     )
 
 
-def diagnostics_of(report: Mapping[str, JsonValue] | Malformed) -> JsonValue:
-    return valid(report).get(DIAGNOSTICS)
+def diagnostics_of(
+    report: Result[Mapping[str, JsonValue], Malformed],
+) -> Result[JsonValue, Malformed]:
+    if isinstance(report, Err):
+        return report
+    return Ok(value=report.value.get(DIAGNOSTICS))
 
 
 def type_findings(
-    diagnostics: Sequence[Diagnostic] | Malformed, root: str
-) -> FrozenList[Finding]:
-    return FrozenList(
-        diagnosed(root, item)
-        for item in valid(diagnostics)
-        if item.get("severity") in REPORTED
+    diagnostics: Result[Sequence[Diagnostic], Malformed], *, root: str
+) -> Result[FrozenList[Finding], Malformed]:
+    if isinstance(diagnostics, Err):
+        return diagnostics
+    return Ok(
+        value=FrozenList(
+            diagnosed(root, found=item)
+            for item in diagnostics.value
+            if item.get("severity") in REPORTED
+        )
     )
 
 
@@ -111,21 +128,21 @@ def junit_cases(element: XmlElement) -> FrozenList[XmlElement]:
     ))
 
 
-def failed_case(root: str, case: XmlElement, outcome: XmlElement) -> Finding:
+def failed_case(root: str, *, case: XmlElement, outcome: XmlElement) -> Finding:
     found = case.attributes
     test = "::".join(filter(None, (found.get("classname"), found.get("name"))))
     line = found.get("line")
     return Finding(
-        f"pytest:{outcome.tag}",
-        f"{test}: {outcome.attributes.get('message', '')}",
-        relative(file, root) if (file := found.get("file")) else None,
-        int(line) + 1 if line and line.isdigit() else None,
+        rule=f"pytest:{outcome.tag}",
+        message=f"{test}: {outcome.attributes.get('message', '')}",
+        path=relative(file, cwd=root) if (file := found.get("file")) else None,
+        line=int(line) + 1 if line and line.isdigit() else None,
     )
 
 
-def failures(root: str, report: XmlElement) -> FrozenList[Finding]:
+def failures(root: str, *, report: XmlElement) -> FrozenList[Finding]:
     return FrozenList(
-        failed_case(root, case, outcome)
+        failed_case(root, case=case, outcome=outcome)
         for case in junit_cases(report)
         for outcome in case.children
         if outcome.tag in FAILURES

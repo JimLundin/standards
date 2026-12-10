@@ -1,9 +1,9 @@
 from collections import Counter
-from dataclasses import dataclass
 from typing import Final, Literal, final
 lazy from collections.abc import Sequence
 
-from ordered.types import FrozenOrderedDict
+from standards_runtime.collections import FrozenOrderedDict
+from standards_runtime.records import record
 
 MUTATION_SCORE: Final = 80
 
@@ -11,7 +11,7 @@ type Fate = Literal["killed", "survived", "uncovered"]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Tally:
     killed: int = 0
     survived: int = 0
@@ -36,7 +36,7 @@ class Tally:
 def tallied(fates: Sequence[Fate]) -> Tally:
     counts = FrozenOrderedDict(Counter(fates))
     return Tally(
-        counts.get("killed", 0),
-        counts.get("survived", 0),
-        counts.get("uncovered", 0),
+        killed=counts.get("killed", 0),
+        survived=counts.get("survived", 0),
+        uncovered=counts.get("uncovered", 0),
     )

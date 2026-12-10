@@ -8,15 +8,11 @@ valid:
   - |
     def tallied(rows: Sequence[str]) -> Mapping[str, int]:
         return FrozenOrderedDict(Counter(rows))
-  - "TABLE = dict()"
-  - "BUFFER = bytearray()"
   - "keys = dict.fromkeys(rows)"
   - "names = archive.list(rows)"
-  - |
-    class FrozenOrderedDict[K, V](OrderedMapping[K, V]):
-        def __init__(self, items: Iterable[tuple[K, V]] = ()) -> None:
-            self._items = MappingProxyType(dict(items))
 invalid:
+  - "TABLE = dict()"
+  - "BUFFER = bytearray()"
   - "listed = f(list(rows))"
   - "index = defaultdict(int)"
   - "INDEX = defaultdict(int)"

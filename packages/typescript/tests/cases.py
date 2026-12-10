@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Final
 lazy from collections.abc import Mapping
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.cases import example_files
 from standards_testkit.catalogued import Case, Found
 from standards_testkit.helpers import STANDARDS
@@ -168,7 +168,7 @@ BASELINE: Final = example_files(EXAMPLE) | FrozenOrderedDict(
 
 
 def laid(case: Case) -> FrozenOrderedDict[str, str]:
-    return overlaid(BASELINE, case.files, case.removed)
+    return overlaid(BASELINE, files=case.files, removed=case.removed)
 
 
 def case(
@@ -179,12 +179,12 @@ def case(
     *findings: Found,
 ) -> Case:
     return Case(
-        rule,
-        unit,
-        FrozenOrderedDict(files),
-        FrozenList(findings),
-        recorded(RECORDED, record),
-        record,
+        rule=rule,
+        unit=unit,
+        files=FrozenOrderedDict(files),
+        findings=FrozenList(findings),
+        recorded=recorded(RECORDED, name=record),
+        record=record,
     )
 
 
@@ -192,129 +192,189 @@ CASES: Final = FrozenList((
     case(
         "lint/eslint/no-bitwise",
         "lint",
-        {MASKED: BITWISE},
+        FrozenOrderedDict({MASKED: BITWISE}),
         "bitwise",
-        Found("eslint(no-bitwise)", MASKED, 1),
+        Found(rule="eslint(no-bitwise)", path=MASKED, line=1),
     ),
-    case("lint/eslint/no-bitwise", "lint", {MASKED: ADDED}, "added"),
+    case(
+        "lint/eslint/no-bitwise",
+        "lint",
+        FrozenOrderedDict({MASKED: ADDED}),
+        "added",
+    ),
     case(
         "purity:react",
         "lint",
-        {REACTED: REACT_IMPORT},
+        FrozenOrderedDict({REACTED: REACT_IMPORT}),
         "react",
-        Found("eslint(no-restricted-imports)", REACTED, 1),
+        Found(rule="eslint(no-restricted-imports)", path=REACTED, line=1),
     ),
-    case("purity:react", "lint", {REACTED: EFFECT_IMPORT}, "effect"),
+    case(
+        "purity:react",
+        "lint",
+        FrozenOrderedDict({REACTED: EFFECT_IMPORT}),
+        "effect",
+    ),
     case(
         "schema-any",
         "rules",
-        {BANNER: UNTYPED_BANNER},
+        FrozenOrderedDict({BANNER: UNTYPED_BANNER}),
         "schema-any",
-        Found("schema-any", BANNER, 3),
+        Found(rule="schema-any", path=BANNER, line=3),
     ),
-    case("schema-any", "rules", {BANNER: TYPED_BANNER}, "typed-banner"),
-    case("throw", "rules", {STATE: THROWN}, "throw", Found("throw", STATE, 2)),
-    case("throw", "rules", {STATE: FAILED}, "failed"),
+    case(
+        "schema-any",
+        "rules",
+        FrozenOrderedDict({BANNER: TYPED_BANNER}),
+        "typed-banner",
+    ),
+    case(
+        "throw",
+        "rules",
+        FrozenOrderedDict({STATE: THROWN}),
+        "throw",
+        Found(rule="throw", path=STATE, line=2),
+    ),
+    case("throw", "rules", FrozenOrderedDict({STATE: FAILED}), "failed"),
     case(
         "try-catch",
         "rules",
-        {STATE: TRIED},
+        FrozenOrderedDict({STATE: TRIED}),
         "try-catch",
-        Found("try-catch", STATE, 2),
+        Found(rule="try-catch", path=STATE, line=2),
     ),
-    case("try-catch", "rules", {STATE: CAUGHT}, "caught"),
+    case("try-catch", "rules", FrozenOrderedDict({STATE: CAUGHT}), "caught"),
     case(
         "module-binding",
         "rules",
-        {STATE: COUNTER},
+        FrozenOrderedDict({STATE: COUNTER}),
         "module-binding",
-        Found("module-binding", STATE, 1),
+        Found(rule="module-binding", path=STATE, line=1),
     ),
-    case("module-binding", "rules", {STATE: CONSTANT}, "constant"),
+    case(
+        "module-binding",
+        "rules",
+        FrozenOrderedDict({STATE: CONSTANT}),
+        "constant",
+    ),
     case(
         "module-collection",
         "rules",
-        {STATE: NAMES},
+        FrozenOrderedDict({STATE: NAMES}),
         "module-collection",
-        Found("module-collection", STATE, 1),
+        Found(rule="module-collection", path=STATE, line=1),
     ),
     case(
-        "module-collection", "rules", {STATE: CONSTANT_NAMES}, "constant-names"
+        "module-collection",
+        "rules",
+        FrozenOrderedDict({STATE: CONSTANT_NAMES}),
+        "constant-names",
     ),
     case(
         "readonly-types",
         "rules",
-        {STATE: LISTED},
+        FrozenOrderedDict({STATE: LISTED}),
         "readonly-types",
-        Found("readonly-types", STATE, 1),
+        Found(rule="readonly-types", path=STATE, line=1),
     ),
     case(
-        "readonly-types", "rules", {STATE: READONLY_LISTED}, "readonly-listed"
+        "readonly-types",
+        "rules",
+        FrozenOrderedDict({STATE: READONLY_LISTED}),
+        "readonly-listed",
     ),
     case(
         "readonly-members",
         "rules",
-        {STATE: COUNTED},
+        FrozenOrderedDict({STATE: COUNTED}),
         "readonly-members",
-        Found("readonly-members", STATE, 2),
+        Found(rule="readonly-members", path=STATE, line=2),
     ),
     case(
         "readonly-members",
         "rules",
-        {STATE: READONLY_COUNTED},
+        FrozenOrderedDict({STATE: READONLY_COUNTED}),
         "readonly-counted",
     ),
     case(
         "plain-class",
         "rules",
-        {STATE: PLAIN},
+        FrozenOrderedDict({STATE: PLAIN}),
         "plain-class",
-        Found("plain-class", STATE, 1),
+        Found(rule="plain-class", path=STATE, line=1),
     ),
-    case("plain-class", "rules", {STATE: FAILED}, "tagged-class"),
+    case(
+        "plain-class",
+        "rules",
+        FrozenOrderedDict({STATE: FAILED}),
+        "tagged-class",
+    ),
     case(
         "json-parse",
         "rules",
-        {STATE: PARSED},
+        FrozenOrderedDict({STATE: PARSED}),
         "json-parse",
-        Found("json-parse", STATE, 1),
+        Found(rule="json-parse", path=STATE, line=1),
     ),
-    case("json-parse", "rules", {STATE: DECODED}, "decoded-json"),
+    case(
+        "json-parse",
+        "rules",
+        FrozenOrderedDict({STATE: DECODED}),
+        "decoded-json",
+    ),
     case(
         "response-json",
         "rules",
-        {STATE: RESPONDED},
+        FrozenOrderedDict({STATE: RESPONDED}),
         "response-json",
-        Found("response-json", STATE, 1),
+        Found(rule="response-json", path=STATE, line=1),
     ),
-    case("response-json", "rules", {STATE: TEXTED}, "response-text"),
+    case(
+        "response-json",
+        "rules",
+        FrozenOrderedDict({STATE: TEXTED}),
+        "response-text",
+    ),
     case(
         "react-effect-hook",
         "rules",
-        {STATE: HOOKED},
+        FrozenOrderedDict({STATE: HOOKED}),
         "react-effect-hook",
-        Found("react-effect-hook", STATE, 3),
+        Found(rule="react-effect-hook", path=STATE, line=3),
     ),
-    case("react-effect-hook", "rules", {STATE: FRAGMENT}, "react-fragment"),
+    case(
+        "react-effect-hook",
+        "rules",
+        FrozenOrderedDict({STATE: FRAGMENT}),
+        "react-fragment",
+    ),
     case(
         "untyped-parser",
         "rules",
-        {STATE: LOADED},
+        FrozenOrderedDict({STATE: LOADED}),
         "untyped-parser",
-        Found("untyped-parser", STATE, 1),
+        Found(rule="untyped-parser", path=STATE, line=1),
     ),
-    case("untyped-parser", "rules", {STATE: DUMPED}, "yaml-dump"),
+    case(
+        "untyped-parser",
+        "rules",
+        FrozenOrderedDict({STATE: DUMPED}),
+        "yaml-dump",
+    ),
     case(
         "unused",
         "unused",
-        {CASING: LOWER},
+        FrozenOrderedDict({CASING: LOWER}),
         "lower",
-        Found("knip/files", CASING),
+        Found(rule="knip/files", path=CASING),
     ),
     case(
         "unused",
         "unused",
-        {CASING: LOWER, INDEX: LOWERED + HEAD + LOWERED_GREET},
+        FrozenOrderedDict({
+            CASING: LOWER,
+            INDEX: LOWERED + HEAD + LOWERED_GREET,
+        }),
         "lowered",
     ),
 ))

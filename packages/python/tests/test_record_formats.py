@@ -2,7 +2,7 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.rules.repository.policy import Policy
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry
 
 from standards_python.rules.drift import PYTHON
@@ -12,7 +12,7 @@ from tests.texts import policy_run as run
 
 @pytest.mark.parametrize(
     ("file", "text", "expected"),
-    [
+    FrozenList((
         (
             "data.py",
             """
@@ -22,18 +22,18 @@ print('|'.join(fields))
 result.stdout.split('|')
 """,
             FrozenList((2, 3)),
-        )
-    ],
+        ),
+    )),
 )
 def test_only_flags_delimiters_at_file_io(
     file: str, text: str, expected: Sequence[int]
 ) -> None:
-    assert FrozenList(record_lines(parse(file, text))) == expected
+    assert FrozenList(record_lines(parse(file, text=text))) == expected
 
 
 @pytest.mark.parametrize(
     ("file", "text", "flagged"),
-    [
+    FrozenList((
         ("a.py", "path.write_text(data='|'.join(fields))\n", True),
         ("a.py", "path.write_text(data=text)\n", False),
         ("a.py", "path.write_text(sep.join(fields))\n", False),
@@ -42,12 +42,12 @@ def test_only_flags_delimiters_at_file_io(
         ("a.py", "path.read_text().split('|')\n", True),
         ("a.py", "path.read_text().split(sep, '|')\n", False),
         ("a.py", "path.read_text().split(sep=other)\n", False),
-    ],
+    )),
 )
 def test_only_a_delimiter_in_the_data_or_separator_argument_is_flagged(
     file: str, text: str, *, flagged: bool
 ) -> None:
-    found = FrozenList(record_lines(parse(file, text)))
+    found = FrozenList(record_lines(parse(file, text=text)))
     assert found == (FrozenList((text.count("\n"),)) if flagged else ())
 
 
@@ -55,17 +55,19 @@ def test_policy_honors_path_scoped_format_exception() -> None:
     source = "path.write_text(','.join(columns))\n"
     outcome = run(
         Policy(
-            PYTHON, "/standards", FrozenList(("external.py", "internal.py"))
+            configuration=PYTHON,
+            standards="/standards",
+            files=FrozenList(("external.py", "internal.py")),
         ),
-        {
+        FrozenOrderedDict({
             "exceptions.toml": entry(
                 "external.py",
-                "record-format",
-                "vendor requires delimited input",
+                rule="record-format",
+                reason="vendor requires delimited input",
             ),
             "external.py": source,
             "internal.py": source,
-        },
+        }),
     )
     assert outcome.status == 1
     assert outcome.lines == (

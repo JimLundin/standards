@@ -1,25 +1,29 @@
 from contextlib import contextmanager, suppress
 from os import getpid, kill
 from signal import ITIMER_REAL, SIGALRM, SIGKILL, setitimer, signal
+from typing import final, override
 lazy from collections.abc import Generator, Sequence
 
-lazy from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList
+from standards_runtime.records import error
 
 from checks.plan.budget import descendants, parents_of
 from checks.runtime.process import run
 
 
+@final
+@error
 class OverBudgetError(Exception):
     ended: FrozenList[int]
 
-    def __init__(self, ended: Sequence[int]) -> None:
-        super().__init__(f"over budget; ended {len(ended)} processes")
-        self.ended = FrozenList(ended)
+    @override
+    def __str__(self) -> str:
+        return f"over budget; ended {len(self.ended)} processes"
 
 
 def family() -> FrozenList[int]:
     table = run("ps", "-e", "-o", "pid=", "-o", "ppid=").stdout
-    return descendants(parents_of(table), getpid())
+    return descendants(parents_of(table), root=getpid())
 
 
 def killed(pids: Sequence[int]) -> None:
@@ -31,7 +35,7 @@ def killed(pids: Sequence[int]) -> None:
 def ended(*_: object) -> None:
     members = family()
     killed(members)
-    raise OverBudgetError(members)
+    raise OverBudgetError(ended=members)
 
 
 @contextmanager

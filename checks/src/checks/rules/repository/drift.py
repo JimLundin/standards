@@ -1,8 +1,10 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from typing import final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
+from standards_runtime.results import Result
 
 from checks.base.exceptions import Issue
 from checks.base.schema import Malformed, Records, Schema, decoded
@@ -10,7 +12,7 @@ lazy from checks.base.catalog import Catalog
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Snapshot:
     files: FrozenList[str]
     project: FrozenOrderedDict[str, str]
@@ -20,7 +22,7 @@ class Snapshot:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Configuration:
     extensions: FrozenList[str]
     project: FrozenList[str]
@@ -31,38 +33,38 @@ class Configuration:
 
 
 def recorded[T](
-    snapshot: Snapshot, schema: Schema[T], source: str | None
-) -> T | Malformed | None:
+    snapshot: Snapshot, *, schema: Schema[T], source: str | None
+) -> Result[T, Malformed] | None:
     if source is not None:
-        return decoded(snapshot.records, schema, source)
+        return decoded(snapshot.records, schema=schema, source=source)
     return None
 
 
-def drift(path: str, key: str, problem: str, fix: str) -> Issue:
+def drift(path: str, *, key: str, problem: str, fix: str) -> Issue:
     rule = f"drift:{key}"
     return Issue(
-        path,
-        (
+        path=path,
+        message=(
             f"{problem}; fix: {fix}, or, if it can't apply, a `{rule}` exception"
             " with its reason"
         ),
-        rule,
+        rule=rule,
     )
 
 
-def refusal(path: str, problem: str, fix: str) -> Issue:
-    return Issue(path, f"{problem}; fix: {fix}")
+def refusal(path: str, *, problem: str, fix: str) -> Issue:
+    return Issue(path=path, message=f"{problem}; fix: {fix}")
 
 
 def missing(
-    path: str, key: str, standard: Sequence[str], project: Sequence[str]
+    path: str, *, key: str, standard: Sequence[str], project: Sequence[str]
 ) -> Iterator[Issue]:
     yield from (
         drift(
             path,
-            f"{key}:{item}",
-            f"{key} lacks `{item}`",
-            f"add `{item}` to {key}",
+            key=f"{key}:{item}",
+            problem=f"{key} lacks `{item}`",
+            fix=f"add `{item}` to {key}",
         )
         for item in standard
         if item not in project
@@ -70,14 +72,14 @@ def missing(
 
 
 def extra(
-    path: str, key: str, project: Sequence[str], standard: Sequence[str]
+    path: str, *, key: str, project: Sequence[str], standard: Sequence[str]
 ) -> Iterator[Issue]:
     yield from (
         drift(
             path,
-            f"{key}:{item}",
-            f"{key} adds `{item}`",
-            f"remove `{item}` from {key}",
+            key=f"{key}:{item}",
+            problem=f"{key} adds `{item}`",
+            fix=f"remove `{item}` from {key}",
         )
         for item in project
         if item not in standard
@@ -85,22 +87,24 @@ def extra(
 
 
 def present(
-    path: str, data: Mapping[str, object], keys: Sequence[str], prefix: str
+    path: str, *, data: Mapping[str, object], keys: Sequence[str], prefix: str
 ) -> Iterator[Issue]:
     yield from hidden_settings(
-        path, prefix, FrozenList((key, data.get(key)) for key in keys)
+        path,
+        prefix=prefix,
+        settings=FrozenList((key, data.get(key)) for key in keys),
     )
 
 
 def hidden_settings(
-    path: str, prefix: str, settings: Sequence[tuple[str, object]]
+    path: str, *, prefix: str, settings: Sequence[tuple[str, object]]
 ) -> Iterator[Issue]:
     yield from (
         drift(
             path,
-            f"{prefix}.{key}",
-            f"{prefix}.{key} hides code from checks",
-            f"remove {prefix}.{key}",
+            key=f"{prefix}.{key}",
+            problem=f"{prefix}.{key} hides code from checks",
+            fix=f"remove {prefix}.{key}",
         )
         for key, value in settings
         if value
@@ -109,6 +113,7 @@ def hidden_settings(
 
 def intensity(
     path: str,
+    *,
     key: str,
     setting: str,
     standard: Mapping[str, int],
@@ -119,7 +124,7 @@ def intensity(
         if actual is None or actual < value:
             yield drift(
                 path,
-                f"{key}.{name}",
-                f"{key} `{name}` runs fewer than {value} cases",
-                f"set its {setting} to at least {value}",
+                key=f"{key}.{name}",
+                problem=f"{key} `{name}` runs fewer than {value} cases",
+                fix=f"set its {setting} to at least {value}",
             )

@@ -9,7 +9,6 @@ from ast import (
     If,
     Import,
     ImportFrom,
-    Load,
     Module,
     Name,
     TypeVar,
@@ -18,27 +17,27 @@ from ast import (
     stmt,
     walk,
 )
-from dataclasses import dataclass
 from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import Source, imported, source
+from checks.base.sides import side_of
 from checks.base.values import within
-from ordered.types import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
+from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Outcome
 
 from standards_python.rules.pyproject import (
+    TEST_SUPPORT,
     ImportContract,
     Pyproject,
-    load_pyproject,
 )
 from standards_python.rules.python_source import (
     Finding,
@@ -82,9 +81,8 @@ PURE_MODULES: Final = FrozenOrderedSet((
     "math",
     "numbers",
     "operator",
-    "ordered",
+    "standards_runtime",
     "pydantic",
-    "random",
     "re",
     "shlex",
     "statistics",
@@ -113,19 +111,6 @@ PURE_NAMES: Final = FrozenOrderedSet((
     "tokenize.TokenError",
     "tokenize.generate_tokens",
 ))
-EFFECT_BUILTINS: Final = FrozenOrderedSet((
-    "__import__",
-    "breakpoint",
-    "compile",
-    "eval",
-    "exec",
-    "exit",
-    "globals",
-    "help",
-    "input",
-    "open",
-    "quit",
-))
 EFFECT_TYPES: Final = FrozenOrderedSet((
     "AsyncGenerator",
     "AsyncIterable",
@@ -145,17 +130,14 @@ EFFECT_TYPES: Final = FrozenOrderedSet((
 PORT_BASES: Final = FrozenOrderedSet(("ABC", "Protocol"))
 LAYER: Final = regex(r"[\w.]+")
 AWAIT_IN_THE_SHELL: Final = "make it a plain `def` and await in the shell"
-SHELL_EFFECT: Final = "call it in the shell and pass its result into the core"
 ONLY_DATA: Final = (
     "fix: take the plain values it would give, and keep it in the shell, or,"
     " if it can't apply, a `PUR003` exception with its reason"
 )
 
 
-def layer_contracts(
-    pyproject: Pyproject | Malformed | None,
-) -> FrozenList[ImportContract]:
-    contracts = load_pyproject(pyproject).tool.importlinter.contracts
+def layer_contracts(pyproject: Pyproject) -> FrozenList[ImportContract]:
+    contracts = pyproject.tool.importlinter.contracts
     return FrozenList(
         contract for contract in contracts if contract.type == "layers"
     )
@@ -173,7 +155,7 @@ def contract_cores(contract: ImportContract) -> FrozenList[str]:
     )
 
 
-def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
+def core_modules(pyproject: Pyproject) -> FrozenList[str]:
     return FrozenList(
         core
         for contract in layer_contracts(pyproject)
@@ -181,8 +163,16 @@ def core_modules(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
     )
 
 
+def product_paths(
+    pyproject: Pyproject, *, paths: Sequence[str]
+) -> FrozenList[str]:
+    if pyproject.project.name == TEST_SUPPORT:
+        return FrozenList()
+    return FrozenList(path for path in paths if side_of(path) == "sources")
+
+
 def shell_paths(
-    pyproject: Pyproject | Malformed | None, paths: Sequence[str]
+    pyproject: Pyproject, *, paths: Sequence[str]
 ) -> FrozenList[str]:
     cores = core_modules(pyproject)
     containers = FrozenList(
@@ -192,13 +182,14 @@ def shell_paths(
     )
     return FrozenList(
         path
-        for path in paths
-        if within(source(path).module, containers) and in_shell(path, cores)
+        for path in product_paths(pyproject, paths=paths)
+        if within(source(path).module, roots=containers)
+        and in_shell(path, cores=cores)
     )
 
 
-def in_shell(path: str, cores: Sequence[str]) -> bool:
-    return bool(cores) and not within(source(path).module, cores)
+def in_shell(path: str, *, cores: Sequence[str]) -> bool:
+    return bool(cores) and not within(source(path).module, roots=cores)
 
 
 def type_checking(test: expr) -> bool:
@@ -225,26 +216,28 @@ def typing_only(tree: Module) -> FrozenOrderedSet[tuple[int, int]]:
     )
 
 
-def pure_members(members: Sequence[str], pure: Sequence[str]) -> bool:
+def pure_members(members: Sequence[str], *, pure: Sequence[str]) -> bool:
     return bool(members) and all(
-        member in PURE_NAMES or within(member, pure) for member in members
+        member in PURE_NAMES or within(member, roots=pure) for member in members
     )
 
 
-def pure_import(name: str, members: Sequence[str], pure: Sequence[str]) -> bool:
-    return within(name, pure) or pure_members(members, pure)
+def pure_import(
+    name: str, *, members: Sequence[str], pure: Sequence[str]
+) -> bool:
+    return within(name, roots=pure) or pure_members(members, pure=pure)
 
 
 def import_findings(
-    tree: Module, origin: Source, pure: Sequence[str]
+    tree: Module, *, origin: Source, pure: Sequence[str]
 ) -> Iterator[Finding]:
     typed = typing_only(tree)
     yield from (
         Finding(
-            found.statement.lineno,
-            found.statement.col_offset,
-            "PUR001",
-            (
+            line=found.statement.lineno,
+            column=found.statement.col_offset,
+            code="PUR001",
+            message=(
                 f"the core imports `{found.module}`; fix: import it in the"
                 " shell and pass its results into the core, or, if"
                 f" `{found.module}` is pure, a `PUR001:{found.module}`"
@@ -252,26 +245,31 @@ def import_findings(
             ),
             scope=found.module,
         )
-        for found in imported(tree, origin)
+        for found in imported(tree, origin=origin)
         if (found.statement.lineno, found.statement.col_offset) not in typed
-        and not pure_import(found.module, found.members, pure)
+        and not pure_import(found.module, members=found.members, pure=pure)
     )
 
 
-def effect_builtin(node: Name) -> bool:
-    return isinstance(node.ctx, Load) and node.id in EFFECT_BUILTINS
+def callback(node: ClassDef) -> bool:
+    members = FrozenList(
+        member.name for member in node.body if isinstance(member, FunctionDef)
+    )
+    return members == ("__call__",)
 
 
-def builtin_findings(tree: Module) -> Iterator[Finding]:
-    yield from (
-        Finding(
-            node.lineno,
-            node.col_offset,
-            "PUR002",
-            f"the core uses the builtin `{node.id}`; fix: {SHELL_EFFECT}",
+def port(node: ClassDef) -> bool:
+    return not callback(node) and (
+        any(
+            isinstance(base, Name | Attribute) and name_of(base) in PORT_BASES
+            for base in node.bases
         )
-        for node in walk(tree)
-        if isinstance(node, Name) and effect_builtin(node)
+        or any(
+            keyword.arg == "metaclass"
+            and isinstance(keyword.value, Name | Attribute)
+            and name_of(keyword.value) == "ABCMeta"
+            for keyword in node.keywords
+        )
     )
 
 
@@ -279,20 +277,7 @@ def ports(tree: Module) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         node.name
         for node in walk(tree)
-        if isinstance(node, ClassDef)
-        and (
-            any(
-                isinstance(base, Name | Attribute)
-                and name_of(base) in PORT_BASES
-                for base in node.bases
-            )
-            or any(
-                keyword.arg == "metaclass"
-                and isinstance(keyword.value, Name | Attribute)
-                and name_of(keyword.value) == "ABCMeta"
-                for keyword in node.keywords
-            )
-        )
+        if isinstance(node, ClassDef) and port(node)
     )
 
 
@@ -333,7 +318,7 @@ def bounds(node: FunctionDef | ClassDef) -> Iterator[expr | None]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class ApiInput:
     name: str
     node: stmt
@@ -350,12 +335,17 @@ def api_inputs(
 def api_input(node: stmt, *, in_class: bool) -> Iterator[ApiInput]:
     if isinstance(node, FunctionDef) and is_public(node.name):
         yield ApiInput(
-            node.name,
-            node,
-            FrozenList((*parameter_annotations(node), *bounds(node))),
+            name=node.name,
+            node=node,
+            annotations=FrozenList((
+                *parameter_annotations(node),
+                *bounds(node),
+            )),
         )
     elif isinstance(node, ClassDef) and is_public(node.name):
-        yield ApiInput(node.name, node, FrozenList(bounds(node)))
+        yield ApiInput(
+            name=node.name, node=node, annotations=FrozenList(bounds(node))
+        )
         yield from api_inputs(node.body, in_class=True)
     elif (
         in_class
@@ -363,15 +353,19 @@ def api_input(node: stmt, *, in_class: bool) -> Iterator[ApiInput]:
         and isinstance(node.target, Name)
         and is_public(node.target.id)
     ):
-        yield ApiInput(node.target.id, node, FrozenList((node.annotation,)))
+        yield ApiInput(
+            name=node.target.id,
+            node=node,
+            annotations=FrozenList((node.annotation,)),
+        )
 
 
 def api_findings(
-    tree: Module, local_ports: OrderedSet[str]
+    tree: Module, *, local_ports: OrderedSet[str]
 ) -> Iterator[Finding]:
     forbidden = EFFECT_TYPES | local_ports
     for given in api_inputs(tree.body):
-        taken = dict.fromkeys(
+        taken = FrozenOrderedSet(
             found
             for annotation in given.annotations
             for found in names(annotation)
@@ -379,19 +373,19 @@ def api_findings(
         )
         yield from (
             Finding(
-                given.node.lineno,
-                given.node.col_offset,
-                "PUR003",
-                f"`{given.name}` takes `{found}`; {ONLY_DATA}",
+                line=given.node.lineno,
+                column=given.node.col_offset,
+                code="PUR003",
+                message=f"`{given.name}` takes `{found}`; {ONLY_DATA}",
             )
             for found in taken
         )
     yield from (
         Finding(
-            node.lineno,
-            node.col_offset,
-            "PUR003",
-            f"`{node.name}` is async; fix: {AWAIT_IN_THE_SHELL}",
+            line=node.lineno,
+            column=node.col_offset,
+            code="PUR003",
+            message=f"`{node.name}` is async; fix: {AWAIT_IN_THE_SHELL}",
         )
         for node in walk(tree)
         if isinstance(node, AsyncFunctionDef)
@@ -400,6 +394,7 @@ def api_findings(
 
 def check(
     trees: Mapping[str, Module],
+    *,
     cores: Sequence[str],
     trusted: Sequence[str] = (),
 ) -> FrozenOrderedDict[str, FrozenList[Finding]]:
@@ -411,36 +406,45 @@ def check(
         (
             path,
             FrozenList((
-                *import_findings(tree, source(path), pure),
-                *builtin_findings(tree),
-                *api_findings(tree, local_ports),
+                *import_findings(tree, origin=source(path), pure=pure),
+                *api_findings(tree, local_ports=local_ports),
             )),
         )
         for path, tree in trees.items()
     )
 
 
-def in_core(path: str, cores: Sequence[str]) -> bool:
-    return within(source(path).module, cores)
+def in_core(path: str, *, cores: Sequence[str]) -> bool:
+    return within(source(path).module, roots=cores)
 
 
 def core_paths(
-    pyproject: Pyproject | Malformed | None, paths: Sequence[str]
+    pyproject: Pyproject, *, paths: Sequence[str]
 ) -> FrozenList[str]:
     cores = core_modules(pyproject)
-    return FrozenList(path for path in paths if in_core(path, cores))
+    return FrozenList(
+        path
+        for path in product_paths(pyproject, paths=paths)
+        if in_core(path, cores=cores)
+    )
 
 
 def run(
-    pyproject: Pyproject | Malformed | None,
+    pyproject: Pyproject,
+    *,
     sources: Mapping[str, str],
     exceptions: Exceptions,
     trusted: Sequence[str] = (),
 ) -> Outcome:
     cores = core_modules(pyproject)
+    core = FrozenOrderedSet(core_paths(pyproject, paths=FrozenList(sources)))
     trees = FrozenOrderedDict(
         (path, parse(text, filename=path))
         for path, text in sources.items()
-        if in_core(path, cores)
+        if path in core
     )
-    return completed("purity", check(trees, cores, trusted), exceptions)
+    return completed(
+        "purity",
+        found=check(trees, cores=cores, trusted=trusted),
+        exceptions=exceptions,
+    )

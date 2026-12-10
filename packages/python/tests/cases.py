@@ -2,14 +2,15 @@ from pathlib import Path
 from typing import Final
 lazy from collections.abc import Mapping
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from checks.base.schema import EMPTY_MAPPING
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.catalogued import Case, Found
 from standards_testkit.recordings import recorded
 
 CORE: Final = "src/tally/core.py"
 SHELL: Final = "src/tally/shell.py"
 HEAD: Final = """\
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 
 def words(text: str) -> FrozenList[str]:
@@ -168,7 +169,7 @@ TALLY: Final = """\
 name = "tally"
 version = "0.1.0"
 requires-python = ">=3.15"
-dependencies = ["ordered"]
+dependencies = ["standards-runtime"]
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
@@ -212,6 +213,32 @@ from tally.core import report
 
 def main() -> None:
     _ = sys.stdout.write(report(sys.stdin.read()))
+"""
+VENDOR_CALL: Final = """\
+import sys
+
+import yaml
+
+from tally.core import report
+
+
+def main() -> None:
+    _ = sys.stdout.write(report(yaml.safe_load(sys.stdin)))
+"""
+VENDOR_GUARDED: Final = """\
+import sys
+
+import yaml
+
+from tally.core import report
+
+
+def main() -> None:
+    try:
+        text = yaml.safe_load(sys.stdin)
+    except yaml.YAMLError as error:
+        raise SystemExit(str(error)) from error
+    _ = sys.stdout.write(report(text))
 """
 CONFTEST: Final = """\
 from hypothesis import settings
@@ -294,12 +321,12 @@ def case(
     record: str = "",
 ) -> Case:
     return Case(
-        rule,
-        unit,
-        FrozenOrderedDict(files),
-        FrozenList(findings),
-        recorded(RECORDED, record),
-        record,
+        rule=rule,
+        unit=unit,
+        files=FrozenOrderedDict(files),
+        findings=FrozenList(findings),
+        recorded=recorded(RECORDED, name=record),
+        record=record,
     )
 
 
@@ -307,150 +334,199 @@ CASES: Final = FrozenList((
     case(
         "IMM002",
         "immutability",
-        {CORE: HEAD + MUTABLE_PARAMETER},
-        Found("IMM002", CORE, 20),
+        FrozenOrderedDict({CORE: HEAD + MUTABLE_PARAMETER}),
+        Found(rule="IMM002", path=CORE, line=20),
     ),
-    case("IMM002", "immutability", {CORE: HEAD + IMMUTABLE_PARAMETER}),
+    case(
+        "IMM002",
+        "immutability",
+        FrozenOrderedDict({CORE: HEAD + IMMUTABLE_PARAMETER}),
+    ),
     case(
         "PUR001:os",
         "purity",
-        {CORE: EFFECT_IMPORT + HEAD},
-        Found("PUR001:os", CORE, 1),
+        FrozenOrderedDict({CORE: EFFECT_IMPORT + HEAD}),
+        Found(rule="PUR001:os", path=CORE, line=1),
     ),
-    case("PUR001:os", "purity", {}),
+    case("PUR001:os", "purity", EMPTY_MAPPING),
     case(
         "STR001:tallied",
         "structure",
-        {CORE: HEAD + WRAPPER},
-        Found("STR001:tallied", CORE, 20),
+        FrozenOrderedDict({CORE: HEAD + WRAPPER}),
+        Found(rule="STR001:tallied", path=CORE, line=20),
     ),
-    case("STR001:tallied", "structure", {CORE: HEAD + UNCALLED}),
+    case(
+        "STR001:tallied",
+        "structure",
+        FrozenOrderedDict({CORE: HEAD + UNCALLED}),
+    ),
     case(
         "for-range-len",
         "rules",
-        {CORE: HEAD + RANGE_LEN},
-        Found("for-range-len", CORE, 23),
+        FrozenOrderedDict({CORE: HEAD + RANGE_LEN}),
+        Found(rule="for-range-len", path=CORE, line=23),
         record="range-len",
     ),
     case(
-        "for-range-len", "rules", {CORE: HEAD + ENUMERATED}, record="enumerated"
+        "for-range-len",
+        "rules",
+        FrozenOrderedDict({CORE: HEAD + ENUMERATED}),
+        record="enumerated",
     ),
     case(
         "clock-read",
         "rules",
-        {CORE: CLOCK},
-        Found("clock-read", CORE, 6),
+        FrozenOrderedDict({CORE: CLOCK}),
+        Found(rule="clock-read", path=CORE, line=6),
         record="clock-read",
     ),
-    case("clock-read", "rules", {SHELL: CLOCK}, record="clock-read-shell"),
     case(
-        "unused", "unused", {CORE: HEAD + UNCALLED}, Found("unused", CORE, 20)
+        "clock-read",
+        "rules",
+        FrozenOrderedDict({SHELL: CLOCK}),
+        record="clock-read-shell",
     ),
-    case("unused", "unused", {CORE: HEAD + UNCALLED, SHELL: CALLED}),
+    case(
+        "guarded-vendor-calls",
+        "guarded-vendor-calls",
+        FrozenOrderedDict({SHELL: VENDOR_CALL}),
+        Found(rule="guarded-vendor-calls", path=SHELL, line=9),
+    ),
+    case(
+        "guarded-vendor-calls",
+        "guarded-vendor-calls",
+        FrozenOrderedDict({SHELL: VENDOR_GUARDED}),
+    ),
+    case(
+        "unused",
+        "unused",
+        FrozenOrderedDict({CORE: HEAD + UNCALLED}),
+        Found(rule="unused", path=CORE, line=20),
+    ),
+    case(
+        "unused",
+        "unused",
+        FrozenOrderedDict({CORE: HEAD + UNCALLED, SHELL: CALLED}),
+    ),
     case(
         "F401",
         "lint",
-        {CORE: UNUSED_IMPORT + HEAD},
-        Found("F401", CORE, 1),
+        FrozenOrderedDict({CORE: UNUSED_IMPORT + HEAD}),
+        Found(rule="F401", path=CORE, line=1),
         record="unused-import",
     ),
-    case("F401", "lint", {}, record="no-unused-import"),
+    case("F401", "lint", EMPTY_MAPPING, record="no-unused-import"),
     case(
         "TID251",
         "lint",
-        {CORE: CAST_IMPORT + HEAD + CAST},
-        Found("TID251", CORE, 1),
+        FrozenOrderedDict({CORE: CAST_IMPORT + HEAD + CAST}),
+        Found(rule="TID251", path=CORE, line=1),
         record="cast",
     ),
     case(
         "TID251",
         "lint",
-        {CORE: ESCAPE_IMPORT + HEAD + ESCAPE},
-        Found("TID251", CORE, 1),
+        FrozenOrderedDict({CORE: ESCAPE_IMPORT + HEAD + ESCAPE}),
+        Found(rule="TID251", path=CORE, line=1),
         record="no-type-check",
     ),
     case(
         "TID251",
         "lint",
-        {CORE: TYPE_CHECKING_BLOCK},
-        Found("TID251", CORE, 1),
+        FrozenOrderedDict({CORE: TYPE_CHECKING_BLOCK}),
+        Found(rule="TID251", path=CORE, line=1),
         record="type-checking",
     ),
-    case("TID251", "lint", {CORE: LAZY_IMPORT}, record="lazy-import"),
+    case(
+        "TID251",
+        "lint",
+        FrozenOrderedDict({CORE: LAZY_IMPORT}),
+        record="lazy-import",
+    ),
     case(
         "PLR0915",
         "lint",
-        {CORE: HEAD + stepped(21)},
-        Found("PLR0915", CORE, 19),
+        FrozenOrderedDict({CORE: HEAD + stepped(21)}),
+        Found(rule="PLR0915", path=CORE, line=19),
         record="21-statements",
     ),
-    case("PLR0915", "lint", {CORE: HEAD + stepped(20)}, record="20-statements"),
+    case(
+        "PLR0915",
+        "lint",
+        FrozenOrderedDict({CORE: HEAD + stepped(20)}),
+        record="20-statements",
+    ),
     case(
         "comment",
         "exceptions",
-        {CORE: COMMENTED + HEAD},
-        Found("comment", CORE, 1),
+        FrozenOrderedDict({CORE: COMMENTED + HEAD}),
+        Found(rule="comment", path=CORE, line=1),
     ),
-    case("comment", "exceptions", {}),
+    case("comment", "exceptions", EMPTY_MAPPING),
     case(
         "record-format",
         "exceptions",
-        {CORE: DELIMITED_READ + HEAD + SPLIT_READ},
-        Found("record-format", CORE, 23),
+        FrozenOrderedDict({CORE: DELIMITED_READ + HEAD + SPLIT_READ}),
+        Found(rule="record-format", path=CORE, line=23),
     ),
     case(
         "record-format",
         "exceptions",
-        {CORE: DELIMITED_READ + HEAD + LINES_READ},
+        FrozenOrderedDict({CORE: DELIMITED_READ + HEAD + LINES_READ}),
     ),
-    case("mode", "mode", {SCRIPT: SHEBANG}, Found("mode", SCRIPT)),
-    case("mode", "mode", {}),
+    case(
+        "mode",
+        "mode",
+        FrozenOrderedDict({SCRIPT: SHEBANG}),
+        Found(rule="mode", path=SCRIPT),
+    ),
+    case("mode", "mode", EMPTY_MAPPING),
     case(
         "shell-script",
         "mode",
-        {SHELL_FILE: ECHO},
-        Found("shell-script", SHELL_FILE),
+        FrozenOrderedDict({SHELL_FILE: ECHO}),
+        Found(rule="shell-script", path=SHELL_FILE),
     ),
-    case("shell-script", "mode", {}),
+    case("shell-script", "mode", EMPTY_MAPPING),
     case(
         "yaml-config",
         "mode",
-        {YAML_FILE: SETTING},
-        Found("yaml-config", YAML_FILE),
+        FrozenOrderedDict({YAML_FILE: SETTING}),
+        Found(rule="yaml-config", path=YAML_FILE),
     ),
-    case("yaml-config", "mode", {WORKFLOW: ONE_COMMAND}),
+    case("yaml-config", "mode", FrozenOrderedDict({WORKFLOW: ONE_COMMAND})),
     case(
         "parts",
         "parts",
-        {PARTS: SOURCES_PART},
-        *(Found("parts", path) for path in TESTS),
+        FrozenOrderedDict({PARTS: SOURCES_PART}),
+        *(Found(rule="parts", path=path) for path in TESTS),
     ),
-    case("parts", "parts", {PARTS: PROJECT_PART}),
+    case("parts", "parts", FrozenOrderedDict({PARTS: PROJECT_PART})),
     case(
         "markdown",
         "markdown",
-        {RESEARCH: FINDINGS},
-        Found("markdown", RESEARCH),
+        FrozenOrderedDict({RESEARCH: FINDINGS}),
+        Found(rule="markdown", path=RESEARCH),
     ),
-    case("markdown", "markdown", {"README.md": FINDINGS}),
+    case("markdown", "markdown", FrozenOrderedDict({"README.md": FINDINGS})),
     case(
         "workflows/run",
         "workflows",
-        {WORKFLOW: TWO_COMMANDS},
-        Found("workflows/run", WORKFLOW),
+        FrozenOrderedDict({WORKFLOW: TWO_COMMANDS}),
+        Found(rule="workflows/run", path=WORKFLOW),
         record="two-commands",
     ),
     case(
         "workflows/run",
         "workflows",
-        {WORKFLOW: ONE_COMMAND},
+        FrozenOrderedDict({WORKFLOW: ONE_COMMAND}),
         record="one-command",
     ),
     case(
         ADDOPTS,
         "exceptions",
-        {PYPROJECT: without_profile()},
-        Found(ADDOPTS, PYPROJECT),
+        FrozenOrderedDict({PYPROJECT: without_profile()}),
+        Found(rule=ADDOPTS, path=PYPROJECT),
     ),
-    case(ADDOPTS, "exceptions", {}),
+    case(ADDOPTS, "exceptions", EMPTY_MAPPING),
 ))

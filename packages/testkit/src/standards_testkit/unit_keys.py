@@ -1,10 +1,13 @@
-from dataclasses import dataclass
 from typing import Final, final
 lazy from collections.abc import Mapping
 
 from checks.base.git_index import Entry, File, Snapshot
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
+lazy from checks.base.pins import Pins
 lazy from checks.base.sides import Language
+
+from standards_testkit.helpers import PINS
 
 ROOT: Final = "/work"
 FILES: Final = FrozenOrderedDict({
@@ -35,7 +38,6 @@ FILES: Final = FrozenOrderedDict({
     "crates/app/web/data.json": "f6",
     "web/rust-target.inc": "f7",
 })
-PINS: Final = "# The versions.\nNODE=26.13.1\nDX=0.7.10\nnot a pin\n"
 SUITES: Final = """
 [[check]]
 name = "scrub"
@@ -60,22 +62,31 @@ paths = ["tools/e2e.sh", "fixtures/**"]
 def snapshot(files: Mapping[str, str]) -> Snapshot:
     entries = FrozenList(
         Entry(
-            path, "120000" if path == "CLAUDE.md" else "100644", f"{blob:0<40}"
+            path=path,
+            mode="120000" if path == "CLAUDE.md" else "100644",
+            blob=f"{blob:0<40}",
         )
         for path, blob in files.items()
     )
-    return Snapshot(ROOT, "", "tree", entries, entries, FrozenList())
+    return Snapshot(
+        root=ROOT,
+        prefix="",
+        tree="tree",
+        index=entries,
+        worktree=entries,
+        ignored=FrozenList(),
+    )
 
 
 def files_of(files: Mapping[str, str]) -> FrozenList[File]:
     return FrozenList(
-        File(entry.path, f"{entry.mode} {entry.blob}")
+        File(path=entry.path, blob=f"{entry.mode} {entry.blob}")
         for entry in snapshot(files).worktree
     )
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Given:
     language: Language = "rust"
     standards: str = "tree"
@@ -83,12 +94,12 @@ class Given:
     generated: str = ""
     exceptions: str | None = None
     config: str = ""
-    pins: str = PINS
+    pins: Pins = PINS
     suites: str = SUITES
 
 
 def changed_keys(
-    before: Mapping[str, str], after: Mapping[str, str]
+    before: Mapping[str, str], *, after: Mapping[str, str]
 ) -> FrozenList[str]:
     return FrozenList(
         unit for unit in before if before.get(unit) != after.get(unit)

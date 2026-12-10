@@ -16,14 +16,18 @@ def oxlint_rule(rule: str) -> str:
 
 TYPESCRIPT_RULES: Final = catalog(
     "typescript",
-    (
-        Family("oxlint", "Code passes the standards' oxlint rules.", OXLINT),
+    entries=(
         Family(
-            "purity",
-            "The core imports no module that performs effects.",
-            TYPESCRIPT_PURITY,
+            kind="oxlint",
+            statement="Code passes the standards' oxlint rules.",
+            pattern=OXLINT,
         ),
-        Rule(UNUSED, "No code is unused outside tests."),
+        Family(
+            kind="purity",
+            statement="The core imports no module that performs effects.",
+            pattern=TYPESCRIPT_PURITY,
+        ),
+        Rule(kind=UNUSED, statement="No code is unused outside tests."),
         RULE_FAMILY,
     ),
 )

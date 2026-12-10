@@ -1,13 +1,15 @@
-from dataclasses import dataclass, field, replace
+from dataclasses import field, replace
 from json import dumps
 from typing import Final, Literal, TypedDict, final
 from urllib.parse import quote
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
-from checks.base.schema import JsonValue, Malformed, Schema, valid
+from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed, Schema
 from checks.base.values import Outcome, absolute
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.package_json import Manifests
 
 from standards_typescript.rules import typescript_layers
@@ -29,7 +31,7 @@ def oxlint_override(entry: ExceptionEntry) -> str:
     rule = oxlint_rule(entry.rule)
     if not rule:
         return ""
-    files, key = dumps([entry.path]), dumps(rule)
+    files, key = dumps(FrozenList((entry.path,))), dumps(rule)
 
     return f'\t\t{{ files: {files}, rules: {{ {key}: "off" }} }},\n'
 
@@ -41,7 +43,7 @@ def file_url(path: str) -> str:
     return f"file:///{drive}{colon}{quote(rest)}"
 
 
-def oxlint_inspection(path: str, shared: str, imports: str) -> Outcome:
+def oxlint_inspection(path: str, *, shared: str, imports: str) -> Outcome:
     folder, _, _ = shared.rpartition("/")
     helper = file_url(f"{folder}/oxlint-inspection.config.mjs")
     source = (
@@ -51,12 +53,13 @@ def oxlint_inspection(path: str, shared: str, imports: str) -> Outcome:
     )
     wrapper = f"{path}.mjs"
     return Outcome(
-        FrozenList((wrapper,)), writes=FrozenOrderedDict({wrapper: source})
+        lines=FrozenList((wrapper,)),
+        writes=FrozenOrderedDict({wrapper: source}),
     )
 
 
 def oxlint_layer_config(
-    imports: str, layer_rules: str, exceptions: Exceptions
+    imports: str, *, layer_rules: str, exceptions: Exceptions
 ) -> str:
     excepted = "".join(
         oxlint_override(entry)
@@ -77,7 +80,7 @@ def oxlint_layer_config(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class OxlintSetup:
     config: str
     cwd: str
@@ -86,24 +89,26 @@ class OxlintSetup:
     untyped: bool = False
 
     def imports(self) -> str:
-        config = dumps(file_url(absolute(self.config, self.cwd)))
+        config = dumps(file_url(absolute(self.config, cwd=self.cwd)))
         shared = dumps(file_url(self.shared()))
         return f"import config from {config};\nimport standard from {shared};\n"
 
     def shared(self) -> str:
-        return absolute(self.standard or self.config, self.cwd)
+        return absolute(self.standard or self.config, cwd=self.cwd)
 
 
 def oxlint_paths(setup: OxlintSetup) -> FrozenList[str]:
     return FrozenList((*typescript_layers.manifests(setup.files), *setup.files))
 
 
-def oxlint_inspected(setup: OxlintSetup, inspection: str) -> Outcome:
-    return oxlint_inspection(inspection, setup.shared(), setup.imports())
+def oxlint_inspected(setup: OxlintSetup, *, inspection: str) -> Outcome:
+    return oxlint_inspection(
+        inspection, shared=setup.shared(), imports=setup.imports()
+    )
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class OxlintRead:
     texts: Mapping[str, str]
     manifests: Manifests
@@ -111,11 +116,11 @@ class OxlintRead:
 
 def oxlint_config(
     setup: OxlintSetup,
+    *,
     read: OxlintRead,
     exceptions: Exceptions,
-    *,
     audit: bool = False,
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
     texts = read.texts
     imports = setup.imports()
     options = (
@@ -124,9 +129,12 @@ def oxlint_config(
         + ' reportUnusedDisableDirectives: "error" },\n'
     )
     applied = replace(exceptions, entries=FrozenList()) if audit else exceptions
-    placed = typescript_layers.placed(setup.files, read.manifests)
+    found = typescript_layers.placed(setup.files, manifests=read.manifests)
+    if isinstance(found, Err):
+        return found
+    placed = found.value
     if issues := typescript_layers.layer_issues(placed.unknown):
-        return Outcome(issues, 1)
+        return Ok(value=Outcome(lines=issues, status=1))
     overrides = typescript_layers.shell_overrides(placed.placements) + "".join(
         oxlint_override(entry) for entry in applied.entries
     )
@@ -139,22 +147,24 @@ def oxlint_config(
         "};\n"
     )
     layer = typescript_layers.import_overrides(
-        placed.placements, applied, texts
+        placed.placements, exceptions=applied, texts=texts
     ) + typescript_layers.ui_overrides(placed.placements)
     layered = (
-        {
+        FrozenOrderedDict({
             (OXLINT_AUDIT_IMPORTS if audit else OXLINT_IMPORTS): (
-                oxlint_layer_config(imports, layer, applied)
+                oxlint_layer_config(
+                    imports, layer_rules=layer, exceptions=applied
+                )
             )
-        }
+        })
         if layer
-        else {}
+        else EMPTY_MAPPING
     )
     configs = FrozenOrderedDict({
         OXLINT_AUDIT if audit else OXLINT_CONFIG: source,
         **layered,
     })
-    return Outcome(FrozenList(configs), writes=configs)
+    return Ok(value=Outcome(lines=FrozenList(configs), writes=configs))
 
 
 class StrykerFields(TypedDict, total=False, extra_items=JsonValue):
@@ -163,39 +173,61 @@ class StrykerFields(TypedDict, total=False, extra_items=JsonValue):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class StrykerConfig:
     fields: StrykerFields
     mutate: FrozenList[str]
     vitest: Mapping[str, JsonValue]
 
 
-type LayerMaps = Mapping[str, Sequence[Mapped] | Malformed]
+type LayerMaps = Mapping[str, Result[Sequence[Mapped], Malformed]]
 
-STRYKER_FIELDS: Final[Schema[StrykerFields]] = Schema("StrykerFields")
+STRYKER_FIELDS: Final[Schema[StrykerFields]] = Schema(name="StrykerFields")
 
 
 def stryker_config_of(
-    document: StrykerFields | Malformed | None,
+    document: Result[StrykerFields, Malformed] | None,
     *,
     path: str = "stryker.config.json",
-) -> StrykerConfig:
-    fields = valid(document, path) if document is not None else StrykerFields()
+) -> Result[StrykerConfig, Malformed]:
+    match document:
+        case None:
+            return Ok(value=fields_config(StrykerFields()))
+        case Err(error=error):
+            return Err(error=error.at(path))
+        case _:
+            return Ok(value=fields_config(document.value))
+
+
+def fields_config(fields: StrykerFields) -> StrykerConfig:
     return StrykerConfig(
-        fields, FrozenList(fields.get("mutate", ())), fields.get("vitest", {})
+        fields=fields,
+        mutate=FrozenList(fields.get("mutate", ())),
+        vitest=fields.get("vitest", EMPTY_MAPPING),
     )
 
 
 def mutation_exclusions(
-    exceptions: Exceptions, layer_maps: LayerMaps, *, audit: bool
-) -> FrozenList[str]:
-    outer_files = (
-        file
-        for path, source in layer_maps.items()
-        for file in typescript_layers.outer_files(source, path)
+    exceptions: Exceptions, *, layer_maps: LayerMaps, audit: bool
+) -> Result[FrozenList[str], Malformed]:
+    outer = collected(
+        FrozenList(
+            typescript_layers.outer_files(source, path=path)
+            for path, source in layer_maps.items()
+        )
     )
+    if isinstance(outer, Err):
+        return outer
     excepted = () if audit else exceptions.paths(MUTATION)
-    return FrozenList(f"!{glob}" for glob in (*excepted, *outer_files))
+    return Ok(
+        value=FrozenList(
+            f"!{glob}"
+            for glob in (
+                *excepted,
+                *(file for files in outer.value for file in files),
+            )
+        )
+    )
 
 
 STRYKER_JS_CONFIG: Final = "node_modules/.cache/standards/stryker.config.mjs"
@@ -231,11 +263,12 @@ def stryker_audit(report: str) -> str:
 
 def stryker_wrapper(
     setup: StrykerSetup,
+    *,
     excluded: Sequence[str],
     report: tuple[Literal["audit", "report"], str],
 ) -> Outcome:
     json_config = setup.config.endswith(".json")
-    config = dumps(file_url(absolute(setup.config, setup.cwd)))
+    config = dumps(file_url(absolute(setup.config, cwd=setup.cwd)))
     import_attributes = ' with { type: "json" }' if json_config else ""
     configured = (
         (f"configFile: {dumps(setup.vitest)}",)
@@ -268,31 +301,41 @@ def stryker_wrapper(
         "  : config;\n"
     )
     return Outcome(
-        FrozenList((written,)), writes=FrozenOrderedDict({written: source})
+        lines=FrozenList((written,)),
+        writes=FrozenOrderedDict({written: source}),
     )
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class StrykerSetup:
     config: str
     vitest: str
     cwd: str
     layer_maps: LayerMaps = field(
-        default_factory=FrozenOrderedDict[str, "Sequence[Mapped] | Malformed"]
+        default_factory=FrozenOrderedDict[
+            str, "Result[Sequence[Mapped], Malformed]"
+        ]
     )
     skipped: Sequence[str] = ()
 
 
 def stryker_config(
     setup: StrykerSetup,
+    *,
     report: tuple[Literal["audit", "report"], str],
     exceptions: Exceptions,
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
     kind, _ = report
     excluded = mutation_exclusions(
-        exceptions, setup.layer_maps, audit=kind == "audit"
+        exceptions, layer_maps=setup.layer_maps, audit=kind == "audit"
     )
-    return stryker_wrapper(
-        setup, (*excluded, *(f"!{path}" for path in setup.skipped)), report
+    if isinstance(excluded, Err):
+        return excluded
+    return Ok(
+        value=stryker_wrapper(
+            setup,
+            excluded=(*excluded.value, *(f"!{path}" for path in setup.skipped)),
+            report=report,
+        )
     )

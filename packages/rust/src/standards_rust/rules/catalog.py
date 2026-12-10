@@ -17,26 +17,31 @@ PUBLIC_ITEM: Final = regex(
 
 RUST_RULES: Final = catalog(
     "rust",
-    (
-        Rule(API, "A core library's public API takes and returns only data."),
-        Rule(FLAKY, "A test passes on its first run."),
-        Rule(BOX, "A core library holds no `Box`, `Rc` or `Arc`."),
+    entries=(
         Rule(
-            ASSERT_COMPARISON,
-            "An inequality assertion is `assert_ne!`, which shows both values.",
+            kind=API,
+            statement="A core library's public API takes and returns only data.",
+        ),
+        Rule(kind=FLAKY, statement="A test passes on its first run."),
+        Rule(
+            kind=BOX, statement="A core library holds no `Box`, `Rc` or `Arc`."
+        ),
+        Rule(
+            kind=ASSERT_COMPARISON,
+            statement="An inequality assertion is `assert_ne!`, which shows both values.",
         ),
         Family(
-            UNUSED_PUBLIC,
-            (
+            kind=UNUSED_PUBLIC,
+            statement=(
                 "A library's public item is used outside its crate by code"
                 " other than tests."
             ),
-            PUBLIC_ITEM,
+            pattern=PUBLIC_ITEM,
         ),
         Family(
-            "attribute",
-            "An `#[expect]` of a rustc or clippy lint carries an exception.",
-            RUST_LINT,
+            kind="attribute",
+            statement="An `#[expect]` of a rustc or clippy lint carries an exception.",
+            pattern=RUST_LINT,
         ),
         RULE_FAMILY,
     ),

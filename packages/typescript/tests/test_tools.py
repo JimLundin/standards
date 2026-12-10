@@ -1,16 +1,15 @@
-from dataclasses import dataclass
 from pathlib import Path
 from re import search
 from typing import Final, final
 
 import pytest
-from checks.base.values import required
-from checks.cli import package_of
+from checks.cli import languages
 from checks.plan.declaration import Finished, Invocation
-from checks.runtime.pins import RUNTIME, read_pins, unpinned
-from ordered.types import FrozenList
+from checks.runtime.pins import RUNTIME, unpinned
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
 from standards_testkit import gates
-from standards_testkit.helpers import STANDARDS, decode_json
+from standards_testkit.helpers import PINS, STANDARDS, decode_json, ok
 from standards_testkit.worktrees import write
 lazy from checks.base.sides import Language
 
@@ -22,19 +21,20 @@ FIXTURE: Final = (
 
 
 def pins_checked(language: Language) -> FrozenList[str]:
-    declared = package_of(language).tools(STANDARDS.as_posix(), FIXTURE)
+    loaded = languages().get(language)
+    assert loaded is not None
+    declared = ok(loaded()).tools(STANDARDS.as_posix(), project=FIXTURE)
     return FrozenList(tool.pin for tool in (*RUNTIME, *declared))
 
 
 def test_every_declared_tool_names_a_pin_of_tools_env() -> None:
-    versions = read_pins(STANDARDS).versions
-    declared = typescript.tools("home", FIXTURE)
-    assert all(tool.pin in versions for tool in declared)
+    declared = typescript.tools("home", project=FIXTURE)
+    assert all(PINS.version(tool.pin) for tool in declared)
     assert all(tool.version and tool.install for tool in declared)
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Versioned:
     version: str
 
@@ -44,19 +44,21 @@ def required_version(invocation: Invocation) -> Finished:
     found = search(r"require\('(.+)'\)", script)
     manifest = Path(invocation.cwd, found.group(1) if found else "")
     if not manifest.is_file():
-        return Finished(1)
-    printed = decode_json(manifest.read_text(encoding="utf-8"), Versioned)
-    return Finished(0, f"{printed.version}\n".encode())
+        return Finished(status=1)
+    printed = decode_json(
+        manifest.read_text(encoding="utf-8"), schema=Versioned
+    )
+    return Finished(status=0, stdout=f"{printed.version}\n".encode())
 
 
 def probed(project: Path, pin: str) -> str:
     probes = FrozenList(
         tool
-        for tool in typescript.tools(STANDARDS.as_posix(), str(project))
+        for tool in typescript.tools(STANDARDS.as_posix(), project=str(project))
         if tool.pin == pin
     )
-    shell = gates.shell(project, gates.faked(required_version))
-    return unpinned(shell, probes, read_pins(STANDARDS), STANDARDS) or ""
+    shell = gates.shell(project, tools=gates.faked(required_version))
+    return unpinned(shell, tools=probes, pins=PINS, home=STANDARDS) or ""
 
 
 STRYKER: Final = (
@@ -79,7 +81,7 @@ def test_the_run_checks_the_pins_of_every_tool() -> None:
 
 def test_the_gate_names_the_command_that_installs_each_tool() -> None:
     assert FrozenList(
-        tool.install for tool in typescript.tools("/s", FIXTURE)
+        tool.install for tool in typescript.tools("/s", project=FIXTURE)
     ) == (
         "nvm install {}, or another way to put Node {} on PATH",
         "npm install -D vitest@{} @vitest/coverage-v8@{}",
@@ -96,7 +98,7 @@ def test_the_gate_probes_each_tool_for_its_version() -> None:
     bridge = "require('./node_modules/@effect/vitest/package.json')"
     stryker = "require('./node_modules/@stryker-mutator/core/package.json')"
     assert FrozenList(
-        tool.version for tool in typescript.tools("/s", FIXTURE)
+        tool.version for tool in typescript.tools("/s", project=FIXTURE)
     ) == (
         ("node", "--version"),
         ("node", "-p", f"{vitest}.version"),
@@ -109,23 +111,23 @@ def test_the_gate_probes_each_tool_for_its_version() -> None:
 
 @pytest.mark.parametrize(
     ("declared", "held"),
-    [(True, True), (False, False)],
-    ids=["with-effect-vitest", "without-effect-vitest"],
+    FrozenList(((True, True), (False, False))),
+    ids=FrozenList(("with-effect-vitest", "without-effect-vitest")),
 )
 def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
     tmp_path: Path, *, declared: bool, held: bool
 ) -> None:
-    pins = read_pins(STANDARDS)
+    pins = PINS
     effect = '{"version": "4.0.0"}\n'
-    bridge = f'{{"version": "{pins.versions.get("EFFECT", "")}"}}\n'
+    bridge = f'{{"version": "{pins.EFFECT}"}}\n'
     used = '{"@effect/vitest": "*"}' if declared else "{}"
     write(
         tmp_path,
-        {
+        files=FrozenOrderedDict({
             "package.json": f'{{"devDependencies": {used}}}\n',
             "node_modules/effect/package.json": effect,
             "node_modules/@effect/vitest/package.json": bridge,
-        },
+        }),
     )
     message = probed(tmp_path, "EFFECT")
     assert ("is not EFFECT=" in message) is held, message
@@ -134,8 +136,13 @@ def test_effect_is_held_to_its_pin_only_beside_effect_vitest(
 def test_a_declared_tool_that_is_not_installed_fails_naming_its_install(
     tmp_path: Path,
 ) -> None:
-    write(tmp_path, {"package.json": '{"devDependencies": {"vitest": "*"}}\n'})
-    vitest = required(read_pins(STANDARDS).versions, "VITEST")
+    write(
+        tmp_path,
+        files=FrozenOrderedDict({
+            "package.json": '{"devDependencies": {"vitest": "*"}}\n'
+        }),
+    )
+    vitest = PINS.VITEST
     message = probed(tmp_path, "VITEST")
     assert message.startswith(f"nothing is not VITEST={vitest} from ")
     install = f"npm install -D vitest@{vitest} @vitest/coverage-v8@{vitest}"

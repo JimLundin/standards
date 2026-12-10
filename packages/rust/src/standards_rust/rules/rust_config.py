@@ -1,10 +1,12 @@
 from collections.abc import Mapping, Sequence
 from json import dumps
-from typing import Final, Literal, NotRequired, TypedDict
+from typing import Final, Literal, NotRequired, TypedDict, final
 
 from checks.base.exceptions import FLAKY
-from checks.base.schema import JsonValue, Malformed, Schema, TomlValue, valid
-from ordered.types import FrozenList
+from checks.base.schema import EMPTY_MAPPING, JsonValue, Schema, TomlValue
+from standards_runtime.collections import FrozenList
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Exceptions
 
 type LintLevel = Literal["allow", "warn", "expect", "deny", "forbid"]
@@ -141,14 +143,21 @@ class NextestConfig(TypedDict, total=False, extra_items=TomlValue):
     retries: TomlValue
 
 
-CARGO_MANIFEST: Final[Schema[CargoManifest]] = Schema("CargoManifest", "toml")
-CARGO_CONFIG: Final[Schema[CargoConfig]] = Schema("CargoConfig", "toml")
-NEXTEST_CONFIG: Final[Schema[NextestConfig]] = Schema("NextestConfig", "toml")
-MUTANTS_CONFIG: Final[Schema[MutantsConfig]] = Schema("MutantsConfig", "toml")
+CARGO_MANIFEST: Final[Schema[CargoManifest]] = Schema(
+    name="CargoManifest", form="toml"
+)
+CARGO_CONFIG: Final[Schema[CargoConfig]] = Schema(
+    name="CargoConfig", form="toml"
+)
+NEXTEST_CONFIG: Final[Schema[NextestConfig]] = Schema(
+    name="NextestConfig", form="toml"
+)
+MUTANTS_CONFIG: Final[Schema[MutantsConfig]] = Schema(
+    name="MutantsConfig", form="toml"
+)
 
 
-def cargo_lints(document: CargoManifest | Malformed) -> CargoLints:
-    manifest = valid(document)
+def cargo_lints(manifest: CargoManifest) -> CargoLints:
     package = manifest.get("lints")
     workspace = manifest.get("workspace", CargoWorkspace())
     if package and not package.get("workspace"):
@@ -156,28 +165,33 @@ def cargo_lints(document: CargoManifest | Malformed) -> CargoLints:
     return workspace.get("lints", CargoLints())
 
 
-def proptest_cases(document: CargoConfig | Malformed) -> int | None:
-    config = valid(document)
+@final
+@record
+class UncountedCases:
+    @property
+    def message(self) -> str:
+        return "env.PROPTEST_CASES must be a non-negative integer"
+
+
+def proptest_cases(config: CargoConfig) -> Result[int | None, UncountedCases]:
     env = config.get("env", CargoEnv())
     setting = env.get("PROPTEST_CASES")
-    value = setting.get("value") if isinstance(setting, dict) else setting
-    if value is None:
-        return None
-    if isinstance(value, int):
-        if value >= 0:
-            return value
-    elif value.isdecimal():
-        return int(value)
-    msg = "env.PROPTEST_CASES must be a non-negative integer"
-    raise ValueError(msg)
+    match setting.get("value") if isinstance(setting, Mapping) else setting:
+        case None:
+            return Ok(value=None)
+        case int() as cases if cases >= 0:
+            return Ok(value=cases)
+        case str() as cases if cases.isdecimal():
+            return Ok(value=int(cases))
+        case _:
+            return Err(error=UncountedCases())
 
 
-def nextest_retries(document: NextestConfig | Malformed) -> bool:
-    config = valid(document)
+def nextest_retries(config: NextestConfig) -> bool:
     return "retries" in config or any(
         "retries" in profile
         or any("retries" in entry for entry in profile.get("overrides", ()))
-        for profile in config.get("profile", {}).values()
+        for profile in config.get("profile", EMPTY_MAPPING).values()
     )
 
 

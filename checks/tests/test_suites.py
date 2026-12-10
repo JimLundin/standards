@@ -2,9 +2,9 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
-from standards_testkit.helpers import load_suites
+from standards_testkit.helpers import load_suites, pinned
 
 from checks.plan.suites import (
     Suite,
@@ -16,7 +16,6 @@ from checks.plan.suites import (
 )
 
 PACKAGES: Final = ("proto", "client", "app")
-PINNED: Final = ("NODE", "DX")
 CONDUCTOR: Final = """
 [[check]]
 name = "ip-scrub"
@@ -35,12 +34,9 @@ command = ["tools/e2e-browser.sh"]
 
 
 def load(
-    text: str | None,
-    language: str,
-    packages: Sequence[str] | None,
-    pinned: Sequence[str] = (),
+    text: str | None, language: str, packages: Sequence[str] | None
 ) -> Suites:
-    loaded = load_suites(text, language, packages, pinned)
+    loaded = load_suites(text, language=language, packages=packages)
     assert_lines_name_the_fix(loaded.problems)
     return loaded
 
@@ -54,8 +50,8 @@ def test_load_parses_suites_in_order() -> None:
     assert loaded.problems == ()
     suite, *_ = loaded.entries
     assert suite == Suite(
-        "ip-scrub",
-        FrozenList(("tools/scrub.sh", "--check")),
+        name="ip-scrub",
+        command=FrozenList(("tools/scrub.sh", "--check")),
         paths=FrozenList(("docs/**/*.txt", "tools/scrub-ips.py")),
     )
     _, suite, *_ = loaded.entries
@@ -85,7 +81,7 @@ CHECK: Final = '[[check]]\nname = "a"\n'
 
 @pytest.mark.parametrize(
     ("text", "problem"),
-    [
+    FrozenList((
         (
             "[other]\n",
             "unknown table `other`; fix: remove it, or make it a [[check]]",
@@ -124,10 +120,10 @@ CHECK: Final = '[[check]]\nname = "a"\n'
             f'{CHECK}command = ["b"]\ntools = ["NODE", "GHOST"]\n',
             "check 1 names no pinned tool `GHOST`; fix: pin `GHOST` in tools.env, or remove it from `tools`",
         ),
-    ],
+    )),
 )
 def test_load_reports_each_problem(text: str, problem: str) -> None:
-    loaded = load(text, "rust", PACKAGES, PINNED)
+    loaded = load(text, "rust", PACKAGES)
     assert loaded.problems == (f"checks.toml: {problem}",)
     assert loaded.entries == ()
 
@@ -183,7 +179,7 @@ def test_a_repeated_name_is_found_among_all_earlier_suites() -> None:
 
 def test_a_suite_names_the_pinned_tools_it_runs() -> None:
     text = f'{CHECK}command = ["b"]\ntools = ["DX", "NODE"]\n'
-    loaded = load(text, "rust", PACKAGES, PINNED)
+    loaded = load(text, "rust", PACKAGES)
     assert loaded.problems == ()
     suite, *_ = loaded.entries
     assert suite.tools == ("DX", "NODE")
@@ -200,11 +196,13 @@ tools = ["DX", "NODE"]
 
 
 def test_a_command_takes_the_pins_its_arguments_name() -> None:
-    loaded = load(PINNING, "rust", PACKAGES, PINNED)
+    loaded = load(PINNING, "rust", PACKAGES)
     assert loaded.problems == ()
     (suite,) = loaded.entries
-    pins = {"DX": "0.7.10", "NODE": "26.13.1", "OTHER": "1"}
-    assert argv(suite, pins) == (
+    assert argv(
+        suite,
+        pins=pinned(FrozenOrderedDict({"DX": "0.7.10", "NODE": "26.13.1"})),
+    ) == (
         "fetch",
         "--from",
         "dx==0.7.10",
@@ -216,7 +214,7 @@ def test_a_command_takes_the_pins_its_arguments_name() -> None:
 
 
 def test_a_command_is_keyed_as_the_line_a_shell_would_read() -> None:
-    (suite,) = load(PINNING, "rust", PACKAGES, PINNED).entries
+    (suite,) = load(PINNING, "rust", PACKAGES).entries
     assert (
         line(suite) == "fetch --from 'dx==$DX' '$NODE$DX' '$1 $dx $OTHER' 'a b'"
     )
@@ -255,6 +253,6 @@ def test_the_suites_own_the_globs_each_declares() -> None:
 
 
 def test_suites_with_problems_own_nothing() -> None:
-    loaded = load_suites(f"{OWNING}[other]\n", "python", None, ())
+    loaded = load_suites(f"{OWNING}[other]\n", language="python", packages=None)
     assert loaded.problems
     assert owned_by_suites(loaded) == ()

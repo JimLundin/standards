@@ -2,9 +2,8 @@ from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import JsonValue
-from checks.base.values import required
-from ordered.types import FrozenList, FrozenOrderedDict
+from checks.base.schema import EMPTY_MAPPING, JsonValue
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.catalogued import Case
 from standards_testkit.helpers import decode_json, entry
 from standards_testkit.recordings import recorded
@@ -15,7 +14,7 @@ from tests.cases import BASELINE, EXAMPLE, RECORDED
 DEPENDENCIES: Final = FrozenList(("dependencies", "devDependencies"))
 
 
-INDEX: Final = required(BASELINE, "packages/core/src/index.ts")
+INDEX: Final = BASELINE.get("packages/core/src/index.ts", "")
 
 
 CASING: Final = """export const upper = (text: string): string => text.toUpperCase();
@@ -53,15 +52,19 @@ HELPER: Final = FrozenOrderedDict({
 
 
 def piped(manifest: str) -> FrozenOrderedDict[str, str]:
-    fields = decode_json((EXAMPLE / manifest).read_text(), dict[str, JsonValue])
+    fields = decode_json(
+        (EXAMPLE / manifest).read_text(), schema=dict[str, JsonValue]
+    )
     keys = FrozenList(fields)
     at = min(keys.index(key) for key in DEPENDENCIES if key in fields)
-    piping = {
+    piping = FrozenOrderedDict({
         **FrozenOrderedDict(FrozenList(fields.items())[:at]),
-        "scripts": {"pipe": "wasm-pack build ../crates/web"},
+        "scripts": FrozenOrderedDict({"pipe": "wasm-pack build ../crates/web"}),
         **FrozenOrderedDict(FrozenList(fields.items())[at:]),
-    }
-    return FrozenOrderedDict({manifest: f"{dumps(piping, indent=2)}\n"})
+    })
+    return FrozenOrderedDict({
+        manifest: f"{dumps(piping, indent=2, default=dict)}\n"
+    })
 
 
 def named_exception(path: str, names: str) -> FrozenOrderedDict[str, str]:
@@ -101,7 +104,7 @@ CLI: Final = FrozenOrderedDict({
 })
 
 
-KNIP: Final = required(BASELINE, "knip.json")
+KNIP: Final = BASELINE.get("knip.json", "")
 
 
 def exporting_every_source() -> str:
@@ -625,10 +628,10 @@ def behaviour(
     name: str, unit: str, files: Mapping[str, str], removed: Sequence[str] = ()
 ) -> tuple[str, Case]:
     return name, Case(
-        unit,
-        unit,
-        FrozenOrderedDict(files),
-        recorded=recorded(RECORDED, name),
+        rule=unit,
+        unit=unit,
+        files=FrozenOrderedDict(files),
+        recorded=recorded(RECORDED, name=name),
         record=name,
         removed=FrozenList(removed),
     )
@@ -636,7 +639,7 @@ def behaviour(
 
 def exception(path: str, rule: str) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict({
-        "exceptions.toml": entry(path, rule, "a fixture")
+        "exceptions.toml": entry(path, rule=rule, reason="a fixture")
     })
 
 
@@ -648,14 +651,20 @@ def extending(rules: str) -> FrozenOrderedDict[str, str]:
 
 def unused_package() -> str:
     manifest = decode_json(
-        (EXAMPLE / "package.json").read_text(), dict[str, JsonValue]
+        (EXAMPLE / "package.json").read_text(), schema=dict[str, JsonValue]
     )
-    dependencies = required(manifest, "devDependencies")
+    dependencies = manifest.get("devDependencies")
     assert isinstance(dependencies, dict)
-    return dumps({
-        **manifest,
-        "devDependencies": {**dependencies, "picocolors": "1.1.1"},
-    })
+    return dumps(
+        FrozenOrderedDict({
+            **manifest,
+            "devDependencies": FrozenOrderedDict({
+                **dependencies,
+                "picocolors": "1.1.1",
+            }),
+        }),
+        default=dict,
+    )
 
 
 KINDS_OF_RULE: Final = FrozenList((
@@ -875,119 +884,140 @@ BEHAVIOURS: Final = FrozenOrderedDict((
     behaviour(
         "helper-excepted",
         "unused-tests",
-        {**HELPER, **exception("packages/core/test/**", "unused")},
+        FrozenOrderedDict({
+            **HELPER,
+            **exception("packages/core/test/**", "unused"),
+        }),
     ),
     behaviour("unlisted-binary", "unused-tests", piped("package.json")),
     behaviour(
         "binary-excepted",
         "unused-tests",
-        {
+        FrozenOrderedDict({
             **piped("package.json"),
             **named_exception("package.json", '["wasm-pack"]'),
-        },
+        }),
     ),
     behaviour(
         "stale-name",
         "unused-tests",
-        {
+        FrozenOrderedDict({
             **piped(CORE_MANIFEST),
             **named_exception(CORE_MANIFEST, '["wasm-pack", "cargo"]'),
-        },
+        }),
     ),
-    behaviour("fallback-stryker", "unused-tests", {}, ("stryker.config.json",)),
+    behaviour(
+        "fallback-stryker",
+        "unused-tests",
+        EMPTY_MAPPING,
+        ("stryker.config.json",),
+    ),
     behaviour(
         "fallback-stryker-unused",
         "unused-tests",
-        {"package.json": unused_package()},
+        FrozenOrderedDict({"package.json": unused_package()}),
         ("stryker.config.json",),
     ),
     behaviour(
         "helper-imported",
         "unused",
-        {**HELPER, "packages/core/src/named.test.ts": NAMED},
+        FrozenOrderedDict({**HELPER, "packages/core/src/named.test.ts": NAMED}),
     ),
     behaviour("default-entry", "unused", CLI),
     behaviour(
         "declared-entry",
         "unused",
-        {
+        FrozenOrderedDict({
             **CLI,
-            "knip.json": dumps({
-                **decode_json(KNIP, KnipFields),
-                "entry": ["src/cli.ts!"],
-            }),
-        },
+            "knip.json": dumps(
+                FrozenOrderedDict({
+                    **decode_json(KNIP, schema=KnipFields),
+                    "entry": FrozenList(("src/cli.ts!",)),
+                }),
+                default=dict,
+            ),
+        }),
     ),
     behaviour(
         "exports-pattern",
         "unused",
-        {
+        FrozenOrderedDict({
             CORE_MANIFEST: exporting_every_source(),
             "packages/core/src/casing.ts": CASING,
             "packages/core/src/casing.test.ts": CASED,
-        },
+        }),
     ),
     behaviour(
         "unimported-vue",
         "unused",
-        {
+        FrozenOrderedDict({
             "packages/ui/package.json": depending_on_vue(),
             "packages/ui/src/Dead.vue": "<template><p>dead</p></template>\n",
-        },
+        }),
     ),
     behaviour("generated-excepted", "unused", GENERATED),
     behaviour(
         "dev-dependency",
         "unused",
-        {"packages/ui/package.json": with_unused_dev_dependency()},
+        FrozenOrderedDict({
+            "packages/ui/package.json": with_unused_dev_dependency()
+        }),
     ),
     behaviour(
         "dev-dependency-tests",
         "unused-tests",
-        {"packages/ui/package.json": with_unused_dev_dependency()},
+        FrozenOrderedDict({
+            "packages/ui/package.json": with_unused_dev_dependency()
+        }),
     ),
     behaviour(
         "stale-unused-exception",
         "unused-tests",
         exception("packages/core/src/index.ts", "unused"),
     ),
-    behaviour("misformatted-ts", "format", {TABBED_PATH: TABBED}),
     behaviour(
-        "unsorted-package-json", "format", {CORE_MANIFEST: unsorted_package()}
+        "misformatted-ts", "format", FrozenOrderedDict({TABBED_PATH: TABBED})
     ),
     behaviour(
-        "kinds-of-rule", "lint", {path: text for path, _, text in KINDS_OF_RULE}
+        "unsorted-package-json",
+        "format",
+        FrozenOrderedDict({CORE_MANIFEST: unsorted_package()}),
+    ),
+    behaviour(
+        "kinds-of-rule",
+        "lint",
+        FrozenOrderedDict({path: text for path, _, text in KINDS_OF_RULE}),
     ),
     behaviour(
         "strict-booleans",
         "lint",
-        {
+        FrozenOrderedDict({
             "packages/core/src/negated.ts": NEGATED,
             "packages/core/src/negated.test.ts": BOOLEAN_ASSERTIONS,
-        },
+        }),
     ),
     behaviour(
         "loose-booleans",
         "lint",
-        {
+        FrozenOrderedDict({
             "packages/core/src/negated.ts": NEGATED,
             "packages/core/src/negated.test.ts": BOOLEAN_ASSERTIONS.replace(
                 "toBe(true)", "toBeTruthy()"
             ).replace("toBe(false)", "toBeFalsy()"),
-        },
+        }),
     ),
     behaviour(
         "shown-values",
         "lint",
-        {
+        FrozenOrderedDict({
             "packages/core/src/doubled.ts": DOUBLED,
             "packages/core/src/doubled.test.ts": EQUALITY_ASSERTIONS,
-        },
+        }),
     ),
     behaviour(
         "hidden-values",
         "lint",
-        {
+        FrozenOrderedDict({
             "packages/core/src/doubled.ts": DOUBLED,
             "packages/core/src/doubled.test.ts": EQUALITY_ASSERTIONS.replace(
                 "expect(doubled(2)).toBe(4)",
@@ -996,38 +1026,61 @@ BEHAVIOURS: Final = FrozenOrderedDict((
                 "expect(doubled(2)).not.toBe(2)",
                 "expect(doubled(2) !== 2).toBe(true)",
             ),
-        },
+        }),
     ),
     behaviour(
         "leading-underscore",
         "lint",
-        {TAGGED_PATH: TAGGED, PRIVATE_PATH: TAGGED.replace("_tag", "_private")},
+        FrozenOrderedDict({
+            TAGGED_PATH: TAGGED,
+            PRIVATE_PATH: TAGGED.replace("_tag", "_private"),
+        }),
     ),
     behaviour(
         "effect-adapters",
         "lint",
-        {
+        FrozenOrderedDict({
             "packages/shell/src/adapted.ts": ADAPTED,
             "packages/shell/src/combined.ts": COMBINED,
             "packages/shell/src/entry.ts": ENTRY_CALL,
-        },
+        }),
     ),
-    behaviour("test-hooks", "lint", dict.fromkeys(TEST_CALLS, ENTRY_CALL)),
     behaviour(
-        "react-plugins", "lint", {path: text for path, _, text in REACT_PLUGINS}
+        "test-hooks",
+        "lint",
+        FrozenOrderedDict((path, ENTRY_CALL) for path in TEST_CALLS),
     ),
-    behaviour("floating-effect", "types", {FLOATING_PATH: FLOATING}),
-    behaviour("plain-type-error", "types", {MISTYPED_PATH: MISTYPED}),
+    behaviour(
+        "react-plugins",
+        "lint",
+        FrozenOrderedDict({path: text for path, _, text in REACT_PLUGINS}),
+    ),
+    behaviour(
+        "floating-effect", "types", FrozenOrderedDict({FLOATING_PATH: FLOATING})
+    ),
+    behaviour(
+        "plain-type-error",
+        "types",
+        FrozenOrderedDict({MISTYPED_PATH: MISTYPED}),
+    ),
     behaviour("compiler-options-lint", "lint", COMPILER_OPTIONS),
     behaviour("compiler-options-types", "types", COMPILER_OPTIONS),
     behaviour("root-members-lint", "lint", ROOT_MEMBERS),
     behaviour("root-members-types", "types", ROOT_MEMBERS),
-    behaviour("async-ban", "lint", {"packages/core/src/returned.ts": RETURNED}),
+    behaviour(
+        "async-ban",
+        "lint",
+        FrozenOrderedDict({"packages/core/src/returned.ts": RETURNED}),
+    ),
     *(
         behaviour(
             f"excepted-{kind}",
             "lint",
-            {**exception(EXCEPTED, rule), EXCEPTED: text, UNEXCEPTED: text},
+            FrozenOrderedDict({
+                **exception(EXCEPTED, rule),
+                EXCEPTED: text,
+                UNEXCEPTED: text,
+            }),
         )
         for kind, rule, text in (
             ("plugin", "lint/eslint/no-bitwise", MASKED),
@@ -1038,16 +1091,20 @@ BEHAVIOURS: Final = FrozenOrderedDict((
         behaviour(
             f"test-on-{name}",
             "lint",
-            {
+            FrozenOrderedDict({
                 TESTED_PATH: TESTED.replace("{name}", name).replace(
                     "{module}", module
                 )
-            },
+            }),
         )
         for name, module in (("test", "@effect/vitest"), ("it", "node:test"))
     ),
     *(
-        behaviour(f"drift-{name}", "exceptions", {"oxlint.config.ts": config})
+        behaviour(
+            f"drift-{name}",
+            "exceptions",
+            FrozenOrderedDict({"oxlint.config.ts": config}),
+        )
         for name, config in (
             (
                 "rule-off",
@@ -1083,33 +1140,41 @@ export default { rules: different.extends[0].rules };
     behaviour(
         "oxlint-named-exception",
         "lint",
-        {
+        FrozenOrderedDict({
             **exception(HOOKED_PATH, "lint/react-hooks/rules-of-hooks"),
             HOOKED_PATH: HOOKED,
-        },
+        }),
     ),
     behaviour(
-        "bans", "lint", {path: text for path, (_, text) in BANNED.items()}
+        "bans",
+        "lint",
+        FrozenOrderedDict({path: text for path, (_, text) in BANNED.items()}),
     ),
-    behaviour("effectful", "lint", dict.fromkeys(EFFECTFUL_PATHS, EFFECTFUL)),
+    behaviour(
+        "effectful",
+        "lint",
+        FrozenOrderedDict((path, EFFECTFUL) for path in EFFECTFUL_PATHS),
+    ),
     behaviour("node-imports", "lint", NODE_IMPORTS),
     behaviour(
         "purity-not-node",
         "lint",
-        {
-            READ: required(NODE_IMPORTS, READ).replace("node:fs", "fs"),
+        FrozenOrderedDict({
+            READ: NODE_IMPORTS.get(READ, "").replace("node:fs", "fs"),
             **exception(READ, "purity:fs"),
-        },
+        }),
     ),
     behaviour(
         "crossings",
         "lint",
-        {path: importing(module) for path, module in CROSSINGS.items()},
+        FrozenOrderedDict({
+            path: importing(module) for path, module in CROSSINGS.items()
+        }),
     ),
     behaviour(
         "local-imports",
         "lint",
-        {
+        FrozenOrderedDict({
             "crossing.ts": (
                 'import { shellValue } from "./packages/shell/src/boundary.ts";\n'
                 "\nexport const value = shellValue + shellValue;\n"
@@ -1131,12 +1196,12 @@ export default { rules: different.extends[0].rules };
                 '{"name":"@fixture/contract","type":"module","standards":{"layer":"core"}}\n'
             ),
             "packages/shell/contract/src/index.ts": 'export const contract = "core";\n',
-        },
+        }),
     ),
     behaviour(
         "consumer-restrictions",
         "lint",
-        {
+        FrozenOrderedDict({
             "oxlint.config.ts": PROJECT_IMPORTS,
             f"{FOLDER}/path.ts": importing("./index.ts"),
             f"{FOLDER}/pattern.ts": importing("./private-greeting.ts"),
@@ -1146,24 +1211,24 @@ export default { rules: different.extends[0].rules };
             ALLOWED_IMPORT: importing("./index.ts")
             + 'import "@fixture/shell";\n',
             **exception(ALLOWED_IMPORT, "lint/eslint/no-restricted-imports"),
-        },
+        }),
     ),
     behaviour(
         "core-allowlist",
         "lint",
-        {
+        FrozenOrderedDict({
             **exception(EXCEPTED, "purity:react"),
             "packages/core/src/effectful.ts": EFFECT_MODULE,
             "packages/core/src/hashed.ts": HASHED,
             EXCEPTED: REACTED,
             UNEXCEPTED: REACTED,
-        },
+        }),
     ),
     behaviour(
         "own-subpaths",
         "lint",
-        {
-            CORE_MANIFEST: required(BASELINE, CORE_MANIFEST).replace(
+        FrozenOrderedDict({
+            CORE_MANIFEST: BASELINE.get(CORE_MANIFEST, "").replace(
                 EXPORTED, EXPORTED + IMPORTS
             ),
             "packages/core/src/internal/greet.ts": (
@@ -1175,47 +1240,52 @@ export default { rules: different.extends[0].rules };
             "packages/core/src/subpath.ts": SUBPATH.replace(
                 "{module}", "#internal/greet.ts"
             ).replace("{name}", "subpath"),
-        },
+        }),
     ),
     behaviour(
         "ui-bans",
         "lint",
-        {
+        FrozenOrderedDict({
             TOGGLED_PATH: TOGGLED,
             **{path: text for path, (_, text) in UI_BANS.items()},
-        },
+        }),
     ),
     behaviour(
         "ui-everywhere",
         "lint",
-        {path: text for path, (_, text) in UI_EVERYWHERE.items()},
+        FrozenOrderedDict({
+            path: text for path, (_, text) in UI_EVERYWHERE.items()
+        }),
     ),
     behaviour(
         "titled",
         "lint",
-        {
-            **dict.fromkeys(TITLED_PATHS, TITLED),
+        FrozenOrderedDict({
+            **FrozenOrderedDict((path, TITLED) for path in TITLED_PATHS),
             "packages/shell/src/hooked.ts": 'export { useEffect } from "react";\n',
-        },
+        }),
     ),
     behaviour("mount-document-lint", "lint", MOUNT_DOCUMENT),
     behaviour(
         "purity-live",
         "lint",
-        {PURITY: REACTED, **exception(PURITY, "purity:react")},
+        FrozenOrderedDict({
+            PURITY: REACTED,
+            **exception(PURITY, "purity:react"),
+        }),
     ),
     behaviour(
         "purity-stale",
         "lint",
-        {PURITY: CLEAN, **exception(PURITY, "purity:react")},
+        FrozenOrderedDict({PURITY: CLEAN, **exception(PURITY, "purity:react")}),
     ),
-    behaviour("purity-fixed", "lint", {PURITY: CLEAN}),
+    behaviour("purity-fixed", "lint", FrozenOrderedDict({PURITY: CLEAN})),
     behaviour("local-plugins-lint", "lint", LOCAL_PLUGINS),
     behaviour("local-plugins-drift", "exceptions", LOCAL_PLUGINS),
     behaviour(
         "unused-disable",
         "lint",
-        {
+        FrozenOrderedDict({
             "oxlint.config.ts": (
                 'import shared from "#standards/oxlint";\n'
                 'export default { extends: [shared], options: { reportUnusedDisableDirectives: "off" } };\n'
@@ -1223,53 +1293,53 @@ export default { rules: different.extends[0].rules };
             "packages/core/src/stale.ts": (
                 "// oxlint-disable-next-line no-bitwise\nexport const visible = true;\n"
             ),
-        },
+        }),
     ),
     behaviour(
         "untyped-audit",
         "lint",
-        {
+        FrozenOrderedDict({
             ".gitignore": "node_modules/\n",
             ".oxlintrc.json": '{"rules":{"no-bitwise":"unknown"}}',
             FLAGS: "export const flags = (left, right) => left | right;\n",
             **exception(FLAGS, "lint/eslint/no-bitwise"),
-        },
+        }),
         FrozenList(path for path in BASELINE if path != ".gitignore"),
     ),
     behaviour(
         "project-override",
         "lint",
-        {
+        FrozenOrderedDict({
             UI_EXTRA: (
                 "export const read = (): string => "
                 "console.constructor.name + document.title + "
                 "globalThis.console.constructor.name;\n"
             ),
             "oxlint.config.ts": OVERRIDDEN,
-        },
+        }),
     ),
     behaviour(
         "browser-global-live",
         "lint",
-        {
+        FrozenOrderedDict({
             UI_EXTRA: "export const title = (): string => document.title;\n",
             **exception(UI_EXTRA, BROWSER_GLOBAL),
-        },
+        }),
     ),
     behaviour(
         "browser-global-stale",
         "lint",
-        {
+        FrozenOrderedDict({
             UI_EXTRA: 'export const title = (): string => "Fixture";\n',
             **exception(UI_EXTRA, BROWSER_GLOBAL),
-        },
+        }),
     ),
     behaviour(
         "missing-plugin",
         "exceptions",
-        {
+        FrozenOrderedDict({
             "oxlint.config.ts": MISSING_PLUGIN,
             **exception("oxlint.config.ts", "drift:rules.eslint/no-bitwise"),
-        },
+        }),
     ),
 ))

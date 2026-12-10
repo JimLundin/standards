@@ -1,40 +1,53 @@
 from collections import Counter
-from dataclasses import dataclass, field, replace
+from dataclasses import field, replace
 from pathlib import PurePosixPath
 from typing import Final, NotRequired, TypedDict, final
-lazy from collections.abc import Container, Sequence
+lazy from collections.abc import Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result, collected
 
-from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
+from checks.base.schema import (
+    JsonValue,
+    Malformed,
+    Records,
+    Schema,
+    Wanted,
+    decoded,
+)
 from checks.base.stale import Finding as Evidence
 from checks.base.stale import reported, stale_exceptions
-from checks.base.values import Finding, Outcome, matches, posix, required
+from checks.base.values import Finding, Outcome, matches, posix
 lazy from checks.base.exceptions import Exceptions
 
 
 @final
-@dataclass(frozen=True, slots=True, order=True)
+@record
 class Position:
     line: int
     column: int
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Span:
     start: Position
     end: Position
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Captured:
     text: str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Metadata:
     min_file_count: int = 0
 
@@ -44,7 +57,7 @@ class ItemBindings(TypedDict, extra_items=JsonValue):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class ItemVariables:
     single: ItemBindings
 
@@ -67,7 +80,7 @@ class AstGrepRecord(TypedDict, extra_items=JsonValue):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Match:
     path: str
     line: int
@@ -79,7 +92,7 @@ class Match:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Item:
     path: str
     span: Span
@@ -87,7 +100,7 @@ class Item:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Scanned:
     report: str
     files: FrozenList[str]
@@ -95,8 +108,8 @@ class Scanned:
     items: str = ""
 
 
-AST_GREP_RECORD: Final[Schema[AstGrepRecord]] = Schema("AstGrepRecord")
-ITEM_RECORD: Final[Schema[ItemRecord]] = Schema("ItemRecord")
+AST_GREP_RECORD: Final[Schema[AstGrepRecord]] = Schema(name="AstGrepRecord")
+ITEM_RECORD: Final[Schema[ItemRecord]] = Schema(name="ItemRecord")
 ITEM: Final = "item"
 WITHOUT_ITEMS: Final = FrozenList((f"--off={ITEM}",))
 ONLY_ITEMS: Final = FrozenList(("--filter", f"^{ITEM}$"))
@@ -104,7 +117,7 @@ CONFIGS: Final = FrozenOrderedSet(("sgconfig.yml", "sgconfig.yaml"))
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Rules:
     configs: FrozenOrderedDict[str, str]
     reads: FrozenOrderedDict[str, FrozenList[str]]
@@ -114,11 +127,11 @@ def case_of(rule: PurePosixPath) -> str:
     return (rule.parent.parent / "tests" / f"{rule.stem}-test.yml").as_posix()
 
 
-def is_rule(path: PurePosixPath, folders: Container[PurePosixPath]) -> bool:
+def is_rule(path: PurePosixPath, *, folder: PurePosixPath) -> bool:
     return (
         path.suffix == ".yml"
         and path.parent.name == "rules"
-        and path.parent.parent in folders
+        and path.parent.parent == folder
     )
 
 
@@ -128,112 +141,126 @@ def rules(paths: Sequence[str]) -> Rules:
         (path.parent, path.as_posix()) for path in pure if path.name in CONFIGS
     )
     found = FrozenList(
-        (path, required(folders, path.parent.parent))
+        (path, folder, config)
+        for folder, config in folders.items()
         for path in pure
-        if is_rule(path, folders)
+        if is_rule(path, folder=folder)
     )
-    cases = FrozenOrderedDict((rule, case_of(rule)) for rule, _ in found)
-    named = FrozenOrderedSet((
-        *(rule.as_posix() for rule, _ in found),
-        *cases.values(),
-    ))
-    shared = FrozenOrderedDict(
+    named = FrozenOrderedSet(
+        text
+        for rule, _, _ in found
+        for text in (rule.as_posix(), case_of(rule))
+    )
+    shared = FrozenList(
         (
-            config,
+            folder,
             FrozenList(
                 path.as_posix()
                 for path in pure
                 if path.as_posix() not in named and path.is_relative_to(folder)
             ),
         )
-        for folder, config in folders.items()
+        for folder in folders
     )
     present = FrozenOrderedSet(paths)
     return Rules(
-        FrozenOrderedDict((rule.as_posix(), config) for rule, config in found),
-        FrozenOrderedDict(
+        configs=FrozenOrderedDict(
+            (rule.as_posix(), config) for rule, _, config in found
+        ),
+        reads=FrozenOrderedDict(
             (
                 rule.as_posix(),
                 FrozenList((
-                    *(
-                        case
-                        for case in (required(cases, rule),)
-                        if case in present
-                    ),
-                    *required(shared, config),
+                    *(case for case in (case_of(rule),) if case in present),
+                    *files,
                 )),
             )
-            for rule, config in found
+            for folder, files in shared
+            for rule, home, _ in found
+            if home == folder
         ),
     )
 
 
-def fixed(message: str, note: str | None) -> str:
+def fixed(message: str, *, note: str | None) -> str:
     return f"{message}; fix: {note}" if note else message
 
 
 def parse_match(record: AstGrepRecord) -> Match:
     start = one_based(record.get("range").start)
     return Match(
-        posix(record.get("file")),
-        start.line,
-        start.column,
-        record.get("ruleId"),
-        fixed(record.get("message"), record.get("note")),
-        record.get("metadata", Metadata()).min_file_count,
+        path=posix(record.get("file")),
+        line=start.line,
+        column=start.column,
+        rule=record.get("ruleId"),
+        message=fixed(record.get("message"), note=record.get("note")),
+        min_file_count=record.get("metadata", Metadata()).min_file_count,
     )
 
 
 def named_files(
-    files: Sequence[str], exceptions: Exceptions
+    files: Sequence[str], *, exceptions: Exceptions
 ) -> FrozenList[str]:
     return FrozenList(
         path
         for path in files
         if any(
-            entry.names and matches(path, entry.path)
+            entry.names and matches(path, glob=entry.path)
             for entry in exceptions.entries
         )
     )
 
 
 def one_based(position: Position) -> Position:
-    return Position(position.line + 1, position.column)
+    return Position(line=position.line + 1, column=position.column)
+
+
+def ordered(position: Position) -> tuple[int, int]:
+    return (position.line, position.column)
 
 
 def parse_item(record: ItemRecord) -> Item:
     span = record.get("range")
     return Item(
-        posix(record.get("file")),
-        Span(one_based(span.start), one_based(span.end)),
-        record.get("metaVariables").single.get("NAME").text,
+        path=posix(record.get("file")),
+        span=Span(start=one_based(span.start), end=one_based(span.end)),
+        name=record.get("metaVariables").single.get("NAME").text,
     )
 
 
-def item_at(records: Records, number: int, line: str) -> Item:
-    return parse_item(
-        accepted(records, ITEM_RECORD, line, f"item line {number}")
+def items_of(
+    report: str, *, records: Records
+) -> Result[FrozenList[Item], Malformed]:
+    found = collected(
+        FrozenList(
+            decoded(
+                records,
+                schema=ITEM_RECORD,
+                source=line,
+                origin=f"item line {number}",
+            )
+            for number, line in numbered(report)
+        )
     )
-
-
-def items_of(report: str, records: Records) -> FrozenList[Item]:
-    return FrozenList(
-        sorted(
-            (
-                item_at(records, number, line)
-                for number, line in numbered(report)
-            ),
-            key=lambda item: (item.path, item.span.start),
+    if isinstance(found, Err):
+        return found
+    return Ok(
+        value=FrozenList(
+            sorted(
+                map(parse_item, found.value),
+                key=lambda item: (item.path, ordered(item.span.start)),
+            )
         )
     )
 
 
-def item_name(match: Match, items: Sequence[Item]) -> str:
-    start = Position(match.line, match.column)
+def item_name(match: Match, *, items: Sequence[Item]) -> str:
+    start = (match.line, match.column)
     return ".".join(
         item.name
         for item in items
-        if item.path == match.path and item.span.start <= start <= item.span.end
+        if item.path == match.path
+        and ordered(item.span.start) <= start <= ordered(item.span.end)
     )
 
 
@@ -245,20 +272,33 @@ def numbered(report: str) -> FrozenList[tuple[int, str]]:
     )
 
 
-def wanted(report: str, items: str = "") -> FrozenList[Wanted]:
+def wanted(report: str, *, items: str = "") -> FrozenList[Wanted]:
     return FrozenList((
-        *(Wanted(AST_GREP_RECORD, line) for _, line in numbered(report)),
-        *(Wanted(ITEM_RECORD, line) for _, line in numbered(items)),
+        *(
+            Wanted(schema=AST_GREP_RECORD, text=line)
+            for _, line in numbered(report)
+        ),
+        *(Wanted(schema=ITEM_RECORD, text=line) for _, line in numbered(items)),
     ))
 
 
-def parsed(report: str, records: Records) -> FrozenList[Match]:
-    return FrozenList(
-        parse_match(
-            accepted(records, AST_GREP_RECORD, line, f"ast-grep line {number}")
+def parsed(
+    report: str, *, records: Records
+) -> Result[FrozenList[Match], Malformed]:
+    found = collected(
+        FrozenList(
+            decoded(
+                records,
+                schema=AST_GREP_RECORD,
+                source=line,
+                origin=f"ast-grep line {number}",
+            )
+            for number, line in numbered(report)
         )
-        for number, line in numbered(report)
     )
+    if isinstance(found, Err):
+        return found
+    return Ok(value=FrozenList(map(parse_match, found.value)))
 
 
 def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:
@@ -270,7 +310,7 @@ def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:
             (
                 match
                 for match in found
-                if required(in_file, (match.rule, match.path))
+                if in_file.get((match.rule, match.path), 0)
                 >= match.min_file_count
             ),
             key=lambda match: (match.path, match.line, match.column),
@@ -278,32 +318,56 @@ def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:
     )
 
 
-def named(report: str, items: str, records: Records) -> FrozenList[Match]:
-    listed = items_of(items, records)
-    return FrozenList(
-        replace(match, item=item_name(match, listed))
-        for match in at_threshold(parsed(report, records))
+def named(
+    report: str, *, items: str, records: Records
+) -> Result[FrozenList[Match], Malformed]:
+    listed = items_of(items, records=records)
+    if isinstance(listed, Err):
+        return listed
+    matched = parsed(report, records=records)
+    if isinstance(matched, Err):
+        return matched
+    return Ok(
+        value=FrozenList(
+            replace(match, item=item_name(match, items=listed.value))
+            for match in at_threshold(matched.value)
+        )
     )
 
 
-def run(scanned: Scanned, exceptions: Exceptions, records: Records) -> Outcome:
-    found = named(scanned.report, scanned.items, records)
+def run(
+    scanned: Scanned, *, exceptions: Exceptions, records: Records
+) -> Result[Outcome, Malformed]:
+    matched = named(scanned.report, items=scanned.items, records=records)
+    if isinstance(matched, Err):
+        return matched
+    found = matched.value
     stale = stale_exceptions(
         FrozenList(
             entry
             for entry in exceptions.entries
             if entry.rule in scanned.rules
-            and any(matches(path, entry.path) for path in scanned.files)
+            and any(matches(path, glob=entry.path) for path in scanned.files)
         ),
-        FrozenList(
-            Evidence(match.path, match.rule, match.item) for match in found
+        found=FrozenList(
+            Evidence(path=match.path, rule=match.rule, name=match.item)
+            for match in found
         ),
     )
-    return reported(
-        FrozenList(
-            Finding(match.rule, match.message, match.path, match.line)
-            for match in found
-            if not exceptions.covers(match.rule, match.path, match.item)
-        ),
-        stale,
+    return Ok(
+        value=reported(
+            FrozenList(
+                Finding(
+                    rule=match.rule,
+                    message=match.message,
+                    path=match.path,
+                    line=match.line,
+                )
+                for match in found
+                if not exceptions.covers(
+                    match.rule, path=match.path, name=match.item
+                )
+            ),
+            stale=stale,
+        )
     )

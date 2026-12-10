@@ -3,7 +3,7 @@ from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.exceptions import UNNAMED, Exceptions, Issue
-from checks.base.values import matches, required
+from checks.base.values import matches
 from checks.rules.repository.comment_rule import blocks, file_issues, reshaped
 from checks.rules.repository.record_formats import (
     DELIMITERS,
@@ -13,7 +13,7 @@ from checks.rules.repository.record_formats import (
     record_format_issues,
 )
 from checks.rules.repository.suppressions import attribute_lints
-from ordered.types import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
@@ -112,7 +112,7 @@ def delimiter(node: SyntaxNode) -> bool:
     )
 
 
-def separated(node: SyntaxNode, names: OrderedSet[str]) -> bool:
+def separated(node: SyntaxNode, *, names: OrderedSet[str]) -> bool:
     name, _ = method(node)
     position = int(name == "splitn")
     return name in names and any(
@@ -128,36 +128,41 @@ def untrimmed(node: SyntaxNode) -> SyntaxNode:
     return found
 
 
-def reads_file(node: SyntaxNode, bindings: Mapping[str, str]) -> bool:
+def reads_file(node: SyntaxNode, *, bindings: Mapping[str, str]) -> bool:
     callee = function(untrimmed(node))
-    return callee is not None and bound_path(callee, bindings) in READS
+    return callee is not None and bound_path(callee, bindings=bindings) in READS
 
 
-def matches_tree(node: SyntaxNode, bindings: Mapping[str, str]) -> bool:
+def matches_tree(node: SyntaxNode, *, bindings: Mapping[str, str]) -> bool:
     callee = function(node)
     if callee is None:
         return False
-    if bound_path(callee, bindings) in WRITES:
+    if bound_path(callee, bindings=bindings) in WRITES:
         return any(
-            separated(unwrapped(arg), JOINS) for arg in arguments(node)[1:2]
+            separated(unwrapped(arg), names=JOINS)
+            for arg in arguments(node)[1:2]
         )
     _, receiver = method(node)
     return (
         receiver is not None
-        and separated(node, SPLITS)
-        and reads_file(receiver, bindings)
+        and separated(node, names=SPLITS)
+        and reads_file(receiver, bindings=bindings)
     )
 
 
-def bound_path(callee: SyntaxNode, bindings: Mapping[str, str]) -> str | None:
+def bound_path(
+    callee: SyntaxNode, *, bindings: Mapping[str, str]
+) -> str | None:
     text = node_text(callee)
     if text.startswith("std::fs::"):
         return text
     separator = "::" if callee.type == "scoped_identifier" else "."
     base, between, suffix = text.partition(separator)
-    if base not in bindings:
-        return None
-    return f"{required(bindings, base)}{between}{suffix}"
+    match bindings.get(base):
+        case None:
+            return None
+        case bound:
+            return f"{bound}{between}{suffix}"
 
 
 def import_bindings(node: SyntaxNode) -> Iterator[tuple[str, str]]:
@@ -181,7 +186,7 @@ def record_lines(source: Source) -> Iterator[int]:
     yield from (
         node.start_point.row + 1
         for node in named_children(syntax)
-        if matches_tree(node, bindings)
+        if matches_tree(node, bindings=bindings)
     )
 
 
@@ -201,36 +206,36 @@ def kept(source: Source) -> FrozenList[Comment]:
 
 
 def failure(comment: Comment) -> str:
-    return reshaped(comment, "doc comment")
+    return reshaped(comment, documentation="doc comment")
 
 
 def attribute_issue(
-    file: str, attribute: Attribute, exceptions: Exceptions
+    file: str, *, attribute: Attribute, exceptions: Exceptions
 ) -> Iterator[Issue]:
     where, name = f"{file}:{attribute.line}", attribute.name
     arguments = attribute.arguments
     if name == "expect":
         yield from (
             Issue(
-                where,
-                (
+                path=where,
+                message=(
                     f"`#[expect({lint})]` silences `{lint}`; fix: change the code"
                     f" so `{lint}` passes and drop it, or, if the lint can't"
                     f" apply, a `{lint}` exception with its reason"
                 ),
             )
             for lint in attribute_lints(arguments)
-            if not exceptions.covers(lint, file, UNNAMED)
+            if not exceptions.covers(lint, path=file, name=UNNAMED)
         )
     elif name in FORBIDDEN_ATTRIBUTES or (
         name == "cfg_attr" and SUPPRESSING.search(arguments)
     ):
         fix = ATTRIBUTE_FIXES.get(name, LINT_FIX)
-        yield Issue(where, f"`#[{name}{arguments}]` {fix}")
+        yield Issue(path=where, message=f"`#[{name}{arguments}]` {fix}")
 
 
 def suppressions(
-    sources: Mapping[str, Source], exceptions: Exceptions
+    sources: Mapping[str, Source], *, exceptions: Exceptions
 ) -> Iterator[Issue]:
     attributes = (
         (file, attribute)
@@ -240,15 +245,19 @@ def suppressions(
     yield from (
         issue
         for file, attribute in attributes
-        for issue in attribute_issue(file, attribute, exceptions)
+        for issue in attribute_issue(
+            file, attribute=attribute, exceptions=exceptions
+        )
     )
 
 
 def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     yield from (
         Issue(
-            f"{file}:{line}",
-            WRAPPED_TESTS if matches(file, INTEGRATION_TESTS) else INLINE_TESTS,
+            path=f"{file}:{line}",
+            message=WRAPPED_TESTS
+            if matches(file, glob=INTEGRATION_TESTS)
+            else INLINE_TESTS,
         )
         for file, syntax in rust_trees(sources)
         for line in inline_test_modules(syntax)
@@ -257,10 +266,14 @@ def test_module_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
 
 def source_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     for file, source in sources.items():
-        failures = FrozenOrderedDict(
-            (comment, failure(comment)) for comment in source.comments
+        yield from file_issues(
+            file,
+            source=source,
+            kept=kept(source),
+            failures=FrozenOrderedDict(
+                (comment, failure(comment)) for comment in source.comments
+            ),
         )
-        yield from file_issues(file, source, kept(source), failures)
     yield from record_format_issues(
         FrozenOrderedDict(
             (file, FrozenList(record_lines(source)))

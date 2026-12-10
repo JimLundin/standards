@@ -1,14 +1,20 @@
-from dataclasses import dataclass
 from functools import reduce
 from json import dumps
 from typing import Final, TypedDict, final
 lazy from collections.abc import Sequence
 
-from checks.base.schema import JsonValue, Malformed, valid
+from checks.base.schema import JsonValue, Malformed
 from checks.base.sides import tests_of
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.values import Outcome, relative
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import ExceptionEntry, Exceptions
 
 from standards_python.rules.catalog import PYTHON_RULES
@@ -21,6 +27,8 @@ TEST_IGNORES: Final = FrozenList((
     "magic-value-comparison",
 ))
 EFFECTS: Final = FrozenList(("TID251", "S404", "S603"))
+ALL_FILES: Final = "**"
+EVERY_RULE_APPLIES: Final = FrozenOrderedSet[str]()
 
 
 type Ignores = FrozenOrderedDict[str, FrozenList[str]]
@@ -28,15 +36,24 @@ type Ignores = FrozenOrderedDict[str, FrozenList[str]]
 
 def with_ignore(rules: Ignores, entry: ExceptionEntry) -> Ignores:
     known = rules.get(entry.path, FrozenList())
-    return rules | {entry.path: FrozenList((*known, entry.rule))}
+    return rules | FrozenOrderedDict({
+        entry.path: FrozenList((*known, entry.rule))
+    })
 
 
 def ruff_config(
-    entries: Sequence[ExceptionEntry], shell: Sequence[str] = ()
+    entries: Sequence[ExceptionEntry],
+    *,
+    shell: Sequence[str] = (),
+    skipped: OrderedSet[str] = EVERY_RULE_APPLIES,
 ) -> str:
+    companion = FrozenList(
+        rule for rule in skipped if PYTHON_RULES.kind(rule) == "ruff"
+    )
     ignored: Ignores = FrozenOrderedDict((
         *((glob, TEST_IGNORES) for glob in tests_of("python")),
         *((path, EFFECTS) for path in shell),
+        *(((ALL_FILES, companion),) if companion else ()),
     ))
     rules = reduce(
         with_ignore,
@@ -57,26 +74,29 @@ class RuffFinding(TypedDict, extra_items=JsonValue):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class RuffRun:
     files: str
-    report: Sequence[RuffFinding] | Malformed
+    report: Result[Sequence[RuffFinding], Malformed]
     cwd: str
 
 
-def selects(rule: str, name: str | None, code: str) -> bool:
+def selects(rule: str, *, name: str | None, code: str) -> bool:
     return rule in {"ALL", name} or code.startswith(rule)
 
 
 def ruff_stale(
-    ran: RuffRun, tracked: Sequence[str], exceptions: Exceptions
-) -> Outcome:
+    ran: RuffRun, *, tracked: Sequence[str], exceptions: Exceptions
+) -> Result[Outcome, Malformed]:
+    report = ran.report
+    if isinstance(report, Err):
+        return report
+    found = report.value
     scanned = FrozenOrderedSet(
-        relative(path, ran.cwd) for path in ran.files.splitlines()
+        relative(path, cwd=ran.cwd) for path in ran.files.splitlines()
     )
-    found = valid(ran.report)
     invalid = FrozenOrderedSet(
-        relative(item.get("filename"), ran.cwd)
+        relative(item.get("filename"), cwd=ran.cwd)
         for item in found
         if item.get("code") in {None, "invalid-syntax"}
     )
@@ -90,22 +110,42 @@ def ruff_stale(
         if PYTHON_RULES.kind(entry.rule) == "ruff"
     )
     evidence = FrozenList(
-        ExceptionFinding(relative(item.get("filename"), ran.cwd), rule)
+        ExceptionFinding(
+            path=relative(item.get("filename"), cwd=ran.cwd), rule=rule
+        )
         for item in found
         if (code := item.get("code"))
         for rule in selectors
-        if selects(rule, item.get("name"), code)
+        if selects(rule, name=item.get("name"), code=code)
     )
-    stale = stale_found("ruff", checked, exceptions, evidence, unchecked)
-    return concluded("ruff", (), stale) if stale else Outcome()
+    stale = stale_found(
+        "ruff",
+        paths=checked,
+        exceptions=exceptions,
+        found=evidence,
+        unchecked=unchecked,
+    )
+    return Ok(
+        value=concluded("ruff", found=(), stale=stale) if stale else Outcome()
+    )
 
 
 def basedpyright_config(
-    path: str, pyproject: Pyproject | Malformed, extra_paths: Sequence[str]
-) -> str:
-    project = load_pyproject(pyproject, path=path)
-    config = project.tool.basedpyright
+    path: str,
+    *,
+    pyproject: Result[Pyproject, Malformed],
+    extra_paths: Sequence[str],
+) -> Result[str, Malformed]:
+    loaded = load_pyproject(pyproject, path=path)
+    if isinstance(loaded, Err):
+        return loaded
+    config = loaded.value.tool.basedpyright
     if config is None:
-        message = f"{path}: missing tool.basedpyright"
-        raise KeyError(message)
-    return dumps({**config, "extraPaths": FrozenList(extra_paths)})
+        return Err(
+            error=Malformed(message=f"{path}: missing tool.basedpyright")
+        )
+    settings = FrozenOrderedDict({
+        **config,
+        "extraPaths": FrozenList(extra_paths),
+    })
+    return Ok(value=dumps(settings, default=dict))

@@ -1,11 +1,14 @@
-from dataclasses import dataclass
 from functools import reduce
 from json import dumps
-from typing import Final, final
+from typing import Final, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import closed_record
-from ordered.types import FrozenList, FrozenOrderedDict
+from checks.base.pins import PinName
+from checks.base.schema import Malformed, closed_record
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result, collected
+lazy from checks.base.pins import Pins
 
 PROJECT: Final = "/project"
 LOGS: Final = "/logs"
@@ -13,7 +16,7 @@ LOGS: Final = "/logs"
 
 @final
 @closed_record
-@dataclass(frozen=True, slots=True)
+@record
 class Output:
     status: int
     text: str
@@ -21,33 +24,36 @@ class Output:
 
 @final
 @closed_record
-@dataclass(frozen=True, slots=True)
+@record
 class Recording:
-    tools: Mapping[str, str]
+    tools: Mapping[PinName, str]
     outputs: Mapping[str, Output]
 
 
 def encoded(recording: Recording) -> str:
-    fields = {
-        "tools": {**recording.tools},
-        "outputs": {
-            name: {"status": output.status, "text": output.text}
+    fields = FrozenOrderedDict({
+        "tools": recording.tools,
+        "outputs": FrozenOrderedDict({
+            name: FrozenOrderedDict({
+                "status": output.status,
+                "text": output.text,
+            })
             for name, output in recording.outputs.items()
-        },
-    }
-    return f"{dumps(fields, indent=2, sort_keys=True)}\n"
+        }),
+    })
+    return f"{dumps(fields, indent=2, sort_keys=True, default=dict)}\n"
 
 
 def stale_pins(
-    name: str, recording: Recording, versions: Mapping[str, str], command: str
+    name: str, *, recording: Recording, versions: Pins, command: str
 ) -> FrozenList[str]:
     return FrozenList(
         " ".join((
             f"{name}: recorded with {pin}={version}, but tools.env pins",
-            f"{pin}={versions.get(pin)}; fix: run {command}",
+            f"{pin}={versions.version(pin)}; fix: run {command}",
         ))
         for pin, version in recording.tools.items()
-        if versions.get(pin) != version
+        if versions.version(pin) != version
     )
 
 
@@ -61,34 +67,59 @@ def named(words: Sequence[object]) -> FrozenList[str]:
     return FrozenList(basename(word) for word in words if isinstance(word, str))
 
 
-def portable(text: str, places: Mapping[str, str]) -> str:
+def portable(text: str, *, places: Mapping[str, str]) -> str:
     return reduce(
         lambda text, place: text.replace(*place), places.items(), text
     )
 
 
+def output_of(
+    name: str, *, text: str, statuses: Mapping[str, int]
+) -> Result[tuple[str, Output], Malformed]:
+    match statuses.get(name):
+        case None:
+            fix = "print it to stdout or name it in the arguments of the command that writes it"
+            return Err(
+                error=Malformed(
+                    message=f"{name}: no command the gate ran wrote it, so its status is unknown; fix: {fix}"
+                )
+            )
+        case status:
+            return Ok(value=(name, Output(status=status, text=text)))
+
+
 def recording_of(
     texts: Mapping[str, str],
+    *,
     statuses: Mapping[str, int],
-    outputs: Mapping[str, Sequence[str]],
-    versions: Mapping[str, str],
-) -> Recording:
-    return Recording(
-        FrozenOrderedDict(
-            (pin, versions.get(pin, ""))
-            for name, pins in outputs.items()
-            if name in texts
-            for pin in pins
-        ),
-        FrozenOrderedDict(
-            (name, Output(statuses.get(name, 0), text))
-            for name, text in texts.items()
-        ),
-    )
+    outputs: Mapping[str, Sequence[PinName]],
+    versions: Pins,
+) -> Result[Recording, Malformed]:
+    match found := collected(
+        output_of(name, text=text, statuses=statuses)
+        for name, text in texts.items()
+    ):
+        case Ok(value=written):
+            return Ok(
+                value=Recording(
+                    tools=FrozenOrderedDict({
+                        pin: versions.version(pin)
+                        for name, pins in outputs.items()
+                        if name in texts
+                        for pin in pins
+                    }),
+                    outputs=FrozenOrderedDict(written),
+                )
+            )
+        case Err():
+            return found
+        case _:
+            assert_never(found)
 
 
 def overlaid(
     baseline: Mapping[str, str],
+    *,
     files: Mapping[str, str],
     removed: Sequence[str],
 ) -> FrozenOrderedDict[str, str]:
@@ -99,7 +130,7 @@ def overlaid(
     )
 
 
-def edited(statuses: Mapping[str, int], kinds: int) -> FrozenList[str]:
+def edited(statuses: Mapping[str, int], *, kinds: int) -> FrozenList[str]:
     return FrozenList(
         path for path, status in statuses.items() if status & kinds
     )

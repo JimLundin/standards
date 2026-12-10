@@ -1,9 +1,9 @@
-from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.git_index import Entry
-from ordered.types import FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_testkit.helpers import PINS, pinned
 
 from standards_python.rules.python_commands import (
     IMPORTS,
@@ -12,15 +12,13 @@ from standards_python.rules.python_commands import (
     release_arguments,
 )
 
-PINS: Final = FrozenOrderedDict({"IMPORT_LINTER": "2.5"})
-
 
 def test_conftests_are_the_tracked_files_named_conftest() -> None:
     entries = (
-        Entry("conftest.py", "100644", "a"),
-        Entry("tests/conftest.py", "100644", "b"),
-        Entry("tests/not_conftest.py", "100644", "c"),
-        Entry("conftest.pyi", "100644", "d"),
+        Entry(path="conftest.py", mode="100644", blob="a"),
+        Entry(path="tests/conftest.py", mode="100644", blob="b"),
+        Entry(path="tests/not_conftest.py", mode="100644", blob="c"),
+        Entry(path="conftest.pyi", mode="100644", blob="d"),
     )
     assert conftests(entries) == ("conftest.py", "tests/conftest.py")
     assert conftests(()) == ()
@@ -28,7 +26,7 @@ def test_conftests_are_the_tracked_files_named_conftest() -> None:
 
 @pytest.mark.parametrize(
     ("texts", "profiled"),
-    [
+    FrozenList((
         ((), False),
         (("settings.register_profile('full')\n",), False),
         (("x = 1\n", 'settings.register_profile(\n    "full",\n)\n'), False),
@@ -40,7 +38,7 @@ def test_conftests_are_the_tracked_files_named_conftest() -> None:
             True,
         ),
         (('register_profile("fast")\nregister_profile("full")\n',), True),
-    ],
+    )),
 )
 def test_release_tests_run_every_marker_and_the_full_profile_when_registered(
     texts: Sequence[str], *, profiled: bool
@@ -50,7 +48,7 @@ def test_release_tests_run_every_marker_and_the_full_profile_when_registered(
 
 
 def test_import_linter_runs_in_the_locked_environment() -> None:
-    assert import_linter({}, locked=True) == (
+    assert import_linter(PINS, locked=True) == (
         "uv",
         "run",
         "--frozen",
@@ -62,12 +60,11 @@ def test_import_linter_runs_in_the_locked_environment() -> None:
 
 
 def test_import_linter_without_a_lock_runs_the_pinned_tool() -> None:
-    assert import_linter(PINS, locked=False) == (
+    pins = pinned(FrozenOrderedDict({"IMPORT_LINTER": "2.5"}))
+    assert import_linter(pins, locked=False) == (
         "uvx",
         "-q",
         "--from",
         "import-linter==2.5",
         "lint-imports",
     )
-    with pytest.raises(KeyError):
-        _ = import_linter({}, locked=False)

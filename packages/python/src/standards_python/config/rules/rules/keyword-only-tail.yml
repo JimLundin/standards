@@ -1,0 +1,65 @@
+id: keyword-only-tail
+language: python
+severity: error
+message: "a second parameter can be passed by position, so a call reads as a row of bare values"
+note: "keep one positional parameter, after `self` or `cls`, and put a `*` before the rest"
+metadata:
+  category: banned
+ignores:
+  - "**/tests/**"
+  - "**/test_*.py"
+  - "**/conftest.py"
+utils:
+  positional:
+    any:
+      - kind: identifier
+      - kind: typed_parameter
+      - kind: default_parameter
+      - kind: typed_default_parameter
+    not:
+      any:
+        - has: { kind: list_splat_pattern }
+        - has: { kind: dictionary_splat_pattern }
+        - follows:
+            stopBy: end
+            any:
+              - kind: keyword_separator
+              - kind: list_splat_pattern
+              - has: { kind: list_splat_pattern }
+  open:
+    matches: positional
+    not:
+      kind: identifier
+      nthChild: 1
+      regex: "^(self|cls)$"
+  second:
+    matches: open
+    follows: { stopBy: end, matches: open }
+  third:
+    matches: second
+    follows: { stopBy: end, matches: second }
+  fold-step:
+    not: { has: { field: parameters, has: { matches: third } } }
+    all:
+      - has: { field: name, pattern: $STEP }
+      - inside:
+          kind: module
+          stopBy: end
+          has:
+            stopBy: end
+            any:
+              - pattern: reduce(partial($STEP, $$$), $$$)
+              - pattern: functools.reduce(partial($STEP, $$$), $$$)
+              - pattern: reduce($STEP, $$$)
+              - pattern: functools.reduce($STEP, $$$)
+              - pattern: accumulate($VALUES, $STEP)
+              - pattern: accumulate($VALUES, $STEP, $$$)
+              - pattern: itertools.accumulate($VALUES, $STEP)
+              - pattern: itertools.accumulate($VALUES, $STEP, $$$)
+rule:
+  kind: function_definition
+  has: { field: parameters, has: { matches: second } }
+  not:
+    any:
+      - matches: borrowed-signature
+      - matches: fold-step

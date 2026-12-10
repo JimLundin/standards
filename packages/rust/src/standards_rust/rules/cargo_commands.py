@@ -3,9 +3,13 @@ from re import compile as regex
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.values import required
 from checks.plan.tools import PLACEHOLDER
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+lazy from checks.base.pins import Pins
 lazy from checks.plan.tools import Tool
 
 PROPTEST: Final = "PROPTEST_CASES"
@@ -30,7 +34,7 @@ def package_filter(selected: Sequence[str]) -> FrozenList[str]:
 
 
 def nextest_argv(
-    cargo: Sequence[str], selected: Sequence[str], config: str
+    cargo: Sequence[str], *, selected: Sequence[str], config: str
 ) -> FrozenList[str]:
     return FrozenList((
         *cargo,
@@ -52,7 +56,7 @@ def nextest_argv(
     ))
 
 
-def mutation_options(config: str, manifest: str | None) -> FrozenList[str]:
+def mutation_options(config: str, *, manifest: str | None) -> FrozenList[str]:
     profiled = manifest is not None and MUTANTS_PROFILE.search(manifest)
     return FrozenList((
         "--config",
@@ -62,7 +66,7 @@ def mutation_options(config: str, manifest: str | None) -> FrozenList[str]:
 
 
 def mutants_flags(
-    options: Sequence[str], selected: Sequence[str]
+    options: Sequence[str], *, selected: Sequence[str]
 ) -> FrozenList[str]:
     return FrozenList((
         *options,
@@ -85,19 +89,9 @@ def program_of(tool: Tool) -> str:
     return "-".join((first, *rest[:1])) if first == "cargo" else first
 
 
-def install_fix(
-    program: str, tools: Sequence[Tool], pins: Mapping[str, str]
-) -> str:
-    found = next(
-        (
-            tool
-            for tool in tools
-            if program_of(tool) == program and tool.pin in pins
-        ),
-        None,
-    )
+def install_fix(program: str, *, tools: Sequence[Tool], pins: Pins) -> str:
+    found = next((tool for tool in tools if program_of(tool) == program), None)
     if found is None:
         return f"install {program}"
-    return (
-        f"run {found.install.replace(PLACEHOLDER, required(pins, found.pin))}"
-    )
+    pinned = pins.version(found.pin)
+    return f"run {found.install.replace(PLACEHOLDER, pinned)}"

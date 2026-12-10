@@ -1,5 +1,6 @@
-from dataclasses import dataclass
+from contextlib import closing
 from itertools import accumulate, islice, pairwise, takewhile
+from operator import attrgetter
 from pathlib import PurePosixPath
 from re import IGNORECASE, Pattern, escape
 from re import compile as regex
@@ -8,7 +9,8 @@ from xml.parsers.expat import ErrorString
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from defusedxml.ElementTree import DefusedXMLParser, ParseError
-from ordered.types import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
 lazy from markdown_it.token import Token
 
 from checks.base.values import summarized, text
@@ -29,20 +31,20 @@ AUTOLINK: Final = "autolink"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Term:
     preferred: str
     avoided: FrozenList[Pattern[str]]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Avoided:
     aliases: str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Label:
     text: str
     lines: FrozenList[tuple[int, int]]
@@ -59,8 +61,8 @@ def extended(span: tuple[int, int], part: tuple[int, int]) -> tuple[int, int]:
 
 def label_at(parts: Sequence[tuple[int, str]]) -> Label:
     return Label(
-        "".join(content for _, content in parts),
-        FrozenList(
+        text="".join(content for _, content in parts),
+        lines=FrozenList(
             accumulate(
                 ((len(content), line) for line, content in parts), extended
             )
@@ -69,7 +71,7 @@ def label_at(parts: Sequence[tuple[int, str]]) -> Label:
 
 
 def glossary_path(
-    directory: PurePosixPath, files: Container[str]
+    directory: PurePosixPath, *, files: Container[str]
 ) -> str | None:
     return next(
         (
@@ -85,20 +87,23 @@ def is_labelled(path: str) -> bool:
     return is_markdown(path) or path.lower().endswith(".svg")
 
 
-def sources(scope: Scope, glossary: str) -> FrozenList[str]:
+def sources(scope: Scope, *, glossary: str) -> FrozenList[str]:
     return FrozenList(
         path
         for path in filter(is_labelled, scope.files)
         if scope.owns(path)
-        and glossary_path(PurePosixPath(path).parent, scope.files) == glossary
+        and glossary_path(PurePosixPath(path).parent, files=scope.files)
+        == glossary
     )
 
 
 def documents(scope: Scope) -> FrozenList[str]:
-    glossary = glossary_path(PurePosixPath(scope.prefix), scope.files)
+    glossary = glossary_path(PurePosixPath(scope.prefix), files=scope.files)
     if glossary is None:
         return FrozenList()
-    return FrozenList(FrozenOrderedSet((glossary, *sources(scope, glossary))))
+    return FrozenList(
+        FrozenOrderedSet((glossary, *sources(scope, glossary=glossary)))
+    )
 
 
 def glossary_lines(
@@ -110,7 +115,7 @@ def glossary_lines(
         if term := TERM.match(line):
             yield term[1]
         if avoid := AVOID.fullmatch(line.strip()):
-            yield Avoided(avoid[1])
+            yield Avoided(aliases=avoid[1])
 
 
 def declarations(tokens: Sequence[Token]) -> Iterator[str | Avoided]:
@@ -121,11 +126,11 @@ def declarations(tokens: Sequence[Token]) -> Iterator[str | Avoided]:
             )
 
 
-def avoided(preferred: str | None, avoid: str) -> Iterator[Term]:
+def avoided(preferred: str | None, *, avoid: str) -> Iterator[Term]:
     if preferred is not None:
         yield Term(
-            preferred,
-            FrozenList(
+            preferred=preferred,
+            avoided=FrozenList(
                 whole_phrase(item.strip("`"))
                 for item in takewhile(
                     lambda item: not QUALIFIER.match(item),
@@ -149,9 +154,9 @@ def terms(tokens: Sequence[Token]) -> Iterator[Term]:
     states = accumulate(declarations(tokens), carried, initial=(None, None))
     for preferred, declared in islice(states, 1, None):
         if isinstance(declared, Avoided):
-            yield from avoided(preferred, declared.aliases)
+            yield from avoided(preferred, avoid=declared.aliases)
         elif declared:
-            yield Term(declared, FrozenList())
+            yield Term(preferred=declared, avoided=FrozenList())
 
 
 def markdown_part(token: Token, *, hidden: bool) -> str | None:
@@ -168,8 +173,8 @@ def markdown_part(token: Token, *, hidden: bool) -> str | None:
             return None
 
 
-def markdown_parts(inline: Token, start: int) -> Iterator[tuple[int, str]]:
-    children = inline.children or []
+def markdown_parts(inline: Token, *, start: int) -> Iterator[tuple[int, str]]:
+    children = inline.children or ()
     hidden = FrozenOrderedSet(
         index + 1
         for index, token in enumerate(children)
@@ -188,7 +193,7 @@ def markdown_labels(
     for token in tokens:
         if token.type != "inline":
             continue
-        start, _ = token.map or []
+        start, _ = token.map or FrozenList[int]()
         excluded = FrozenOrderedSet(
             number
             for number, line in enumerate(token.content.splitlines(), start + 1)
@@ -197,7 +202,7 @@ def markdown_labels(
         yield label_at(
             FrozenList(
                 (line, "\x00" if line in excluded else content)
-                for line, content in markdown_parts(token, start + 1)
+                for line, content in markdown_parts(token, start=start + 1)
             )
         )
 
@@ -208,38 +213,37 @@ class SvgTarget:
 
     def __init__(self) -> None:
         self.line = 1
-        self.open_tags: list[str] = []
-        self.parts: list[tuple[int, str]] = []
-        self.labels: list[Label] = []
+        self.open_tags = FrozenList[str]()
+        self.parts = FrozenList[tuple[int, str]]()
+        self.labels = FrozenList[Label]()
 
     def at_line(self, number: int) -> None:
         self.line = number
 
-    def start(self, tag: str, _attributes: Mapping[str, str]) -> None:
+    def start(self, tag: str, *_attributes: Mapping[str, str]) -> None:
         _, _, local = tag.rpartition("}")
         if self.open_tags or local in SVG_LABELS:
-            self.open_tags.append(tag)
+            self.open_tags += (tag,)
 
     def end(self, _tag: str) -> None:
-        self.open_tags[-1:] = []
+        self.open_tags = self.open_tags[:-1]
         if self.open_tags or not self.parts:
             return
-        self.labels.append(label_at(self.parts))
-        self.parts.clear()
+        self.labels += (label_at(self.parts),)
+        self.parts = FrozenList()
 
     def data(self, content: str) -> None:
         if self.open_tags:
-            self.parts.append((self.line, content))
+            self.parts += ((self.line, content),)
 
 
 def svg_labels(source: str) -> FrozenList[Label]:
     target = SvgTarget()
-    parser = DefusedXMLParser(target=target)
-    for number, chunk in enumerate(source.splitlines(keepends=True), 1):
-        target.at_line(number)
-        parser.feed(chunk)
-        parser.flush()
-    _ = parser.close()
+    with closing(DefusedXMLParser(target=target)) as parser:
+        for number, chunk in enumerate(source.splitlines(keepends=True), 1):
+            target.at_line(number)
+            parser.feed(chunk)
+            parser.flush()
     return FrozenList(target.labels)
 
 
@@ -249,7 +253,7 @@ def whole_phrase(phrase: str) -> Pattern[str]:
 
 
 @final
-@dataclass(frozen=True, slots=True, order=True)
+@record
 class Occurrence:
     start: int
     end: int
@@ -257,9 +261,14 @@ class Occurrence:
     matched: str
 
 
-def term_matches(term: Term, text: str) -> Iterator[Occurrence]:
+def term_matches(term: Term, *, text: str) -> Iterator[Occurrence]:
     return (
-        Occurrence(match.start(), match.end(), term.preferred, match.group())
+        Occurrence(
+            start=match.start(),
+            end=match.end(),
+            replacement=term.preferred,
+            matched=match.group(),
+        )
         for avoided in term.avoided
         for match in avoided.finditer(text)
     )
@@ -267,6 +276,7 @@ def term_matches(term: Term, text: str) -> Iterator[Occurrence]:
 
 def findings(
     path: str,
+    *,
     label: Label,
     glossary: Sequence[Term],
     protections: Sequence[Pattern[str]],
@@ -277,7 +287,12 @@ def findings(
         for match in pattern.finditer(label.text)
     )
     occurrences = sorted(
-        match for term in glossary for match in term_matches(term, label.text)
+        (
+            match
+            for term in glossary
+            for match in term_matches(term, text=label.text)
+        ),
+        key=attrgetter("start", "end", "replacement", "matched"),
     )
     for found in occurrences:
         if any(
@@ -292,6 +307,7 @@ def findings(
 
 def document_findings(
     path: str,
+    *,
     source: str,
     tokens: Sequence[Token],
     glossary: Sequence[Term],
@@ -308,15 +324,17 @@ def document_findings(
         yield f"{path}:{line}: invalid SVG XML ({ErrorString(error.code)})"
         return
     for label in labels:
-        yield from findings(path, label, glossary, protections)
+        yield from findings(
+            path, label=label, glossary=glossary, protections=protections
+        )
 
 
-def run(scope: Scope, texts: Mapping[str, str]) -> Outcome:
+def run(scope: Scope, *, texts: Mapping[str, str]) -> Outcome:
     project = PurePosixPath(scope.prefix)
-    glossary_pathname = glossary_path(project, scope.files)
+    glossary_pathname = glossary_path(project, files=scope.files)
     if glossary_pathname is None:
         return summarized(())
-    glossary_tokens = parse(text(texts, glossary_pathname))
+    glossary_tokens = parse(text(texts, path=glossary_pathname))
     glossary = FrozenList(terms(glossary_tokens))
     protections = FrozenList(
         whole_phrase(term.preferred) for term in glossary if not term.avoided
@@ -327,13 +345,13 @@ def run(scope: Scope, texts: Mapping[str, str]) -> Outcome:
         FrozenList(
             FrozenOrderedSet(
                 finding
-                for path in sources(scope, glossary_pathname)
+                for path in sources(scope, glossary=glossary_pathname)
                 for finding in document_findings(
                     str(PurePosixPath(path).relative_to(project, walk_up=True)),
-                    text(texts, path),
-                    glossary_tokens if path == glossary_pathname else (),
-                    glossary,
-                    protections,
+                    source=text(texts, path=path),
+                    tokens=glossary_tokens if path == glossary_pathname else (),
+                    glossary=glossary,
+                    protections=protections,
                 )
             )
         )

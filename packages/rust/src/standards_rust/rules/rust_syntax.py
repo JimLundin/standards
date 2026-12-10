@@ -3,7 +3,11 @@ from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.exceptions import RECORD_FORMAT, Issue
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from checks.base.comments import Source
 
 from standards_rust.rules.sources import named_children, node_text, rust_trees
@@ -16,7 +20,7 @@ ASSERTIONS: Final = FrozenOrderedSet(("assert", "debug_assert"))
 LOOSER: Final = FrozenOrderedSet(("&&", "||", "|", "..", "..=", "="))
 
 
-def use_references(node: SyntaxNode, line: int) -> Iterator[tuple[int, str]]:
+def use_references(node: SyntaxNode, *, line: int) -> Iterator[tuple[int, str]]:
     for _, imported in rust_imports(node):
         yield line, imported
         parent, _, _ = imported.rpartition("::")
@@ -27,7 +31,7 @@ def type_references(syntax: SyntaxNode) -> Iterator[tuple[int, str]]:
     for node in named_children(syntax):
         line = node.start_point.row + 1
         if node.type == "use_declaration":
-            yield from use_references(node, line)
+            yield from use_references(node, line=line)
         elif node.type == "scoped_identifier":
             path = node.child_by_field_name("path")
             if path is not None:
@@ -41,7 +45,7 @@ def explain_ban(ban: ClippyBan) -> str:
 
 
 def type_issues(
-    sources: Mapping[str, Source], bans: Sequence[ClippyBan]
+    sources: Mapping[str, Source], *, bans: Sequence[ClippyBan]
 ) -> Iterator[Issue]:
     messages = FrozenOrderedDict(
         (ban.path, explain_ban(ban))
@@ -51,7 +55,9 @@ def type_issues(
     for file, syntax in rust_trees(sources):
         yield from (
             Issue(
-                f"{file}:{line}", f"[{RECORD_FORMAT}] {message}", RECORD_FORMAT
+                path=f"{file}:{line}",
+                message=f"[{RECORD_FORMAT}] {message}",
+                rule=RECORD_FORMAT,
             )
             for line, path in FrozenOrderedSet(type_references(syntax))
             if (message := messages.get(path)) is not None
@@ -84,20 +90,20 @@ def assertions(node: SyntaxNode) -> Iterator[tuple[str, SyntaxNode]]:
             yield macro, arguments
 
 
-def assertion_issue(file: str, macro: str, arguments: SyntaxNode) -> Issue:
+def assertion_issue(file: str, *, macro: str, arguments: SyntaxNode) -> Issue:
     shown = f"use `{macro}_ne!(a, b)`, which shows both values"
     message = f"`{macro}!(a != b)` reports only that it failed; {shown}"
     return Issue(
-        f"{file}:{arguments.start_point.row + 1}",
-        f"[{ASSERT_COMPARISON}] {message}",
-        ASSERT_COMPARISON,
+        path=f"{file}:{arguments.start_point.row + 1}",
+        message=f"[{ASSERT_COMPARISON}] {message}",
+        rule=ASSERT_COMPARISON,
     )
 
 
 def assertion_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     for file, syntax in rust_trees(sources):
         yield from (
-            assertion_issue(file, macro, arguments)
+            assertion_issue(file, macro=macro, arguments=arguments)
             for node in named_children(syntax)
             for macro, arguments in assertions(node)
             if compares_unequal(arguments)

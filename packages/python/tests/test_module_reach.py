@@ -3,7 +3,7 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_python.gates.python import STANDARD_MODULES
 from standards_python.rules.module_reach import module_reaches
@@ -16,7 +16,7 @@ def reached(code: str) -> FrozenList[tuple[int, str]]:
     sources = FrozenOrderedDict({OWN: "", CHECKED: dedent(code)})
     return FrozenList(
         (finding.line, finding.message)
-        for path, finding in module_reaches(sources, STANDARD_MODULES)
+        for path, finding in module_reaches(sources, standard=STANDARD_MODULES)
         if path == CHECKED
     )
 
@@ -30,7 +30,7 @@ def told(module: str, name: str) -> str:
 
 @pytest.mark.parametrize(
     ("code", "expected"),
-    [
+    FrozenList((
         (
             """
             import dataclasses
@@ -61,7 +61,7 @@ def told(module: str, name: str) -> str:
                 (4, told("dataclasses", "fields")),
             ),
         ),
-    ],
+    )),
 )
 def test_a_name_reached_through_a_module_is_reported_where_it_is_used(
     code: str, expected: Sequence[tuple[int, str]]
@@ -71,7 +71,7 @@ def test_a_name_reached_through_a_module_is_reported_where_it_is_used(
 
 @pytest.mark.parametrize(
     "code",
-    [
+    FrozenList((
         "from astroid import nodes\n\nNode = nodes.NodeNG\n",
         "from housestyle.shell.names import CHECKERS\n",
         "from housestyle.shell import names\n\nnames.CHECKERS\n",
@@ -82,7 +82,7 @@ def test_a_name_reached_through_a_module_is_reported_where_it_is_used(
             "import os\nimport sys\n\n\ndef current():\n    return sys.stdout,"
             " sys.stderr, sys.stdin, sys.argv, sys.path, os.environ\n"
         ),
-    ],
+    )),
 )
 def test_a_name_imported_by_itself_or_from_a_dependency_passes(
     code: str,

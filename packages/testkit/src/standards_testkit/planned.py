@@ -3,9 +3,8 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.plan import declaration
 from checks.plan.keys import Facts, keys
-from checks.plan.units import pins_of
 from checks.runtime.keying import config_split
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Unit
 lazy from checks.runtime.package import Package
@@ -32,33 +31,46 @@ def facts(
 
 
 def labelled(
-    files: Mapping[str, str], declared: Sequence[Unit], given: Given
+    files: Mapping[str, str], *, declared: Sequence[Unit], given: Given
 ) -> FrozenOrderedDict[str, str]:
-    pins = pins_of(given.pins)
     loaded = load_suites(
-        given.suites, given.language, FrozenList(), FrozenList(pins)
+        given.suites, language=given.language, packages=FrozenList()
     )
     facts = Facts(
-        given.language,
-        given.standards,
-        given.toolchain,
-        given.generated,
-        FrozenOrderedDict(),
-        exception_document(given.exceptions),
+        language=given.language,
+        standards=given.standards,
+        toolchain=given.toolchain,
+        generated=given.generated,
+        packages=FrozenOrderedDict(),
+        exceptions=exception_document(given.exceptions),
     )
     context = declaration.Context(
-        ROOT, "/standards", pins, snapshot(files), "/logs"
+        project=ROOT,
+        standards="/standards",
+        pins=given.pins,
+        snapshot=snapshot(files),
+        logs="/logs",
     )
-    return keyed.labelled(keys(facts, context, declared, loaded))
+    return keyed.labelled(
+        keys(facts, context=context, declared=declared, suites=loaded)
+    )
 
 
 def config_keys(
-    package: Package, given: declaration.Context, standards: Mapping[str, str]
+    package: Package,
+    *,
+    given: declaration.Context,
+    standards: Mapping[str, str],
 ) -> FrozenOrderedDict[str, str]:
-    found, config = config_split(keyed.files(standards), package.config)
+    found, config = config_split(keyed.files(standards), globs=package.config)
     owned = replace(
         facts(), language=package.language, standards=found, config=config
     )
     return keyed.labelled(
-        keys(owned, given, package.units(given), keyed.NO_SUITES)
+        keys(
+            owned,
+            context=given,
+            declared=package.units(given),
+            suites=keyed.NO_SUITES,
+        )
     )

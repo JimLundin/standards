@@ -1,12 +1,14 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from pathlib import PurePosixPath
-from typing import Final, Literal, final
-lazy from collections.abc import Callable, Mapping
+from typing import Final, Literal, Protocol, TypedDict, Unpack, final, override
+lazy from collections.abc import Callable, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.records import error, record
 
 from checks.plan.verdicts import NOT_STARTED
 lazy from checks.base.git_index import Snapshot
+lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.sides import Side
 lazy from checks.base.values import Verdict
 
@@ -14,13 +16,47 @@ type Scope = Literal["project", "packages", "modules", "files"]
 type Fingerprint = Callable[[Context], str | None]
 type Reach = Callable[[Context], Mapping[str, FrozenList[str]] | None]
 type Probe = Callable[[Context], bool]
-type Step = Callable[[Context, FrozenList[str]], Verdict]
 type Launch = Callable[[Invocation], Finished]
-type Locate = Callable[[str, Mapping[str, str]], str | None]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@error
+class UnreadableError(Exception):
+    path: str
+    cause: UnicodeDecodeError
+
+    @override
+    def __str__(self) -> str:
+        return (
+            f"{self.path} is not UTF-8: {self.cause.reason}"
+            f" at byte {self.cause.start}"
+        )
+
+
+class Selected(TypedDict, closed=True):
+    selected: Sequence[str]
+
+
+class Step(Protocol):
+    @staticmethod
+    def __call__(
+        context: Context, /, **selected: Unpack[Selected]
+    ) -> Verdict: ...
+
+
+class Environment(TypedDict, closed=True):
+    environment: Mapping[str, str]
+
+
+class Locate(Protocol):
+    @staticmethod
+    def __call__(
+        program: str, /, **environment: Unpack[Environment]
+    ) -> str | None: ...
+
+
+@final
+@record
 class Invocation:
     argv: FrozenList[str]
     cwd: str
@@ -30,7 +66,7 @@ class Invocation:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Finished:
     status: int
     stdout: bytes = b""
@@ -38,23 +74,27 @@ class Finished:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Tools:
     run: Launch
     locate: Locate
 
 
+def unlocated(_program: str, **_: Unpack[Environment]) -> None:
+    return None
+
+
 NO_TOOLS: Final = Tools(
-    lambda _: Finished(NOT_STARTED), lambda _program, _env: None
+    run=lambda _: Finished(status=NOT_STARTED), locate=unlocated
 )
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Context:
     project: str
     standards: str
-    pins: FrozenOrderedDict[str, str]
+    pins: Pins
     snapshot: Snapshot | None
     logs: str
     jobs: int = 1
@@ -65,7 +105,7 @@ class Context:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Command:
     argv: FrozenList[str]
     env: FrozenOrderedDict[str, str] = field(default_factory=FrozenOrderedDict)
@@ -80,7 +120,7 @@ def program_path(command: Command) -> str:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Sources:
     host: str
     available: Probe
@@ -89,7 +129,7 @@ class Sources:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Rule[Judge]:
     judge: Judge
     scope: Scope = "project"
@@ -98,12 +138,12 @@ class Rule[Judge]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Unit:
     check: str
     scope: Scope
     run: Command | Step | Verdict
-    tools: FrozenList[str] = field(default_factory=FrozenList)
+    tools: FrozenList[PinName] = field(default_factory=FrozenList)
     version: Fingerprint | None = None
     side: Side | None = None
     paths: FrozenList[str] = field(default_factory=FrozenList)

@@ -18,11 +18,7 @@ utils:
       kind: decorated_definition
       has:
         kind: decorator
-        has:
-          kind: call
-          all:
-            - has: { field: function, matches: dataclass-name }
-            - has: { field: arguments, matches: frozen-flag }
+        has: { matches: record-name }
 rule:
   kind: function_definition
   all:

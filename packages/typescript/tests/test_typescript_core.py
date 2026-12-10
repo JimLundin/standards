@@ -1,11 +1,10 @@
 from hashlib import sha256
 from typing import Final
 
-import pytest
 from checks.base.git_index import Entry, Snapshot, project_entries
-from checks.base.schema import InvalidInputError
 from checks.base.values import Finding
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_testkit.helpers import ok
 
 from standards_typescript.rules.generated import inside, listing_key
 from standards_typescript.rules.node_commands import (
@@ -17,7 +16,7 @@ from standards_typescript.rules.typescript_format import (
     config_flags,
     selected_paths,
 )
-from tests.texts import vitest_report
+from tests.texts import refusal, vitest_report
 
 PATHS: Final = FrozenList(("a.ts", "web/b.ts", "api/c.ts", "README.md"))
 OWNERS: Final = FrozenOrderedDict({
@@ -28,29 +27,34 @@ OWNERS: Final = FrozenOrderedDict({
 
 
 def test_no_selection_formats_every_path() -> None:
-    assert selected_paths(PATHS, OWNERS, ()) == PATHS
+    assert selected_paths(PATHS, owners=OWNERS, selected=()) == PATHS
 
 
 def test_a_selection_formats_its_packages_and_the_unowned_paths() -> None:
-    assert selected_paths(PATHS, OWNERS, ("web",)) == ("web/b.ts", "README.md")
-    assert selected_paths(PATHS, OWNERS, ("web", ".")) == (
+    assert selected_paths(PATHS, owners=OWNERS, selected=("web",)) == (
+        "web/b.ts",
+        "README.md",
+    )
+    assert selected_paths(PATHS, owners=OWNERS, selected=("web", ".")) == (
         "a.ts",
         "web/b.ts",
         "README.md",
     )
-    assert selected_paths(PATHS, OWNERS, ("other",)) == ("README.md",)
+    assert selected_paths(PATHS, owners=OWNERS, selected=("other",)) == (
+        "README.md",
+    )
 
 
 def test_the_standard_oxfmt_config_applies_only_without_a_project_one() -> None:
-    assert config_flags((), "/s/.oxfmtrc.json") == (
+    assert config_flags((), standard="/s/.oxfmtrc.json") == (
         "--config=/s/.oxfmtrc.json",
     )
-    assert config_flags((".oxfmtrc.json",), "/s/.oxfmtrc.json") == ()
+    assert config_flags((".oxfmtrc.json",), standard="/s/.oxfmtrc.json") == ()
 
 
 def test_vitest_runs_every_case_under_the_full_mode() -> None:
     assert NPX == ("npx", "--no-install")
-    assert vitest_argv(".cache/vitest.config.ts", "r.json") == (
+    assert vitest_argv(".cache/vitest.config.ts", report="r.json") == (
         "npx",
         "--no-install",
         "vitest",
@@ -66,7 +70,7 @@ def test_vitest_runs_every_case_under_the_full_mode() -> None:
 
 
 def test_stryker_runs_its_config_with_the_flags() -> None:
-    assert stryker_argv("stryker.json", ("--logLevel", "info")) == (
+    assert stryker_argv("stryker.json", flags=("--logLevel", "info")) == (
         "npx",
         "--no-install",
         "stryker",
@@ -75,7 +79,7 @@ def test_stryker_runs_its_config_with_the_flags() -> None:
         "--logLevel",
         "info",
     )
-    assert stryker_argv("s.json", ()) == (
+    assert stryker_argv("s.json", flags=()) == (
         "npx",
         "--no-install",
         "stryker",
@@ -85,12 +89,12 @@ def test_stryker_runs_its_config_with_the_flags() -> None:
 
 
 def test_a_generated_folder_must_resolve_to_itself_inside_the_root() -> None:
-    assert inside("gen", "/root/gen", "/root")
-    assert inside("a/gen", "/root/a/gen", "/root")
-    assert not inside("", "/root", "/root")
-    assert not inside("", "/root/", "/root")
-    assert not inside("gen", "/elsewhere/gen", "/root")
-    assert not inside("link", "/root/gen", "/root")
+    assert inside("gen", directory="/root/gen", root="/root")
+    assert inside("a/gen", directory="/root/a/gen", root="/root")
+    assert not inside("", directory="/root", root="/root")
+    assert not inside("", directory="/root/", root="/root")
+    assert not inside("gen", directory="/elsewhere/gen", root="/root")
+    assert not inside("link", directory="/root/gen", root="/root")
 
 
 def test_the_generated_key_digests_a_complete_listing_only() -> None:
@@ -104,18 +108,17 @@ def test_the_generated_key_digests_a_complete_listing_only() -> None:
 
 
 def test_a_missing_vitest_report_has_no_findings() -> None:
-    assert vitest_report(None, "/root") == ()
+    assert ok(vitest_report(None, "/root")) == ()
     report = """{"testResults": [{
         "name": "/root/a.test.ts",
         "status": "failed",
         "assertionResults": [],
         "message": "boom"
     }]}"""
-    assert vitest_report(report, "/root") == (
-        Finding("vitest", "boom", "a.test.ts"),
+    assert ok(vitest_report(report, "/root")) == (
+        Finding(rule="vitest", message="boom", path="a.test.ts"),
     )
-    with pytest.raises(InvalidInputError):
-        _ = vitest_report("", "/root")
+    assert refusal(vitest_report("", "/root"))
 
 
 def test_a_failed_test_reports_the_first_line_of_its_first_failure() -> None:
@@ -133,9 +136,11 @@ def test_a_failed_test_reports_the_first_line_of_its_first_failure() -> None:
             {"fullName": "c", "status": "passed"}
         ]
     }]}"""
-    assert vitest_report(report, "/root") == (
-        Finding("vitest", "a", "a.test.ts"),
-        Finding("vitest", "b: expected 1", "a.test.ts", 7),
+    assert ok(vitest_report(report, "/root")) == (
+        Finding(rule="vitest", message="a", path="a.test.ts"),
+        Finding(
+            rule="vitest", message="b: expected 1", path="a.test.ts", line=7
+        ),
     )
 
 
@@ -146,21 +151,25 @@ def test_a_test_file_failing_without_a_message_says_it_failed() -> None:
         "assertionResults": [],
         "message": " "
     }]}"""
-    assert vitest_report(report, "/root") == (
-        Finding("vitest", "the test file failed", "a.test.ts"),
+    assert ok(vitest_report(report, "/root")) == (
+        Finding(
+            rule="vitest", message="the test file failed", path="a.test.ts"
+        ),
     )
 
 
 def test_project_entries_are_empty_without_a_snapshot() -> None:
-    inner = Entry("sub/a.ts", "100644", "a" * 40)
-    outer = Entry("b.ts", "100644", "b" * 40)
+    inner = Entry(path="sub/a.ts", mode="100644", blob="a" * 40)
+    outer = Entry(path="b.ts", mode="100644", blob="b" * 40)
     taken = Snapshot(
-        "/work",
-        "sub/",
-        "tree",
-        FrozenList(),
-        FrozenList((inner, outer)),
-        FrozenList(),
+        root="/work",
+        prefix="sub/",
+        tree="tree",
+        index=FrozenList(),
+        worktree=FrozenList((inner, outer)),
+        ignored=FrozenList(),
     )
     assert project_entries(None) == ()
-    assert project_entries(taken) == (Entry("a.ts", "100644", "a" * 40),)
+    assert project_entries(taken) == (
+        Entry(path="a.ts", mode="100644", blob="a" * 40),
+    )

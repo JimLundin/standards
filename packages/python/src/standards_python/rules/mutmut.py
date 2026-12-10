@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from difflib import SequenceMatcher
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
@@ -6,17 +6,19 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base.exceptions import MUTATION, UNNAMED, ExceptionEntry, Exceptions
 from checks.base.imports import source
 from checks.base.mutation import Fate, Tally, tallied
-from checks.base.schema import Malformed, valid
+from checks.base.schema import Malformed
 from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches
-from ordered.types import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result, collected
 
 from standards_python.rules.python_source import stale_entries, stale_finding
 
@@ -35,7 +37,7 @@ def mutant_patterns(modules: Sequence[str]) -> FrozenList[str]:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class MutmutMetadata:
     exit_code_by_key: Mapping[str, int | None]
 
@@ -93,13 +95,13 @@ def status_of(code: int | None) -> str:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Lexeme:
     kind: str
     text: str
 
 
-def diff_side(diff: str, marker: str) -> str:
+def diff_side(diff: str, *, marker: str) -> str:
     return "".join(
         f"{line[1:].lstrip()}\n"
         for line in diff.splitlines()[2:]
@@ -111,7 +113,7 @@ def code(lexemes: Sequence[Lexeme]) -> FrozenList[Lexeme]:
     return FrozenList(lexeme for lexeme in lexemes if lexeme.kind not in LAYOUT)
 
 
-def rewords(before: Sequence[Lexeme], after: Sequence[Lexeme]) -> bool:
+def rewords(before: Sequence[Lexeme], *, after: Sequence[Lexeme]) -> bool:
     old, new = code(before), code(after)
     changes = FrozenList(
         (tag, (*old[i1:i2], *new[j1:j2]))
@@ -127,7 +129,7 @@ def rewords(before: Sequence[Lexeme], after: Sequence[Lexeme]) -> bool:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class MutmutResult:
     key: str
     status: str
@@ -148,26 +150,28 @@ class MutmutResult:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class MutmutRun:
     log: str
-    metadata: Mapping[str, MutmutMetadata | Malformed]
+    metadata: Mapping[str, Result[MutmutMetadata, Malformed]]
     reworded: FrozenOrderedSet[str] = field(
         default_factory=FrozenOrderedSet[str]
     )
 
 
 def module_results(
-    path: str, codes: Mapping[str, int | None], reworded: OrderedSet[str]
+    path: str, *, codes: Mapping[str, int | None], reworded: OrderedSet[str]
 ) -> FrozenList[MutmutResult]:
     return FrozenList(
-        MutmutResult(key, status_of(code), path, reworded=key in reworded)
+        MutmutResult(
+            key=key, status=status_of(code), file=path, reworded=key in reworded
+        )
         for key, code in codes.items()
     )
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class ModuleScore:
     path: str
     tally: Tally
@@ -188,45 +192,50 @@ class ModuleScore:
 
 
 def module_score(
-    results: Sequence[MutmutResult], path: str, *, excepted: bool
+    results: Sequence[MutmutResult], *, path: str, excepted: bool
 ) -> ModuleScore:
     return ModuleScore(
-        path,
-        tallied(
+        path=path,
+        tally=tallied(
             FrozenList(fate for result in results if (fate := result.fate()))
         ),
-        FrozenList(result for result in results if result.missed()),
+        missed=FrozenList(result for result in results if result.missed()),
         excepted=excepted,
     )
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class StaleMutation:
     finding: Reported
     entry: ExceptionEntry
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class MutmutJudgement:
     scores: FrozenList[ModuleScore]
     stale: FrozenList[StaleMutation]
 
 
 def judge_mutmut(
-    ran: MutmutRun, paths: Sequence[str], exceptions: Exceptions
-) -> MutmutJudgement:
-    metadata = FrozenOrderedDict(
-        (path, valid(data).exit_code_by_key)
+    ran: MutmutRun, *, paths: Sequence[str], exceptions: Exceptions
+) -> Result[MutmutJudgement, Malformed]:
+    found = collected(
+        Ok(value=(path, data.value)) if isinstance(data, Ok) else data
         for path in paths
         if (data := ran.metadata.get(mutant_metadata(path))) is not None
     )
+    if isinstance(found, Err):
+        return found
+    metadata = FrozenOrderedDict(
+        (path, data.exit_code_by_key) for path, data in found.value
+    )
     scores = FrozenList(
         module_score(
-            module_results(path, codes, ran.reworded),
-            path,
-            excepted=exceptions.covers(MUTATION, path, UNNAMED),
+            module_results(path, codes=codes, reworded=ran.reworded),
+            path=path,
+            excepted=exceptions.covers(MUTATION, path=path, name=UNNAMED),
         )
         for path, codes in metadata.items()
     )
@@ -244,24 +253,30 @@ def judge_mutmut(
         ),
     ))
     evidence = FrozenList(
-        ExceptionFinding(score.path, MUTATION)
+        ExceptionFinding(path=score.path, rule=MUTATION)
         for score in scores
         if not score.tally.passes()
     )
-    return MutmutJudgement(
-        scores,
-        FrozenList(
-            StaleMutation(stale_finding(MUTATION, issue), entry)
-            for entry in stale_entries(
-                MUTATION, FrozenList(metadata), exceptions
-            )
-            for issue in stale_exceptions((entry,), evidence, unchecked)
-        ),
+    return Ok(
+        value=MutmutJudgement(
+            scores=scores,
+            stale=FrozenList(
+                StaleMutation(
+                    finding=stale_finding(MUTATION, issue=issue), entry=entry
+                )
+                for entry in stale_entries(
+                    MUTATION, paths=FrozenList(metadata), exceptions=exceptions
+                )
+                for issue in stale_exceptions(
+                    (entry,), found=evidence, unchecked=unchecked
+                )
+            ),
+        )
     )
 
 
 def mutant_finding(result: MutmutResult) -> Reported:
-    return Reported(MUTATION, result.text(), result.file)
+    return Reported(rule=MUTATION, message=result.text(), path=result.file)
 
 
 def mutmut_outcome(judged: MutmutJudgement) -> Outcome:
@@ -269,7 +284,7 @@ def mutmut_outcome(judged: MutmutJudgement) -> Outcome:
         result for score in judged.scores for result in score.missed
     )
     return Outcome(
-        FrozenList((
+        lines=FrozenList((
             *(score.line() for score in judged.scores),
             *(result.text() for result in missed),
             *(stale.finding.message for stale in judged.stale),
@@ -286,7 +301,7 @@ def mutmut_outcome(judged: MutmutJudgement) -> Outcome:
 
 
 def owners(
-    judged: MutmutJudgement, modules: Sequence[str]
+    judged: MutmutJudgement, *, modules: Sequence[str]
 ) -> FrozenList[tuple[Reported, FrozenList[str]]]:
     return FrozenList((
         *(
@@ -298,7 +313,9 @@ def owners(
             (
                 stale.finding,
                 FrozenList(
-                    path for path in modules if matches(path, stale.entry.path)
+                    path
+                    for path in modules
+                    if matches(path, glob=stale.entry.path)
                 ),
             )
             for stale in judged.stale
@@ -307,9 +324,9 @@ def owners(
 
 
 def module_findings(
-    judged: MutmutJudgement, modules: Sequence[str]
+    judged: MutmutJudgement, *, modules: Sequence[str]
 ) -> FrozenOrderedDict[str, FrozenList[Reported]]:
-    owned = owners(judged, modules)
+    owned = owners(judged, modules=modules)
     return FrozenOrderedDict(
         (
             module,
@@ -320,7 +337,7 @@ def module_findings(
 
 
 def passing_modules(
-    judged: MutmutJudgement, modules: Sequence[str]
+    judged: MutmutJudgement, *, modules: Sequence[str]
 ) -> FrozenList[str]:
     failing = FrozenOrderedSet((
         *(score.path for score in judged.scores if not score.passes()),
@@ -328,7 +345,7 @@ def passing_modules(
             path
             for stale in judged.stale
             for path in modules
-            if matches(path, stale.entry.path)
+            if matches(path, glob=stale.entry.path)
         ),
     ))
     return FrozenList(module for module in modules if module not in failing)

@@ -2,18 +2,22 @@ from dataclasses import replace
 from typing import Final
 lazy from collections.abc import Sequence
 
-from checks.base.values import Verdict
-from ordered.types import FrozenList, FrozenOrderedDict
+from checks.base.values import Reason, Verdict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.values import Finding
 
 from standards_rust.rules.rust_layers import Layers
 
 LIBRARY_CHECKS: Final = FrozenList(("core", "api"))
-NO_LIBRARIES: Final = Verdict("passed", "no libraries")
+NO_LIBRARIES: Final = Verdict(
+    status="passed", reason=Reason(text="no libraries")
+)
 UNDESCRIBED: Final = Verdict(
-    "skipped",
-    "no libraries, as the Cargo manifests could not be read",
-    "make each Cargo.toml parse",
+    status="skipped",
+    reason=Reason(
+        text="no libraries, as the Cargo manifests could not be read",
+        fix="make each Cargo.toml parse",
+    ),
 )
 
 
@@ -32,7 +36,9 @@ def library_verdicts(
         return every(layered)
     if layered.problem is not None:
         return FrozenOrderedDict({
-            "core": Verdict("failed", layered.problem),
+            "core": Verdict(
+                status="failed", reason=Reason(text=layered.problem)
+            ),
             "api": UNDESCRIBED,
         })
     if not layered.libraries:
@@ -41,10 +47,10 @@ def library_verdicts(
 
 
 def nextest_verdict(
-    findings: Sequence[Finding], stale: Verdict, *, retried: bool
+    findings: Sequence[Finding], *, stale: Verdict, retried: bool
 ) -> Verdict:
     if stale.status != "passed":
         return replace(stale, findings=FrozenList((*findings, *stale.findings)))
     return Verdict(
-        "flaky" if retried else "passed", findings=FrozenList(findings)
+        status="flaky" if retried else "passed", findings=FrozenList(findings)
     )

@@ -1,41 +1,53 @@
-from dataclasses import dataclass
 from json import dumps
 from typing import Final, TypedDict, final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
-from checks.base.schema import JsonValue, Records, Schema, Wanted, accepted
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from checks.base.schema import (
+    JsonValue,
+    Malformed,
+    Records,
+    Schema,
+    Wanted,
+    decoded,
+)
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result, collected
 
 FORMATS: Final = FrozenOrderedSet((61,))
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class RustdocEnvelope:
     format_version: int | None = None
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class RustdocSpan:
     filename: str = "?"
     begin: Sequence[JsonValue] = ()
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class RustdocPath:
     path: Sequence[JsonValue] = ()
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class TypeOwner:
     generics: JsonValue = None
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class TypeAlias:
     generics: JsonValue = None
     type: JsonValue = None
@@ -56,7 +68,7 @@ class ObjectPayload(TypedDict, extra_items=JsonValue):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Implementation:
     generics: JsonValue = None
     trait: TraitReference | None = None
@@ -66,19 +78,19 @@ class Implementation:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Signature:
     inputs: JsonValue = None
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class FunctionHeader:
     is_async: bool = False
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Function:
     generics: JsonValue = None
     sig: Signature = Signature()
@@ -86,7 +98,7 @@ class Function:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class RustdocInner:
     function: Function = Function()
     struct_field: JsonValue = None
@@ -99,7 +111,7 @@ class RustdocInner:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class RustdocItem:
     crate_id: int
     inner: RustdocInner
@@ -108,33 +120,33 @@ class RustdocItem:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class RustdocPayload:
     index: Mapping[str, RustdocItem]
     paths: Mapping[str, RustdocPath]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Reference:
     id: str
     path: str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class TraitObject:
     traits: FrozenList[Reference]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class TraitBound:
     trait: Reference
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class FunctionPointer:
     pass
 
@@ -146,59 +158,89 @@ UNKNOWN_TRAIT: Final = "<unknown trait>"
 
 
 def reference(trait: TraitReference) -> Reference:
-    return Reference(str(trait.get("id")), trait.get("path", UNKNOWN_TRAIT))
+    return Reference(
+        id=str(trait.get("id")), path=trait.get("path", UNKNOWN_TRAIT)
+    )
 
 
-OBJECT_PAYLOAD: Final[Schema[ObjectPayload]] = Schema("ObjectPayload", "data")
-BOUND_PAYLOAD: Final[Schema[BoundPayload]] = Schema("BoundPayload", "data")
+OBJECT_PAYLOAD: Final[Schema[ObjectPayload]] = Schema(
+    name="ObjectPayload", form="data"
+)
+BOUND_PAYLOAD: Final[Schema[BoundPayload]] = Schema(
+    name="BoundPayload", form="data"
+)
 
 
 def unchecked(node: JsonValue) -> Iterator[Wanted]:
-    if isinstance(node, list):
+    if isinstance(node, list | tuple):
         for value in node:
             yield from unchecked(value)
-    if not isinstance(node, dict):
+    if not isinstance(node, Mapping):
         return
     match node:
         case {"dyn_trait": payload}:
-            yield Wanted(OBJECT_PAYLOAD, dumps(payload))
+            yield Wanted(
+                schema=OBJECT_PAYLOAD, text=dumps(payload, default=dict)
+            )
         case {"function_pointer": _}:
             pass
         case fields:
             if "trait_bound" in fields:
-                yield Wanted(BOUND_PAYLOAD, dumps(fields.get("trait_bound")))
+                yield Wanted(
+                    schema=BOUND_PAYLOAD,
+                    text=dumps(fields.get("trait_bound"), default=dict),
+                )
             for value in fields.values():
                 yield from unchecked(value)
 
 
-def effects(node: JsonValue, records: Records) -> Iterator[Effect]:
-    if isinstance(node, list):
+def effects(
+    node: JsonValue, *, records: Records
+) -> Iterator[Result[Effect, Malformed]]:
+    if isinstance(node, list | tuple):
         for value in node:
-            yield from effects(value, records)
-    if not isinstance(node, dict):
+            yield from effects(value, records=records)
+    if not isinstance(node, Mapping):
         return
     match node:
         case {"dyn_trait": payload}:
-            traits = accepted(records, OBJECT_PAYLOAD, dumps(payload)).get(
-                "traits"
+            found = decoded(
+                records,
+                schema=OBJECT_PAYLOAD,
+                source=dumps(payload, default=dict),
             )
-            yield TraitObject(
-                FrozenList(reference(bound.get("trait")) for bound in traits)
+            if isinstance(found, Err):
+                yield found
+                return
+            yield Ok(
+                value=TraitObject(
+                    traits=FrozenList(
+                        reference(bound.get("trait"))
+                        for bound in found.value.get("traits")
+                    )
+                )
             )
         case {"function_pointer": _}:
-            yield FunctionPointer()
+            yield Ok(value=FunctionPointer())
         case fields:
             if "trait_bound" in fields:
-                bound = accepted(
-                    records, BOUND_PAYLOAD, dumps(fields.get("trait_bound"))
+                bound = decoded(
+                    records,
+                    schema=BOUND_PAYLOAD,
+                    source=dumps(fields.get("trait_bound"), default=dict),
                 )
-                yield TraitBound(reference(bound.get("trait")))
+                if isinstance(bound, Err):
+                    yield bound
+                    return
+                yield Ok(
+                    value=TraitBound(trait=reference(bound.value.get("trait")))
+                )
             for value in fields.values():
-                yield from effects(value, records)
+                yield from effects(value, records=records)
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Item:
     name: str
     path: str
@@ -220,19 +262,26 @@ def item_parts(inner: RustdocInner) -> Iterator[JsonValue]:
         yield inner.impl.trait.get("args")
 
 
-def api_item(item: RustdocItem, records: Records) -> Item:
+def api_item(item: RustdocItem, *, records: Records) -> Result[Item, Malformed]:
+    found = collected(
+        effect
+        for part in item_parts(item.inner)
+        for effect in effects(part, records=records)
+    )
+    if isinstance(found, Err):
+        return found
     span = item.span or RustdocSpan()
     line = next(iter(span.begin), None)
-    return Item(
-        item.name or "impl",
-        span.filename,
-        line if isinstance(line, int) and not isinstance(line, bool) else 0,
-        item.inner.function.header.is_async,
-        FrozenList(
-            effect
-            for part in item_parts(item.inner)
-            for effect in effects(part, records)
-        ),
+    return Ok(
+        value=Item(
+            name=item.name or "impl",
+            path=span.filename,
+            line=line
+            if isinstance(line, int) and not isinstance(line, bool)
+            else 0,
+            async_function=item.inner.function.header.is_async,
+            effects=found.value,
+        )
     )
 
 
@@ -242,7 +291,7 @@ def skipped_impl(implementation: Implementation) -> bool:
     )
 
 
-def foreign(implementation: Implementation, local: Container[str]) -> bool:
+def foreign(implementation: Implementation, *, local: Container[str]) -> bool:
     trait = implementation.trait
     return skipped_impl(implementation) or (
         trait is not None and str(trait.get("id")) not in local
@@ -256,13 +305,13 @@ def foreign_methods(index: Mapping[str, RustdocItem]) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         str(member)
         for identifier, item in index.items()
-        if identifier in local and foreign(item.inner.impl, local)
+        if identifier in local and foreign(item.inner.impl, local=local)
         for member in item.inner.impl.items
     )
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Crate:
     items: FrozenList[Item]
     paths: FrozenOrderedDict[str, str]
@@ -272,30 +321,32 @@ class Crate:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class UnsupportedFormat:
     version: int | None
 
 
-RUSTDOC_ENVELOPE: Final[Schema[RustdocEnvelope]] = Schema("RustdocEnvelope")
-RUSTDOC_PAYLOAD: Final[Schema[RustdocPayload]] = Schema("RustdocPayload")
+RUSTDOC_ENVELOPE: Final[Schema[RustdocEnvelope]] = Schema(
+    name="RustdocEnvelope"
+)
+RUSTDOC_PAYLOAD: Final[Schema[RustdocPayload]] = Schema(name="RustdocPayload")
 
 
-def crate_wanted(source: str | None, records: Records) -> FrozenList[Wanted]:
+def crate_wanted(source: str | None, *, records: Records) -> FrozenList[Wanted]:
     if source is None:
         return FrozenList()
-    envelope = Wanted(RUSTDOC_ENVELOPE, source)
-    version = records.get(envelope)
+    envelope = Wanted(schema=RUSTDOC_ENVELOPE, text=source)
+    version = decoded(records, schema=RUSTDOC_ENVELOPE, source=source)
     if (
-        not isinstance(version, RustdocEnvelope)
-        or version.format_version not in FORMATS
+        not isinstance(version, Ok)
+        or version.value.format_version not in FORMATS
     ):
         return FrozenList((envelope,))
-    payload = Wanted(RUSTDOC_PAYLOAD, source)
-    document = records.get(payload)
+    payload = Wanted(schema=RUSTDOC_PAYLOAD, text=source)
+    document = decoded(records, schema=RUSTDOC_PAYLOAD, source=source)
     index = (
-        document.index
-        if isinstance(document, RustdocPayload)
+        document.value.index
+        if isinstance(document, Ok)
         else FrozenOrderedDict[str, RustdocItem]()
     )
     parts = (part for item in index.values() for part in item_parts(item.inner))
@@ -311,26 +362,38 @@ def own_item(item: RustdocItem) -> bool:
 
 
 def read_crate(
-    source: str | None, records: Records
-) -> Crate | UnsupportedFormat:
+    source: str | None, *, records: Records
+) -> Result[Crate | UnsupportedFormat, Malformed]:
     if source is None:
-        return UnsupportedFormat(None)
-    version = accepted(records, RUSTDOC_ENVELOPE, source).format_version
+        return Ok(value=UnsupportedFormat(version=None))
+    envelope = decoded(records, schema=RUSTDOC_ENVELOPE, source=source)
+    if isinstance(envelope, Err):
+        return envelope
+    version = envelope.value.format_version
     if version not in FORMATS:
-        return UnsupportedFormat(version)
-    document = accepted(records, RUSTDOC_PAYLOAD, source)
-    excluded = foreign_methods(document.index)
-    return Crate(
-        FrozenList(
-            api_item(item, records)
-            for identifier, item in document.index.items()
-            if identifier not in excluded and own_item(item)
-        ),
-        FrozenOrderedDict(
-            (
-                identifier,
-                "::".join(part for part in entry.path if isinstance(part, str)),
-            )
-            for identifier, entry in document.paths.items()
-        ),
+        return Ok(value=UnsupportedFormat(version=version))
+    document = decoded(records, schema=RUSTDOC_PAYLOAD, source=source)
+    if isinstance(document, Err):
+        return document
+    excluded = foreign_methods(document.value.index)
+    items = collected(
+        api_item(item, records=records)
+        for identifier, item in document.value.index.items()
+        if identifier not in excluded and own_item(item)
+    )
+    if isinstance(items, Err):
+        return items
+    return Ok(
+        value=Crate(
+            items=items.value,
+            paths=FrozenOrderedDict(
+                (
+                    identifier,
+                    "::".join(
+                        part for part in entry.path if isinstance(part, str)
+                    ),
+                )
+                for identifier, entry in document.value.paths.items()
+            ),
+        )
     )

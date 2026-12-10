@@ -3,11 +3,12 @@ from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Finding, Verdict
 from checks.runtime.decoder import decode_json
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_findings_name_the_fix
-from standards_testkit.helpers import entry, load
+from standards_testkit.helpers import entry, load, ok
 
 from standards_rust.rules.public_items import (
     PublicDocument,
@@ -47,13 +48,15 @@ def name(descriptors: str, package: str = "a") -> str:
 def at(
     line: int, descriptors: str, roles: int = 0, column: int = 0
 ) -> Occurrence:
-    return Occurrence(line, column, name(descriptors), roles)
+    return Occurrence(
+        line=line, column=column, symbol=name(descriptors), roles=roles
+    )
 
 
 DOCUMENTS: Final = (
     Document(
-        LIBRARY,
-        FrozenList((
+        path=LIBRARY,
+        occurrences=FrozenList((
             at(0, "lib/only_tests().", 1),
             at(1, "lib/Point#", 1),
             at(1, "lib/Point#x.", 1),
@@ -75,12 +78,14 @@ DOCUMENTS: Final = (
         )),
     ),
     Document(
-        APP,
-        FrozenList((
+        path=APP,
+        occurrences=FrozenList((
             at(0, "lib/Wrap#", column=11),
             at(1, "lib/Tuple#", column=11),
             at(2, "lib/Point#"),
-            Occurrence(2, 11, name("main/Tuple#", "b"), 0),
+            Occurrence(
+                line=2, column=11, symbol=name("main/Tuple#", "b"), roles=0
+            ),
             at(3, "lib/impl#[Dog][Speak]speak()."),
             at(3, "lib/Speak#"),
             at(3, "lib/Tuple().", column=11),
@@ -90,7 +95,12 @@ DOCUMENTS: Final = (
             at(5, "lib/two/helper()."),
             at(6, "lib/imported().", 2),
             at(7, "lib/Other#"),
-            Occurrence(8, 0, name("main/impl#[Cat][Other]other().", "b"), 1),
+            Occurrence(
+                line=8,
+                column=0,
+                symbol=name("main/impl#[Cat][Other]other().", "b"),
+                roles=1,
+            ),
             at(9, "lib/`Bounded<u8, MIN, MAX>`#", 0),
             at(9, "lib/impl#[`Bounded<u8, MIN, MAX>`]get()."),
             at(10, "lib/one/twin()."),
@@ -98,8 +108,13 @@ DOCUMENTS: Final = (
             at(11, "lib/Wrap#[get]"),
         )),
     ),
-    Document("a/tests/only.rs", FrozenList((at(0, "lib/only_tests()."),))),
-    Document("c/src/lib.rs", FrozenList((at(0, "lib/Tuple#"),))),
+    Document(
+        path="a/tests/only.rs",
+        occurrences=FrozenList((at(0, "lib/only_tests()."),)),
+    ),
+    Document(
+        path="c/src/lib.rs", occurrences=FrozenList((at(0, "lib/Tuple#"),))
+    ),
 )
 
 
@@ -112,7 +127,13 @@ def item(
     tuple_field: bool = False,
 ) -> PublicItem:
     return PublicItem(
-        item_name, LIBRARY, line, line, owner, trait_item, tuple_field
+        name=item_name,
+        path=LIBRARY,
+        begin=line,
+        end=line,
+        owner=owner,
+        trait_item=trait_item,
+        tuple_field=tuple_field,
     )
 
 
@@ -130,7 +151,7 @@ ITEMS: Final = FrozenList((
     item("imported", 10),
     item("get", 11, "Bounded<u8,MIN,MAX>"),
     item("get", 12, "Bounded<u16, MIN, MAX>"),
-    PublicItem("twin", LIBRARY, 13, 14),
+    PublicItem(name="twin", path=LIBRARY, begin=13, end=14),
     item("twin", 14),
     item("get", 16),
     item("unwrap", 17, "Wrap"),
@@ -141,8 +162,10 @@ ITEMS: Final = FrozenList((
 
 
 def test_findings_report_items_no_other_crate_uses() -> None:
-    space = workspace(DOCUMENTS, ROOTS, TEXTS)
-    found = findings(space, (Library("a", "a", ITEMS),))
+    space = workspace(DOCUMENTS, roots=ROOTS, texts=TEXTS)
+    found = findings(
+        space, libraries=(Library(package="a", root="a", items=ITEMS),)
+    )
     assert [(listed.rule, listed.line) for listed in found] == [
         ("unused-public:only_tests", 1),
         ("unused-public:Point::x", 2),
@@ -162,7 +185,7 @@ def test_findings_report_items_no_other_crate_uses() -> None:
 
 @pytest.mark.parametrize(
     ("rule", "said"),
-    [
+    FrozenList((
         (
             "unused-public:Point::x",
             "`Point::x` is public but used only inside `a`",
@@ -171,59 +194,75 @@ def test_findings_report_items_no_other_crate_uses() -> None:
         ("unused-public:helper", "`helper` is written inside a macro body"),
         ("unused-public:Bounded::get", "`Bounded::get` is public but no code"),
         ("unused-public:G2::get", "`G2::get` is public but no code"),
-    ],
+    )),
 )
 def test_findings_say_how_each_item_is_used(rule: str, said: str) -> None:
-    space = workspace(DOCUMENTS, ROOTS, TEXTS)
+    space = workspace(DOCUMENTS, roots=ROOTS, texts=TEXTS)
     messages = FrozenOrderedDict(
         (found.rule, found.message)
-        for found in findings(space, (Library("a", "a", ITEMS),))
+        for found in findings(
+            space, libraries=(Library(package="a", root="a", items=ITEMS),)
+        )
     )
     message = messages.get(rule, "")
     assert said in message
     assert f"an `{rule}` exception with its reason" in message
 
 
-@pytest.mark.parametrize(("root", "path"), [("a", "a"), ("", ".")])
+@pytest.mark.parametrize(("root", "path"), FrozenList((("a", "a"), ("", "."))))
 def test_findings_report_an_unread_rustdoc_format(root: str, path: str) -> None:
-    space = workspace(DOCUMENTS, ROOTS, TEXTS)
-    (found,) = findings(space, (Library("a", root, UnreadDocument(99)),))
+    space = workspace(DOCUMENTS, roots=ROOTS, texts=TEXTS)
+    (found,) = findings(
+        space,
+        libraries=(
+            Library(package="a", root=root, items=UnreadDocument(version=99)),
+        ),
+    )
     assert (found.path, found.line, found.rule) == (path, 0, "unused-public")
     assert "rustdoc JSON format 99 for `a`" in found.message
 
 
 def test_run_honours_exceptions_and_reports_stale_ones() -> None:
-    space = workspace(DOCUMENTS, ROOTS, TEXTS)
-    libraries = (Library("a", "a", ITEMS),)
+    space = workspace(DOCUMENTS, roots=ROOTS, texts=TEXTS)
+    libraries = (Library(package="a", root="a", items=ITEMS),)
     exceptions = load(
-        entry(LIBRARY, "unused-public:only_tests")
-        + entry(LIBRARY, "unused-public:Gone")
+        entry(LIBRARY, rule="unused-public:only_tests")
+        + entry(LIBRARY, rule="unused-public:Gone")
     )
-    outcome = run(space, libraries, exceptions, completed=True)
-    rules = [found.rule for found in outcome.findings]
+    outcome = run(
+        space, libraries=libraries, exceptions=exceptions, completed=True
+    )
+    rules = FrozenList(found.rule for found in outcome.findings)
     assert "unused-public:only_tests" not in rules
     assert rules.count("stale-exception") == 1
-    assert LIBRARY in [found.path for found in outcome.findings]
+    assert LIBRARY in FrozenList(found.path for found in outcome.findings)
     assert_findings_name_the_fix(
-        run(space, libraries, load(None), completed=True)
+        run(space, libraries=libraries, exceptions=load(None), completed=True)
     )
-    unfinished = run(space, libraries, exceptions, completed=False)
-    assert "stale-exception" not in [
+    unfinished = run(
+        space, libraries=libraries, exceptions=exceptions, completed=False
+    )
+    assert "stale-exception" not in FrozenList(
         found.rule for found in unfinished.findings
-    ]
+    )
 
 
 @pytest.mark.parametrize(
     ("statuses", "indexed", "log", "expected"),
-    [
-        ({}, 0, "", NO_LIBRARIES),
-        ({"a": 127}, 0, "", NO_CARGO),
-        ({"a": 0}, 127, "", NO_ANALYZER),
-        ({"a": 0}, 1, "error: Unknown binary 'rust-analyzer'", NO_ANALYZER),
-        ({"a": 0}, 1, "error", UNINDEXED),
-        ({"a": 1}, 0, "", UNINDEXED),
-        ({"a": 0, "b": 1}, 0, "", None),
-    ],
+    FrozenList((
+        (EMPTY_MAPPING, 0, "", NO_LIBRARIES),
+        (FrozenOrderedDict({"a": 127}), 0, "", NO_CARGO),
+        (FrozenOrderedDict({"a": 0}), 127, "", NO_ANALYZER),
+        (
+            FrozenOrderedDict({"a": 0}),
+            1,
+            "error: Unknown binary 'rust-analyzer'",
+            NO_ANALYZER,
+        ),
+        (FrozenOrderedDict({"a": 0}), 1, "error", UNINDEXED),
+        (FrozenOrderedDict({"a": 1}), 0, "", UNINDEXED),
+        (FrozenOrderedDict({"a": 0, "b": 1}), 0, "", None),
+    )),
 )
 def test_stopped_names_why_the_unit_cannot_run(
     statuses: Mapping[str, int],
@@ -231,95 +270,164 @@ def test_stopped_names_why_the_unit_cannot_run(
     log: str,
     expected: Verdict | None,
 ) -> None:
-    assert stopped(statuses, indexed, log) == expected
+    assert stopped(statuses, indexed=indexed, log=log) == expected
 
 
 def test_settled_fails_when_a_library_was_not_documented() -> None:
-    found = FrozenList((Finding("unused-public", "unused", LIBRARY, 1),))
-    passed = Verdict("passed", findings=found)
-    assert settled(passed, {"a": 0}) == passed
-    assert settled(passed, {"a": 0, "b": 1}) == Verdict(
-        "failed", UNINDEXED.reason, findings=found
-    )
+    found = FrozenList((
+        Finding(rule="unused-public", message="unused", path=LIBRARY, line=1),
+    ))
+    passed = Verdict(status="passed", findings=found)
+    assert settled(passed, statuses=FrozenOrderedDict({"a": 0})) == passed
+    assert settled(
+        passed, statuses=FrozenOrderedDict({"a": 0, "b": 1})
+    ) == Verdict(status="failed", reason=UNINDEXED.reason, findings=found)
 
 
 def span(line: int, end: int | None = None) -> Mapping[str, object]:
-    return {"filename": LIBRARY, "begin": [line, 1], "end": [end or line, 9]}
+    return FrozenOrderedDict({
+        "filename": LIBRARY,
+        "begin": FrozenList((line, 1)),
+        "end": FrozenList((end or line, 9)),
+    })
 
 
 def entry_of(
     kind: str, details: object, item_name: str | None = None, **extra: object
 ) -> Mapping[str, object]:
-    return {
+    return FrozenOrderedDict({
         "crate_id": 0,
         "name": item_name,
         "span": span(1),
         "visibility": "public",
-        "inner": {kind: details},
+        "inner": FrozenOrderedDict({kind: details}),
         **extra,
-    }
+    })
 
 
 def resolved(path: str, *arguments: object) -> object:
-    angle = {
-        "angle_bracketed": {
+    angle = FrozenOrderedDict({
+        "angle_bracketed": FrozenOrderedDict({
             "args": FrozenList(arguments),
             "constraints": FrozenList(),
-        }
-    }
-    return {"resolved_path": {"path": path, "id": 9, "args": angle}}
+        })
+    })
+    return FrozenOrderedDict({
+        "resolved_path": FrozenOrderedDict({
+            "path": path,
+            "id": 9,
+            "args": angle,
+        })
+    })
 
 
 RUSTDOC: Final = FrozenOrderedDict({
-    "1": entry_of("function", {}, "free"),
+    "1": entry_of("function", EMPTY_MAPPING, "free"),
     "2": entry_of(
-        "struct", {"kind": {"plain": {"fields": [3, 4]}}, "impls": []}, "Point"
+        "struct",
+        FrozenOrderedDict({
+            "kind": FrozenOrderedDict({
+                "plain": FrozenOrderedDict({"fields": FrozenList((3, 4))})
+            }),
+            "impls": FrozenList(),
+        }),
+        "Point",
     ),
-    "3": entry_of("struct_field", {}, "x"),
-    "4": entry_of("struct_field", {}, "y", visibility="default"),
-    "5": entry_of("struct", {"kind": {"tuple": [6, None]}}, "Wrap"),
-    "6": entry_of("struct_field", {}, "0"),
-    "7": entry_of("enum", {"variants": [8]}, "Mode"),
-    "8": entry_of("variant", {"kind": "plain"}, "On", visibility="default"),
-    "10": entry_of("trait", {"items": [11]}, "Speak"),
-    "11": entry_of("function", {}, "speak", visibility="default"),
-    "12": entry_of(
-        "impl",
-        {
-            "for": resolved(
-                "crate::Bounded",
-                {"type": {"primitive": "u8"}},
-                {"const": {"expr": "MIN"}},
-                {"type": {"generic": "MAX"}},
-                {"lifetime": "'a"},
-                {"type": {"borrowed_ref": {"type": {"slice": {"tuple": []}}}}},
-                {"infer": {}},
-            ),
-            "trait": None,
-            "items": [13, 14],
-            "is_synthetic": False,
-            "blanket_impl": None,
-        },
+    "3": entry_of("struct_field", EMPTY_MAPPING, "x"),
+    "4": entry_of("struct_field", EMPTY_MAPPING, "y", visibility="default"),
+    "5": entry_of(
+        "struct",
+        FrozenOrderedDict({
+            "kind": FrozenOrderedDict({"tuple": FrozenList((6, None))})
+        }),
+        "Wrap",
+    ),
+    "6": entry_of("struct_field", EMPTY_MAPPING, "0"),
+    "7": entry_of(
+        "enum", FrozenOrderedDict({"variants": FrozenList((8,))}), "Mode"
+    ),
+    "8": entry_of(
+        "variant",
+        FrozenOrderedDict({"kind": "plain"}),
+        "On",
         visibility="default",
     ),
-    "13": entry_of("function", {}, "get"),
-    "14": entry_of("function", {}, "hidden", visibility="crate"),
+    "10": entry_of(
+        "trait", FrozenOrderedDict({"items": FrozenList((11,))}), "Speak"
+    ),
+    "11": entry_of("function", EMPTY_MAPPING, "speak", visibility="default"),
+    "12": entry_of(
+        "impl",
+        FrozenOrderedDict({
+            "for": resolved(
+                "crate::Bounded",
+                FrozenOrderedDict({
+                    "type": FrozenOrderedDict({"primitive": "u8"})
+                }),
+                FrozenOrderedDict({
+                    "const": FrozenOrderedDict({"expr": "MIN"})
+                }),
+                FrozenOrderedDict({
+                    "type": FrozenOrderedDict({"generic": "MAX"})
+                }),
+                FrozenOrderedDict({"lifetime": "'a"}),
+                FrozenOrderedDict({
+                    "type": FrozenOrderedDict({
+                        "borrowed_ref": FrozenOrderedDict({
+                            "type": FrozenOrderedDict({
+                                "slice": FrozenOrderedDict({
+                                    "tuple": FrozenList()
+                                })
+                            })
+                        })
+                    })
+                }),
+                FrozenOrderedDict({"infer": EMPTY_MAPPING}),
+            ),
+            "trait": None,
+            "items": FrozenList((13, 14)),
+            "is_synthetic": False,
+            "blanket_impl": None,
+        }),
+        visibility="default",
+    ),
+    "13": entry_of("function", EMPTY_MAPPING, "get"),
+    "14": entry_of("function", EMPTY_MAPPING, "hidden", visibility="crate"),
     "15": entry_of(
         "impl",
-        {"for": resolved("Wrap"), "trait": {"path": "Clone"}, "items": [16]},
+        FrozenOrderedDict({
+            "for": resolved("Wrap"),
+            "trait": FrozenOrderedDict({"path": "Clone"}),
+            "items": FrozenList((16,)),
+        }),
     ),
-    "16": entry_of("function", {}, "clone", visibility="default"),
-    "17": {**entry_of("function", {}, "foreign"), "crate_id": 1},
-    "18": {**entry_of("function", {}, "std"), "span": {"filename": "/rustc/x"}},
-    "19": entry_of("module", {}, "inner"),
-    "20": entry_of("union", {"fields": [21]}, "Bits"),
-    "21": entry_of("struct_field", {}, "raw"),
+    "16": entry_of("function", EMPTY_MAPPING, "clone", visibility="default"),
+    "17": FrozenOrderedDict({
+        **entry_of("function", EMPTY_MAPPING, "foreign"),
+        "crate_id": 1,
+    }),
+    "18": FrozenOrderedDict({
+        **entry_of("function", EMPTY_MAPPING, "std"),
+        "span": FrozenOrderedDict({"filename": "/rustc/x"}),
+    }),
+    "19": entry_of("module", EMPTY_MAPPING, "inner"),
+    "20": entry_of(
+        "union", FrozenOrderedDict({"fields": FrozenList((21,))}), "Bits"
+    ),
+    "21": entry_of("struct_field", EMPTY_MAPPING, "raw"),
 })
 
 
 def test_public_items_lists_each_public_item_and_its_owner() -> None:
-    document = decode_json(dumps({"index": {**RUSTDOC}}), PublicDocument)
-    assert isinstance(document, PublicDocument)
+    document = ok(
+        decode_json(
+            dumps(
+                FrozenOrderedDict({"index": FrozenOrderedDict({**RUSTDOC})}),
+                default=dict,
+            ),
+            schema=PublicDocument,
+        )
+    )
     found = sorted(
         (listed.owner, listed.name, listed.trait_item, listed.tuple_field)
         for listed in public_items(document.index)

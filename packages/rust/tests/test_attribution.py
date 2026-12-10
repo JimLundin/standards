@@ -5,7 +5,8 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.values import Finding, Verdict
 from checks.runtime.markup import decode_xml
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_testkit.helpers import ok
 
 from standards_rust.rules.attribution import Evidence, analysis_findings, passed
 from tests.texts import cargo_known, read_metadata
@@ -16,52 +17,78 @@ ROOT: Final = "/work"
 def member(
     name: str, *dependencies: str, source: str = ""
 ) -> Mapping[str, object]:
-    return {
+    return FrozenOrderedDict({
         "name": name,
         "manifest_path": f"{ROOT}/crates/{name}/Cargo.toml",
-        "targets": [{"src_path": f"{ROOT}/{source}", "kind": ["bin"]}]
+        "targets": FrozenList((
+            FrozenOrderedDict({
+                "src_path": f"{ROOT}/{source}",
+                "kind": FrozenList(("bin",)),
+            }),
+        ))
         if source
-        else [],
-        "dependencies": [
-            {"name": "serde", "path": None},
+        else FrozenList(),
+        "dependencies": FrozenList((
+            FrozenOrderedDict({"name": "serde", "path": None}),
             *(
-                {"name": dependency, "path": f"{ROOT}/crates/{dependency}"}
+                FrozenOrderedDict({
+                    "name": dependency,
+                    "path": f"{ROOT}/crates/{dependency}",
+                })
                 for dependency in dependencies
             ),
-        ],
-    }
+        )),
+    })
 
 
-METADATA: Final = dumps({
-    "workspace_root": ROOT,
-    "packages": [
-        member("proto"),
-        member("client", "proto"),
-        member("home"),
-        member("app", "client", source="web/rust-target.inc"),
-    ],
-})
+METADATA: Final = dumps(
+    FrozenOrderedDict({
+        "workspace_root": ROOT,
+        "packages": FrozenList((
+            member("proto"),
+            member("client", "proto"),
+            member("home"),
+            member("app", "client", source="web/rust-target.inc"),
+        )),
+    }),
+    default=dict,
+)
 SELECTED: Final = ("proto", "client", "home", "app")
 STALE: Final = Finding(
-    "stale-exception", "(x, box) matches no finding", "exceptions.toml"
+    rule="stale-exception",
+    message="(x, box) matches no finding",
+    path="exceptions.toml",
 )
 
 
 def artifact(name: str) -> str:
-    return dumps({
-        "reason": "compiler-artifact",
-        "manifest_path": f"{ROOT}/crates/{name}/Cargo.toml",
-        "target": {"kind": ["lib"], "name": name},
-        "fresh": True,
-    })
+    return dumps(
+        FrozenOrderedDict({
+            "reason": "compiler-artifact",
+            "manifest_path": f"{ROOT}/crates/{name}/Cargo.toml",
+            "target": FrozenOrderedDict({
+                "kind": FrozenList(("lib",)),
+                "name": name,
+            }),
+            "fresh": True,
+        }),
+        default=dict,
+    )
 
 
 def message(source: str, level: str = "error") -> str:
-    return dumps({
-        "reason": "compiler-message",
-        "target": {"src_path": source},
-        "message": {"message": "x", "level": level, "spans": []},
-    })
+    return dumps(
+        FrozenOrderedDict({
+            "reason": "compiler-message",
+            "target": FrozenOrderedDict({"src_path": source}),
+            "message": FrozenOrderedDict({
+                "message": "x",
+                "level": level,
+                "spans": FrozenList(),
+            }),
+        }),
+        default=dict,
+    )
 
 
 def failed(name: str) -> str:
@@ -69,7 +96,10 @@ def failed(name: str) -> str:
 
 
 def built(*names: str, messages: Sequence[str] = ()) -> str:
-    finished = dumps({"reason": "build-finished", "success": False})
+    finished = dumps(
+        FrozenOrderedDict({"reason": "build-finished", "success": False}),
+        default=dict,
+    )
     return "".join(
         f"{line}\n" for line in (*map(artifact, names), *messages, finished)
     )
@@ -85,11 +115,11 @@ def evidence(
     undocumented: Sequence[str] = (),
 ) -> Evidence:
     return Evidence(
-        records,
-        cargo_known(records),
-        findings,
-        decode_xml(tests) if tests is not None else None,
-        FrozenList(undocumented),
+        built=records,
+        records=cargo_known(records),
+        findings=findings,
+        tests=ok(decode_xml(tests)) if tests is not None else None,
+        undocumented=FrozenList(undocumented),
     )
 
 
@@ -100,7 +130,15 @@ def attributed(
     selected: Sequence[str] = SELECTED,
     metadata: str = METADATA,
 ) -> FrozenList[str]:
-    return passed(check, status, given, selected, read_metadata(metadata))
+    return ok(
+        passed(
+            check,
+            status=status,
+            evidence=given,
+            selected=selected,
+            metadata=read_metadata(metadata),
+        )
+    )
 
 
 def case(name: str, *outcomes: str) -> str:
@@ -184,10 +222,24 @@ def test_only_selected_packages_pass() -> None:
 
 
 def test_a_finding_of_an_analysis_that_finished_fails_its_package() -> None:
-    found = (Finding("box", "uses Box", "crates/home/src/lib.rs", 12),)
+    found = (
+        Finding(
+            rule="box",
+            message="uses Box",
+            path="crates/home/src/lib.rs",
+            line=12,
+        ),
+    )
     rest = ("proto", "client", "app")
     assert attributed("core", "1", evidence(EVERY, found)) == rest
-    absolute = (Finding("api", "x", f"{ROOT}/crates/home/src/lib.rs", 1),)
+    absolute = (
+        Finding(
+            rule="api",
+            message="x",
+            path=f"{ROOT}/crates/home/src/lib.rs",
+            line=1,
+        ),
+    )
     assert attributed("api", "1", evidence(findings=absolute)) == rest
 
 
@@ -197,12 +249,19 @@ def test_an_analysis_that_did_not_finish_records_nothing() -> None:
 
 
 def test_a_stale_exception_records_nothing() -> None:
-    found = (Finding("box", "x", "crates/home/src/lib.rs", 1), STALE)
+    found = (
+        Finding(rule="box", message="x", path="crates/home/src/lib.rs", line=1),
+        STALE,
+    )
     assert attributed("api", "1", evidence(findings=found)) == ()
 
 
 def test_the_core_credits_only_the_libraries_it_built() -> None:
-    found = (Finding("box", "x", "crates/home/src/lib.rs", 12),)
+    found = (
+        Finding(
+            rule="box", message="x", path="crates/home/src/lib.rs", line=12
+        ),
+    )
     records = built("proto", "home")
     assert attributed("core", "1", evidence(records, found)) == ("proto",)
 
@@ -216,8 +275,10 @@ def test_a_library_the_core_did_not_build_fails() -> None:
 
 def test_a_finding_outside_every_package_fails_them_all() -> None:
     found = (
-        Finding("box", "x", "crates/home/src/lib.rs", 12),
-        Finding("box", "y", "Cargo.toml"),
+        Finding(
+            rule="box", message="x", path="crates/home/src/lib.rs", line=12
+        ),
+        Finding(rule="box", message="y", path="Cargo.toml"),
     )
     assert attributed("core", "1", evidence(EVERY, found)) == ()
 
@@ -235,36 +296,67 @@ def test_a_check_without_evidence_records_nothing_when_it_fails() -> None:
 
 
 def test_a_dependency_s_artifact_reaches_no_root_package() -> None:
-    metadata = dumps({
-        "workspace_root": ROOT,
-        "packages": [
-            {"name": "tool", "manifest_path": f"{ROOT}/Cargo.toml"},
-            {"name": "lib", "manifest_path": f"{ROOT}/lib/Cargo.toml"},
-        ],
-    })
-    registry = dumps({
-        "reason": "compiler-artifact",
-        "manifest_path": "/home/u/.cargo/registry/src/syn-3.0.10/Cargo.toml",
-    })
-    lib = dumps({
-        "reason": "compiler-artifact",
-        "manifest_path": f"{ROOT}/lib/Cargo.toml",
-    })
+    metadata = dumps(
+        FrozenOrderedDict({
+            "workspace_root": ROOT,
+            "packages": FrozenList((
+                FrozenOrderedDict({
+                    "name": "tool",
+                    "manifest_path": f"{ROOT}/Cargo.toml",
+                }),
+                FrozenOrderedDict({
+                    "name": "lib",
+                    "manifest_path": f"{ROOT}/lib/Cargo.toml",
+                }),
+            )),
+        }),
+        default=dict,
+    )
+    registry = dumps(
+        FrozenOrderedDict({
+            "reason": "compiler-artifact",
+            "manifest_path": "/home/u/.cargo/registry/src/syn-3.0.10/Cargo.toml",
+        }),
+        default=dict,
+    )
+    lib = dumps(
+        FrozenOrderedDict({
+            "reason": "compiler-artifact",
+            "manifest_path": f"{ROOT}/lib/Cargo.toml",
+        }),
+        default=dict,
+    )
     error = message(f"{ROOT}/lib/src/lib.rs")
     given = evidence(f"{registry}\n{lib}\n{error}\n")
     assert attributed("lint", "1", given, ("tool", "lib"), metadata) == ()
 
 
 def test_the_root_package_s_artifact_reaches_it() -> None:
-    metadata = dumps({
-        "workspace_root": ROOT,
-        "packages": [
-            {"name": "tool", "manifest_path": f"{ROOT}/Cargo.toml"},
-            {"name": "lib", "manifest_path": f"{ROOT}/lib/Cargo.toml"},
-        ],
-    })
+    metadata = dumps(
+        FrozenOrderedDict({
+            "workspace_root": ROOT,
+            "packages": FrozenList((
+                FrozenOrderedDict({
+                    "name": "tool",
+                    "manifest_path": f"{ROOT}/Cargo.toml",
+                }),
+                FrozenOrderedDict({
+                    "name": "lib",
+                    "manifest_path": f"{ROOT}/lib/Cargo.toml",
+                }),
+            )),
+        }),
+        default=dict,
+    )
     artifacts = "".join(
-        dumps({"reason": "compiler-artifact", "manifest_path": path}) + "\n"
+        dumps(
+            FrozenOrderedDict({
+                "reason": "compiler-artifact",
+                "manifest_path": path,
+            }),
+            default=dict,
+        )
+        + "\n"
         for path in (f"{ROOT}/Cargo.toml", f"{ROOT}/lib/Cargo.toml")
     )
     given = evidence(f"{artifacts}{message(f'{ROOT}/lib/src/lib.rs')}\n")
@@ -278,28 +370,43 @@ def test_a_failure_outside_the_selected_packages_records_nothing() -> None:
     assert attributed("lint", "1", evidence(records), ("proto", "client")) == ()
 
 
-ROOTED: Final = dumps({
-    "workspace_root": ROOT,
-    "packages": [
-        {"name": "tool", "manifest_path": f"{ROOT}/Cargo.toml"},
-        {"name": "lib", "manifest_path": f"{ROOT}/lib/Cargo.toml"},
-    ],
-})
+ROOTED: Final = dumps(
+    FrozenOrderedDict({
+        "workspace_root": ROOT,
+        "packages": FrozenList((
+            FrozenOrderedDict({
+                "name": "tool",
+                "manifest_path": f"{ROOT}/Cargo.toml",
+            }),
+            FrozenOrderedDict({
+                "name": "lib",
+                "manifest_path": f"{ROOT}/lib/Cargo.toml",
+            }),
+        )),
+    }),
+    default=dict,
+)
 
 
 @pytest.mark.parametrize(
     "path",
-    ["/elsewhere/src/lib.rs", "../elsewhere/src/lib.rs", "C:/src/lib.rs"],
+    FrozenList((
+        "/elsewhere/src/lib.rs",
+        "../elsewhere/src/lib.rs",
+        "C:/src/lib.rs",
+    )),
 )
 def test_a_finding_outside_the_workspace_records_nothing(path: str) -> None:
-    given = evidence(findings=(Finding("api", "x", path, 1),))
+    given = evidence(
+        findings=(Finding(rule="api", message="x", path=path, line=1),)
+    )
     assert attributed("api", "1", given, ("tool", "lib"), ROOTED) == ()
 
 
 def test_a_finding_without_a_path_records_nothing() -> None:
     found = (
-        Finding("box", "x", "crates/home/src/lib.rs", 1),
-        Finding("box", "y"),
+        Finding(rule="box", message="x", path="crates/home/src/lib.rs", line=1),
+        Finding(rule="box", message="y"),
     )
     assert attributed("api", "1", evidence(findings=found)) == ()
 
@@ -310,21 +417,27 @@ def test_a_failed_test_outside_the_workspace_hides_the_others() -> None:
 
 
 def test_only_a_finished_analysis_has_findings() -> None:
-    found = FrozenList((Finding("box", "x", "crates/home/src/lib.rs", 1),))
+    found = FrozenList((
+        Finding(rule="box", message="x", path="crates/home/src/lib.rs", line=1),
+    ))
     assert analysis_findings(None) is None
-    assert analysis_findings(Verdict("failed")) is None
-    assert analysis_findings(Verdict("passed")) == ()
-    assert analysis_findings(Verdict("failed", findings=found)) == found
+    assert analysis_findings(Verdict(status="failed")) is None
+    assert analysis_findings(Verdict(status="passed")) == ()
+    assert analysis_findings(Verdict(status="failed", findings=found)) == found
 
 
 def test_surviving_mutants_fail_only_the_package_that_owns_them() -> None:
-    survivor = Finding("cargo-mutants:missed", "x", "crates/proto/src/lib.rs")
+    survivor = Finding(
+        rule="cargo-mutants:missed", message="x", path="crates/proto/src/lib.rs"
+    )
     assert attributed("mutation", "1", evidence(findings=(survivor,))) == (
         "client",
         "home",
         "app",
     )
-    outside = Finding("cargo-mutants:missed", "x", "../elsewhere.rs")
+    outside = Finding(
+        rule="cargo-mutants:missed", message="x", path="../elsewhere.rs"
+    )
     assert not attributed("mutation", "1", evidence(findings=(outside,)))
     assert not attributed("mutation", "1", evidence(findings=(survivor, STALE)))
     assert not attributed("mutation", "1", evidence())

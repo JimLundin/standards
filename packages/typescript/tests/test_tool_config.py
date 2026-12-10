@@ -1,12 +1,20 @@
 from json import dumps
+from re import search
 from typing import Final
 lazy from collections.abc import Mapping
 
-import pytest
-from checks.base.schema import InvalidInputError, Malformed
-from checks.base.values import Outcome, required
-from ordered.types import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import decode_json, entry, excepted, lines, load
+from checks.base.schema import EMPTY_MAPPING, Malformed
+from checks.base.values import Outcome
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err
+from standards_testkit.helpers import (
+    decode_json,
+    entry,
+    excepted,
+    lines,
+    load,
+    ok,
+)
 
 from standards_typescript.rules import tool_config
 from standards_typescript.rules.tool_config import (
@@ -29,12 +37,17 @@ from tests.texts import (
     layer_maps,
     mutation_exclusions,
     oxlint_read,
+    refusal,
     stryker_config_of,
 )
 
 
 def oxlint(texts: Mapping[str, str], setup: OxlintSetup) -> Outcome:
-    return oxlint_config(setup, oxlint_read(texts), excepted(texts))
+    return ok(
+        oxlint_config(
+            setup, read=oxlint_read(texts), exceptions=excepted(texts)
+        )
+    )
 
 
 OXLINT_CONFIG: Final = """import config from "file:///std/oxlint.config.ts";
@@ -55,23 +68,27 @@ export default {
 def test_oxlint_config_extends_the_config_with_an_override_per_exception() -> (
     None
 ):
-    texts = {
-        "exceptions.toml": entry("src/b.ts", "lint/eslint/no-bitwise")
-        + entry("src/c.ts", "mutation")
-        + entry("**/*.test.ts", "lint/typescript/no-floating-promises")
-    }
-    outcome = oxlint(texts, OxlintSetup("/std/oxlint.config.ts", "/work"))
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("src/b.ts", rule="lint/eslint/no-bitwise")
+        + entry("src/c.ts", rule="mutation")
+        + entry("**/*.test.ts", rule="lint/typescript/no-floating-promises")
+    })
+    outcome = oxlint(
+        texts, OxlintSetup(config="/std/oxlint.config.ts", cwd="/work")
+    )
     written = "node_modules/.cache/standards/oxlint.config.mjs"
     assert lines(outcome) == (written,)
-    assert outcome.writes == {written: OXLINT_CONFIG}
+    assert outcome.writes == FrozenOrderedDict({written: OXLINT_CONFIG})
 
 
 def test_oxlint_config_turns_off_a_scoped_plugins_rule() -> None:
-    texts = {
-        "exceptions.toml": entry("a.ts", "lint/@nkzw/no-instanceof")
-        + entry("b.ts", "lint/@scope/plugin/a-rule")
-    }
-    outcome = oxlint(texts, OxlintSetup("/std/oxlint.config.ts", "/work"))
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("a.ts", rule="lint/@nkzw/no-instanceof")
+        + entry("b.ts", rule="lint/@scope/plugin/a-rule")
+    })
+    outcome = oxlint(
+        texts, OxlintSetup(config="/std/oxlint.config.ts", cwd="/work")
+    )
     (config,) = outcome.writes.values()
     assert (
         '{ files: ["a.ts"], rules: { "@nkzw/no-instanceof": "off" } },'
@@ -84,8 +101,12 @@ def test_oxlint_config_turns_off_a_scoped_plugins_rule() -> None:
 
 
 def test_oxlint_config_uses_project_relative_globs_on_windows() -> None:
-    texts = {"exceptions.toml": entry("*.ts", "lint/eslint/no-var")}
-    outcome = oxlint(texts, OxlintSetup("conf/oxlint.config.ts", "C:\\work"))
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("*.ts", rule="lint/eslint/no-var")
+    })
+    outcome = oxlint(
+        texts, OxlintSetup(config="conf/oxlint.config.ts", cwd="C:\\work")
+    )
     (config,) = outcome.writes.values()
     assert (
         'import config from "file:///C:/work/conf/oxlint.config.ts";' in config
@@ -94,7 +115,10 @@ def test_oxlint_config_uses_project_relative_globs_on_windows() -> None:
 
 
 def test_oxlint_config_imports_the_config_by_an_escaped_file_url() -> None:
-    outcome = oxlint({}, OxlintSetup("my std/oxlint.config.ts", "/work"))
+    outcome = oxlint(
+        EMPTY_MAPPING,
+        OxlintSetup(config="my std/oxlint.config.ts", cwd="/work"),
+    )
     (config,) = outcome.writes.values()
     assert (
         'import config from "file:///work/my%20std/oxlint.config.ts";' in config
@@ -103,9 +127,11 @@ def test_oxlint_config_imports_the_config_by_an_escaped_file_url() -> None:
 
 def test_oxlint_config_imports_the_standard_named() -> None:
     setup = OxlintSetup(
-        "/run/p/oxlint.config.ts", "/work", standard="/run/oxlint.config.ts"
+        config="/run/p/oxlint.config.ts",
+        cwd="/work",
+        standard="/run/oxlint.config.ts",
     )
-    outcome = oxlint({}, setup)
+    outcome = oxlint(EMPTY_MAPPING, setup)
     (config,) = outcome.writes.values()
     imports = (
         'import config from "file:///run/p/oxlint.config.ts";\n'
@@ -116,7 +142,8 @@ def test_oxlint_config_imports_the_standard_named() -> None:
 
 def test_oxlint_config_untyped_turns_type_aware_rules_off() -> None:
     outcome = oxlint(
-        {}, OxlintSetup("/std/oxlint.config.ts", "/work", untyped=True)
+        EMPTY_MAPPING,
+        OxlintSetup(config="/std/oxlint.config.ts", cwd="/work", untyped=True),
     )
     (config,) = outcome.writes.values()
     assert config == (
@@ -132,23 +159,29 @@ def test_oxlint_config_untyped_turns_type_aware_rules_off() -> None:
 
 
 def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
-    texts = {
-        "exceptions.toml": entry("src/skip.ts", "mutation"),
-        "stryker.json": dumps({"testRunner": "vitest"}),
-    }
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("src/skip.ts", rule="mutation"),
+        "stryker.json": dumps(
+            FrozenOrderedDict({"testRunner": "vitest"}), default=dict
+        ),
+    })
     setup = StrykerSetup(
-        "stryker.json",
-        "v.ts",
-        "/w",
-        layer_maps({"layers.json": "[]"}),
-        ("packages/b/x.ts",),
+        config="stryker.json",
+        vitest="v.ts",
+        cwd="/w",
+        layer_maps=layer_maps(FrozenOrderedDict({"layers.json": "[]"})),
+        skipped=("packages/b/x.ts",),
     )
-    outcome = stryker_config(
-        setup, ("report", "logs/stryker.json"), excepted(texts)
+    outcome = ok(
+        stryker_config(
+            setup,
+            report=("report", "logs/stryker.json"),
+            exceptions=excepted(texts),
+        )
     )
     written = "node_modules/.cache/standards/stryker.config.mjs"
     assert lines(outcome) == (written,)
-    assert outcome.writes == {
+    assert outcome.writes == FrozenOrderedDict({
         written: (
             'import config from "file:///w/stryker.json" with { type: "json" };\n'
             f"{STRYKER_PREAMBLE}"
@@ -163,7 +196,7 @@ def test_stryker_config_wraps_a_config_to_write_a_json_report() -> None:
             ' jsonReporter: { fileName: "logs/stryker.json" } }\n'
             "  : config;\n"
         )
-    }
+    })
 
 
 SCORED: Final = (
@@ -183,13 +216,19 @@ STRYKER_PREAMBLE: Final = (
 
 
 def test_stryker_audit_keeps_excepted_files() -> None:
-    texts = {"exceptions.toml": entry("src/skip.ts", "mutation")}
-    setup = StrykerSetup("stryker.config.mjs", "v.ts", "/w")
-    outcome = stryker_config(
-        setup, ("audit", "logs/audit.json"), excepted(texts)
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("src/skip.ts", rule="mutation")
+    })
+    setup = StrykerSetup(config="stryker.config.mjs", vitest="v.ts", cwd="/w")
+    outcome = ok(
+        stryker_config(
+            setup,
+            report=("audit", "logs/audit.json"),
+            exceptions=excepted(texts),
+        )
     )
     written = "node_modules/.cache/standards/stryker.audit.mjs"
-    assert outcome.writes == {
+    assert outcome.writes == FrozenOrderedDict({
         written: (
             'import config from "file:///w/stryker.config.mjs";\n'
             f"{STRYKER_PREAMBLE}"
@@ -201,31 +240,34 @@ def test_stryker_audit_keeps_excepted_files() -> None:
             ' jsonReporter: { fileName: "logs/audit.json" } }\n'
             "  : config;\n"
         )
-    }
+    })
 
 
-LAYER_MAP: Final = dumps([
-    {
-        "layer": "shell",
-        "folder": "packages/shell",
-        "path": "packages/shell/main.ts",
-    },
-    {
-        "layer": "core",
-        "folder": "packages/core",
-        "path": "packages/core/src/index.ts",
-    },
-    {
-        "layer": "ui",
-        "folder": "packages/ui",
-        "path": "packages/ui/src/view.tsx",
-    },
-    {
-        "layer": "ui",
-        "folder": "packages/ui",
-        "path": "packages/ui/src/my view.tsx",
-    },
-])
+LAYER_MAP: Final = dumps(
+    FrozenList((
+        FrozenOrderedDict({
+            "layer": "shell",
+            "folder": "packages/shell",
+            "path": "packages/shell/main.ts",
+        }),
+        FrozenOrderedDict({
+            "layer": "core",
+            "folder": "packages/core",
+            "path": "packages/core/src/index.ts",
+        }),
+        FrozenOrderedDict({
+            "layer": "ui",
+            "folder": "packages/ui",
+            "path": "packages/ui/src/view.tsx",
+        }),
+        FrozenOrderedDict({
+            "layer": "ui",
+            "folder": "packages/ui",
+            "path": "packages/ui/src/my view.tsx",
+        }),
+    )),
+    default=dict,
+)
 OUTER: Final = (
     "!packages/shell/main.ts",
     "!packages/ui/src/view.tsx",
@@ -234,53 +276,73 @@ OUTER: Final = (
 
 
 def test_mutation_skips_the_excepted_files_and_the_shell_and_ui() -> None:
-    texts = {
-        "exceptions.toml": entry("src/skip.ts", "mutation")
-        + entry("src/a.ts", "lint/style/noVar")
-    }
-    layers = {"layers.json": LAYER_MAP}
+    texts = FrozenOrderedDict({
+        "exceptions.toml": entry("src/skip.ts", rule="mutation")
+        + entry("src/a.ts", rule="lint/style/noVar")
+    })
+    layers = FrozenOrderedDict({"layers.json": LAYER_MAP})
     exceptions = excepted(texts)
-    assert mutation_exclusions(exceptions, layers, audit=False) == (
+    assert ok(mutation_exclusions(exceptions, layers, audit=False)) == (
         "!src/skip.ts",
         *OUTER,
     )
-    assert mutation_exclusions(exceptions, {}, audit=False) == ("!src/skip.ts",)
-    assert mutation_exclusions(exceptions, layers, audit=True) == OUTER
-    assert mutation_exclusions(load(None), layers, audit=False) == OUTER
+    assert ok(mutation_exclusions(exceptions, EMPTY_MAPPING, audit=False)) == (
+        "!src/skip.ts",
+    )
+    assert ok(mutation_exclusions(exceptions, layers, audit=True)) == OUTER
+    assert ok(mutation_exclusions(load(None), layers, audit=False)) == OUTER
 
 
 def test_mutation_rejects_an_invalid_layer_map() -> None:
-    layers = {
+    layers = FrozenOrderedDict({
         "layers.json": '[{"layer": "Shell", "folder": ".", "path": "src/main.ts"}]'
-    }
-    with pytest.raises(InvalidInputError, match=r"^layers\.json:"):
-        _ = mutation_exclusions(load(None), layers, audit=False)
+    })
+    assert refusal(
+        mutation_exclusions(load(None), layers, audit=False)
+    ).startswith("layers.json:")
 
 
 def test_a_stryker_config_rejects_non_string_globs() -> None:
-    with pytest.raises(InvalidInputError, match=r"^stryker\.json: .*mutate"):
-        _ = stryker_config_of(
-            dumps({"mutate": ["src/**", 3]}), path="stryker.json"
-        )
+    assert search(
+        r"^stryker\.json: .*mutate",
+        refusal(
+            stryker_config_of(
+                dumps(
+                    FrozenOrderedDict({"mutate": FrozenList(("src/**", 3))}),
+                    default=dict,
+                ),
+                path="stryker.json",
+            )
+        ),
+    )
 
 
 def test_a_missing_stryker_config_reads_as_empty() -> None:
-    assert stryker_config_of(None) == StrykerConfig({}, FrozenList(), {})
+    assert ok(stryker_config_of(None)) == StrykerConfig(
+        fields=StrykerFields(), mutate=FrozenList(), vitest=EMPTY_MAPPING
+    )
 
 
 def test_a_stryker_config_reads_its_globs_and_vitest() -> None:
-    text = dumps({"mutate": ["src/**"], "vitest": {"configFile": "v.ts"}})
-    config = stryker_config_of(text)
+    text = dumps(
+        FrozenOrderedDict({
+            "mutate": FrozenList(("src/**",)),
+            "vitest": FrozenOrderedDict({"configFile": "v.ts"}),
+        }),
+        default=dict,
+    )
+    config = ok(stryker_config_of(text))
     assert config == StrykerConfig(
-        decode_json(text, StrykerFields),
-        FrozenList(("src/**",)),
-        {"configFile": "v.ts"},
+        fields=decode_json(text, schema=StrykerFields),
+        mutate=FrozenList(("src/**",)),
+        vitest=FrozenOrderedDict({"configFile": "v.ts"}),
     )
 
 
 def test_a_malformed_stryker_config_is_named_by_its_default_path() -> None:
-    with pytest.raises(InvalidInputError, match=r"^stryker\.config\.json: "):
-        _ = tool_config.stryker_config_of(Malformed("bad"))
+    assert refusal(
+        tool_config.stryker_config_of(Err(error=Malformed(message="bad")))
+    ).startswith("stryker.config.json: ")
 
 
 def test_a_file_url_escapes_all_but_a_windows_drive() -> None:
@@ -290,12 +352,14 @@ def test_a_file_url_escapes_all_but_a_windows_drive() -> None:
 
 def test_the_oxlint_inspection_imports_the_helper_beside_the_standard() -> None:
     setup = OxlintSetup(
-        "/p/oxlint.config.ts", "/work", "/run/std/oxlint.config.ts"
+        config="/p/oxlint.config.ts",
+        cwd="/work",
+        standard="/run/std/oxlint.config.ts",
     )
-    outcome = oxlint_inspected(setup, "/logs/inspection.json")
+    outcome = oxlint_inspected(setup, inspection="/logs/inspection.json")
     wrapper = "/logs/inspection.json.mjs"
     assert lines(outcome) == (wrapper,)
-    assert outcome.writes == {
+    assert outcome.writes == FrozenOrderedDict({
         wrapper: (
             'import config from "file:///p/oxlint.config.ts";\n'
             'import standard from "file:///run/std/oxlint.config.ts";\n'
@@ -304,17 +368,27 @@ def test_the_oxlint_inspection_imports_the_helper_beside_the_standard() -> None:
             'inspectConfig("/logs/inspection.json", config, standard);\n'
             "export default config;\n"
         )
-    }
+    })
 
 
 UI_TEXTS: Final = FrozenOrderedDict({
-    "package.json": dumps({"name": "p", "standards": {"layer": "ui"}}),
-    "exceptions.toml": entry("src/a.tsx", "lint/eslint/no-restricted-globals")
-    + entry("src/b.tsx", "lint/eslint/no-bitwise")
-    + entry("src/c.tsx", "lint/eslint/no-restricted-imports"),
+    "package.json": dumps(
+        FrozenOrderedDict({
+            "name": "p",
+            "standards": FrozenOrderedDict({"layer": "ui"}),
+        }),
+        default=dict,
+    ),
+    "exceptions.toml": entry(
+        "src/a.tsx", rule="lint/eslint/no-restricted-globals"
+    )
+    + entry("src/b.tsx", rule="lint/eslint/no-bitwise")
+    + entry("src/c.tsx", rule="lint/eslint/no-restricted-imports"),
 })
 UI_SETUP: Final = OxlintSetup(
-    "/std/oxlint.config.ts", "/work", files=FrozenList(("src/main.tsx",))
+    config="/std/oxlint.config.ts",
+    cwd="/work",
+    files=FrozenList(("src/main.tsx",)),
 )
 LAYER_HEAD: Final = """import config from "file:///std/oxlint.config.ts";
 import standard from "file:///std/oxlint.config.ts";
@@ -336,13 +410,17 @@ LAYER_RULES_OFF: Final = (
 
 def layer_overrides(*, audit: bool) -> FrozenList[str]:
     read = oxlint_read(UI_TEXTS)
-    outcome = oxlint_config(UI_SETUP, read, excepted(UI_TEXTS), audit=audit)
+    outcome = ok(
+        oxlint_config(
+            UI_SETUP, read=read, exceptions=excepted(UI_TEXTS), audit=audit
+        )
+    )
     written = OXLINT_AUDIT_IMPORTS if audit else OXLINT_IMPORTS
     assert lines(outcome) == (
         OXLINT_AUDIT if audit else OXLINT_CONFIG_PATH,
         written,
     )
-    head, _, overrides = required(outcome.writes, written).partition(
+    head, _, overrides = outcome.writes.get(written, "").partition(
         "\toverrides: [\n"
     )
     assert head == LAYER_HEAD

@@ -1,9 +1,17 @@
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from fnmatch import fnmatchcase
 from json import dumps
 from pathlib import PurePosixPath
-from typing import Final, NotRequired, TypedDict, final
+from typing import (
+    Final,
+    Literal,
+    NotRequired,
+    Protocol,
+    TypedDict,
+    assert_never,
+    final,
+)
 lazy from collections.abc import Iterator
 
 from checks.base.exceptions import (
@@ -21,6 +29,7 @@ from checks.base.package_json import (
     load_package_json,
 )
 from checks.base.schema import (
+    EMPTY_MAPPING,
     JSON_TABLE,
     JSONC_TABLE,
     JsonValue,
@@ -28,15 +37,20 @@ from checks.base.schema import (
     Records,
     Schema,
     Wanted,
-    accepted,
+    decoded,
     recorded,
     sought,
-    valid,
 )
 from checks.base.sides import tests_of
 from checks.base.stale import reported
-from checks.base.values import Outcome, matches, required
-from ordered.types import FrozenList, FrozenOrderedDict
+from checks.base.values import Outcome, matches
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 
 from standards_typescript.rules.config_data import json_table
 
@@ -44,12 +58,7 @@ CONFIGS: Final = FrozenList(("knip.json", "knip.jsonc"))
 FILES: Final = FrozenList((*CONFIGS, MANIFEST))
 ROOT: Final = "."
 CACHE: Final = "node_modules/.cache/standards"
-WRITTEN: Final = FrozenOrderedDict({
-    "production": f"{CACHE}/knip.json",
-    "tests": f"{CACHE}/knip-tests.json",
-    "production-audit": f"{CACHE}/knip-audit.json",
-    "tests-audit": f"{CACHE}/knip-tests-audit.json",
-})
+type KnipMode = Literal["production", "tests"]
 ENTRY: Final = "entry"
 WORKSPACES: Final = "workspaces"
 DECLARED: Final = FrozenList(("$schema", ENTRY, WORKSPACES))
@@ -60,7 +69,7 @@ IGNORED: Final = FrozenList(("ignoreBinaries", "ignoreDependencies"))
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Refusal:
     where: str
     pattern: str
@@ -87,14 +96,14 @@ KnipFields: Final = TypedDict(
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Config:
     path: str
     table: Mapping[str, JsonValue]
     fields: KnipFields
 
 
-KNIP_FIELDS: Final[Schema[KnipFields]] = Schema("KnipFields", "data")
+KNIP_FIELDS: Final[Schema[KnipFields]] = Schema(name="KnipFields", form="data")
 
 
 def written_as(path: str) -> Schema[dict[str, JsonValue]]:
@@ -102,35 +111,76 @@ def written_as(path: str) -> Schema[dict[str, JsonValue]]:
 
 
 def config_wanted(
-    texts: Mapping[str, str], records: Records
+    texts: Mapping[str, str], *, records: Records
 ) -> FrozenList[Wanted]:
-    path = next((path for path in CONFIGS if path in texts), None)
-    if path is None:
-        return FrozenList()
-    source = required(texts, path)
-    table = Wanted(written_as(path), source)
-    raw = records.get(table)
-    if raw is None or isinstance(raw, Malformed):
-        return FrozenList((table,))
-    return FrozenList((table, Wanted(KNIP_FIELDS, dumps(raw))))
+    match configured_text(texts):
+        case None:
+            return FrozenList()
+        case path, source:
+            return table_wanted(
+                Wanted(schema=written_as(path), text=source), records=records
+            )
 
 
-def wanted(texts: Mapping[str, str], records: Records) -> FrozenList[Wanted]:
-    return config_wanted(texts, records) + sought(
+def table_wanted(table: Wanted, *, records: Records) -> FrozenList[Wanted]:
+    match decoded(records, schema=table.schema, source=table.text):
+        case Ok(value=raw):
+            return FrozenList((
+                table,
+                Wanted(schema=KNIP_FIELDS, text=dumps(raw, default=dict)),
+            ))
+        case _:
+            return FrozenList((table,))
+
+
+def wanted(texts: Mapping[str, str], *, records: Records) -> FrozenList[Wanted]:
+    return config_wanted(texts, records=records) + sought(
         PACKAGE_MANIFEST, texts.get(MANIFEST)
     )
 
 
-def config_of(texts: Mapping[str, str], records: Records) -> Config:
-    path = next((path for path in CONFIGS if path in texts), None)
-    if path is None:
-        return Config(
-            next(iter(CONFIGS)),
-            FrozenOrderedDict[str, JsonValue](),
-            KnipFields(),
-        )
-    raw = accepted(records, written_as(path), required(texts, path), path)
-    return Config(path, raw, accepted(records, KNIP_FIELDS, dumps(raw), path))
+def configured_text(texts: Mapping[str, str]) -> tuple[str, str] | None:
+    return next(
+        (
+            (path, source)
+            for path in CONFIGS
+            if (source := texts.get(path)) is not None
+        ),
+        None,
+    )
+
+
+def config_of(
+    texts: Mapping[str, str], *, records: Records
+) -> Result[Config, Malformed]:
+    match configured_text(texts):
+        case None:
+            return Ok(
+                value=Config(
+                    path=next(iter(CONFIGS)),
+                    table=FrozenOrderedDict[str, JsonValue](),
+                    fields=KnipFields(),
+                )
+            )
+        case path, source:
+            return config_at(path, source=source, records=records)
+
+
+def config_at(
+    path: str, *, source: str, records: Records
+) -> Result[Config, Malformed]:
+    raw = decoded(records, schema=written_as(path), source=source, origin=path)
+    if isinstance(raw, Err):
+        return raw
+    fields = decoded(
+        records,
+        schema=KNIP_FIELDS,
+        source=dumps(raw.value, default=dict),
+        origin=path,
+    )
+    if isinstance(fields, Err):
+        return fields
+    return Ok(value=Config(path=path, table=raw.value, fields=fields.value))
 
 
 def patterns(value: str | Sequence[str]) -> FrozenList[str]:
@@ -141,7 +191,7 @@ def shown(value: JsonValue) -> FrozenList[str]:
     match value:
         case str():
             return FrozenList((value,))
-        case list():
+        case list() | tuple():
             return FrozenList(
                 item if isinstance(item, str) else dumps(item) for item in value
             )
@@ -150,7 +200,7 @@ def shown(value: JsonValue) -> FrozenList[str]:
 
 
 def problem(
-    key: str, pattern: str, named: str, files: Sequence[str]
+    key: str, *, pattern: str, named: str, files: Sequence[str]
 ) -> tuple[str, str] | None:
     if pattern.startswith("!"):
         return "negates", REMOVE
@@ -167,16 +217,21 @@ def problem(
 
 
 def workspace_refusals(
-    where: str, workspaces: JsonValue, files: Sequence[str]
+    where: str, *, workspaces: JsonValue, files: Sequence[str]
 ) -> Iterator[Refusal]:
     for name, workspace in json_table(workspaces).items():
         yield from scope_refusals(
-            f"{where}.{name}.", json_table(workspace), (ENTRY,), name, files
+            f"{where}.{name}.",
+            scope=json_table(workspace),
+            declared=(ENTRY,),
+            named=name,
+            files=files,
         )
 
 
 def scope_refusals(
     where: str,
+    *,
     scope: Mapping[str, JsonValue],
     declared: Sequence[str],
     named: str,
@@ -184,26 +239,42 @@ def scope_refusals(
 ) -> Iterator[Refusal]:
     for key, value in scope.items():
         if key == WORKSPACES and key in declared:
-            yield from workspace_refusals(f"{where}{key}", value, files)
+            yield from workspace_refusals(
+                f"{where}{key}", workspaces=value, files=files
+            )
         elif key not in declared or key == ENTRY:
             yield from (
-                Refusal(f"{where}{key}", pattern, *found)
+                Refusal(
+                    where=f"{where}{key}",
+                    pattern=pattern,
+                    problem=described,
+                    fix=fix,
+                )
                 for pattern in shown(value)
-                if (found := problem(key, pattern, named, files))
+                if (
+                    found := problem(
+                        key, pattern=pattern, named=named, files=files
+                    )
+                )
+                for described, fix in (found,)
             )
 
 
 def refusals(
-    config: Mapping[str, JsonValue], files: Sequence[str]
+    config: Mapping[str, JsonValue], *, files: Sequence[str]
 ) -> FrozenList[Refusal]:
-    return FrozenList(scope_refusals("", config, DECLARED, ROOT, files))
+    return FrozenList(
+        scope_refusals(
+            "", scope=config, declared=DECLARED, named=ROOT, files=files
+        )
+    )
 
 
 def excepted(exceptions: Exceptions) -> FrozenList[str]:
     return FrozenList(
         entry.path
         for entry in exceptions.entries
-        if rule_covers(entry.rule, UNUSED) and not entry.names
+        if rule_covers(entry.rule, found=UNUSED) and not entry.names
     )
 
 
@@ -226,7 +297,7 @@ def named_items(
         (
             workspace,
             FrozenList(
-                dict.fromkeys(
+                FrozenOrderedSet(
                     name
                     for entry in named(exceptions.entries)
                     if workspace_of(entry.path) == workspace
@@ -243,12 +314,12 @@ def depth(pattern: str) -> int:
 
 
 def covering(
-    workspaces: Mapping[str, JsonValue], workspace: str
+    workspaces: Mapping[str, JsonValue], *, workspace: str
 ) -> Mapping[str, JsonValue]:
     if workspace in workspaces:
         return json_table(workspaces.get(workspace))
     keys = sorted(
-        (key for key in workspaces if matches(workspace, key)), key=depth
+        (key for key in workspaces if matches(workspace, glob=key)), key=depth
     )
     return next(
         (json_table(workspaces.get(key)) for key in reversed(keys)),
@@ -257,52 +328,72 @@ def covering(
 
 
 def with_names(
-    workspaces: Mapping[str, JsonValue], items: Mapping[str, Sequence[str]]
+    workspaces: Mapping[str, JsonValue], *, items: Mapping[str, Sequence[str]]
 ) -> Mapping[str, JsonValue]:
-    return {
+    return FrozenOrderedDict({
         **workspaces,
         **{
-            workspace: {
-                **covering(workspaces, workspace),
-                **{key: [*names] for key in IGNORED},
-            }
+            workspace: FrozenOrderedDict({
+                **covering(workspaces, workspace=workspace),
+                **{key: FrozenList(names) for key in IGNORED},
+            })
             for workspace, names in items.items()
         },
-    }
+    })
 
 
-def ignored(config: Config, exceptions: Exceptions) -> Mapping[str, JsonValue]:
-    return {
+def ignored(
+    config: Config, *, exceptions: Exceptions
+) -> Mapping[str, JsonValue]:
+    return FrozenOrderedDict({
         **config.table,
-        "ignore": [
+        "ignore": FrozenList((
             *patterns(config.fields.get("ignore", ())),
             *excepted(exceptions),
-        ],
-    }
+        )),
+    })
 
 
 def tests_config(
-    texts: Mapping[str, str], exceptions: Exceptions, records: Records
-) -> Mapping[str, JsonValue]:
-    config = ignored(config_of(texts, records), exceptions)
+    texts: Mapping[str, str], *, exceptions: Exceptions, records: Records
+) -> Result[Mapping[str, JsonValue], Malformed]:
+    found = config_of(texts, records=records)
+    if isinstance(found, Err):
+        return found
+    config = ignored(found.value, exceptions=exceptions)
     items = named_items(exceptions)
     if not items:
-        return config
+        return Ok(value=config)
     if WORKSPACES in config:
-        return {
-            **config,
-            WORKSPACES: with_names(json_table(config.get(WORKSPACES)), items),
-        }
-    root = {ENTRY: config.get(ENTRY)} if ENTRY in config else {}
-    return {
-        **{key: value for key, value in config.items() if key != ENTRY},
-        WORKSPACES: with_names({ROOT: root}, items),
-    }
+        return Ok(
+            value=FrozenOrderedDict({
+                **config,
+                WORKSPACES: with_names(
+                    json_table(config.get(WORKSPACES)), items=items
+                ),
+            })
+        )
+    root = (
+        FrozenOrderedDict({ENTRY: config.get(ENTRY)})
+        if ENTRY in config
+        else EMPTY_MAPPING
+    )
+    rest = FrozenOrderedDict(
+        (key, value) for key, value in config.items() if key != ENTRY
+    )
+    return Ok(
+        value=rest
+        | FrozenOrderedDict({
+            WORKSPACES: with_names(FrozenOrderedDict({ROOT: root}), items=items)
+        })
+    )
 
 
 def listed(manifest: PackageManifest) -> FrozenList[str]:
     value = manifest.get("workspaces", ())
-    packages = value.get("packages", ()) if isinstance(value, dict) else value
+    packages = (
+        value.get("packages", ()) if isinstance(value, Mapping) else value
+    )
     return FrozenList(
         pattern.removeprefix("./")
         for pattern in packages
@@ -311,101 +402,143 @@ def listed(manifest: PackageManifest) -> FrozenList[str]:
 
 
 def declared_entries(
-    config: KnipFields, manifest: PackageManifest
+    config: KnipFields, *, manifest: PackageManifest
 ) -> Mapping[str, JsonValue]:
-    workspaces = config.get("workspaces", {})
-    root = workspaces.get(ROOT, {})
-    return {
-        **{pattern: {ENTRY: []} for pattern in listed(manifest)},
+    workspaces = config.get("workspaces", EMPTY_MAPPING)
+    root = workspaces.get(ROOT, EMPTY_MAPPING)
+    return FrozenOrderedDict({
         **{
-            name: {ENTRY: [*patterns(workspace.get("entry", ()))]}
+            pattern: FrozenOrderedDict({ENTRY: FrozenList()})
+            for pattern in listed(manifest)
+        },
+        **{
+            name: FrozenOrderedDict({
+                ENTRY: FrozenList((*patterns(workspace.get("entry", ())),))
+            })
             for name, workspace in workspaces.items()
         },
-        ROOT: {
-            ENTRY: [
+        ROOT: FrozenOrderedDict({
+            ENTRY: FrozenList((
                 *patterns(config.get("entry", ())),
                 *patterns(root.get("entry", ())),
-            ]
-        },
-    }
+            ))
+        }),
+    })
 
 
 def production_config(
-    texts: Mapping[str, str], exceptions: Exceptions, records: Records
-) -> Mapping[str, JsonValue]:
-    config = config_of(texts, records)
-    return {
-        **{
-            key: value
-            for key, value in ignored(config, exceptions).items()
-            if key != ENTRY
-        },
-        WORKSPACES: with_names(
-            declared_entries(
-                config.fields,
-                load_package_json(
-                    recorded(records, PACKAGE_MANIFEST, texts.get(MANIFEST))
-                ),
+    texts: Mapping[str, str], *, exceptions: Exceptions, records: Records
+) -> Result[Mapping[str, JsonValue], Malformed]:
+    found = config_of(texts, records=records)
+    if isinstance(found, Err):
+        return found
+    manifest = load_package_json(
+        recorded(records, schema=PACKAGE_MANIFEST, source=texts.get(MANIFEST))
+    )
+    if isinstance(manifest, Err):
+        return manifest
+    config = found.value
+    return Ok(
+        value=FrozenOrderedDict({
+            **{
+                key: value
+                for key, value in ignored(config, exceptions=exceptions).items()
+                if key != ENTRY
+            },
+            WORKSPACES: with_names(
+                declared_entries(config.fields, manifest=manifest.value),
+                items=named_items(exceptions),
             ),
-            named_items(exceptions),
-        ),
-        "includeEntryExports": True,
-        "ignoreFiles": [
-            *patterns(config.fields.get("ignoreFiles", ())),
-            *tests_of("typescript"),
-        ],
-    }
+            "includeEntryExports": True,
+            "ignoreFiles": FrozenList((
+                *patterns(config.fields.get("ignoreFiles", ())),
+                *tests_of("typescript"),
+            )),
+        })
+    )
 
 
-CONFIGURED: Final = FrozenOrderedDict({
-    "production": production_config,
-    "tests": tests_config,
-})
+class Configure(Protocol):
+    @staticmethod
+    def __call__(
+        texts: Mapping[str, str], /, *, exceptions: Exceptions, records: Records
+    ) -> Result[Mapping[str, JsonValue], Malformed]: ...
+
+
+def written_path(mode: KnipMode, *, audit: bool) -> str:
+    suffix = "-audit" if audit else ""
+    match mode:
+        case "production":
+            return f"{CACHE}/knip{suffix}.json"
+        case "tests":
+            return f"{CACHE}/knip-tests{suffix}.json"
+        case _:
+            assert_never(mode)
+
+
+def configure(mode: KnipMode) -> Configure:
+    match mode:
+        case "production":
+            return production_config
+        case "tests":
+            return tests_config
+        case _:
+            assert_never(mode)
 
 
 def with_fallback_stryker(
-    config: Mapping[str, JsonValue], path: str
+    config: Mapping[str, JsonValue], *, path: str
 ) -> Mapping[str, JsonValue]:
-    plugin: JsonValue = {"config": [path]}
+    plugin: JsonValue = FrozenOrderedDict({"config": FrozenList((path,))})
     if WORKSPACES not in config:
-        return {**config, "stryker": plugin}
+        return FrozenOrderedDict({**config, "stryker": plugin})
     workspaces = json_table(config.get(WORKSPACES))
     root = json_table(workspaces.get(ROOT))
-    return {
+    return FrozenOrderedDict({
         **config,
-        WORKSPACES: {**workspaces, ROOT: {**root, "stryker": plugin}},
-    }
+        WORKSPACES: FrozenOrderedDict({
+            **workspaces,
+            ROOT: FrozenOrderedDict({**root, "stryker": plugin}),
+        }),
+    })
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class KnipSetup:
-    mode: str
+    mode: KnipMode
     fallback: str | None = None
     audit: bool = False
 
 
 def run(
     setup: KnipSetup,
+    *,
     texts: Mapping[str, str],
     exceptions: Exceptions,
     records: Records,
-) -> Outcome:
+) -> Result[Outcome, Malformed]:
     audit = setup.audit
-    written = required(WRITTEN, f"{setup.mode}-audit" if audit else setup.mode)
-    configured = required(CONFIGURED, setup.mode)(
+    written = written_path(setup.mode, audit=audit)
+    configured = configure(setup.mode)(
         texts,
-        replace(exceptions, entries=FrozenList()) if audit else exceptions,
-        records,
+        exceptions=(
+            replace(exceptions, entries=FrozenList()) if audit else exceptions
+        ),
+        records=records,
     )
+    if isinstance(configured, Err):
+        return configured
     config = (
-        with_fallback_stryker(configured, setup.fallback)
+        with_fallback_stryker(configured.value, path=setup.fallback)
         if setup.fallback is not None
-        else configured
+        else configured.value
     )
-    return Outcome(
-        FrozenList((written,)),
-        writes=FrozenOrderedDict({written: dumps(config)}),
+    return Ok(
+        value=Outcome(
+            lines=FrozenList((written,)),
+            writes=FrozenOrderedDict({written: dumps(config, default=dict)}),
+        )
     )
 
 
@@ -416,41 +549,44 @@ class KnipHint(TypedDict, extra_items=JsonValue):
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class IgnoredHint:
     name: str
     workspace: str
     kind: str
 
 
-def ignored_hints(
-    hints: Sequence[KnipHint] | Malformed,
-) -> FrozenList[IgnoredHint]:
+def ignored_hints(hints: Sequence[KnipHint]) -> FrozenList[IgnoredHint]:
     return FrozenList(
         IgnoredHint(
-            hint.get("identifier"),
-            hint.get("workspace") or ROOT,
-            hint.get("type"),
+            name=hint.get("identifier"),
+            workspace=hint.get("workspace") or ROOT,
+            kind=hint.get("type"),
         )
-        for hint in valid(hints)
+        for hint in hints
         if hint.get("type") in IGNORED
     )
 
 
 def stale(
-    hints: Sequence[KnipHint] | Malformed, exceptions: Exceptions
-) -> Outcome:
-    found = ignored_hints(hints)
+    hints: Result[Sequence[KnipHint], Malformed], *, exceptions: Exceptions
+) -> Result[Outcome, Malformed]:
+    if isinstance(hints, Err):
+        return hints
+    found = ignored_hints(hints.value)
     paths = manifests(exceptions)
     issues = FrozenList(
         Issue(
-            f"{EXCEPTIONS} ({paths.get(workspace, workspace)})",
-            f"unused name `{name}` matches no finding; fix: remove it from `names`",
+            path=f"{EXCEPTIONS} ({paths.get(workspace, workspace)})",
+            message=f"unused name `{name}` matches no finding; fix: remove it from `names`",
             entry=paths.get(workspace, workspace),
         )
-        for name, workspace in dict.fromkeys(
+        for name, workspace in FrozenOrderedSet(
             (hint.name, hint.workspace) for hint in found
         )
-        if all(IgnoredHint(name, workspace, key) in found for key in IGNORED)
+        if all(
+            IgnoredHint(name=name, workspace=workspace, kind=key) in found
+            for key in IGNORED
+        )
     )
-    return reported((), issues) if issues else Outcome()
+    return Ok(value=reported((), stale=issues) if issues else Outcome())

@@ -2,16 +2,10 @@ id: immutable-constructors
 language: python
 severity: error
 message: a call of a mutable container's constructor builds a container that anyone holding it can change
-note: "build a `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from ordered.types"
+note: "build a `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from standards_runtime.collections"
 metadata:
   category: banned
 utils:
-  module-constant:
-    has: { field: function, regex: "^(list|dict|bytearray)$" }
-    inside:
-      kind: assignment
-      field: right
-      inside: { kind: expression_statement, inside: { kind: module } }
   frozen-argument:
     inside:
       kind: argument_list
@@ -26,11 +20,7 @@ rule:
   has:
     field: function
     regex: "^(collections[.])?(list|dict|bytearray|deque|defaultdict|OrderedDict|Counter)$"
-  not:
-    any:
-      - matches: module-constant
-      - matches: frozen-argument
-      - matches: implements-the-alternative
+  not: { matches: frozen-argument }
 rewriters:
   - id: frozen-list
     rule: { pattern: "list($$$ARGUMENTS)" }

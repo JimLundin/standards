@@ -1,11 +1,18 @@
-from dataclasses import dataclass, field
+from dataclasses import field
 from pathlib import PurePosixPath
-from typing import Final, final
+from typing import Final, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
+from checks.base.schema import Malformed
 from checks.base.stale import STALE
-from checks.base.values import DRIVE, Finding, Verdict, normalized, required
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from checks.base.values import DRIVE, Finding, Verdict, normalized
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.records import record
+from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Records
 
@@ -30,7 +37,7 @@ ERROR: Final = "error"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Evidence:
     built: str = ""
     records: Records = field(default_factory=FrozenOrderedDict)
@@ -40,11 +47,13 @@ class Evidence:
 
 
 def owners(
-    paths: Sequence[str], root: str, packages: Sequence[Package]
+    paths: Sequence[str], *, root: str, packages: Sequence[Package]
 ) -> FrozenOrderedDict[str, str] | None:
-    inside = FrozenOrderedDict((path, relative(path, root)) for path in paths)
+    inside = FrozenOrderedDict(
+        (path, relative(path, root=root)) for path in paths
+    )
     found = FrozenOrderedDict(
-        (path, owner(place, packages))
+        (path, owner(place, packages=packages))
         for path, place in inside.items()
         if not outside(place)
     )
@@ -63,12 +72,9 @@ def outside(path: str) -> bool:
     )
 
 
-def compiled(evidence: Evidence) -> FrozenList[Artifact | CompilerMessage]:
-    return FrozenList(cargo_records(evidence.built, evidence.records))
-
-
 def built_packages(
     records: Sequence[Artifact | CompilerMessage],
+    *,
     packages: Sequence[Package],
     root: str,
 ) -> FrozenOrderedSet[str]:
@@ -80,7 +86,7 @@ def built_packages(
         name
         for artifact in records
         if isinstance(artifact, Artifact)
-        if (name := manifests.get(relative(artifact.manifest_path, root)))
+        if (name := manifests.get(relative(artifact.manifest_path, root=root)))
         is not None
     )
 
@@ -114,7 +120,7 @@ def failed_case(case: XmlElement) -> bool:
 
 
 def tests_failed(
-    report: XmlElement | None, packages: Sequence[Package]
+    report: XmlElement | None, *, packages: Sequence[Package]
 ) -> FrozenOrderedSet[str] | None:
     if report is None:
         return None
@@ -131,75 +137,92 @@ def tests_failed(
 
 def unbuilt(
     records: Sequence[Artifact | CompilerMessage],
+    *,
     packages: Sequence[Package],
     root: str,
 ) -> FrozenOrderedSet[str]:
-    built = built_packages(records, packages, root)
+    built = built_packages(records, packages=packages, root=root)
     return FrozenOrderedSet(
         package.name for package in packages if package.name not in built
     )
 
 
 def analysed(
-    check: str, evidence: Evidence, packages: Sequence[Package], root: str
-) -> FrozenOrderedSet[str] | None:
-    records = compiled(evidence)
+    check: str, *, evidence: Evidence, packages: Sequence[Package], root: str
+) -> Result[FrozenOrderedSet[str] | None, Malformed]:
+    records = cargo_records(evidence.built, records=evidence.records)
+    if isinstance(records, Err):
+        return records
     findings = evidence.findings if check in ANALYSES else ()
     paths = found_paths(findings) if findings is not None else None
-    targets = failed_targets(records)
-    named = (
-        owners((*targets, *paths), root, packages)
+    match (
+        owning(failed_targets(records.value), root=root, packages=packages),
+        owning(paths, root=root, packages=packages)
         if paths is not None
-        else None
-    )
-    if named is None:
-        return None
-    broken = FrozenOrderedSet(evidence.undocumented) | FrozenOrderedSet(
-        required(named, path) for path in targets
-    )
-    failing = dependents(broken, packages) | FrozenOrderedSet(
-        required(named, path) for path in paths or ()
-    )
+        else None,
+    ):
+        case FrozenOrderedSet() as built, FrozenOrderedSet() as found:
+            broken = FrozenOrderedSet(evidence.undocumented) | built
+            failing = dependents(broken, packages=packages) | found
+        case _:
+            return Ok(value=None)
     if check not in REACHED_ONLY_WHERE_BUILT:
-        return failing
-    return failing | unbuilt(records, packages, root)
+        return Ok(value=failing)
+    return Ok(
+        value=failing | unbuilt(records.value, packages=packages, root=root)
+    )
 
 
 def owning(
-    paths: Sequence[str], root: str, packages: Sequence[Package]
+    paths: Sequence[str], *, root: str, packages: Sequence[Package]
 ) -> FrozenOrderedSet[str] | None:
-    named = owners(paths, root, packages)
+    named = owners(paths, root=root, packages=packages)
+    return FrozenOrderedSet(named.values()) if named is not None else None
+
+
+def found_in(
+    findings: Sequence[Finding], *, packages: Sequence[Package], root: str
+) -> FrozenOrderedSet[str] | None:
+    paths = found_paths(findings)
     return (
-        FrozenOrderedSet(required(named, path) for path in paths)
-        if named is not None
+        owning(paths, root=root, packages=packages)
+        if paths is not None
         else None
     )
 
 
-def found_in(
-    findings: Sequence[Finding], packages: Sequence[Package], root: str
-) -> FrozenOrderedSet[str] | None:
-    paths = found_paths(findings)
-    return owning(paths, root, packages) if paths is not None else None
-
-
 def failed_or_unreached(
-    check: str, evidence: Evidence, metadata: CargoMetadata
-) -> FrozenOrderedSet[str] | None:
-    packages = workspace(metadata)
+    check: str, *, evidence: Evidence, metadata: CargoMetadata
+) -> Result[FrozenOrderedSet[str] | None, Malformed]:
+    match found := workspace(metadata):
+        case Ok(value=packages):
+            return failed_among(
+                check, evidence=evidence, packages=packages, root=metadata.root
+            )
+        case Err():
+            return Ok(value=None)
+        case _:
+            assert_never(found)
+
+
+def failed_among(
+    check: str, *, evidence: Evidence, packages: Sequence[Package], root: str
+) -> Result[FrozenOrderedSet[str] | None, Malformed]:
     if check in TESTS:
-        return tests_failed(evidence.tests, packages)
+        return Ok(value=tests_failed(evidence.tests, packages=packages))
     found = evidence.findings
     if check in FOUND_WHERE_OWNED:
-        return (
-            found_in(found, packages, normalized(metadata.root))
+        return Ok(
+            value=found_in(found, packages=packages, root=normalized(root))
             if found is not None
             else None
         )
     return (
-        analysed(check, evidence, packages, normalized(metadata.root))
+        analysed(
+            check, evidence=evidence, packages=packages, root=normalized(root)
+        )
         if check in ANALYSES | REACHED_ONLY_WHERE_BUILT
-        else None
+        else Ok(value=None)
     )
 
 
@@ -216,15 +239,18 @@ def analysis_findings(checked: Verdict | None) -> Sequence[Finding] | None:
 
 def passed(
     check: str,
+    *,
     status: str,
     evidence: Evidence,
     selected: Sequence[str],
     metadata: CargoMetadata,
-) -> FrozenList[str]:
+) -> Result[FrozenList[str], Malformed]:
     if status == "0":
-        return FrozenList(selected)
-    failing = failed_or_unreached(check, evidence, metadata)
-
-    if failing is None or not any(name in failing for name in selected):
-        return FrozenList()
-    return FrozenList(name for name in selected if name not in failing)
+        return Ok(value=FrozenList(selected))
+    failing = failed_or_unreached(check, evidence=evidence, metadata=metadata)
+    if isinstance(failing, Err):
+        return failing
+    failed = failing.value
+    if failed is None or not any(name in failed for name in selected):
+        return Ok(value=FrozenList())
+    return Ok(value=FrozenList(name for name in selected if name not in failed))

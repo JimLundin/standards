@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.exceptions import Exceptions, Issue
 from checks.gates.shared import sources_of
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.helpers import load
 
@@ -27,7 +27,9 @@ def found(
     texts: Mapping[str, str], exceptions: Exceptions
 ) -> FrozenList[Issue]:
     issues = FrozenList(
-        suppressions(sources_of(STANDARD_POLICY, texts), exceptions)
+        suppressions(
+            sources_of(STANDARD_POLICY, texts=texts), exceptions=exceptions
+        )
     )
     assert_each_names_the_fix(issues)
     return issues
@@ -36,14 +38,14 @@ def found(
 def markers(text: str) -> FrozenList[tuple[int, str]]:
     return FrozenList(
         (comment.line, comment.text)
-        for comment in parse("a.ts", text).comments
+        for comment in parse("a.ts", text=text).comments
         if is_suppression(comment)
     )
 
 
 @pytest.mark.parametrize(
     "line",
-    [
+    FrozenList((
         "/* @ts-ignore */",
         "// @ts-expect-error",
         "//@ts-nocheck",
@@ -53,19 +55,22 @@ def markers(text: str) -> FrozenList[tuple[int, str]]:
         "/* istanbul ignore next */",
         "/* node:coverage ignore next */",
         "// prettier-ignore",
-    ],
+    )),
 )
 def test_typescript_markers(line: str) -> None:
     text = f"const a = 1;\n  {line}  \n"
     assert markers(text) == ((2, line),)
 
 
-@pytest.mark.parametrize("linter", ["oxlint", "eslint"])
+@pytest.mark.parametrize("linter", FrozenList(("oxlint", "eslint")))
 @pytest.mark.parametrize(
-    "form", ["disable", "enable", "disable-line", "disable-next-line"]
+    "form",
+    FrozenList(("disable", "enable", "disable-line", "disable-next-line")),
 )
 @pytest.mark.parametrize(
-    ("opening", "closing"), [("// ", ""), ("/* ", " */")], ids=["line", "block"]
+    ("opening", "closing"),
+    FrozenList((("// ", ""), ("/* ", " */"))),
+    ids=FrozenList(("line", "block")),
 )
 def test_typescript_markers_find_lint_disable_comments(
     linter: str, form: str, opening: str, closing: str
@@ -91,25 +96,28 @@ def test_typescript_suppressions_skip_other_files() -> None:
         "b.ts": "// oxlint-disable-next-line x\n",
     })
     assert found(texts, load(None)) == (
-        Issue("b.ts:1", silences("// oxlint-disable-next-line x", "oxlint")),
+        Issue(
+            path="b.ts:1",
+            message=silences("// oxlint-disable-next-line x", "oxlint"),
+        ),
     )
 
 
 @pytest.mark.parametrize(
     ("file", "comment", "tool"),
-    [
+    FrozenList((
         ("a.ts", "// @ts-expect-error", "tsc"),
         ("a.ts", "// Stryker disable all", "Stryker"),
         ("a.ts", "/* c8 ignore next */", "coverage"),
         ("a.ts", "/* istanbul ignore next */", "coverage"),
         ("a.ts", "// eslint-disable no-console", "oxlint"),
         ("a.ts", "// prettier-ignore", "oxfmt"),
-    ],
+    )),
 )
 def test_a_suppression_names_the_tool_it_silences(
     file: str, comment: str, tool: str
 ) -> None:
     texts = FrozenOrderedDict({file: f"x\n{comment}\n"})
     assert found(texts, load(None)) == (
-        Issue(f"{file}:2", silences(comment, tool)),
+        Issue(path=f"{file}:2", message=silences(comment, tool)),
     )

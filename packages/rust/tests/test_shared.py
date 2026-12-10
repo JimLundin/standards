@@ -6,6 +6,7 @@ lazy from pathlib import Path
 import pytest
 from checks.base.values import Verdict
 from checks.gates.shared import policed, repository_units, scanned
+from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.gates import context, log
 from standards_testkit.verdicts import ran
@@ -30,20 +31,26 @@ def root(tmp_path: Path) -> Path:
 
 
 def exceptions(given: Context) -> Unit:
-    policy = partial(policed, rust_gate.STANDARD_POLICY, KINDS)
+    policy = partial(policed, standard=rust_gate.STANDARD_POLICY, kinds=KINDS)
     first, *_ = repository_units(
-        given, policy, partial(scanned, rust_gate.rule_scans), ()
+        given,
+        policy=policy,
+        scan=partial(scanned, scans=rust_gate.rule_scans),
+        rules=(),
     )
     return first
 
 
 def test_exceptions_reports_a_tracked_file_git_ignores(root: Path) -> None:
-    write(root, {"part/kept.log": "", "other/kept.log": ""})
+    write(
+        root,
+        files=FrozenOrderedDict({"part/kept.log": "", "other/kept.log": ""}),
+    )
     tracked(root)
-    write(root, {".gitignore": "*.log\n"})
+    write(root, files=FrozenOrderedDict({".gitignore": "*.log\n"}))
     given = context(root / "part")
-    assert ran(exceptions(given), given) == Verdict("failed")
-    finding, summary = log(given, "exceptions").splitlines()
+    assert ran(exceptions(given), given=given) == Verdict(status="failed")
+    finding, summary = log(given, check="exceptions").splitlines()
     assert finding.startswith("kept.log: git ignores this tracked file")
     assert_names_the_fix(finding)
     assert summary == "Found 1 issues"
@@ -51,7 +58,10 @@ def test_exceptions_reports_a_tracked_file_git_ignores(root: Path) -> None:
 
 def test_exceptions_runs_out_of_git(tmp_path: Path) -> None:
     (tmp_path / "logs").mkdir()
-    write(tmp_path / "work", {"app.rs": f"const VALUE: u8 = 1; // {TAG}\n"})
+    write(
+        tmp_path / "work",
+        files=FrozenOrderedDict({"app.rs": f"const VALUE: u8 = 1; // {TAG}\n"}),
+    )
     given = replace(context(tmp_path / "work"), snapshot=None)
-    assert ran(exceptions(given), given) == Verdict("passed")
-    assert log(given, "exceptions") == PASSED
+    assert ran(exceptions(given), given=given) == Verdict(status="passed")
+    assert log(given, check="exceptions") == PASSED

@@ -7,7 +7,7 @@ from typing import Final
 lazy from collections.abc import Callable, Sequence
 
 from checks.runtime.process import run
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.recordings import Recorder, gated, record
 
 from standards_typescript.gates import typescript as gate
@@ -19,8 +19,9 @@ COMMAND: Final = (
 )
 KNIP: Final = FrozenList(("KNIP",))
 OUTPUTS: Final = FrozenOrderedDict({
-    **dict.fromkeys(
-        (
+    **FrozenOrderedDict(
+        (name, gate.LINT_TOOLS)
+        for name in (
             "oxlint.json",
             "oxlint-imports.json",
             "oxlint-audit.json",
@@ -31,22 +32,21 @@ OUTPUTS: Final = FrozenOrderedDict({
             "oxlint.project.json",
             "oxlint.standard.json",
             "oxlint.inspection.json",
-        ),
-        gate.LINT_TOOLS,
+        )
     ),
-    **dict.fromkeys(
-        (
+    **FrozenOrderedDict(
+        (name, KNIP)
+        for name in (
             "knip.json",
             "knip-tests.json",
             "knip-tests.hints.json",
             "knip-audit.json",
             "knip-tests-audit.json",
-        ),
-        KNIP,
+        )
     ),
     "oxfmt.txt": FrozenList(("OXFMT",)),
     "effect-tsgo.txt": FrozenList(("TYPESCRIPT", "EFFECT_TSGO")),
-    **dict.fromkeys(SCANS, FrozenList(("AST_GREP",))),
+    **FrozenOrderedDict((scan, FrozenList(("AST_GREP",))) for scan in SCANS),
 })
 
 
@@ -77,13 +77,20 @@ def preparing(modules: Path) -> Callable[[Path], None]:
 
 def main(chosen: Sequence[str]) -> int:
     scratch = Path(mkdtemp(prefix="recorded."))
-    recorder = Recorder(laid, RECORDED, OUTPUTS, preparing(installed(scratch)))
+    recorder = Recorder(
+        laid=laid,
+        folder=RECORDED,
+        outputs=OUTPUTS,
+        prepare=preparing(installed(scratch)),
+    )
     cases = FrozenList(
         case
         for case in (*CASES, *BEHAVIOURS.values())
         if not chosen or case.record in chosen
     )
-    names = record(recorder, cases, scratch, gated("typescript"))
+    names = record(
+        recorder, cases=cases, scratch=scratch, gate=gated("typescript")
+    )
     _ = sys.stdout.write(f"recorded {len(names)} cases in {RECORDED}\n")
     rmtree(scratch)
     return 0

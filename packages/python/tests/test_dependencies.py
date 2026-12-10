@@ -2,7 +2,7 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 from checks.base.git_index import Entry, Snapshot
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.dependencies import (
     called_side,
@@ -111,12 +111,14 @@ def snapshot(prefix: str) -> Snapshot:
         "pyproject.toml",
     )
     return Snapshot(
-        "/repo",
-        prefix,
-        "tree",
-        FrozenList(),
-        FrozenList(Entry(path, "100644", "blob") for path in listed),
-        FrozenList(),
+        root="/repo",
+        prefix=prefix,
+        tree="tree",
+        index=FrozenList(),
+        worktree=FrozenList(
+            Entry(path=path, mode="100644", blob="blob") for path in listed
+        ),
+        ignored=FrozenList(),
     )
 
 
@@ -131,27 +133,29 @@ def test_a_snapshot_names_the_folder_of_its_project() -> None:
 
 
 def test_inside_gives_the_path_below_a_folder() -> None:
-    assert inside(".", "app/main.py") == "app/main.py"
-    assert inside("app", "app/main.py") == "main.py"
-    assert inside("app", "apps/main.py") is None
-    assert inside("app", "lib/app/main.py") is None
+    assert inside(".", path="app/main.py") == "app/main.py"
+    assert inside("app", path="app/main.py") == "main.py"
+    assert inside("app", path="apps/main.py") is None
+    assert inside("app", path="lib/app/main.py") is None
 
 
 def test_python_entries_take_one_side_of_a_folder() -> None:
     taken = snapshot("")
-    assert paths(python_entries(taken, "lib", "sources")) == ("lib/core.py",)
-    assert paths(python_entries(taken, "lib", "tests")) == (
+    assert paths(python_entries(taken, folder="lib", side="sources")) == (
+        "lib/core.py",
+    )
+    assert paths(python_entries(taken, folder="lib", side="tests")) == (
         "lib/tests/test_core.py",
     )
-    assert paths(python_entries(taken, ".", "sources")) == (
+    assert paths(python_entries(taken, folder=".", side="sources")) == (
         "app/main.py",
         "lib/core.py",
     )
 
 
 def test_manifest_folders_leave_out_the_project_itself() -> None:
-    assert manifest_folders(snapshot(""), "app") == ("lib", ".")
-    assert manifest_folders(snapshot(""), ".") == ("app", "lib")
+    assert manifest_folders(snapshot(""), folder="app") == ("lib", ".")
+    assert manifest_folders(snapshot(""), folder=".") == ("app", "lib")
 
 
 DEPENDENT: Final = """
@@ -168,12 +172,34 @@ member = { workspace = true }
 
 def test_a_dependent_uses_a_folder_its_sources_reach() -> None:
     declared = pyproject(DEPENDENT)
-    assert dependent_use(declared, "app", "lib", "Lib") == "runtime"
-    assert dependent_use(declared, "app", "anywhere", "member") == "dev"
-    assert dependent_use(declared, "app", "lib", "unsourced") is None
-    assert dependent_use(declared, "app", "other", "lib") is None
-    assert dependent_use(declared, "app/deep", "lib", "lib") is None
-    assert dependent_use(pyproject("[project\n"), "app", "lib", "lib") is None
+    assert (
+        dependent_use(declared, dependent="app", folder="lib", name="Lib")
+        == "runtime"
+    )
+    assert (
+        dependent_use(
+            declared, dependent="app", folder="anywhere", name="member"
+        )
+        == "dev"
+    )
+    assert (
+        dependent_use(declared, dependent="app", folder="lib", name="unsourced")
+        is None
+    )
+    assert (
+        dependent_use(declared, dependent="app", folder="other", name="lib")
+        is None
+    )
+    assert (
+        dependent_use(declared, dependent="app/deep", folder="lib", name="lib")
+        is None
+    )
+    assert (
+        dependent_use(
+            pyproject("[project\n"), dependent="app", folder="lib", name="lib"
+        )
+        is None
+    )
 
 
 def test_a_dev_use_is_called_from_the_tests() -> None:
@@ -182,5 +208,7 @@ def test_a_dev_use_is_called_from_the_tests() -> None:
 
 
 def test_the_project_calls_its_tests_from_its_sources() -> None:
-    assert not own_callers(snapshot("app/"), "sources")
-    assert paths(own_callers(snapshot("app/"), "tests")) == ("app/main.py",)
+    assert not own_callers(snapshot("app/"), side="sources")
+    assert paths(own_callers(snapshot("app/"), side="tests")) == (
+        "app/main.py",
+    )

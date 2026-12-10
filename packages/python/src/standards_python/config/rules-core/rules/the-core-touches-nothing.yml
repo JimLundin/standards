@@ -1,0 +1,60 @@
+id: the-core-touches-nothing
+language: python
+severity: error
+message: the core uses a builtin that reaches outside its inputs, so the same inputs can give another result
+note: call it in the shell and pass its result into the core
+metadata:
+  category: banned
+utils:
+  bound-here:
+    any:
+      - inside: { kind: attribute, field: attribute }
+      - inside: { kind: keyword_argument, field: name }
+      - inside: { kind: function_definition, field: name }
+      - inside: { kind: class_definition, field: name }
+      - inside: { kind: parameters }
+      - inside: { kind: lambda_parameters }
+      - inside: { kind: for_statement, field: left }
+      - inside: { kind: for_in_clause, field: left }
+      - inside: { kind: typed_parameter }
+      - inside: { kind: default_parameter, field: name }
+      - inside: { kind: typed_default_parameter, field: name }
+      - inside: { kind: assignment, field: left }
+      - inside: { kind: dotted_name }
+      - inside: { kind: keyword_pattern }
+      - inside: { kind: aliased_import, field: alias }
+  shadowed:
+    inside:
+      stopBy: end
+      any:
+        - kind: function_definition
+        - kind: lambda
+      has:
+        field: parameters
+        has:
+          stopBy: end
+          kind: identifier
+          pattern: $NAME
+  comprehended:
+    inside:
+      stopBy: end
+      any:
+        - kind: list_comprehension
+        - kind: set_comprehension
+        - kind: dictionary_comprehension
+        - kind: generator_expression
+      has:
+        kind: for_in_clause
+        has:
+          field: left
+          stopBy: end
+          kind: identifier
+          pattern: $NAME
+rule:
+  all:
+    - kind: identifier
+      pattern: $NAME
+      regex: "^(__import__|breakpoint|compile|eval|exec|exit|globals|hash|help|id|input|open|quit)$"
+    - not: { matches: bound-here }
+    - not: { matches: shadowed }
+    - not: { matches: comprehended }

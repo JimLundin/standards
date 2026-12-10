@@ -1,9 +1,10 @@
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import final
 lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from checks.runtime import schemas
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList
+from standards_runtime.records import record
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.rules.repository.drift import Snapshot
 lazy from checks.runtime.schemas import Kinds
@@ -14,7 +15,7 @@ type Want = Callable[[Snapshot], Iterable[Wanted]]
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Snapshots:
     kinds: Kinds
     want: Want
@@ -26,9 +27,11 @@ class Snapshots:
         files: Sequence[str] = (),
         resolved: Mapping[str, str] | None = None,
     ) -> Snapshot:
-        laid = bare(project, standards, files, resolved)
+        laid = bare(
+            project, standards=standards, files=files, resolved=resolved
+        )
 
         def wanted(records: Records) -> FrozenList[Wanted]:
             return FrozenList(self.want(replace(laid, records=records)))
 
-        return replace(laid, records=schemas.staged(self.kinds, wanted))
+        return replace(laid, records=schemas.staged(self.kinds, want=wanted))

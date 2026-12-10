@@ -1,11 +1,11 @@
 from typing import Final, TypedDict
 lazy from collections.abc import Mapping
 
-from checks.base.schema import JsonValue
-from checks.base.values import required
-from ordered.types import FrozenOrderedDict
+from checks.base.pins import PinName, Pins
+from checks.base.schema import EMPTY_MAPPING, JsonValue
+from standards_runtime.collections import FrozenOrderedDict, FrozenOrderedSet
 
-LOCKED: Final = FrozenOrderedDict({
+LOCKED: Final[FrozenOrderedDict[str, PinName]] = FrozenOrderedDict({
     "@cloudflare/oxlint-config": "CLOUDFLARE_OXLINT_CONFIG",
     "@effect/tsgo": "EFFECT_TSGO",
     "knip": "KNIP",
@@ -25,17 +25,17 @@ class ToolsLock(TypedDict, extra_items=JsonValue):
     packages: Mapping[str, LockedPackage]
 
 
-def lock_mismatch(lock: ToolsLock, pins: Mapping[str, str]) -> str | None:
+def lock_mismatch(lock: ToolsLock, *, pins: Pins) -> str | None:
     packages = lock.get("packages")
     root = packages.get("", LockedPackage())
-    declared = root.get("dependencies", {})
+    declared = root.get("dependencies", EMPTY_MAPPING)
     for package, name in LOCKED.items():
-        pin = required(pins, name)
+        pin = pins.version(name)
         resolved = packages.get(f"node_modules/{package}", LockedPackage())
         found = (declared.get(package), resolved.get("version"))
         if found != (pin, pin):
             locked = " and ".join(
-                dict.fromkeys(version or "nothing" for version in found)
+                FrozenOrderedSet(version or "nothing" for version in found)
             )
             return f"locks {package} at {locked}, not {name}={pin}"
     return None

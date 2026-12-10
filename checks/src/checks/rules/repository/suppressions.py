@@ -3,7 +3,7 @@ from re import compile as regex
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
 
 from checks.base.exceptions import Issue
 lazy from checks.base.comments import Comment, Source
@@ -18,19 +18,21 @@ def silences(tool: str) -> str:
     )
 
 
-def silenced_tool(tools: Mapping[Pattern[str], str], marker: str) -> str:
+def silenced_tool(tools: Mapping[Pattern[str], str], *, marker: str) -> str:
     return next(
         tool for pattern, tool in tools.items() if pattern.search(marker)
     )
 
 
 def marker_issues(
-    tools: Mapping[Pattern[str], str], markers: Mapping[str, Sequence[Comment]]
+    tools: Mapping[Pattern[str], str],
+    *,
+    markers: Mapping[str, Sequence[Comment]],
 ) -> Iterator[Issue]:
     yield from (
         Issue(
-            f"{file}:{comment.line}",
-            f"`{comment.text}` {silences(silenced_tool(tools, comment.text))}",
+            path=f"{file}:{comment.line}",
+            message=f"`{comment.text}` {silences(silenced_tool(tools, marker=comment.text))}",
         )
         for file, found in markers.items()
         for comment in found

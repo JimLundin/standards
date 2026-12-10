@@ -6,38 +6,51 @@ lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.gates import AT_PINS, faked, shell
-from standards_testkit.runner import FakeGate, packaged
+from standards_testkit.runner import FakeGate, loadable
 from standards_testkit.worktrees import write
 
+from checks.base.values import Verdict
 from checks.cli import commanded
-from checks.plan.declaration import Command, Finished, Invocation, Unit
+from checks.plan.declaration import (
+    Command,
+    Context,
+    Finished,
+    Invocation,
+    Unit,
+    UnreadableError,
+)
 from checks.runtime.git import git
 from checks.runtime.process import SUBPROCESSES, run
 
 TIDY: Final = "tidy\n"
 GIT: Final = FrozenOrderedDict({"PATH": defpath, "GIT_CONFIG_GLOBAL": devnull})
 FORMAT: Final = Unit(
-    "format",
-    "project",
-    Command(FrozenList(("fmt", "--check"))),
-    fix=Command(FrozenList(("fmt",))),
+    check="format",
+    scope="project",
+    run=Command(argv=FrozenList(("fmt", "--check"))),
+    fix=Command(argv=FrozenList(("fmt",))),
 )
 KNOWN: Final = FrozenOrderedDict({
-    "python": partial(packaged, FakeGate(FrozenList((FORMAT,))))
+    "python": partial(loadable, FakeGate(declared=FrozenList((FORMAT,))))
 })
 
 
 @pytest.mark.parametrize(
     "arguments",
-    [(), ("immutability", "a.py"), ("verify-plan", "emit", "0"), ("notes",)],
+    FrozenList((
+        (),
+        ("immutability", "a.py"),
+        ("verify-plan", "emit", "0"),
+        ("notes",),
+    )),
 )
 def test_any_other_command_is_refused_with_the_usage(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], arguments: Sequence[str]
 ) -> None:
     with pytest.raises(SystemExit) as exit_info:
-        _ = commanded(shell(tmp_path), arguments)
+        _ = commanded(shell(tmp_path), given=arguments)
     assert exit_info.value.code == 2
     captured = capsys.readouterr()
     assert not captured.out
@@ -64,17 +77,17 @@ def formatter(invocation: Invocation) -> Finished:
         case ("git", *_):
             return SUBPROCESSES.run(invocation)
         case ("fmt", "--check"):
-            return Finished(1 if untidy(Path(invocation.cwd)) else 0)
+            return Finished(status=1 if untidy(Path(invocation.cwd)) else 0)
         case ("fmt",):
             for path in untidy(Path(invocation.cwd)):
                 _ = path.write_text(TIDY, encoding="utf-8")
-            return Finished(0)
+            return Finished(status=0)
         case _:
             return AT_PINS.run(invocation)
 
 
 def notes_of(folder: Path) -> str:
-    return git(GIT, str(folder), "for-each-ref", "refs/notes").stdout
+    return git(GIT, "for-each-ref", "refs/notes", directory=str(folder)).stdout
 
 
 def test_fix_writes_what_a_failing_format_wants_and_records_nothing(
@@ -82,24 +95,48 @@ def test_fix_writes_what_a_failing_format_wants_and_records_nothing(
 ) -> None:
     origin = str(tmp_path / "origin.git")
     project = tmp_path / "project"
-    _ = git(GIT, str(tmp_path), "init", "-q", "--bare", origin)
-    _ = git(GIT, str(tmp_path), "init", "-q", str(project))
-    _ = git(GIT, str(project), "remote", "add", "origin", origin)
+    _ = git(GIT, "init", "-q", "--bare", origin, directory=str(tmp_path))
+    _ = git(GIT, "init", "-q", str(project), directory=str(tmp_path))
+    _ = git(GIT, "remote", "add", "origin", origin, directory=str(project))
     write(
         project,
-        {
+        files=FrozenOrderedDict({
             "checks.toml": '[[part]]\nlanguage = "python"\npath = "."\n',
             "a.txt": "messy\n",
             "b.txt": TIDY,
-        },
+        }),
     )
-    given = shell(project, faked(formatter), KNOWN, environment=GIT)
-    assert commanded(given, ("run",)) == 1
+    given = shell(project, tools=faked(formatter), known=KNOWN, environment=GIT)
+    assert commanded(given, given=("run",)) == 1
     _ = capsys.readouterr()
-    assert commanded(given, ("fix",)) == 0
+    assert commanded(given, given=("fix",)) == 0
     assert capsys.readouterr().out == ".: format changed a.txt\n"
     assert not untidy(project)
     assert not notes_of(project)
     assert not notes_of(tmp_path / "origin.git")
-    assert commanded(given, ("run",)) == 0
+    assert commanded(given, given=("run",)) == 0
     assert notes_of(tmp_path / "origin.git")
+
+
+def unreadable(_: Context, **_options: Sequence[str]) -> Verdict:
+    cause = UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid start byte")
+    raise UnreadableError(path="app.py", cause=cause)
+
+
+def test_fix_reports_a_file_not_in_utf8_naming_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write(
+        tmp_path,
+        files=FrozenOrderedDict({
+            "checks.toml": '[[part]]\nlanguage = "python"\npath = "."\n'
+        }),
+    )
+    read = Unit(check="read", scope="project", run=unreadable, fix=unreadable)
+    known = FrozenOrderedDict({
+        "python": partial(loadable, FakeGate(declared=FrozenList((read,))))
+    })
+    assert commanded(shell(tmp_path, known=known), given=("fix",)) == 1
+    assert capsys.readouterr().out.startswith(
+        ".: read failed: app.py is not UTF-8: "
+    )

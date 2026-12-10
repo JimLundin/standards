@@ -1,18 +1,26 @@
 from typing import Final
 
 import pytest
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err, Ok
 
 from checks.base.markup import XmlElement
-from checks.base.schema import InvalidInputError
 from checks.runtime.markup import decode_xml
 
 
 def test_xml_decodes_into_nested_elements_with_their_attributes() -> None:
-    leaf = XmlElement("b", FrozenOrderedDict({"x": "1"}), FrozenList())
-    nested = XmlElement("c", FrozenOrderedDict(), FrozenList((leaf,)))
-    assert decode_xml('<a><b x="1"/>text<c><b x="1"/></c></a>') == XmlElement(
-        "a", FrozenOrderedDict(), FrozenList((leaf, nested))
+    leaf = XmlElement(
+        tag="b", attributes=FrozenOrderedDict({"x": "1"}), children=FrozenList()
+    )
+    nested = XmlElement(
+        tag="c", attributes=FrozenOrderedDict(), children=FrozenList((leaf,))
+    )
+    assert decode_xml('<a><b x="1"/>text<c><b x="1"/></c></a>') == Ok(
+        value=XmlElement(
+            tag="a",
+            attributes=FrozenOrderedDict(),
+            children=FrozenList((leaf, nested)),
+        )
     )
 
 
@@ -28,7 +36,7 @@ EXPANDING_ENTITIES: Final = "".join((
 
 @pytest.mark.parametrize(
     ("text", "error"),
-    [
+    FrozenList((
         ("", "Invalid XML at line 1, column 1"),
         ("<a>", "Invalid XML at line 1, column 4"),
         (
@@ -36,15 +44,18 @@ EXPANDING_ENTITIES: Final = "".join((
             "Refused XML: EntitiesForbidden",
         ),
         (EXPANDING_ENTITIES, "Refused XML: EntitiesForbidden"),
-    ],
+    )),
 )
 def test_xml_refuses_malformed_text_and_entities_it_would_resolve(
     text: str, error: str
 ) -> None:
-    with pytest.raises(InvalidInputError, match=error):
-        _ = decode_xml(text)
+    found = decode_xml(text)
+    assert isinstance(found, Err)
+    assert found.error.message.startswith(error)
 
 
 def test_an_absent_attribute_reads_as_empty() -> None:
-    element = XmlElement("a", FrozenOrderedDict({"x": "1"}), FrozenList())
+    element = XmlElement(
+        tag="a", attributes=FrozenOrderedDict({"x": "1"}), children=FrozenList()
+    )
     assert (element.attribute("x"), element.attribute("y")) == ("1", "")

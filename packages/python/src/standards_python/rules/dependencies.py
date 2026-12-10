@@ -3,11 +3,12 @@ from re import compile as regex
 from typing import Final, Literal
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from checks.base.schema import Malformed
 from checks.base.sides import language_of, side_of
 from checks.base.values import normalized
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.results import Err, Result
 lazy from checks.base.git_index import Entry, Snapshot
+lazy from checks.base.schema import Malformed
 lazy from checks.base.sides import Side
 
 from standards_python.rules.pyproject import Pyproject, UvSource, load_pyproject
@@ -33,16 +34,14 @@ def entries(declared: UvSource | Sequence[UvSource]) -> Sequence[UvSource]:
     return (declared,) if isinstance(declared, UvSource) else declared
 
 
-def sourced(
-    pyproject: Pyproject | Malformed | None,
-) -> Iterator[tuple[str, UvSource]]:
-    for name, declared in load_pyproject(pyproject).tool.uv.sources.items():
+def sourced(pyproject: Pyproject) -> Iterator[tuple[str, UvSource]]:
+    for name, declared in pyproject.tool.uv.sources.items():
         for entry in entries(declared):
             yield distribution(name), entry
 
 
 def dependency_roots(
-    pyproject: Pyproject | Malformed | None, members: Mapping[str, str]
+    pyproject: Pyproject, *, members: Mapping[str, str]
 ) -> FrozenList[str]:
     named = FrozenOrderedDict(
         (distribution(name), path) for name, path in members.items()
@@ -50,38 +49,35 @@ def dependency_roots(
     return FrozenList(
         root
         for name, entry in sourced(pyproject)
-        for root in source_root(entry, named.get(name))
+        for root in source_root(entry, member=named.get(name))
     )
 
 
-def workspace_sourced(pyproject: Pyproject | Malformed | None) -> bool:
+def workspace_sourced(pyproject: Pyproject) -> bool:
     return any(entry.workspace for _, entry in sourced(pyproject))
 
 
-def source_root(entry: UvSource, member: str | None) -> Iterator[str]:
+def source_root(entry: UvSource, *, member: str | None) -> Iterator[str]:
     if entry.path:
         yield entry.path
     elif entry.workspace and member is not None:
         yield member
 
 
-def path_sources(
-    pyproject: Pyproject | Malformed | None,
-) -> FrozenList[tuple[str, str]]:
+def path_sources(pyproject: Pyproject) -> FrozenList[tuple[str, str]]:
     return FrozenList(
         (name, entry.path) for name, entry in sourced(pyproject) if entry.path
     )
 
 
-def workspace_names(pyproject: Pyproject | Malformed | None) -> FrozenList[str]:
+def workspace_names(pyproject: Pyproject) -> FrozenList[str]:
     return FrozenList(
         name for name, entry in sourced(pyproject) if entry.workspace
     )
 
 
-def use_of(dependent: Pyproject | Malformed | None, name: str) -> Use | None:
+def use_of(loaded: Pyproject, *, name: str) -> Use | None:
     wanted = distribution(name)
-    loaded = load_pyproject(dependent)
     if wanted in map(requirement, loaded.project.dependencies):
         return "runtime"
     grouped = FrozenList(
@@ -99,12 +95,10 @@ def attribute_of(target: str) -> tuple[str, str]:
     return module, head
 
 
-def entry_points(
-    pyproject: Pyproject | Malformed | None,
-) -> FrozenList[tuple[str, str]]:
+def entry_points(pyproject: Pyproject) -> FrozenList[tuple[str, str]]:
     return FrozenList(
         (module, attribute)
-        for group in load_pyproject(pyproject).project.entry_points.values()
+        for group in pyproject.project.entry_points.values()
         for module, attribute in map(attribute_of, group.values())
         if attribute
     )
@@ -114,14 +108,14 @@ def folder_of(taken: Snapshot) -> str:
     return taken.prefix.rstrip("/") or "."
 
 
-def inside(folder: str, path: str) -> str | None:
+def inside(folder: str, *, path: str) -> str | None:
     if folder == ".":
         return path
     prefix = f"{folder}/"
     return path.removeprefix(prefix) if path.startswith(prefix) else None
 
 
-def python_on(path: str | None, side: Side) -> bool:
+def python_on(path: str | None, *, side: Side) -> bool:
     return (
         path is not None
         and language_of(path) == "python"
@@ -130,16 +124,16 @@ def python_on(path: str | None, side: Side) -> bool:
 
 
 def python_entries(
-    taken: Snapshot, folder: str, side: Side
+    taken: Snapshot, *, folder: str, side: Side
 ) -> FrozenList[Entry]:
     return FrozenList(
         entry
         for entry in taken.worktree
-        if python_on(inside(folder, entry.path), side)
+        if python_on(inside(folder, path=entry.path), side=side)
     )
 
 
-def manifest_folders(taken: Snapshot, folder: str) -> FrozenList[str]:
+def manifest_folders(taken: Snapshot, *, folder: str) -> FrozenList[str]:
     found = FrozenList(
         str(PurePosixPath(entry.path).parent)
         for entry in taken.worktree
@@ -149,7 +143,7 @@ def manifest_folders(taken: Snapshot, folder: str) -> FrozenList[str]:
 
 
 def reaches(
-    declared: Pyproject | None, dependent: str, folder: str, name: str
+    declared: Pyproject, *, dependent: str, folder: str, name: str
 ) -> bool:
     wanted = distribution(name)
     return wanted in workspace_names(declared) or any(
@@ -159,23 +153,25 @@ def reaches(
 
 
 def dependent_use(
-    declared: Pyproject | Malformed | None,
+    declared: Result[Pyproject, Malformed] | None,
+    *,
     dependent: str,
     folder: str,
     name: str,
 ) -> Use | None:
-    if isinstance(declared, Malformed) or not reaches(
-        declared, dependent, folder, name
+    loaded = load_pyproject(declared)
+    if isinstance(loaded, Err) or not reaches(
+        loaded.value, dependent=dependent, folder=folder, name=name
     ):
         return None
-    return use_of(declared, name)
+    return use_of(loaded.value, name=name)
 
 
 def called_side(use: Use) -> Side:
     return "sources" if use == "runtime" else "tests"
 
 
-def own_callers(taken: Snapshot, side: Side) -> FrozenList[Entry]:
+def own_callers(taken: Snapshot, *, side: Side) -> FrozenList[Entry]:
     if side != "tests":
         return FrozenList()
-    return python_entries(taken, folder_of(taken), "sources")
+    return python_entries(taken, folder=folder_of(taken), side="sources")

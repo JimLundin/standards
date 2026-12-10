@@ -1,12 +1,16 @@
 from ast import AST, Constant, Import, ImportFrom, Name, parse, stmt, walk
 from ast import Module as ParsedModule
-from dataclasses import dataclass
 from functools import cache
 from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
+from standards_runtime.records import record
 
 from checks.base.sides import language_of
 from checks.base.values import posix
@@ -17,14 +21,14 @@ MODULE_FLAG: Final = "-m"
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Source:
     module: str
     package: bool = False
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Module:
     path: str
     origin: Source
@@ -32,14 +36,14 @@ class Module:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Parsed:
     names: FrozenList[str]
     dynamic: bool
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Scan:
     imports: FrozenList[Import | ImportFrom]
     launches: bool
@@ -57,25 +61,25 @@ def source(path: str) -> Source:
             module = ".".join(inside)
         case _:
             module = ".".join(parts)
-    return Source(module, package=package)
+    return Source(module=module, package=package)
 
 
-def parent(module: str, levels: int) -> str:
+def parent(module: str, *, levels: int) -> str:
     enclosing, _, _ = module.rpartition(".")
-    return parent(enclosing, levels - 1) if levels else module
+    return parent(enclosing, levels=levels - 1) if levels else module
 
 
-def resolve(node: ImportFrom, origin: Source) -> str:
+def resolve(node: ImportFrom, *, origin: Source) -> str:
     if node.level == 0:
         return str(node.module)
     base = parent(
-        origin.module, node.level - 1 if origin.package else node.level
+        origin.module, levels=node.level - 1 if origin.package else node.level
     )
     return ".".join(part for part in (base, node.module) if part)
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class ImportStatement:
     statement: stmt
     module: str
@@ -83,27 +87,33 @@ class ImportStatement:
 
 
 def statements(
-    nodes: Sequence[AST], origin: Source
+    nodes: Sequence[AST], *, origin: Source
 ) -> Iterator[ImportStatement]:
     for node in nodes:
         match node:
             case Import():
                 yield from (
-                    ImportStatement(node, alias.name, FrozenList())
+                    ImportStatement(
+                        statement=node, module=alias.name, members=FrozenList()
+                    )
                     for alias in node.names
                 )
             case ImportFrom():
-                module = resolve(node, origin)
+                module = resolve(node, origin=origin)
                 members = FrozenList(
                     f"{module}.{alias.name}" for alias in node.names
                 )
-                yield ImportStatement(node, module, members)
+                yield ImportStatement(
+                    statement=node, module=module, members=members
+                )
             case _:
                 pass
 
 
-def imported(tree: ParsedModule, origin: Source) -> Iterator[ImportStatement]:
-    return statements(FrozenList(walk(tree)), origin)
+def imported(
+    tree: ParsedModule, *, origin: Source
+) -> Iterator[ImportStatement]:
+    return statements(FrozenList(walk(tree)), origin=origin)
 
 
 def enclosing(name: str) -> Iterator[str]:
@@ -111,8 +121,8 @@ def enclosing(name: str) -> Iterator[str]:
     yield from (".".join(parts[:end]) for end in range(len(parts), 0, -1))
 
 
-def named(nodes: Sequence[AST], origin: Source) -> Iterator[str]:
-    for found in statements(nodes, origin):
+def named(nodes: Sequence[AST], *, origin: Source) -> Iterator[str]:
+    for found in statements(nodes, origin=origin):
         yield from enclosing(found.module)
         yield from found.members
 
@@ -123,10 +133,10 @@ def launches(node: AST) -> bool:
     )
 
 
-def importing(nodes: Sequence[AST], origin: Source) -> bool:
+def importing(nodes: Sequence[AST], *, origin: Source) -> bool:
     return any(
         top in DYNAMIC
-        for found in statements(nodes, origin)
+        for found in statements(nodes, origin=origin)
         for top, _, _ in (found.module.partition("."),)
     )
 
@@ -139,10 +149,10 @@ def scanned(text: str) -> Scan | None:
         return None
     nodes = FrozenList(walk(tree))
     return Scan(
-        FrozenList(
+        imports=FrozenList(
             node for node in nodes if isinstance(node, Import | ImportFrom)
         ),
-        any(launches(node) for node in nodes),
+        launches=any(launches(node) for node in nodes),
     )
 
 
@@ -151,10 +161,11 @@ def parsed(module: Module) -> Parsed | None:
     match scanned(module.text):
         case Scan() as found:
             return Parsed(
-                FrozenList(
-                    FrozenOrderedSet(named(found.imports, module.origin))
+                names=FrozenList(
+                    FrozenOrderedSet(named(found.imports, origin=module.origin))
                 ),
-                found.launches or importing(found.imports, module.origin),
+                dynamic=found.launches
+                or importing(found.imports, origin=module.origin),
             )
         case None:
             return None
@@ -167,7 +178,7 @@ def paths_of(modules: Sequence[Module]) -> FrozenOrderedDict[str, str]:
 
 
 def edges_of(
-    modules: Sequence[Module], found: Mapping[str, Parsed | None]
+    modules: Sequence[Module], *, found: Mapping[str, Parsed | None]
 ) -> FrozenOrderedDict[str, FrozenList[str]]:
     paths = paths_of(modules)
     return FrozenOrderedDict(

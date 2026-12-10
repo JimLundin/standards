@@ -1,11 +1,10 @@
 from re import compile as regex
-from typing import Final
+from typing import Final, Unpack
 lazy from collections.abc import Iterator, Mapping
 
 import tree_sitter_typescript
 from checks.base.comments import Comment, Source
 from checks.base.exceptions import Issue
-from checks.base.values import required
 from checks.rules.repository.comment_rule import file_issues, reshaped
 from checks.rules.repository.record_formats import (
     DELIMITERS,
@@ -15,7 +14,7 @@ from checks.rules.repository.record_formats import (
     record_format_issues,
 )
 from checks.rules.repository.suppressions import marker_issues
-from ordered.types import (
+from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
@@ -23,7 +22,7 @@ from ordered.types import (
 )
 from tree_sitter import Language, Node, Parser
 lazy from checks.base.comments import Kind
-lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.exceptions import Excepted
 lazy from checks.rules.repository.drift import Snapshot
 
 type SyntaxNode = Node
@@ -88,19 +87,21 @@ def typescript_comments(root: Node) -> Iterator[Comment]:
         if node.type != "comment":
             continue
         body = node_text(node).strip()
-        yield Comment(node.start_point.row + 1, typescript_kind(body), body)
+        yield Comment(
+            line=node.start_point.row + 1, kind=typescript_kind(body), text=body
+        )
 
 
-def typescript_syntax(file: str, text: str) -> SyntaxNode:
+def typescript_syntax(file: str, *, text: str) -> SyntaxNode:
     grammar = TYPESCRIPT if file.endswith(FrozenList(WITHOUT_JSX)) else TSX
     return Parser(grammar).parse(text.encode()).root_node
 
 
-def parse(file: str, text: str) -> Source:
-    root = typescript_syntax(file, text)
+def parse(file: str, *, text: str) -> Source:
+    root = typescript_syntax(file, text=text)
     return Source(
-        text,
-        FrozenList(typescript_comments(root)),
+        text=text,
+        comments=FrozenList(typescript_comments(root)),
         complete=not root.has_error,
         syntax=root,
     )
@@ -135,7 +136,7 @@ def delimiter(node: SyntaxNode) -> bool:
     return node.type == "string" and node_text(node)[1:-1] in DELIMITERS
 
 
-def separated(node: SyntaxNode, names: OrderedSet[str]) -> bool:
+def separated(node: SyntaxNode, *, names: OrderedSet[str]) -> bool:
     name, _ = method(node)
     position = int(name == "splitn")
     return name in names and any(
@@ -151,36 +152,41 @@ def untrimmed(node: SyntaxNode) -> SyntaxNode:
     )
 
 
-def reads_file(node: SyntaxNode, bindings: Mapping[str, str]) -> bool:
+def reads_file(node: SyntaxNode, *, bindings: Mapping[str, str]) -> bool:
     callee = untrimmed(node).child_by_field_name("function")
-    return callee is not None and bound_path(callee, bindings) in READS
+    return callee is not None and bound_path(callee, bindings=bindings) in READS
 
 
-def matches_tree(node: SyntaxNode, bindings: Mapping[str, str]) -> bool:
+def matches_tree(node: SyntaxNode, *, bindings: Mapping[str, str]) -> bool:
     callee = node.child_by_field_name("function")
     if callee is None:
         return False
-    if bound_path(callee, bindings) in WRITES:
+    if bound_path(callee, bindings=bindings) in WRITES:
         return any(
-            separated(unwrapped(arg), JOINS) for arg in arguments(node)[1:2]
+            separated(unwrapped(arg), names=JOINS)
+            for arg in arguments(node)[1:2]
         )
     _, receiver = method(node)
     return (
         receiver is not None
-        and separated(node, SPLITS)
-        and reads_file(receiver, bindings)
+        and separated(node, names=SPLITS)
+        and reads_file(receiver, bindings=bindings)
     )
 
 
-def bound_path(callee: SyntaxNode, bindings: Mapping[str, str]) -> str | None:
+def bound_path(
+    callee: SyntaxNode, *, bindings: Mapping[str, str]
+) -> str | None:
     base, between, suffix = node_text(callee).partition(".")
-    if base not in bindings:
-        return None
-    return f"{required(bindings, base)}{between}{suffix}"
+    match bindings.get(base):
+        case None:
+            return None
+        case bound:
+            return f"{bound}{between}{suffix}"
 
 
 def specifier_binding(
-    child: SyntaxNode, module: str
+    child: SyntaxNode, *, module: str
 ) -> Iterator[tuple[str, str]]:
     name = child.child_by_field_name("name")
     alias = child.child_by_field_name("alias")
@@ -201,10 +207,16 @@ def import_bindings(node: SyntaxNode) -> Iterator[tuple[str, str]]:
         or any(child.type == "type" for child in node.children)
     ):
         return
-    specifier = node_text(source)[1:-1].removeprefix("node:")
-    if specifier not in NODE_MODULES:
-        return
-    module = required(NODE_MODULES, specifier)
+    match NODE_MODULES.get(node_text(source)[1:-1].removeprefix("node:")):
+        case None:
+            return
+        case module:
+            yield from module_bindings(node, module=module)
+
+
+def module_bindings(
+    node: SyntaxNode, *, module: str
+) -> Iterator[tuple[str, str]]:
     for child in named_children(node):
         if child.type in {"import_clause", "namespace_import"}:
             yield from (
@@ -213,7 +225,7 @@ def import_bindings(node: SyntaxNode) -> Iterator[tuple[str, str]]:
                 if name.type == "identifier"
             )
         elif child.type == "import_specifier":
-            yield from specifier_binding(child, module)
+            yield from specifier_binding(child, module=module)
 
 
 def record_lines(source: Source) -> Iterator[int]:
@@ -228,7 +240,7 @@ def record_lines(source: Source) -> Iterator[int]:
     yield from (
         node.start_point.row + 1
         for node in named_children(syntax)
-        if matches_tree(node, bindings)
+        if matches_tree(node, bindings=bindings)
     )
 
 
@@ -242,14 +254,14 @@ def failure(comment: Comment) -> str:
             "triple-slash directive; fix: name it in"
             " `compilerOptions.types` in tsconfig.json"
         )
-    return reshaped(comment, "JSDoc comment")
+    return reshaped(comment, documentation="JSDoc comment")
 
 
-def tag_issues(file: str, source: Source) -> Iterator[Issue]:
+def tag_issues(file: str, *, source: Source) -> Iterator[Issue]:
     yield from (
         Issue(
-            f"{file}:{comment.line}",
-            (
+            path=f"{file}:{comment.line}",
+            message=(
                 f"knip tag `{tag}` takes the code after it out of the"
                 " dead-code checks; fix: remove it"
             ),
@@ -271,15 +283,18 @@ def suppressed(
 
 
 def findings(
-    _snapshot: Snapshot, parsed: Mapping[str, Source]
+    _snapshot: Snapshot, *, parsed: Mapping[str, Source]
 ) -> Iterator[Issue]:
-    kept = suppressed(parsed)
     for file, source in parsed.items():
-        failures = FrozenOrderedDict(
-            (comment, failure(comment)) for comment in source.comments
+        yield from tag_issues(file, source=source)
+        yield from file_issues(
+            file,
+            source=source,
+            kept=FrozenList(filter(is_suppression, source.comments)),
+            failures=FrozenOrderedDict(
+                (comment, failure(comment)) for comment in source.comments
+            ),
         )
-        yield from tag_issues(file, source)
-        yield from file_issues(file, source, required(kept, file), failures)
     yield from record_format_issues(
         FrozenOrderedDict(
             (file, FrozenList(record_lines(source)))
@@ -289,6 +304,6 @@ def findings(
 
 
 def suppressions(
-    parsed: Mapping[str, Source], _exceptions: Exceptions
+    parsed: Mapping[str, Source], **_: Unpack[Excepted]
 ) -> Iterator[Issue]:
-    yield from marker_issues(TOOLS, suppressed(parsed))
+    yield from marker_issues(TOOLS, markers=suppressed(parsed))

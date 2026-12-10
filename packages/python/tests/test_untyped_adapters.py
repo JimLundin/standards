@@ -1,8 +1,9 @@
 from typing import Final
 
 import pytest
+from checks.base.schema import EMPTY_MAPPING
 from checks.rules.repository.policy import Policy
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry
 
 from standards_python.rules.drift import PYTHON
@@ -19,17 +20,28 @@ from typing import Annotated, Any, Final
 
 
 def checked(source: str, exceptions: str | None = None) -> FrozenList[str]:
-    texts = {
+    texts = FrozenOrderedDict({
         PATH: source,
-        **({"exceptions.toml": exceptions} if exceptions else {}),
-    }
-    outcome = run(Policy(PYTHON, "standards", FrozenList((PATH,))), texts)
+        **(
+            FrozenOrderedDict({"exceptions.toml": exceptions})
+            if exceptions
+            else EMPTY_MAPPING
+        ),
+    })
+    outcome = run(
+        Policy(
+            configuration=PYTHON,
+            standards="standards",
+            files=FrozenList((PATH,)),
+        ),
+        texts,
+    )
     return outcome.lines
 
 
 @pytest.mark.parametrize(
     ("schema", "flagged"),
-    [
+    FrozenList((
         ("int | None", False),
         ("int | dict", True),
         ("dict | int", True),
@@ -42,7 +54,7 @@ def checked(source: str, exceptions: str | None = None) -> FrozenList[str]:
         ("t.Mapping[str, int]", False),
         ("list[int]", False),
         ("factory()", False),
-    ],
+    )),
 )
 def test_a_schema_is_untyped_when_any_part_is_a_bare_type(
     schema: str, *, flagged: bool
@@ -70,7 +82,7 @@ def test_every_call_is_checked_after_one_that_decodes_nothing() -> None:
 
 def test_a_record_format_exception_covers_an_untyped_decoder() -> None:
     source = f"{IMPORTS}adapter = TypeAdapter(dict)\n"
-    excepted = entry(PATH, "record-format", "vendor payload")
+    excepted = entry(PATH, rule="record-format", reason="vendor payload")
     assert checked(source, excepted) == ("All checks passed",)
 
 
@@ -90,7 +102,12 @@ bare = Adapter(list)
 typed = Adapter(dict[str, list[int]])
 """
     outcome = run(
-        Policy(PYTHON, "standards", FrozenList((path,))), {path: source}
+        Policy(
+            configuration=PYTHON,
+            standards="standards",
+            files=FrozenList((path,)),
+        ),
+        FrozenOrderedDict({path: source}),
     )
     assert outcome.status == 1
     assert FrozenList(
@@ -112,7 +129,12 @@ class Settings(pd.BaseModel):
 adapter = pd.TypeAdapter(Settings)
 """
     outcome = run(
-        Policy(PYTHON, "standards", FrozenList((path,))), {path: source}
+        Policy(
+            configuration=PYTHON,
+            standards="standards",
+            files=FrozenList((path,)),
+        ),
+        FrozenOrderedDict({path: source}),
     )
     assert outcome.status == 0
 
@@ -128,7 +150,12 @@ typed = codec.decode(data, type=Settings)
 reader = Reader(Settings)
 """
     outcome = run(
-        Policy(PYTHON, "standards", FrozenList((path,))), {path: source}
+        Policy(
+            configuration=PYTHON,
+            standards="standards",
+            files=FrozenList((path,)),
+        ),
+        FrozenOrderedDict({path: source}),
     )
     assert FrozenList(
         location

@@ -1,7 +1,6 @@
 from ast import AST, Attribute, Call, Name, arg, expr, parse
 from ast import arguments as signature_arguments
-from dataclasses import dataclass, replace
-from itertools import starmap
+from dataclasses import replace
 from typing import final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -16,21 +15,22 @@ from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, summarized
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList
+from standards_runtime.records import record
 lazy from checks.base.exceptions import ExceptionKey
 
 from standards_python.rules.catalog import PYTHON_RULES
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Rule:
     code: str
     advice: str
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@record
 class Finding:
     line: int
     column: int
@@ -40,7 +40,7 @@ class Finding:
     item: str = ""
 
     def key(self) -> ExceptionKey:
-        return python_finding_key(self.code, self.scope)
+        return python_finding_key(self.code, scope=self.scope)
 
 
 def code_of(finding: Finding) -> str:
@@ -53,85 +53,102 @@ def rule_of(finding: Finding) -> str:
     return key if isinstance(key, str) else key.written()
 
 
-def describe(path: str, finding: Finding) -> str:
+def describe(path: str, *, finding: Finding) -> str:
     location = f"{path}:{finding.line}:{finding.column + 1}"
     return f"{location}: {code_of(finding)} {finding.message}"
 
 
-def excepted(path: str, finding: Finding, exceptions: Exceptions) -> bool:
-    return exceptions.covers(finding.key(), path, finding.item)
+def excepted(path: str, *, finding: Finding, exceptions: Exceptions) -> bool:
+    return exceptions.covers(finding.key(), path=path, name=finding.item)
 
 
 def kept(
-    path: str, findings: Sequence[Finding], exceptions: Exceptions
+    path: str, *, findings: Sequence[Finding], exceptions: Exceptions
 ) -> Iterator[Finding]:
     yield from (
         finding
         for finding in sorted(findings, key=lambda f: (f.line, f.column))
-        if not excepted(path, finding, exceptions)
+        if not excepted(path, finding=finding, exceptions=exceptions)
     )
 
 
 def stale_found(
     family: str,
+    *,
     paths: Sequence[str],
     exceptions: Exceptions,
     found: Sequence[ExceptionFinding],
     unchecked: Sequence[str] = (),
 ) -> FrozenList[Issue]:
-    entries = stale_entries(family, paths, exceptions)
-    return stale_exceptions(entries, found, unchecked)
+    entries = stale_entries(family, paths=paths, exceptions=exceptions)
+    return stale_exceptions(entries, found=found, unchecked=unchecked)
 
 
 def stale_entries(
-    family: str, paths: Sequence[str], exceptions: Exceptions
+    family: str, *, paths: Sequence[str], exceptions: Exceptions
 ) -> FrozenList[ExceptionEntry]:
     return FrozenList(
         entry
         for entry in exceptions.entries
         if PYTHON_RULES.kind(entry.rule) == family
-        and any(matches(path, entry.path) for path in paths)
+        and any(matches(path, glob=entry.path) for path in paths)
     )
 
 
-def stale_finding(family: str, issue: Issue) -> Reported:
-    return Reported(family, issue_line(issue), EXCEPTIONS)
+def stale_finding(family: str, *, issue: Issue) -> Reported:
+    return Reported(rule=family, message=issue_line(issue), path=EXCEPTIONS)
 
 
 def concluded(
-    family: str, found: Sequence[tuple[str, Finding]], stale: Sequence[Issue]
+    family: str, *, found: Sequence[tuple[str, Finding]], stale: Sequence[Issue]
 ) -> Outcome:
     outcome = summarized(
-        FrozenList((*starmap(describe, found), *map(issue_line, stale)))
+        FrozenList((
+            *(describe(path, finding=finding) for path, finding in found),
+            *map(issue_line, stale),
+        ))
     )
     return replace(
         outcome,
         findings=FrozenList((
             *(
-                Reported(rule_of(finding), finding.message, path, finding.line)
+                Reported(
+                    rule=rule_of(finding),
+                    message=finding.message,
+                    path=path,
+                    line=finding.line,
+                )
                 for path, finding in found
             ),
-            *(stale_finding(family, issue) for issue in stale),
+            *(stale_finding(family, issue=issue) for issue in stale),
         )),
     )
 
 
 def completed(
-    family: str, found: Mapping[str, Sequence[Finding]], exceptions: Exceptions
+    family: str,
+    *,
+    found: Mapping[str, Sequence[Finding]],
+    exceptions: Exceptions,
 ) -> Outcome:
     evidence = FrozenList(
-        ExceptionFinding(path, finding.key())
+        ExceptionFinding(path=path, rule=finding.key())
         for path, findings in found.items()
         for finding in findings
     )
     return concluded(
         family,
-        FrozenList(
+        found=FrozenList(
             (path, finding)
             for path, findings in found.items()
-            for finding in kept(path, findings, exceptions)
+            for finding in kept(path, findings=findings, exceptions=exceptions)
         ),
-        stale_found(family, FrozenList(found), exceptions, evidence),
+        stale=stale_found(
+            family,
+            paths=FrozenList(found),
+            exceptions=exceptions,
+            found=evidence,
+        ),
     )
 
 

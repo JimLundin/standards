@@ -1,0 +1,56 @@
+id: structured-tasks
+valid:
+  - |
+    async def fan_out(sources: Sequence[str]) -> None:
+        async with asyncio.TaskGroup() as group:
+            for source in sources:
+                _ = group.create_task(fetch_report(Path(source)))
+  - |
+    async def launched() -> int:
+        async with TaskGroup() as group:
+            task = group.create_task(job())
+        return task.result()
+  - |
+    async def fetch_report(out: Path) -> str:
+        return await asyncio.to_thread(out.read_text, encoding="utf-8")
+invalid:
+  - |
+    async def launch(job):
+        return create_task(job)
+  - |
+    async def launch(job):
+        return tasks.create_task(job)
+  - |
+    async def launch(job):
+        return asyncio.tasks.create_task(job)
+  - |
+    async def launch(job):
+        return ensure_future(job)
+  - |
+    async def launch(job):
+        return asyncio.ensure_future(job)
+  - |
+    async def launch(job, other):
+        async with TaskGroup() as group:
+            return other.create_task(job)
+  - |
+    async def launch(job):
+        async with TaskGroup() as group:
+            pass
+        return group.create_task(job)
+  - |
+    async def launch(job):
+        with TaskGroup() as group:
+            return group.create_task(job)
+  - |
+    async def read(loop, path):
+        return await loop.run_in_executor(None, path.read_text)
+  - |
+    def later(loop, job):
+        loop.call_soon(job)
+  - |
+    def later(loop, job):
+        loop.call_later(1, job)
+  - |
+    def later(loop, job):
+        loop.call_at(loop.time() + 1, job)

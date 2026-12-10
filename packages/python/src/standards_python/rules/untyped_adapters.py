@@ -17,7 +17,11 @@ from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.exceptions import RECORD_FORMAT, Issue
-from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 lazy from checks.base.comments import Source
 
 ADVICE: Final = (
@@ -82,33 +86,33 @@ def imported_names(tree: AST) -> FrozenOrderedDict[str, str]:
     )
 
 
-def qualified(node: expr, names: Mapping[str, str]) -> str:
+def qualified(node: expr, *, names: Mapping[str, str]) -> str:
     match node:
         case Attribute(value=base, attr=attribute):
-            return f"{qualified(base, names)}.{attribute}"
+            return f"{qualified(base, names=names)}.{attribute}"
         case _:
             name = unparse(node)
             return names.get(name, name)
 
 
-def untyped(node: expr, names: Mapping[str, str]) -> bool:
+def untyped(node: expr, *, names: Mapping[str, str]) -> bool:
     match node:
         case BinOp(left=left, op=BitOr(), right=right):
-            return untyped(left, names) or untyped(right, names)
+            return untyped(left, names=names) or untyped(right, names=names)
         case Subscript(value=base, slice=arguments):
-            if qualified(base, names) in ANNOTATED and isinstance(
+            if qualified(base, names=names) in ANNOTATED and isinstance(
                 arguments, Tuple
             ):
                 first = next(iter(arguments.elts), None)
-                return first is None or untyped(first, names)
-            return untyped(arguments, names)
+                return first is None or untyped(first, names=names)
+            return untyped(arguments, names=names)
         case Tuple(elts=arguments):
-            return any(untyped(argument, names) for argument in arguments)
+            return any(untyped(argument, names=names) for argument in arguments)
         case _:
-            return qualified(node, names) in BARE_TYPES
+            return qualified(node, names=names) in BARE_TYPES
 
 
-def schema_of(call: Call, name: str) -> expr | None:
+def schema_of(call: Call, *, name: str) -> expr | None:
     if name in TYPE_ADAPTERS or name.endswith(".Decoder"):
         first = next(iter(call.args), None)
         if first is not None:
@@ -123,20 +127,20 @@ def untyped_calls(tree: Module) -> Iterator[Call]:
     names = imported_names(tree)
     calls = (node for node in walk(tree) if isinstance(node, Call))
     for call in calls:
-        name = qualified(call.func, names)
+        name = qualified(call.func, names=names)
         if name not in DECODERS:
             continue
-        schema = schema_of(call, name)
-        if schema is None or untyped(schema, names):
+        schema = schema_of(call, name=name)
+        if schema is None or untyped(schema, names=names):
             yield call
 
 
 def issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     yield from (
         Issue(
-            f"{path}:{call.lineno}",
-            f"[{RECORD_FORMAT}] {ADVICE}",
-            RECORD_FORMAT,
+            path=f"{path}:{call.lineno}",
+            message=f"[{RECORD_FORMAT}] {ADVICE}",
+            rule=RECORD_FORMAT,
         )
         for path, source in sources.items()
         if isinstance(source.syntax, Module)

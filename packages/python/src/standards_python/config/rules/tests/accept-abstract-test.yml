@@ -22,7 +22,7 @@ valid:
     def total(*rows: tuple[int, ...]) -> int:
         return sum(len(row) for row in rows)
   - |
-    from ordered.types import OrderedSequence
+    from standards_runtime.collections import OrderedSequence
 
     def first(rows: OrderedSequence[int]) -> int:
         return next(iter(rows))
@@ -88,7 +88,7 @@ invalid:
         def __init__(self, seed: list[str]) -> None:
             self._seed = seed
   - |
-    from ordered.types import FrozenList
+    from standards_runtime.collections import FrozenList
 
     def first(rows: FrozenList[int]) -> int:
         return rows.first

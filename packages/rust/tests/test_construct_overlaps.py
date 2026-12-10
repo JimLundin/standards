@@ -1,7 +1,7 @@
 from typing import Final
 lazy from pathlib import Path
 
-from ordered.types import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import gated
 from standards_testkit.worktrees import tracked_project
 
@@ -40,11 +40,13 @@ CONSTRUCTS: Final = FrozenOrderedDict({
 def test_each_overlapping_construct_has_one_finding(tmp_path: Path) -> None:
     project = tracked_project(
         tmp_path / "project",
-        {"src/lib.rs": "".join(f"{line}\n" for line in CONSTRUCTS.values())},
+        files=FrozenOrderedDict({
+            "src/lib.rs": "".join(f"{line}\n" for line in CONSTRUCTS.values())
+        }),
     )
     found = FrozenList(
         (finding.line, finding.rule)
-        for result in gated("rust", project, "rules").units
+        for result in gated("rust", "rules", project=project).units
         for finding in result.findings
     )
     assert FrozenList(sorted(found)) == FrozenList(enumerate(CONSTRUCTS, 1))

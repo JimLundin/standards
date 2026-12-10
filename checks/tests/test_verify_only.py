@@ -2,6 +2,7 @@ from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import load
 
@@ -49,36 +50,41 @@ SKIPPED_VERDICT: Final = f"""\
 
 @pytest.mark.parametrize(
     "files",
-    [
-        {STANDARDS: VERIFIED},
-        {STANDARDS: VERIFIED, PULL_REQUEST: PULL_REQUEST_VERDICT},
-        {STANDARDS: VERIFIED + VERDICT},
-    ],
+    FrozenList((
+        FrozenOrderedDict({STANDARDS: VERIFIED}),
+        FrozenOrderedDict({
+            STANDARDS: VERIFIED,
+            PULL_REQUEST: PULL_REQUEST_VERDICT,
+        }),
+        FrozenOrderedDict({STANDARDS: VERIFIED + VERDICT}),
+    )),
 )
 def test_ci_that_only_verifies_passes(files: Mapping[str, str]) -> None:
     assert run("", load(None), files).lines == ("All checks passed",)
 
 
 def test_ci_that_runs_the_checks_fails() -> None:
-    outcome = run("", load(None), {STANDARDS: RAN})
+    outcome = run("", load(None), FrozenOrderedDict({STANDARDS: RAN}))
     assert outcome.findings == (
         Finding(
-            "workflows/verify-only",
-            (
+            rule="workflows/verify-only",
+            message=(
                 "job `gate` runs `checks run`, so CI runs the checks"
                 " [workflows/verify-only]; fix: run `checks run` locally and"
                 " push its passes, and have CI run only `checks verify`, or,"
                 " if it can't apply, a `workflows/verify-only` exception with"
                 " its reason"
             ),
-            STANDARDS,
+            path=STANDARDS,
         ),
     )
     assert_findings_name_the_fix(outcome)
 
 
 def test_a_verdict_that_skips_the_merge_queue_fails() -> None:
-    outcome = run("", load(None), {STANDARDS: SKIPPED_VERDICT})
+    outcome = run(
+        "", load(None), FrozenOrderedDict({STANDARDS: SKIPPED_VERDICT})
+    )
     (finding,) = outcome.findings
     assert finding.rule == "workflows/skipped-check"
     assert finding.message == (

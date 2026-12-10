@@ -3,10 +3,11 @@ lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
-from checks.base.values import Finding, Verdict
+from checks.base.values import Finding, Reason, Verdict
 from checks.plan.selection import Selection
 from checks.runtime.markup import decode_xml
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_testkit.helpers import ok
 from standards_testkit.runner import FakeGate, batch, checkout, gated, recorded
 lazy from checks.plan.declaration import Context
 
@@ -30,17 +31,22 @@ NEXTEST: Final = (
 )
 
 
-def nextest(_: Context, selected: Sequence[str]) -> Verdict:
-    credited = passed(
-        "test",
-        "1",
-        Evidence(tests=decode_xml(NEXTEST)),
-        selected,
-        read_metadata(METADATA),
+def nextest(_: Context, *, selected: Sequence[str]) -> Verdict:
+    credited = ok(
+        passed(
+            "test",
+            status="1",
+            evidence=Evidence(tests=ok(decode_xml(NEXTEST))),
+            selected=selected,
+            metadata=read_metadata(METADATA),
+        )
     )
-    finding = Finding("test", "client::wire tests::encodes failed")
+    finding = Finding(rule="test", message="client::wire tests::encodes failed")
     return Verdict(
-        "failed", "2 tests failed", "fix them", FrozenList((finding,)), credited
+        status="failed",
+        reason=Reason(text="2 tests failed", fix="fix them"),
+        findings=FrozenList((finding,)),
+        passed=credited,
     )
 
 
@@ -53,9 +59,11 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
     work: Path,
 ) -> None:
     gate = FakeGate(
-        FrozenList((batch("test", nextest),)), "rust", FrozenList(SELECTED)
+        declared=FrozenList((batch("test", step=nextest),)),
+        language="rust",
+        folders=FrozenList(SELECTED),
     )
-    found = gated(work, gate)
+    found = gated(work, gate=gate)
     assert found.statuses() == (
         ("test", "proto", "passed"),
         ("test", "client", "failed"),
@@ -64,15 +72,15 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
     )
     proto, client, _, app = found.units
     assert not proto.findings
-    assert (proto.reason, proto.fix) == (None, None)
-    assert (client.reason, client.fix) == ("2 tests failed", "fix them")
+    assert proto.reason is None
+    assert client.reason == Reason(text="2 tests failed", fix="fix them")
     assert FrozenList(client.findings) == (
-        Finding("test", "client::wire tests::encodes failed"),
+        Finding(rule="test", message="client::wire tests::encodes failed"),
     )
-    assert recorded(work) == {
+    assert recorded(work) == FrozenOrderedDict({
         proto.key: "rust test proto",
         app.key: "rust test app",
-    }
+    })
     assert (found.status, found.run.status) == (1, "failed")
-    again = gated(work, gate, Selection("verify"))
+    again = gated(work, gate=gate, selection=Selection(mode="verify"))
     assert again.missing() == ("test in client", "test in home")

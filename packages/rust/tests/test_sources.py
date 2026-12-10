@@ -1,7 +1,7 @@
 import pytest
 from checks.base.comments import Attribute, Comment
 from checks.rules.repository.policy import is_source
-from ordered.types import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from tree_sitter import Node, Parser, Point
 
 from standards_rust.rules.drift import RUST as CONFIGURATION
@@ -22,14 +22,14 @@ from standards_rust.rules.use_paths import rust_imports
 
 
 def found(file: str, text: str) -> FrozenList[Comment]:
-    return parse(file, text).comments
+    return parse(file, text=text).comments
 
 
 @pytest.mark.parametrize(
-    ("file", "expected"), [("a.rs", True), ("a.py", False)]
+    ("file", "expected"), FrozenList((("a.rs", True), ("a.py", False)))
 )
 def test_is_source(file: str, *, expected: bool) -> None:
-    assert is_source(CONFIGURATION, file) is expected
+    assert is_source(CONFIGURATION, file=file) is expected
 
 
 def test_rust_strings_hold_no_comments() -> None:
@@ -39,8 +39,12 @@ def test_rust_strings_hold_no_comments() -> None:
         "let c = '/'; let b = b\"// no\";\n"
     )
     assert found("a.rs", text) == (
-        Comment(1, "line", "// real", precedes="let_declaration"),
-        Comment(2, "block", "/* block */", precedes="let_declaration"),
+        Comment(
+            line=1, kind="line", text="// real", precedes="let_declaration"
+        ),
+        Comment(
+            line=2, kind="block", text="/* block */", precedes="let_declaration"
+        ),
     )
 
 
@@ -71,19 +75,19 @@ def test_a_rust_comment_names_what_it_precedes() -> None:
 
 
 def inline_modules(text: str) -> FrozenList[int]:
-    ((_, syntax),) = rust_trees({"a.rs": rust_source(text)})
+    ((_, syntax),) = rust_trees(FrozenOrderedDict({"a.rs": rust_source(text)}))
     return FrozenList(inline_test_modules(syntax))
 
 
 @pytest.mark.parametrize(
     ("text", "line"),
-    [
+    FrozenList((
         ("#[cfg(test)]\n// c\n#[expect(x)]\nmod t {}\n", 4),
         ('#[cfg(all(test, feature = "y"))]\nmod t {}\n', 2),
         ("#[cfg(all(unix, all(test)))]\nmod t {}\n", 2),
         ("mod t {\n    #![cfg(test)]\n}\n", 1),
         ("mod outer {\n    #[cfg(test)]\n    mod t {}\n}\n", 3),
-    ],
+    )),
 )
 def test_a_test_only_module_with_a_body_is_inline(text: str, line: int) -> None:
     assert inline_modules(text) == (line,)
@@ -91,7 +95,7 @@ def test_a_test_only_module_with_a_body_is_inline(text: str, line: int) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    [
+    FrozenList((
         "#[cfg(not(test))]\nmod t {}\n",
         "#[expect(test)]\nmod t {}\n",
         '#[cfg(any(test, feature = "y"))]\nmod t {}\n',
@@ -99,7 +103,7 @@ def test_a_test_only_module_with_a_body_is_inline(text: str, line: int) -> None:
         "#[cfg(test)]\nmod t;\n",
         "#[cfg(test)]\nfn f() {}\nmod t {}\n",
         "mod t {\n    #[cfg(test)]\n    fn f() {}\n}\n",
-    ],
+    )),
 )
 def test_a_module_cfg_test_does_not_require_is_not_inline(text: str) -> None:
     assert inline_modules(text) == ()
@@ -120,16 +124,16 @@ def test_a_rust_doc_comment_is_known_by_its_marker() -> None:
 
 def test_a_rust_comment_that_ends_its_block_precedes_nothing() -> None:
     assert found("a.rs", "fn f() {\n    g();\n    // last\n}\n") == (
-        Comment(3, "line", "// last"),
+        Comment(line=3, kind="line", text="// last"),
     )
 
 
 def test_a_rust_attribute_keeps_its_arguments() -> None:
     text = '#[test]\n#[derive(A, B)]\n#[doc = "x"]\nfn f() {}\n'
-    assert parse("a.rs", text).attributes == (
-        Attribute(1, "test", ""),
-        Attribute(2, "derive", "(A, B)"),
-        Attribute(3, "doc", ""),
+    assert parse("a.rs", text=text).attributes == (
+        Attribute(line=1, name="test", arguments=""),
+        Attribute(line=2, name="derive", arguments="(A, B)"),
+        Attribute(line=3, name="doc", arguments=""),
     )
 
 
