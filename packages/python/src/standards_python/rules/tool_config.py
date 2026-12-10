@@ -3,6 +3,7 @@ from json import dumps
 from typing import Final, TypedDict, final
 lazy from collections.abc import Sequence
 
+from checks.base.items import UNNAMED
 from checks.base.schema import JsonValue, Malformed
 from checks.base.sides import tests_of
 from checks.base.stale import Finding as ExceptionFinding
@@ -111,7 +112,9 @@ def ruff_stale(
     )
     evidence = FrozenList(
         ExceptionFinding(
-            path=relative(item.get("filename"), cwd=ran.cwd), rule=rule
+            path=relative(item.get("filename"), cwd=ran.cwd),
+            rule=rule,
+            item=UNNAMED,
         )
         for item in found
         if (code := item.get("code"))

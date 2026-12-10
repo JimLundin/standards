@@ -4,6 +4,7 @@ lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from checks.base.exceptions import RULES
 from checks.base.imports import source
+from checks.base.items import UNNAMED
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -47,6 +48,7 @@ def module_names(
 
 def reach(node: Attribute, *, module: str) -> Finding:
     return Finding(
+        item=UNNAMED,
         line=node.lineno,
         column=node.col_offset,
         code=RULES,

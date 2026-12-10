@@ -96,7 +96,7 @@ def calls(project: Path) -> FrozenList[str]:
     return recorded(project, name=CALLS)
 
 
-def unnamed(
+def reported_findings(
     language: str,
     *,
     root: Path,

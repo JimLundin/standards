@@ -13,7 +13,8 @@ from standards_runtime.collections import (
 from standards_runtime.records import record
 
 from checks.base import ast_grep
-from checks.base.exceptions import MODE, SHELL_SCRIPT, UNNAMED, YAML_CONFIG
+from checks.base.exceptions import MODE, SHELL_SCRIPT, YAML_CONFIG
+from checks.base.items import UNNAMED
 from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Finding as Reported
 lazy from checks.base.exceptions import Exceptions, Issue
@@ -139,7 +140,9 @@ def stale(
 ) -> FrozenList[Issue]:
     return stale_exceptions(
         exceptions.entries,
-        found=FrozenList(Finding(path=path, rule=rule) for path in paths),
+        found=FrozenList(
+            Finding(path=path, rule=rule, item=UNNAMED) for path in paths
+        ),
         rule=rule,
     )
 
@@ -181,17 +184,17 @@ def checked(modes: Modes, *, exceptions: Exceptions) -> Outcome:
                     path=path,
                 )
                 for path in staged | unstaged
-                if not exceptions.covers(MODE, path=path, name=UNNAMED)
+                if not exceptions.covers(MODE, path=path, item=UNNAMED)
             ),
             *(
                 Reported(rule=SHELL_SCRIPT, message=SHELL_ADVICE, path=path)
                 for path in shells
-                if not exceptions.covers(SHELL_SCRIPT, path=path, name=UNNAMED)
+                if not exceptions.covers(SHELL_SCRIPT, path=path, item=UNNAMED)
             ),
             *(
                 Reported(rule=YAML_CONFIG, message=YAML_ADVICE, path=path)
                 for path in yamls
-                if not exceptions.covers(YAML_CONFIG, path=path, name=UNNAMED)
+                if not exceptions.covers(YAML_CONFIG, path=path, item=UNNAMED)
             ),
         )),
         stale=stale(exceptions, rule=MODE, paths=staged | unstaged)

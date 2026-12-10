@@ -2,7 +2,7 @@ from dataclasses import replace
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import FrozenList
 from standards_runtime.records import record
 
 from checks.base.exceptions import (
@@ -11,8 +11,10 @@ from checks.base.exceptions import (
     ExceptionKey,
     Issue,
 )
+from checks.base.items import listed
 from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, summarized
+lazy from checks.base.items import FindingItem
 
 STALE: Final = "stale-exception"
 
@@ -22,7 +24,7 @@ STALE: Final = "stale-exception"
 class Finding:
     path: str
     rule: ExceptionKey
-    name: str = ""
+    item: FindingItem
 
 
 def unmatched(
@@ -31,14 +33,15 @@ def unmatched(
     covered = FrozenList(
         finding
         for finding in found
-        if entry.covers(finding.rule, path=finding.path, name=finding.name)
+        if entry.covers(finding.rule, path=finding.path, item=finding.item)
     )
     if entry.names:
-        names = FrozenOrderedSet(finding.name for finding in covered)
         yield from (
             f"names `{name}`, which matches no finding; fix: remove the name"
             for name in entry.names
-            if name not in names
+            if not any(
+                listed(finding.item, names=(name,)) for finding in covered
+            )
         )
     elif not covered:
         yield "matches no finding; fix: remove the entry"

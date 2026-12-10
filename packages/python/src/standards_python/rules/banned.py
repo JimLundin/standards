@@ -43,7 +43,7 @@ def run(
         *module_reaches(sources, standard=standard),
     ))
     evidence = FrozenList(
-        ExceptionFinding(path=path, rule=judged.key(), name=judged.item)
+        ExceptionFinding(path=path, rule=judged.key(), item=judged.item)
         for path, judged in found
     )
     return concluded(

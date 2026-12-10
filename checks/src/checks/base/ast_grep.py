@@ -12,6 +12,7 @@ from standards_runtime.collections import (
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
 
+from checks.base.items import UNNAMED, FindingItem, item_at
 from checks.base.schema import (
     JsonValue,
     Malformed,
@@ -87,8 +88,8 @@ class Match:
     column: int
     rule: str
     message: str
+    item: FindingItem
     min_file_count: int = 0
-    item: str = ""
 
 
 @final
@@ -194,6 +195,7 @@ def parse_match(record: AstGrepRecord) -> Match:
         column=start.column,
         rule=record.get("ruleId"),
         message=fixed(record.get("message"), note=record.get("note")),
+        item=UNNAMED,
         min_file_count=record.get("metadata", Metadata()).min_file_count,
     )
 
@@ -244,23 +246,18 @@ def items_of(
     )
     if isinstance(found, Err):
         return found
-    return Ok(
-        value=FrozenList(
-            sorted(
-                map(parse_item, found.value),
-                key=lambda item: (item.path, ordered(item.span.start)),
-            )
-        )
-    )
+    return Ok(value=FrozenList(map(parse_item, found.value)))
 
 
-def item_name(match: Match, *, items: Sequence[Item]) -> str:
+def item_name(match: Match, *, items: Sequence[Item]) -> FindingItem:
     start = (match.line, match.column)
-    return ".".join(
-        item.name
-        for item in items
-        if item.path == match.path
-        and ordered(item.span.start) <= start <= ordered(item.span.end)
+    return item_at(
+        FrozenList(
+            item.name
+            for item in sorted(items, key=lambda item: ordered(item.span.start))
+            if item.path == match.path
+            and ordered(item.span.start) <= start <= ordered(item.span.end)
+        )
     )
 
 
@@ -324,12 +321,18 @@ def named(
     listed = items_of(items, records=records)
     if isinstance(listed, Err):
         return listed
+    return located(report, items=listed.value, records=records)
+
+
+def located(
+    report: str, *, items: Sequence[Item], records: Records
+) -> Result[FrozenList[Match], Malformed]:
     matched = parsed(report, records=records)
     if isinstance(matched, Err):
         return matched
     return Ok(
         value=FrozenList(
-            replace(match, item=item_name(match, items=listed.value))
+            replace(match, item=item_name(match, items=items))
             for match in at_threshold(matched.value)
         )
     )
@@ -350,7 +353,7 @@ def run(
             and any(matches(path, glob=entry.path) for path in scanned.files)
         ),
         found=FrozenList(
-            Evidence(path=match.path, rule=match.rule, name=match.item)
+            Evidence(path=match.path, rule=match.rule, item=match.item)
             for match in found
         ),
     )
@@ -365,7 +368,7 @@ def run(
                 )
                 for match in found
                 if not exceptions.covers(
-                    match.rule, path=match.path, name=match.item
+                    match.rule, path=match.path, item=match.item
                 )
             ),
             stale=stale,

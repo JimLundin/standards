@@ -8,6 +8,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
 from checks.base.exceptions import load as load_exceptions
+from checks.base.items import ItemName
 from checks.base.package_json import PackageManifest
 from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed
 from checks.plan import suites
@@ -90,6 +91,10 @@ def gated(
 
 def entry(path: str, *, rule: str, reason: str = "r") -> str:
     return f'[[exception]]\npath = "{path}"\nrule = "{rule}"\nreason = "{reason}"\n'
+
+
+def dotted(name: str) -> ItemName:
+    return ItemName(segments=FrozenList(name.split(".")))
 
 
 def load(text: str | None) -> Exceptions:

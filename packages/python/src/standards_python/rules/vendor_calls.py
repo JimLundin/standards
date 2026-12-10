@@ -20,6 +20,7 @@ from ast import (
 )
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
+from checks.base.items import UNNAMED
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -137,6 +138,7 @@ def unguarded_calls(node: AST, *, guarded: bool) -> Iterator[Call]:
 
 def unguarded(call: Call, *, module: str) -> Finding:
     return Finding(
+        item=UNNAMED,
         line=call.lineno,
         column=call.col_offset,
         code=GUARDED_VENDOR_CALLS,

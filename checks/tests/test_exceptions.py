@@ -12,7 +12,6 @@ from standards_testkit.helpers import entry, load, ok
 
 from checks.base.catalog import Rule, catalog, validate
 from checks.base.exceptions import (
-    UNNAMED,
     ExceptionDocument,
     ExceptionEntry,
     Exceptions,
@@ -27,6 +26,7 @@ from checks.base.exceptions import (
     read_python_key,
 )
 from checks.base.exceptions import parse_entry as parse_fields
+from checks.base.items import UNNAMED
 from checks.base.schema import Malformed, TomlValue
 from checks.runtime.decoder import decode_json
 
@@ -60,7 +60,7 @@ def exceptions_for(excepted: str) -> Exceptions:
 def test_an_exception_covers_its_rule_in_matching_paths(
     excepted: str, rule: str, path: str
 ) -> None:
-    assert exceptions_for(excepted).covers(rule, path=path, name=UNNAMED)
+    assert exceptions_for(excepted).covers(rule, path=path, item=UNNAMED)
 
 
 @pytest.mark.parametrize(
@@ -84,7 +84,7 @@ def test_an_exception_covers_its_rule_in_matching_paths(
 def test_an_exception_leaves_other_rules_and_paths(
     excepted: str, rule: str, path: str
 ) -> None:
-    assert not exceptions_for(excepted).covers(rule, path=path, name=UNNAMED)
+    assert not exceptions_for(excepted).covers(rule, path=path, item=UNNAMED)
 
 
 def parse_entry(index: int, fields: TomlValue) -> Result[ExceptionEntry, Issue]:
@@ -297,44 +297,44 @@ def test_typed_findings_match_only_the_named_function_or_the_file() -> None:
     assert loaded.covers(
         StructureKey(code="STR001", qualifier="C.method"),
         path="src/qualified.py",
-        name=UNNAMED,
+        item=UNNAMED,
     )
     assert not loaded.covers(
         StructureKey(code="STR001", qualifier="C.method.inner"),
         path="src/qualified.py",
-        name=UNNAMED,
+        item=UNNAMED,
     )
     assert not loaded.covers(
         StructureKey(code="STR002", qualifier="C.method"),
         path="src/qualified.py",
-        name=UNNAMED,
+        item=UNNAMED,
     )
     assert loaded.covers(
         StructureKey(code="STR002", qualifier="f"),
         path="src/file_wide.py",
-        name=UNNAMED,
+        item=UNNAMED,
     )
     assert loaded.covers(
         StructureKey(code="STR002", qualifier="f.inner"),
         path="src/file_wide.py",
-        name=UNNAMED,
+        item=UNNAMED,
     )
     assert not loaded.covers(
         StructureKey(code="STR002", qualifier="f"),
         path="src/other.py",
-        name=UNNAMED,
+        item=UNNAMED,
     )
     assert loaded.covers(
-        RuleKey(rule_id="for-range-len"), path="src/matcher.py", name=UNNAMED
+        RuleKey(rule_id="for-range-len"), path="src/matcher.py", item=UNNAMED
     )
     assert not loaded.covers(
-        RuleKey(rule_id="other-rule"), path="src/matcher.py", name=UNNAMED
+        RuleKey(rule_id="other-rule"), path="src/matcher.py", item=UNNAMED
     )
 
 
 def test_unparseable_structure_finding_does_not_match_file_wide_rule() -> None:
     assert not exceptions_for("STR001").covers(
-        "STR001:", path="src/a.py", name=UNNAMED
+        "STR001:", path="src/a.py", item=UNNAMED
     )
 
 

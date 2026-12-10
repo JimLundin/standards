@@ -22,6 +22,7 @@ from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import Source, imported, source
+from checks.base.items import UNNAMED
 from checks.base.sides import side_of
 from checks.base.values import within
 from standards_runtime.collections import (
@@ -234,6 +235,7 @@ def import_findings(
     typed = typing_only(tree)
     yield from (
         Finding(
+            item=UNNAMED,
             line=found.statement.lineno,
             column=found.statement.col_offset,
             code="PUR001",
@@ -373,6 +375,7 @@ def api_findings(
         )
         yield from (
             Finding(
+                item=UNNAMED,
                 line=given.node.lineno,
                 column=given.node.col_offset,
                 code="PUR003",
@@ -382,6 +385,7 @@ def api_findings(
         )
     yield from (
         Finding(
+            item=UNNAMED,
             line=node.lineno,
             column=node.col_offset,
             code="PUR003",

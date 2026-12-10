@@ -7,7 +7,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
 
-from checks.base.exceptions import UNNAMED
+from checks.base.items import UNNAMED
 from checks.base.schema import Malformed, Records, Schema, Wanted, decoded
 from checks.base.stale import Finding, issue_line, stale_exceptions
 from checks.base.values import Finding as Reported
@@ -105,10 +105,13 @@ def stale(
         ),
         found=FrozenList((
             *(
-                Finding(path=error.filepath, rule=rule_of(error))
+                Finding(path=error.filepath, rule=rule_of(error), item=UNNAMED)
                 for error in errors
             ),
-            *(Finding(path=step.path, rule=step.rule) for step in steps),
+            *(
+                Finding(path=step.path, rule=step.rule, item=UNNAMED)
+                for step in steps
+            ),
         )),
     )
 
@@ -134,13 +137,13 @@ def run(
         error
         for error in parsed
         if not exceptions.covers(
-            rule_of(error), path=error.filepath, name=UNNAMED
+            rule_of(error), path=error.filepath, item=UNNAMED
         )
     )
     unexcepted = FrozenList(
         step
         for step in steps
-        if not exceptions.covers(step.rule, path=step.path, name=UNNAMED)
+        if not exceptions.covers(step.rule, path=step.path, item=UNNAMED)
     )
     lines = FrozenList((
         *map(reported, kept),

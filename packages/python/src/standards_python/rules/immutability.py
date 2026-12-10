@@ -27,6 +27,7 @@ from itertools import compress
 from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
+from checks.base.items import UNNAMED
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -217,6 +218,7 @@ def hash_ordered_sets(tree: Module) -> Iterator[Finding]:
             continue
         message = f"{built} {rule.advice}; fix: use FrozenOrderedSet"
         yield Finding(
+            item=UNNAMED,
             line=node.lineno,
             column=node.col_offset,
             code=rule.code,
@@ -241,6 +243,7 @@ def unordered_annotation(node: expr, *, place: expr) -> Finding | None:
     else:
         return None
     return Finding(
+        item=UNNAMED,
         line=place.lineno,
         column=place.col_offset,
         code=rule.code,
@@ -267,6 +270,7 @@ def mutable_annotations(tree: Module) -> Iterator[Finding]:
             continue
         message = f"mutable type `{name_of(found)}` {rule.advice}"
         yield Finding(
+            item=UNNAMED,
             line=found.lineno,
             column=found.col_offset,
             code=rule.code,
@@ -308,6 +312,7 @@ def raw_element_accesses(tree: Module) -> Iterator[Finding]:
     )
     yield from (
         Finding(
+            item=UNNAMED,
             line=node.lineno,
             column=node.col_offset,
             code=rule.code,

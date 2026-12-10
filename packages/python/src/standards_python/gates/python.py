@@ -41,7 +41,6 @@ from checks.gates.shared import (
     ast_grep_report,
     duplication,
     into,
-    item_report,
     policed,
     repository_units,
     volume,
@@ -117,6 +116,7 @@ from standards_python.rules.drift import (
     python_drift,
     python_wanted,
 )
+from standards_python.rules.items import sources_items
 from standards_python.rules.mutmut import (
     MutmutJudgement,
     MutmutMetadata,
@@ -891,7 +891,7 @@ def rule_scans(
         Scan(
             config=Path(HOME, RULES_CONFIG).as_posix(),
             files=FrozenList(files),
-            names_items=True,
+            names_items=False,
         ),
         Scan(
             config=Path(HOME, RULES_CORE_CONFIG).as_posix(),
@@ -911,33 +911,36 @@ def scanned(
     report = ast_grep_report(context, scans=scans)
     if isinstance(report, Verdict):
         return report
-    items = item_report(context, scans=scans)
-    if isinstance(items, Verdict):
-        return items
     return ruled(
         context,
         check="rules",
-        judge=partial(
-            banned_judged, context, report=report, items=items, files=files
-        ),
+        judge=partial(banned_judged, context, report=report, files=files),
     )
 
 
 def banned_judged(
-    context: Context, *, report: str, items: str, files: Sequence[str]
+    context: Context, *, report: str, files: Sequence[str]
 ) -> Result[Outcome, Malformed]:
     declared = declared_exceptions(context.project)
     if isinstance(declared, Err):
         return declared
-    matched = ast_grep.named(
-        report, items=items, records=known(ast_grep.wanted(report, items=items))
+    sources = texts(context.project, paths=files)
+    named = ast_grep.named_files(files, exceptions=declared.value)
+    matched = ast_grep.located(
+        report,
+        items=sources_items(
+            FrozenOrderedDict(
+                (path, text) for path, text in sources.items() if path in named
+            )
+        ),
+        records=known(ast_grep.wanted(report)),
     )
     if isinstance(matched, Err):
         return matched
     return Ok(
         value=banned.run(
             matched.value,
-            sources=texts(context.project, paths=files),
+            sources=sources,
             exceptions=declared.value,
             standard=STANDARD_MODULES,
         )
