@@ -103,7 +103,7 @@ def meta(codes: Mapping[str, int | None]) -> str:
 
 def test_malformed_mutant_metadata_is_refused() -> None:
     path = "app/core.py"
-    ran = mutmut_run("", {f"mutants/{path}.meta": "[]"})
+    ran = mutmut_run("", FrozenOrderedDict({f"mutants/{path}.meta": "[]"}))
     found = judge_mutmut(ran, paths=(path,), exceptions=load(None))
     assert isinstance(found, Err)
     assert found.error.message.startswith("Invalid JSON for MutmutMetadata")

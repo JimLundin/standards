@@ -45,9 +45,7 @@ def top_of(module: str) -> str:
     return top
 
 
-def own_packages(
-    pyproject: Pyproject,
-) -> FrozenOrderedSet[str]:
+def own_packages(pyproject: Pyproject) -> FrozenOrderedSet[str]:
     linter = pyproject.tool.importlinter
     return FrozenOrderedSet(
         top_of(module)

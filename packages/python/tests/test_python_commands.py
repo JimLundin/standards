@@ -2,7 +2,7 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.git_index import Entry
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import PINS, pinned
 
 from standards_python.rules.python_commands import (
@@ -60,7 +60,7 @@ def test_import_linter_runs_in_the_locked_environment() -> None:
 
 
 def test_import_linter_without_a_lock_runs_the_pinned_tool() -> None:
-    pins = pinned(IMPORT_LINTER="2.5")
+    pins = pinned(FrozenOrderedDict({"IMPORT_LINTER": "2.5"}))
     assert import_linter(pins, locked=False) == (
         "uvx",
         "-q",

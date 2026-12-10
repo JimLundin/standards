@@ -10,7 +10,7 @@ from standards_testkit.helpers import entry, load
 
 from standards_python.gates.python import STANDARD_MODULES
 from standards_python.rules.vendor_calls import own_packages, run
-from tests.texts import pyproject
+from tests.texts import loaded
 
 PYPROJECT: Final = """
 [tool.importlinter]
@@ -32,7 +32,7 @@ def reported(
     code: str, *, path: str = SHELL, exceptions: str = ""
 ) -> FrozenList[int | None]:
     outcome = run(
-        pyproject(PYPROJECT),
+        loaded(PYPROJECT),
         sources=FrozenOrderedDict({path: code}),
         exceptions=load(exceptions),
         standard=STANDARD_MODULES,
@@ -46,7 +46,7 @@ def guarded(body: str) -> str:
 
 @pytest.mark.parametrize(
     "body",
-    [
+    (
         "return vendor.read()",
         "try:\n        return vendor.read()\n    except ValueError:\n        log()",
         "try:\n        return vendor.read()\n    finally:\n        cleanup()",
@@ -59,7 +59,7 @@ def guarded(body: str) -> str:
             "try:\n        def nested():\n            return vendor.read()"
             "\n    except vendor.ReadError:\n        return 0"
         ),
-    ],
+    ),
 )
 def test_a_vendor_call_outside_a_concluding_handler_is_reported(
     body: str,
@@ -69,7 +69,7 @@ def test_a_vendor_call_outside_a_concluding_handler_is_reported(
 
 @pytest.mark.parametrize(
     "body",
-    [
+    (
         (
             "try:\n        return vendor.read()\n    except vendor.ReadError:"
             "\n        return 0"
@@ -82,7 +82,7 @@ def test_a_vendor_call_outside_a_concluding_handler_is_reported(
             "try:\n        def nested(value=vendor.read()):\n            return"
             " value\n    except vendor.ReadError:\n        return 0"
         ),
-    ],
+    ),
 )
 def test_a_vendor_call_inside_a_concluding_handler_passes(body: str) -> None:
     assert not reported(guarded(body))
@@ -90,13 +90,13 @@ def test_a_vendor_call_inside_a_concluding_handler_passes(body: str) -> None:
 
 @pytest.mark.parametrize(
     "code",
-    [
+    (
         'import vendor\nif __name__ == "__main__":\n    vendor.main()\n',
         "import json\ndef read(text):\n    return json.loads(text)\n",
         "from app.core import parsed\ndef read(text):\n    return parsed(text)\n",
         "from app_runtime import Ok\ndef read(text):\n    return Ok(value=text)\n",
         "from .core import parsed\ndef read(text):\n    return parsed(text)\n",
-    ],
+    ),
 )
 def test_the_standard_library_own_packages_and_the_entry_point_pass(
     code: str,
@@ -131,7 +131,7 @@ def test_a_reviewed_boundary_is_excepted_by_its_path() -> None:
 def test_own_packages_come_from_the_import_contracts_and_the_uv_sources() -> (
     None
 ):
-    assert own_packages(pyproject(PYPROJECT)) == FrozenOrderedSet((
+    assert own_packages(loaded(PYPROJECT)) == FrozenOrderedSet((
         "app",
         "app_runtime",
     ))

@@ -389,11 +389,13 @@ CASES: Final = FrozenList((
     case(
         "guarded-vendor-calls",
         "guarded-vendor-calls",
-        {SHELL: VENDOR_CALL},
+        FrozenOrderedDict({SHELL: VENDOR_CALL}),
         Found(rule="guarded-vendor-calls", path=SHELL, line=9),
     ),
     case(
-        "guarded-vendor-calls", "guarded-vendor-calls", {SHELL: VENDOR_GUARDED}
+        "guarded-vendor-calls",
+        "guarded-vendor-calls",
+        FrozenOrderedDict({SHELL: VENDOR_GUARDED}),
     ),
     case(
         "unused",

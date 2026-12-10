@@ -14,13 +14,7 @@ from checks.base.schema import (
 )
 from checks.base.values import Finding, Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import (
-    as_json,
-    decode_json,
-    entry,
-    excepted,
-    ok,
-)
+from standards_testkit.helpers import as_json, decode_json, entry, excepted, ok
 
 from standards_typescript.rules import knip
 from standards_typescript.rules.config_data import json_table
@@ -69,9 +63,7 @@ def test_the_test_files_leave_production_as_ignored_files() -> None:
 
 
 def test_production_reports_the_unused_exports_of_entry_files() -> None:
-    assert (
-        production(EMPTY_MAPPING).get("includeEntryExports") is True
-    )
+    assert production(EMPTY_MAPPING).get("includeEntryExports") is True
 
 
 def test_the_project_s_config_stays_with_the_test_files_after_its_own() -> None:
@@ -150,8 +142,8 @@ def test_production_reads_the_workspaces_of_a_manifest_s_packages() -> None:
         })
     })
     assert production(
-            FrozenOrderedDict({"package.json": dumps(manifest, default=dict)})
-        ).get("workspaces") == FrozenOrderedDict({
+        FrozenOrderedDict({"package.json": dumps(manifest, default=dict)})
+    ).get("workspaces") == FrozenOrderedDict({
         "packages/*": FrozenOrderedDict({"entry": []}),
         ".": FrozenOrderedDict({"entry": []}),
     })
@@ -241,7 +233,9 @@ def test_a_name_on_a_workspace_s_package_json_keeps_its_entries() -> None:
         ".": FrozenOrderedDict({"entry": []}),
         "packages/web": ignored,
     })
-    assert written("tests", WRITTEN_TESTS, texts).get("workspaces") == FrozenOrderedDict({
+    assert written("tests", WRITTEN_TESTS, texts).get(
+        "workspaces"
+    ) == FrozenOrderedDict({
         **json_table(config.get("workspaces")),
         "packages/web": ignored,
     })
@@ -315,7 +309,9 @@ def test_a_commented_knip_jsonc_is_read_and_a_commented_knip_json_refused() -> (
     None
 ):
     commented = '// kept\n{"ignore": ["gen/**"]}'
-    assert production(FrozenOrderedDict({"knip.jsonc": commented})).get("ignore") == ["gen/**"]
+    assert production(FrozenOrderedDict({"knip.jsonc": commented})).get(
+        "ignore"
+    ) == ["gen/**"]
     assert production_refusal(
         FrozenOrderedDict({"knip.json": commented})
     ).startswith("knip.json: ")
@@ -407,7 +403,9 @@ def test_a_name_s_workspace_takes_the_entries_of_its_deepest_pattern() -> None:
         "exceptions.toml": named("packages/web/package.json", '["cargo"]')
         + named("apps/site/package.json", '["pnpm"]'),
     })
-    assert written("tests", WRITTEN_TESTS, texts).get("workspaces") == FrozenOrderedDict({
+    assert written("tests", WRITTEN_TESTS, texts).get(
+        "workspaces"
+    ) == FrozenOrderedDict({
         **json_table(config.get("workspaces")),
         "packages/web": FrozenOrderedDict({
             "entry": ["deep.ts!"],
@@ -422,8 +420,10 @@ def test_a_manifest_s_workspaces_without_packages_list_no_workspace() -> None:
         "workspaces": FrozenOrderedDict({"nohoist": FrozenList(("**/a",))})
     })
     assert production(
-            FrozenOrderedDict({"package.json": dumps(manifest, default=dict)})
-        ).get("workspaces") == FrozenOrderedDict({".": FrozenOrderedDict({"entry": []})})
+        FrozenOrderedDict({"package.json": dumps(manifest, default=dict)})
+    ).get("workspaces") == FrozenOrderedDict({
+        ".": FrozenOrderedDict({"entry": []})
+    })
 
 
 def test_the_fallback_stryker_config_is_set_where_knip_reads_it() -> None:
@@ -436,7 +436,7 @@ def test_the_fallback_stryker_config_is_set_where_knip_reads_it() -> None:
     })
     outcome = ok(knip_run(setup, texts, excepted(texts)))
     assert decode_json(
-        outcome.writes.get(WRITTEN_TESTS), schema=dict[str, JsonValue]
+        outcome.writes.get(WRITTEN_TESTS, ""), schema=dict[str, JsonValue]
     ) == FrozenOrderedDict({
         "entry": ["a.ts!"],
         "ignore": [],
@@ -461,7 +461,7 @@ def test_an_audit_writes_the_config_without_the_exceptions() -> None:
     )
     assert outcome.lines == (path,)
     assert decode_json(
-        outcome.writes.get(path), schema=dict[str, JsonValue]
+        outcome.writes.get(path, ""), schema=dict[str, JsonValue]
     ) == FrozenOrderedDict({"ignore": ["dist/**"]})
 
 

@@ -21,7 +21,13 @@ from standards_runtime.records import record
 from standards_testkit import gates
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.gates import CALLS, calls
-from standards_testkit.helpers import PINS, STANDARDS, decode_json, pinned, present
+from standards_testkit.helpers import (
+    PINS,
+    STANDARDS,
+    decode_json,
+    pinned,
+    present,
+)
 from standards_testkit.runner import appended
 from standards_testkit.worktrees import write
 
@@ -80,7 +86,8 @@ def real_lock() -> ToolsLock:
 
 def at_versions(declared: str, resolved: str) -> ToolsLock:
     packages = real_lock().get("packages")
-    dependencies = packages.get("", EMPTY_MAPPING).get("dependencies", EMPTY_MAPPING)
+    root = packages.get("", LockedPackage())
+    dependencies = root.get("dependencies", EMPTY_MAPPING)
     return ToolsLock(
         packages=FrozenOrderedDict({
             **packages,
@@ -175,7 +182,7 @@ def test_a_lock_without_its_root_declares_nothing() -> None:
 
 
 def test_unlocked_names_the_lock_the_pins_and_the_fix(home: Path) -> None:
-    pins = pinned(KNIP="0.0.1")
+    pins = pinned(FrozenOrderedDict({"KNIP": "0.0.1"}))
     message = unlocked(str(home), pins=pins) or ""
     expected = (
         f"{home / TOOLS / LOCK} locks knip at {KNIP}, not KNIP=0.0.1"

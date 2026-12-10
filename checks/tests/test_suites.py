@@ -199,7 +199,10 @@ def test_a_command_takes_the_pins_its_arguments_name() -> None:
     loaded = load(PINNING, "rust", PACKAGES)
     assert loaded.problems == ()
     (suite,) = loaded.entries
-    assert argv(suite, pins=pinned(DX="0.7.10", NODE="26.13.1")) == (
+    assert argv(
+        suite,
+        pins=pinned(FrozenOrderedDict({"DX": "0.7.10", "NODE": "26.13.1"})),
+    ) == (
         "fetch",
         "--from",
         "dx==0.7.10",

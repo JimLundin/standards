@@ -21,7 +21,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.pins import Pins
+lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.values import Outcome
 
 NO_ENVIRONMENT: Final = FrozenOrderedDict[str, str]()
@@ -124,10 +124,10 @@ def present[T](found: T | Malformed) -> T:
 PINS: Final = present(read_pins(STANDARDS))
 
 
-def pinned(**changed: str) -> Pins:
+def pinned(changed: Mapping[PinName, str], *, base: Pins = PINS) -> Pins:
     return present(
         decoder.decode_data(
-            dumps(FrozenOrderedDict({**PINS, **changed}), default=dict),
+            dumps(FrozenOrderedDict({**base, **changed}), default=dict),
             schema=Pins,
         )
     )

@@ -586,18 +586,10 @@ def test_volume_counts_the_sources() -> None:
 
 
 def test_gathered_stops_at_the_first_verdict() -> None:
-    seen: list[int] = []
-
-    def counted(value: int) -> int:
-        seen.append(value)
-        return value
-
-    assert gathered(counted(value) for value in (1, 2)) == (1, 2)
-    assert (
-        gathered(FAILED if value == 3 else counted(value) for value in (3, 4))
-        is FAILED
-    )
-    assert seen == [1, 2]
+    assert gathered(value for value in (1, 2)) == (1, 2)
+    steps = iter((3, FAILED, 4))
+    assert gathered(steps) is FAILED
+    assert next(steps) == 4
 
 
 def test_accepted_passes_a_clean_outcome_and_tells_a_failed_one(

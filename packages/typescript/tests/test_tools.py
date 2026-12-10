@@ -59,15 +59,7 @@ def probed(project: Path, pin: str) -> str:
         if tool.pin == pin
     )
     shell = gates.shell(project, tools=gates.faked(required_version))
-    return (
-        unpinned(
-            shell,
-            tools=probes,
-            pins=PINS,
-            home=STANDARDS,
-        )
-        or ""
-    )
+    return unpinned(shell, tools=probes, pins=PINS, home=STANDARDS) or ""
 
 
 STRYKER: Final = (

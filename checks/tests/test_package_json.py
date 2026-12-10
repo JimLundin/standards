@@ -6,7 +6,7 @@ from checks.base.schema import Malformed
 
 
 def test_a_missing_manifest_is_empty_and_a_valid_one_is_kept() -> None:
-    assert load_package_json(None) == Ok(value=FrozenOrderedDict())
+    assert load_package_json(None) == Ok(value=PackageManifest())
     assert load_package_json(PackageManifest(name="a")) == Ok(
         value=FrozenOrderedDict({"name": "a"})
     )

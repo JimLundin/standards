@@ -11,7 +11,7 @@ import pytest
 from checks.base.pins import version_of
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Finding, Verdict
-from checks.cli import languages, package_of
+from checks.cli import languages
 from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.process import SUBPROCESSES, run

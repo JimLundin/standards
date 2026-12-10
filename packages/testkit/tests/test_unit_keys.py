@@ -58,7 +58,7 @@ def test_units_are_labelled_by_check_and_scope_under_the_given_facts() -> None:
         Given(standards="other", suites=""),
         Given(toolchain="other", suites=""),
         Given(generated="g", suites=""),
-        Given(pins=pinned(NODE="1"), suites=""),
+        Given(pins=pinned(FrozenOrderedDict({"NODE": "1"})), suites=""),
     )
     for given in differing:
         assert (
@@ -96,7 +96,7 @@ def test_labelled_suites_join_the_units() -> None:
     found = labelled(
         FrozenOrderedDict({"tools/scrub.py": "a1"}),
         declared=(LINT,),
-        given=Given(pins=pinned(NODE="1")),
+        given=Given(pins=pinned(FrozenOrderedDict({"NODE": "1"}))),
     )
     assert "lint ." in found
     assert "suite scrub" in found

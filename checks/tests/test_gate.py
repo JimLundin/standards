@@ -289,12 +289,7 @@ def test_the_pinned_python_is_found_through_uv(tmp_path: Path) -> None:
 def test_a_pinned_python_uv_does_not_find_is_none(
     tmp_path: Path, tools: Tools
 ) -> None:
-    assert (
-        interpreter(
-            shell(tmp_path, tools=tools), pins=PINS
-        )
-        is None
-    )
+    assert interpreter(shell(tmp_path, tools=tools), pins=PINS) is None
 
 
 OLD: Final = faked(printed("uv 0.0.1 (old)\nmore\n"))
@@ -398,7 +393,13 @@ def versioned(invocation: Invocation) -> Finished:
 def test_the_first_tool_missing_or_off_its_pin_is_reported(
     tmp_path: Path,
 ) -> None:
-    pins = pinned(PYTHON="3.15.2", UV="0.13.8", NODE="26.13.1")
+    pins = pinned(
+        FrozenOrderedDict({
+            "PYTHON": "3.15.2",
+            "UV": "0.13.8",
+            "NODE": "26.13.1",
+        })
+    )
     tools = FrozenList((
         Tool(pin="UV", version=ABSENT, install="install uv"),
         Tool(
@@ -425,7 +426,7 @@ def test_the_first_tool_missing_or_off_its_pin_is_reported(
 
 
 def test_a_probe_runs_with_the_pin_in_place_of_its_placeholder() -> None:
-    pins = pinned(RUST="nightly-2026-11-25")
+    pins = pinned(FrozenOrderedDict({"RUST": "nightly-2026-11-25"}))
     tool = Tool(
         pin="RUST",
         version=FrozenList(("rustup", "which", "{}")),

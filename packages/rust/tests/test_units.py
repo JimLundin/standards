@@ -31,7 +31,7 @@ from standards_testkit.unit_keys import (
     files_of,
     snapshot,
 )
-lazy from checks.base.pins import Pins
+lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.sides import Language
 lazy from checks.plan import declaration
 
@@ -160,8 +160,11 @@ def keyed(
     lint: str = "clippy 0.1.95",
 ) -> FrozenOrderedDict[str, str]:
     chosen = given or Given()
-    tools = FrozenOrderedDict({"RUST": lint, "NEXTEST": "cargo-nextest 0.9.100"})
-    linted = replace(chosen, pins=pinned(**FrozenOrderedDict({**chosen.pins, **tools})))
+    tools: FrozenOrderedDict[PinName, str] = FrozenOrderedDict({
+        "RUST": lint,
+        "NEXTEST": "cargo-nextest 0.9.100",
+    })
+    linted = replace(chosen, pins=pinned(tools, base=chosen.pins))
     return labelled(files, rust_units(files, linted, projects), linted)
 
 
@@ -453,9 +456,9 @@ def suite_keys(pins: Pins) -> FrozenOrderedDict[str, str]:
 
 def test_a_suite_s_key_holds_the_pins_of_its_tools() -> None:
     before = suite_keys(PINS)
-    after = suite_keys(pinned(NODE="26.14.0"))
+    after = suite_keys(pinned(FrozenOrderedDict({"NODE": "26.14.0"})))
     assert changed_keys(before, after=after) == ("browser",)
-    assert suite_keys(pinned(DX="0.8.0")) == before
+    assert suite_keys(pinned(FrozenOrderedDict({"DX": "0.8.0"}))) == before
 
 
 def test_workspace_files_share_the_paths_of_named_unused_exceptions() -> None:

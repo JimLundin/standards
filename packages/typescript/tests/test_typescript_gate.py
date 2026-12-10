@@ -13,7 +13,7 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.schema import EMPTY_MAPPING, JsonValue
 from checks.base.values import Finding, Verdict
-from checks.cli import languages, package_of
+from checks.cli import languages
 from checks.plan.declaration import (
     NO_TOOLS,
     Context,

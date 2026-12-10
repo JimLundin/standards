@@ -243,8 +243,7 @@ def fetch(context: Context, *, name: str, pin: PinName) -> Verdict | None:
         return NO_UVX
     if status:
         return Verdict(
-            status="failed",
-            reason=f"{name} {pinned} not fetched from {source}",
+            status="failed", reason=f"{name} {pinned} not fetched from {source}"
         )
     return None
 

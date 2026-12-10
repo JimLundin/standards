@@ -186,7 +186,9 @@ ROOTED: Final = "`docs/image.png` `image.png` `guide.md` `./guide.md:3`"
 def test_code_spans_resolve_from_the_root_the_doc_folder_or_a_bare_name() -> (
     None
 ):
-    texts = FrozenOrderedDict({"docs/guide.md": f"{ROOTED}\n`../README.md` `docs/` `README.md`"})
+    texts = FrozenOrderedDict({
+        "docs/guide.md": f"{ROOTED}\n`../README.md` `docs/` `README.md`"
+    })
     assert checked(texts).status == 0
 
 
@@ -243,7 +245,10 @@ def test_a_bare_word_with_a_trailing_slash_is_not_a_path() -> None:
     )),
 )
 def test_a_code_span_is_reported_on_the_line_it_sits_on(before: str) -> None:
-    texts = FrozenOrderedDict({"README.md": f"{before}`docs/gone.md`\n", "docs/guide.md": GUIDE})
+    texts = FrozenOrderedDict({
+        "README.md": f"{before}`docs/gone.md`\n",
+        "docs/guide.md": GUIDE,
+    })
     assert checked(texts).lines == (
         f"README.md:4: `docs/gone.md`; {SPAN_FIX}",
         "Found 1 issues",

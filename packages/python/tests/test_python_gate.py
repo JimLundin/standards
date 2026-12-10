@@ -9,7 +9,7 @@ from typing import Final, final
 import pytest
 from checks.base.schema import EMPTY_MAPPING, JsonValue
 from checks.base.values import Finding, Verdict
-from checks.cli import languages, package_of
+from checks.cli import languages
 from checks.gates.shared import NO_UVX
 from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.selection import credited

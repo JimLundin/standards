@@ -155,7 +155,9 @@ def varint_at(data: bytes, at: int) -> Parsed[tuple[int, int]]:
 
 def steps[T](data: bytes, *, read: Reader[T]) -> Iterator[Parsed[T]]:
     at = 0
-    while at < len(data):
+    for _ in data:
+        if at >= len(data):
+            return
         match step := read(data, at):
             case Ok(value=(found, at)):
                 yield Ok(value=found)

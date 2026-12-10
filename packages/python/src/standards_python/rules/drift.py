@@ -47,7 +47,11 @@ from standards_python.rules.pyproject import (
     TidyImports,
     load_pyproject,
 )
-lazy from standards_python.rules.pyproject import ImportLinter, PythonTools, Ruff
+lazy from standards_python.rules.pyproject import (
+    ImportLinter,
+    PythonTools,
+    Ruff,
+)
 
 WEAK: Final = FrozenOrderedSet((
     "off",

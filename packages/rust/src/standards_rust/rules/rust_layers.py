@@ -11,7 +11,6 @@ from standards_runtime.results import Err, Ok, Result, bound, collected, mapped
 from standards_rust.rules.cargo import (
     CargoPackage,
     Complete,
-    IncompleteMetadata,
     MetadataPayload,
     core_packages,
     manifest_of,
@@ -65,7 +64,7 @@ def judged(libraries: Sequence[str], *, issues: Sequence[str]) -> Outcome:
 
 def run(
     document: MetadataPayload | Malformed | None,
-) -> Result[Outcome, Malformed | IncompleteMetadata]:
+) -> Result[Outcome, Malformed] | Complete[Outcome]:
     metadata = metadata_of(document)
     if isinstance(metadata, Malformed):
         return Err(error=metadata)

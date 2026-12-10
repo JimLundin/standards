@@ -190,7 +190,7 @@ def scoped_payloads(
         normalized(file) for file in given.included.splitlines()
     )
     root, other = partition(payload, root_files=root_files, cwd=given.cwd)
-    others = FrozenList(
+    others: FrozenList[FrozenOrderedDict[str, object]] = FrozenList(
         (
             FrozenOrderedDict({
                 **payload,
@@ -206,7 +206,7 @@ def scoped_payloads(
     files = declared_roots(given)
     if isinstance(files, Err):
         return files
-    scoped = FrozenOrderedDict({
+    scoped: FrozenOrderedDict[str, object] = FrozenOrderedDict({
         **payload,
         "configs": documents(root),
         "source_overrides": FrozenOrderedDict({

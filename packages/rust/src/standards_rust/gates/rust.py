@@ -535,7 +535,10 @@ def linted(context: Context, *, selected: Sequence[str]) -> Verdict:
         ),
         output=str(report),
         log=log_of(context, name="lint"),
-        env=environment(context, extra=FrozenOrderedDict({"CLIPPY_CONF_DIR": folder.as_posix()})),
+        env=environment(
+            context,
+            extra=FrozenOrderedDict({"CLIPPY_CONF_DIR": folder.as_posix()}),
+        ),
     )
     if status == NOT_STARTED:
         return NO_CARGO
@@ -632,7 +635,10 @@ def cored(
         ),
         output=str(messages),
         log=log,
-        env=environment(context, extra=FrozenOrderedDict({"CLIPPY_CONF_DIR": folder.as_posix()})),
+        env=environment(
+            context,
+            extra=FrozenOrderedDict({"CLIPPY_CONF_DIR": folder.as_posix()}),
+        ),
     )
     if status == NOT_STARTED:
         return NO_CARGO
@@ -1233,26 +1239,31 @@ def public_of(
     )
     if isinstance(libraries, Err):
         return libraries
-    roots = package_roots(metadata)
-    if isinstance(roots, Err):
-        return Err(error=Malformed(message=roots.error.message))
-    return Ok(
-        value=unused_public.run(
-            unused_public.workspace(
-                index,
-                roots=roots.value,
-                texts=texts(root, paths=(document.path for document in index)),
-            ),
-            libraries=FrozenList(
-                unused_public.Library(
-                    package=name, root=roots.value.get(name, ""), items=items
+    match rooted := package_roots(metadata):
+        case Err(error=incomplete):
+            return Err(error=Malformed(message=incomplete.message))
+        case Ok(value=roots):
+            return Ok(
+                value=unused_public.run(
+                    unused_public.workspace(
+                        index,
+                        roots=roots,
+                        texts=texts(
+                            root, paths=(document.path for document in index)
+                        ),
+                    ),
+                    libraries=FrozenList(
+                        unused_public.Library(
+                            package=name, root=roots.get(name, ""), items=items
+                        )
+                        for name, items in libraries.value.items()
+                    ),
+                    exceptions=exceptions_at(root),
+                    completed=completed,
                 )
-                for name, items in libraries.value.items()
-            ),
-            exceptions=exceptions_at(root),
-            completed=completed,
-        )
-    )
+            )
+        case _:
+            assert_never(rooted)
 
 
 def unused_public_items(context: Context, **_: Unpack[Selected]) -> Verdict:

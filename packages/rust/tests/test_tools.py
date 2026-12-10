@@ -39,7 +39,7 @@ def test_a_missing_tool_s_fix_runs_its_pinned_install() -> None:
         version=FrozenList(("cargo", "nextest", "--version")),
         install="cargo install --locked cargo-nextest@{}",
     )
-    pins = pinned(NEXTEST="0.9.152", NODE="26.13.1")
+    pins = pinned(FrozenOrderedDict({"NEXTEST": "0.9.152", "NODE": "26.13.1"}))
     tools = FrozenList((NODE, nextest))
     assert install_fix("cargo-nextest", tools=tools, pins=pins) == (
         "run cargo install --locked cargo-nextest@0.9.152"

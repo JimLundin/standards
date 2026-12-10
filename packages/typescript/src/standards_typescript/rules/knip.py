@@ -462,7 +462,7 @@ class Configure(Protocol):
     @staticmethod
     def __call__(
         texts: Mapping[str, str], /, *, exceptions: Exceptions, records: Records
-    ) -> Mapping[str, JsonValue]: ...
+    ) -> Result[Mapping[str, JsonValue], Malformed]: ...
 
 
 def written_path(mode: KnipMode, *, audit: bool) -> str:

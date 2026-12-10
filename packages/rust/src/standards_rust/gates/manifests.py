@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping
 from checks.base.schema import Malformed, valid
 from checks.runtime.decoder import decode_toml
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
-from standards_runtime.results import Err, Ok, Result, collected
+from standards_runtime.results import Err, Ok, Result, collected, mapped
 
 from standards_rust.rules.manifests import (
     LAYOUT,
@@ -46,13 +46,12 @@ def member_at(folder: Path) -> Result[Member, Malformed]:
 def members(
     root: Path, *, manifest: CargoManifest
 ) -> Result[FrozenList[Member], Malformed]:
-    return collected(
-        FrozenList(
-            member_at(found.parent)
-            for pattern in member_patterns(manifest)
-            for found in sorted(root.glob(f"{pattern}/{MANIFEST}"))
-        )
+    found = collected(
+        member_at(path.parent)
+        for pattern in member_patterns(manifest)
+        for path in sorted(root.glob(f"{pattern}/{MANIFEST}"))
     )
+    return mapped(found, change=FrozenList)
 
 
 def payload(root: Path, *, target: str | None) -> MetadataPayload | Malformed:

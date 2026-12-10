@@ -156,12 +156,7 @@ def gated(language: str) -> Gate:
             write=printed.write,
             tell=sys.stderr.write,
         )
-        _ = cli.checked(
-            part,
-            selection=Selection(),
-            shell=shell,
-            pins=PINS,
-        )
+        _ = cli.checked(part, selection=Selection(), shell=shell, pins=PINS)
         return run_logs(printed.getvalue())
 
     return gate

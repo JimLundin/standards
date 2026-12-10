@@ -12,7 +12,7 @@ from checks.rules.repository.drift import (
     present,
     refusal,
 )
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from standards_runtime.collections import FrozenList
 from standards_runtime.results import Err, Ok
 lazy from checks.base.comments import Source
 
