@@ -99,6 +99,21 @@ def test_watching_keeps_each_run_under_the_files_its_argv_names() -> None:
     })
 
 
+def test_watching_keeps_each_run_under_the_output_it_writes() -> None:
+    watch = Watch(faked(ruffed))
+    argv = FrozenList(("ast-grep", "scan", "x"))
+    invocation = Invocation(
+        argv=argv,
+        cwd="/",
+        env=FrozenOrderedDict(),
+        output="/l/ast-grep-0.jsonl",
+    )
+    done = watch.tools().run(invocation)
+    texts = FrozenOrderedDict({"ast-grep-0.jsonl": b""})
+    found = statuses_of(watch.seen, texts=texts)
+    assert found.get("ast-grep-0.jsonl") == done.status
+
+
 def test_the_gate_runs_the_unit_in_process_through_its_tools(
     tmp_path: Path,
 ) -> None:

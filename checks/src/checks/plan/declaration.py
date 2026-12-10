@@ -63,6 +63,7 @@ class Invocation:
     env: FrozenOrderedDict[str, str]
     stdin: bytes | None = None
     merged: bool = False
+    output: str | None = None
 
 
 @final

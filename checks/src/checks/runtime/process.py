@@ -124,7 +124,14 @@ def captured(
     log: str,
     env: Mapping[str, str] | None = None,
 ) -> int:
-    done = invoked(context, argv=argv, env=env)
+    done = context.tools.run(
+        Invocation(
+            argv=FrozenList(argv),
+            cwd=context.project,
+            env=context.environment | FrozenOrderedDict(env or ()),
+            output=output,
+        )
+    )
     kept(output, text=done.stdout, mode="wb")
     kept(log, text=done.stderr)
     return done.status

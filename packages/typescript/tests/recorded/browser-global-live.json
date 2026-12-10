@@ -10,19 +10,19 @@
     },
     "oxlint-audit-imports.json": {
       "status": 1,
-      "text": "{ \"diagnostics\": [{\"message\": \"Unexpected use of 'document'. a browser global in a component: reach it in an atom over @effect/platform-browser\",\"code\": \"eslint(no-restricted-globals)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-restricted-globals.html\",\"help\": \"Use a local variable or function parameter instead of the restricted global.\",\"filename\": \"packages/ui/src/extra.ts\",\"labels\": [{\"span\": {\"offset\": 35,\"length\": 8,\"line\": 1,\"column\": 36}}]}],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.052769866\n            }\n            "
+      "text": "{ \"diagnostics\": [{\"message\": \"Unexpected use of 'document'. a browser global in a component: reach it in an atom over @effect/platform-browser\",\"code\": \"eslint(no-restricted-globals)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-restricted-globals.html\",\"help\": \"Use a local variable or function parameter instead of the restricted global.\",\"filename\": \"packages/ui/src/extra.ts\",\"labels\": [{\"span\": {\"offset\": 35,\"length\": 8,\"line\": 1,\"column\": 36}}]}],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.044635998\n            }\n            "
     },
     "oxlint-audit.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 712,\n              \"threads_count\": 16,\n              \"start_time\": 0.660101287\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 704,\n              \"threads_count\": 16,\n              \"start_time\": 0.666268111\n            }\n            "
     },
     "oxlint-imports.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.057988691\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.048194182\n            }\n            "
     },
     "oxlint.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 712,\n              \"threads_count\": 16,\n              \"start_time\": 0.682228734\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 11,\n              \"number_of_rules\": 704,\n              \"threads_count\": 16,\n              \"start_time\": 0.665844374\n            }\n            "
     }
   },
   "tools": {

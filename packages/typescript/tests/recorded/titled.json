@@ -2,11 +2,11 @@
   "outputs": {
     "oxlint-imports.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 13,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.058685567\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 13,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.043270355\n            }\n            "
     },
     "oxlint.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 13,\n              \"number_of_rules\": 712,\n              \"threads_count\": 16,\n              \"start_time\": 1.13255323\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 13,\n              \"number_of_rules\": 704,\n              \"threads_count\": 16,\n              \"start_time\": 0.650438785\n            }\n            "
     }
   },
   "tools": {

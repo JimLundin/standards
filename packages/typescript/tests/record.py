@@ -49,6 +49,10 @@ OUTPUTS: Final = FrozenOrderedDict({
     **FrozenOrderedDict((scan, FrozenList(("AST_GREP",))) for scan in SCANS),
 })
 
+WRITERS: Final = FrozenOrderedDict({
+    "oxlint.inspection.json": "oxlint.inspection.json.mjs"
+})
+
 
 def installed(scratch: Path) -> Path:
     template = scratch / "template"
@@ -82,6 +86,7 @@ def main(chosen: Sequence[str]) -> int:
         folder=RECORDED,
         outputs=OUTPUTS,
         prepare=preparing(installed(scratch)),
+        writers=WRITERS,
     )
     cases = FrozenList(
         case

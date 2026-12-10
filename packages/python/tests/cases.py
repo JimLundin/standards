@@ -20,7 +20,7 @@ def words(text: str) -> FrozenList[str]:
 def counts(text: str) -> FrozenOrderedDict[str, int]:
     found = words(text)
     return FrozenOrderedDict(
-        (word, found.count(word)) for word in dict.fromkeys(found)
+        (word, found.count(word)) for word in found
     )
 
 
@@ -52,12 +52,10 @@ def tallied(text: str) -> FrozenOrderedDict[str, int]:
 RANGE_LEN: Final = """
 
 
-def numbered(text: str) -> FrozenList[str]:
+def numbered(text: str) -> None:
     found = words(text)
-    lines = FrozenList()
     for index in range(len(found)):
-        lines += (f"{index} {found[index]}",)
-    return lines
+        print(index)
 """
 ENUMERATED: Final = """
 
@@ -297,7 +295,9 @@ def stepped(steps: int) -> str:
 EXAMPLE: Final = FrozenOrderedDict({
     PYPROJECT: TALLY,
     "src/tally/__init__.py": "",
-    "src/tally/__main__.py": "from tally.shell import main\n\nmain()\n",
+    "src/tally/__main__.py": (
+        'from tally.shell import main\n\nif __name__ == "__main__":\n    main()\n'
+    ),
     CORE: HEAD,
     SHELL: TALLY_SHELL,
     "tests/conftest.py": CONFTEST,
@@ -364,7 +364,7 @@ CASES: Final = FrozenList((
         "for-range-len",
         "rules",
         FrozenOrderedDict({CORE: HEAD + RANGE_LEN}),
-        Found(rule="for-range-len", path=CORE, line=23),
+        Found(rule="for-range-len", path=CORE, line=22),
         record="range-len",
     ),
     case(

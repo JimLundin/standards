@@ -2,11 +2,11 @@
   "outputs": {
     "oxlint-imports.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.067829222\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.043758704\n            }\n            "
     },
     "oxlint.json": {
       "status": 1,
-      "text": "{ \"diagnostics\": [{\"message\": \"Require setup and teardown code to be within a hook.\",\"code\": \"vitest(require-hook)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/vitest/require-hook.html\",\"help\": \"This should be done within a hook\",\"filename\": \"packages/shell/src/entry.test.ts\",\"labels\": [{\"span\": {\"offset\": 34,\"length\": 27,\"line\": 3,\"column\": 1}}]},\n{\"message\": \"Require setup and teardown code to be within a hook.\",\"code\": \"vitest(require-hook)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/vitest/require-hook.html\",\"help\": \"This should be done within a hook\",\"filename\": \"packages/shell/test/entry.ts\",\"labels\": [{\"span\": {\"offset\": 34,\"length\": 27,\"line\": 3,\"column\": 1}}]}],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 712,\n              \"threads_count\": 16,\n              \"start_time\": 1.229848998\n            }\n            "
+      "text": "{ \"diagnostics\": [{\"message\": \"Require setup and teardown code to be within a hook.\",\"code\": \"vitest(require-hook)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/vitest/require-hook.html\",\"help\": \"This should be done within a hook\",\"filename\": \"packages/shell/src/entry.test.ts\",\"labels\": [{\"span\": {\"offset\": 34,\"length\": 27,\"line\": 3,\"column\": 1}}]},\n{\"message\": \"Require setup and teardown code to be within a hook.\",\"code\": \"vitest(require-hook)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/vitest/require-hook.html\",\"help\": \"This should be done within a hook\",\"filename\": \"packages/shell/test/entry.ts\",\"labels\": [{\"span\": {\"offset\": 34,\"length\": 27,\"line\": 3,\"column\": 1}}]}],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 704,\n              \"threads_count\": 16,\n              \"start_time\": 0.745019562\n            }\n            "
     }
   },
   "tools": {

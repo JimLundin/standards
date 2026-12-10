@@ -2,11 +2,11 @@
   "outputs": {
     "oxlint-imports.json": {
       "status": 0,
-      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.052698846\n            }\n            "
+      "text": "{ \"diagnostics\": [],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 3,\n              \"threads_count\": 16,\n              \"start_time\": 0.047571854\n            }\n            "
     },
     "oxlint.json": {
       "status": 1,
-      "text": "{ \"diagnostics\": [{\"message\": \"Unexpected dangling '_' in '`_private`'.\",\"code\": \"eslint(no-underscore-dangle)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-underscore-dangle.html\",\"help\": \"Remove the dangling '_' or add `_private` to the 'allow' configuration.\",\"filename\": \"packages/core/src/private.ts\",\"labels\": [{\"span\": {\"offset\": 103,\"length\": 8,\"line\": 5,\"column\": 53}}]}],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 712,\n              \"threads_count\": 16,\n              \"start_time\": 0.675514447\n            }\n            "
+      "text": "{ \"diagnostics\": [{\"message\": \"Unexpected dangling '_' in '`_private`'.\",\"code\": \"eslint(no-underscore-dangle)\",\"severity\": \"error\",\"url\": \"https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-underscore-dangle.html\",\"help\": \"Remove the dangling '_' or add `_private` to the 'allow' configuration.\",\"filename\": \"packages/core/src/private.ts\",\"labels\": [{\"span\": {\"offset\": 103,\"length\": 8,\"line\": 5,\"column\": 53}}]}],\n              \"number_of_files\": 12,\n              \"number_of_rules\": 704,\n              \"threads_count\": 16,\n              \"start_time\": 0.66886316\n            }\n            "
     }
   },
   "tools": {

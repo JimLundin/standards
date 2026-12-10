@@ -1,20 +1,11 @@
 {
   "outputs": {
-    "ast-grep-0.jsonl": {
-      "status": 0,
-      "text": ""
-    },
-    "ast-grep-1.jsonl": {
-      "status": 0,
-      "text": ""
-    },
     "ruff.json": {
       "status": 1,
       "text": "[\n  {\n    \"cell\": null,\n    \"code\": \"TID251\",\n    \"end_location\": {\n      \"column\": 33,\n      \"row\": 1\n    },\n    \"filename\": \"/project/src/tally/core.py\",\n    \"fix\": null,\n    \"location\": {\n      \"column\": 20,\n      \"row\": 1\n    },\n    \"message\": \"`typing.TYPE_CHECKING` is banned: import for annotations with lazy from x import Y\",\n    \"name\": \"banned-api\",\n    \"noqa_row\": 1,\n    \"severity\": \"error\",\n    \"url\": \"https://docs.astral.sh/ruff/rules/banned-api\"\n  }\n]"
     }
   },
   "tools": {
-    "AST_GREP": "0.42.1",
     "RUFF": "0.17.6"
   }
 }
