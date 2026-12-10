@@ -1,5 +1,5 @@
+import re
 from dataclasses import field
-from re import compile as regex
 from typing import Final, TypedDict, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -42,8 +42,8 @@ STR001: Final = "STR001"
 STR002: Final = "STR002"
 STRUCTURE_CODES: Final = FrozenOrderedSet((STR001, STR002))
 RULES: Final = "rules"
-PURITY: Final = regex(r"PUR\d{3}(?::[\w.]+)?")
-STRUCTURE_KEY: Final = regex(r"(STR\d{3})(?::([^:]+))?")
+PURITY: Final = re.compile(r"PUR\d{3}(?::[\w.]+)?")
+STRUCTURE_KEY: Final = re.compile(r"(STR\d{3})(?::([^:]+))?")
 NAMED: Final = FrozenOrderedSet((
     FLAKY,
     MUTATION,
@@ -56,7 +56,7 @@ NAMED: Final = FrozenOrderedSet((
     MARKDOWN,
     UNUSED,
 ))
-RULE_KEY: Final = regex(
+RULE_KEY: Final = re.compile(
     rf"(?!(?:{'|'.join(NAMED)})$)[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
 )
 

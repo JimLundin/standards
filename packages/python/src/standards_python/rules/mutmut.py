@@ -3,13 +3,12 @@ from difflib import SequenceMatcher
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
+from checks.base import values
 from checks.base.exceptions import MUTATION, UNNAMED, ExceptionEntry, Exceptions
 from checks.base.imports import source
 from checks.base.mutation import Fate, Tally, tallied
 from checks.base.schema import Malformed
-from checks.base.stale import Finding as ExceptionFinding
-from checks.base.stale import stale_exceptions
-from checks.base.values import Finding as Reported
+from checks.base.stale import Finding, stale_exceptions
 from checks.base.values import Outcome, matches
 from standards_runtime.collections import (
     FrozenList,
@@ -207,7 +206,7 @@ def module_score(
 @final
 @record
 class StaleMutation:
-    finding: Reported
+    finding: values.Finding
     entry: ExceptionEntry
 
 
@@ -253,7 +252,7 @@ def judge_mutmut(
         ),
     ))
     evidence = FrozenList(
-        ExceptionFinding(path=score.path, rule=MUTATION)
+        Finding(path=score.path, rule=MUTATION)
         for score in scores
         if not score.tally.passes()
     )
@@ -275,8 +274,10 @@ def judge_mutmut(
     )
 
 
-def mutant_finding(result: MutmutResult) -> Reported:
-    return Reported(rule=MUTATION, message=result.text(), path=result.file)
+def mutant_finding(result: MutmutResult) -> values.Finding:
+    return values.Finding(
+        rule=MUTATION, message=result.text(), path=result.file
+    )
 
 
 def mutmut_outcome(judged: MutmutJudgement) -> Outcome:
@@ -302,7 +303,7 @@ def mutmut_outcome(judged: MutmutJudgement) -> Outcome:
 
 def owners(
     judged: MutmutJudgement, *, modules: Sequence[str]
-) -> FrozenList[tuple[Reported, FrozenList[str]]]:
+) -> FrozenList[tuple[values.Finding, FrozenList[str]]]:
     return FrozenList((
         *(
             (mutant_finding(result), FrozenList((result.file,)))
@@ -325,7 +326,7 @@ def owners(
 
 def module_findings(
     judged: MutmutJudgement, *, modules: Sequence[str]
-) -> FrozenOrderedDict[str, FrozenList[Reported]]:
+) -> FrozenOrderedDict[str, FrozenList[values.Finding]]:
     owned = owners(judged, modules=modules)
     return FrozenOrderedDict(
         (

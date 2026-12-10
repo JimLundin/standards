@@ -6,7 +6,7 @@ from checks.runtime.process import run
 from standards_runtime.collections import FrozenList
 from standards_testkit.helpers import decode_json
 
-from standards_python.gates.python import STANDARD as CONFIG
+from standards_python.gates.python import STANDARD
 from standards_python.rules.tool_output import RuffFinding
 
 UNITTEST: Final = """\
@@ -35,7 +35,7 @@ def ruff_codes(folder: Path, text: str) -> FrozenList[str | None]:
         "check",
         "--no-cache",
         "--config",
-        CONFIG,
+        STANDARD,
         "--output-format",
         "json",
         str(path),

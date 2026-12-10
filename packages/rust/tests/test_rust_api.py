@@ -10,8 +10,7 @@ from standards_testkit.helpers import entry, load
 
 from standards_rust.rules.rust_api import documents
 from standards_rust.rules.rustdoc import OBJECT_PAYLOAD, unchecked
-from tests.texts import api_run as run
-from tests.texts import read_metadata
+from tests.texts import api_run, read_metadata
 
 ONLY_DATA: Final = (
     "; fix: take the plain values it would give, and keep the trait, closure"
@@ -197,7 +196,7 @@ def check(
     *,
     completed: bool = True,
 ) -> FrozenList[str]:
-    outcome = run(
+    outcome = api_run(
         (document(index, version),), load(exceptions), completed=completed
     )
     if not any(line.startswith("exceptions.toml (") for line in outcome.lines):
@@ -494,7 +493,7 @@ def test_other_exceptions_leave_api_findings(exceptions: str) -> None:
 
 
 def test_no_exceptions_file_covers_nothing() -> None:
-    assert len(run((document(EXCEPTED_INDEX),), load(None)).lines) == 3
+    assert len(api_run((document(EXCEPTED_INDEX),), load(None)).lines) == 3
 
 
 def test_untested_format() -> None:
@@ -524,5 +523,5 @@ def test_an_api_exception_stays_live_until_the_last_match_disappears() -> None:
 
 
 def test_an_untested_format_is_an_api_finding() -> None:
-    found = run((document(EMPTY_MAPPING, 62),), load("")).findings
+    found = api_run((document(EMPTY_MAPPING, 62),), load("")).findings
     assert FrozenList(finding.rule for finding in found) == ("api",)

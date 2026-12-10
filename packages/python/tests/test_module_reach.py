@@ -51,6 +51,10 @@ def told(module: str, name: str) -> str:
             ((3, told("dataclasses", "fields")),),
         ),
         (
+            "import json\n\n\ndef read(load):\n    return json.loads\n",
+            ((5, told("json", "loads")),),
+        ),
+        (
             "import housestyle.shell.names\n\nhousestyle.shell.names.CHECKERS\n",
             ((3, told("housestyle.shell.names", "CHECKERS")),),
         ),
@@ -87,4 +91,23 @@ def test_a_name_reached_through_a_module_is_reported_where_it_is_used(
 def test_a_name_imported_by_itself_or_from_a_dependency_passes(
     code: str,
 ) -> None:
+    assert reached(code) == ()
+
+
+@pytest.mark.parametrize(
+    "code",
+    FrozenList((
+        "import re\n\nWORD = re.compile('word')\n",
+        "import os\n\n\ndef opened(path):\n    return os.open(path, 0)\n",
+        "import subprocess\n\n\ndef run():\n    return subprocess.run\n",
+        "import tomllib\nfrom json import loads\n\ntomllib.loads\n",
+        (
+            "import ast\n\n\ndef names(node):\n"
+            "    return [alias for alias in node.names], ast.alias\n"
+        ),
+        "import json\nimport tomllib\n\njson.load, tomllib.load\n",
+        "import collections.abc\n\ncollections.abc.Set\n",
+    )),
+)
+def test_a_name_that_would_clash_passes_through_its_module(code: str) -> None:
     assert reached(code) == ()

@@ -28,7 +28,6 @@ from standards_rust.rules.cargo import (
     package_of,
     relative,
 )
-from standards_rust.rules.cargo import workspace as checked_workspace
 from tests.texts import (
     cargo_known,
     cargo_records,
@@ -195,7 +194,7 @@ def test_recognized_cargo_record_rejects_wrong_field_type() -> None:
 
 def test_a_member_without_a_manifest_path_is_refused() -> None:
     incomplete = IncompleteMetadata(package="lost", needs="a manifest path")
-    assert checked_workspace(
+    assert cargo.workspace(
         read_metadata('{"packages":[{"name":"lost"}]}')
     ) == Err(error=incomplete)
     assert incomplete.message == "Cargo metadata for lost needs a manifest path"

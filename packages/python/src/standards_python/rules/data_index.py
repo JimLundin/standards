@@ -1,3 +1,4 @@
+import ast
 from ast import (
     AST,
     AnnAssign,
@@ -36,7 +37,6 @@ from ast import (
     iter_child_nodes,
     walk,
 )
-from ast import alias as import_alias
 from functools import reduce
 from itertools import chain
 from typing import Final
@@ -160,7 +160,7 @@ def bound_targets(node: expr, *, value: str) -> Iterator[tuple[str, str]]:
             pass
 
 
-def imported_module(alias: import_alias) -> tuple[str, str]:
+def imported_module(alias: ast.alias) -> tuple[str, str]:
     if alias.asname:
         return alias.asname, alias.name
     local, _, _ = alias.name.partition(".")

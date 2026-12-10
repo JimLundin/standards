@@ -12,6 +12,7 @@ from standards_runtime.collections import (
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
 
+from checks.base import values
 from checks.base.schema import (
     JsonValue,
     Malformed,
@@ -20,9 +21,8 @@ from checks.base.schema import (
     Wanted,
     decoded,
 )
-from checks.base.stale import Finding as Evidence
-from checks.base.stale import reported, stale_exceptions
-from checks.base.values import Finding, Outcome, matches, posix
+from checks.base.stale import Finding, reported, stale_exceptions
+from checks.base.values import Outcome, matches, posix
 lazy from checks.base.exceptions import Exceptions
 
 
@@ -350,14 +350,14 @@ def run(
             and any(matches(path, glob=entry.path) for path in scanned.files)
         ),
         found=FrozenList(
-            Evidence(path=match.path, rule=match.rule, name=match.item)
+            Finding(path=match.path, rule=match.rule, name=match.item)
             for match in found
         ),
     )
     return Ok(
         value=reported(
             FrozenList(
-                Finding(
+                values.Finding(
                     rule=match.rule,
                     message=match.message,
                     path=match.path,

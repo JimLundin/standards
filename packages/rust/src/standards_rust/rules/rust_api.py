@@ -1,11 +1,11 @@
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
+import checks.base.stale
+from checks.base import values
 from checks.base.exceptions import UNNAMED
 from checks.base.schema import Malformed
-from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
-from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, posix
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
@@ -61,8 +61,8 @@ class Finding:
     message: str = ""
     rule: str = ""
 
-    def reported(self, check: str) -> Reported:
-        return Reported(
+    def reported(self, check: str) -> values.Finding:
+        return values.Finding(
             rule=self.rule or check,
             message=self.message,
             path=self.path,
@@ -154,7 +154,7 @@ def run(
         stale_exceptions(
             exceptions.entries,
             found=FrozenList(
-                ExceptionFinding(path=finding.path, rule=finding.rule)
+                checks.base.stale.Finding(path=finding.path, rule=finding.rule)
                 for finding in findings
             ),
             rule=API,

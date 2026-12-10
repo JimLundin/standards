@@ -1,5 +1,5 @@
+import re
 from pathlib import PurePosixPath
-from re import compile as regex
 from typing import Final, Literal
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -17,8 +17,8 @@ type Use = Literal["runtime", "dev"]
 
 MANIFEST: Final = "pyproject.toml"
 
-DISTRIBUTION: Final = regex(r"[-_.]+")
-REQUIREMENT: Final = regex(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+DISTRIBUTION: Final = re.compile(r"[-_.]+")
+REQUIREMENT: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 def distribution(name: str) -> str:

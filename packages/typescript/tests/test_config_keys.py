@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Final
 
 from standards_runtime.collections import FrozenOrderedDict
-from standards_testkit.gates import context as context_of
+from standards_testkit.gates import context
 from standards_testkit.planned import config_keys
 from standards_testkit.unit_keys import changed_keys
 from standards_testkit.worktrees import repository, tracked, write
@@ -31,7 +31,7 @@ def test_a_rule_added_at_home_keys_only_the_checks_that_read_rules(
         files=FrozenOrderedDict({"package.json": "{}\n", "src/app.ts": ""}),
     )
     tracked(root)
-    given = context_of(root)
+    given = context(root)
     merged = config_keys(
         LANGUAGE, given=given, standards=home("throw", "alpha", "beta")
     )

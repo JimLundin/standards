@@ -9,8 +9,7 @@ from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry, load
 lazy from checks.base.values import Outcome
 
-from tests.texts import core_modules, core_paths, shell_paths
-from tests.texts import purity_run as run
+from tests.texts import core_modules, core_paths, purity_run, shell_paths
 
 ONLY_DATA: Final = (
     "fix: take the plain values it would give, and keep it in the shell, or,"
@@ -37,7 +36,7 @@ layers = ["(__main__)", "shell", "core"]
 
 
 def checked(paths: Sequence[str], texts: Mapping[str, str]) -> Outcome:
-    return run(
+    return purity_run(
         texts.get("pyproject.toml"),
         FrozenOrderedDict((path, texts.get(path, "")) for path in paths),
         load(texts.get("exceptions.toml")),
@@ -438,7 +437,7 @@ def test_completed_purity_reports_stale_exceptions() -> None:
 
 def test_a_dependency_s_declared_core_is_trusted() -> None:
     code = "from lib.core import x\nfrom lib.shell import y\n"
-    outcome = run(
+    outcome = purity_run(
         PYPROJECT,
         FrozenOrderedDict({"src/app/core/m.py": code}),
         load(None),

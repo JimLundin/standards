@@ -12,10 +12,9 @@ from standards_runtime.collections import (
 )
 from standards_runtime.records import record
 
-from checks.base import ast_grep
+from checks.base import ast_grep, values
 from checks.base.exceptions import MODE, SHELL_SCRIPT, UNNAMED, YAML_CONFIG
 from checks.base.stale import Finding, reported, stale_exceptions
-from checks.base.values import Finding as Reported
 lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.base.git_index import File
 lazy from checks.base.values import Outcome
@@ -171,7 +170,7 @@ def checked(modes: Modes, *, exceptions: Exceptions) -> Outcome:
     return reported(
         FrozenList((
             *(
-                Reported(
+                values.Finding(
                     rule=MODE,
                     message=advice(
                         path,
@@ -184,12 +183,14 @@ def checked(modes: Modes, *, exceptions: Exceptions) -> Outcome:
                 if not exceptions.covers(MODE, path=path, name=UNNAMED)
             ),
             *(
-                Reported(rule=SHELL_SCRIPT, message=SHELL_ADVICE, path=path)
+                values.Finding(
+                    rule=SHELL_SCRIPT, message=SHELL_ADVICE, path=path
+                )
                 for path in shells
                 if not exceptions.covers(SHELL_SCRIPT, path=path, name=UNNAMED)
             ),
             *(
-                Reported(rule=YAML_CONFIG, message=YAML_ADVICE, path=path)
+                values.Finding(rule=YAML_CONFIG, message=YAML_ADVICE, path=path)
                 for path in yamls
                 if not exceptions.covers(YAML_CONFIG, path=path, name=UNNAMED)
             ),

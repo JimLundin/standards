@@ -1,4 +1,4 @@
-from re import compile as regex
+import re
 from typing import Final
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
@@ -27,10 +27,10 @@ SHELL: Final = Rule(kind="shell", statement="Shell functions stay simple.")
 STRUCTURE: Final = Family(
     kind="structure",
     statement="A function stays small.",
-    pattern=regex(r"STR\d"),
+    pattern=re.compile(r"STR\d"),
 )
 OTHER: Final = Family(
-    kind="ruff", statement="Code passes ruff.", pattern=regex(r".*")
+    kind="ruff", statement="Code passes ruff.", pattern=re.compile(r".*")
 )
 RULES: Final = catalog("python", entries=(SHELL, STRUCTURE, OTHER))
 FAILING: Final = Case(

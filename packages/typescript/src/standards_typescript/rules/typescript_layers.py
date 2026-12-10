@@ -1,7 +1,7 @@
+import re
 from enum import StrEnum, auto
 from json import dumps
 from pathlib import PurePosixPath
-from re import compile as regex
 from typing import Final, Literal, TypedDict, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -238,7 +238,7 @@ def layer_issues(unknown: OrderedSet[Unknown]) -> FrozenList[str]:
     )
 
 
-BRACES: Final = regex(r"\{([^{}]*)\}")
+BRACES: Final = re.compile(r"\{([^{}]*)\}")
 
 
 def alternatives(glob: str) -> FrozenList[str]:

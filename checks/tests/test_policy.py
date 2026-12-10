@@ -1,6 +1,6 @@
+import re
 from dataclasses import replace
 from functools import partial
-from re import compile as regex
 from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
@@ -8,6 +8,7 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Ok, Result
 from standards_testkit.helpers import entry, lines, load, ok
 
+from checks.base import git_index
 from checks.base.catalog import Family, catalog
 from checks.base.comments import Attribute, Comment, Source
 from checks.base.exceptions import (
@@ -16,7 +17,6 @@ from checks.base.exceptions import (
     RuleKey,
     read_python_key,
 )
-from checks.base.git_index import Snapshot as Taken
 from checks.base.schema import Malformed, Wanted
 from checks.base.values import Finding, Outcome
 from checks.gates.shared import Standard, standard_run, standard_wanted
@@ -38,7 +38,7 @@ from checks.runtime.package import Readers
 lazy from checks.base.exceptions import Exceptions
 
 STD: Final = "/standards"
-TOOLS: Final = FrozenOrderedDict({regex(r"# allow"): "linter"})
+TOOLS: Final = FrozenOrderedDict({re.compile(r"# allow"): "linter"})
 
 
 def numbered(text: str, prefix: str) -> Iterator[tuple[int, str]]:
@@ -136,12 +136,12 @@ RULES: Final = catalog(
         Family(
             kind="rules",
             statement="No banned shapes.",
-            pattern=regex(r"[a-z-]+"),
+            pattern=re.compile(r"[a-z-]+"),
         ),
         Family(
             kind="attribute",
             statement="No lint fires.",
-            pattern=regex(r"lint::.+"),
+            pattern=re.compile(r"lint::.+"),
         ),
     ),
     known=defined,
@@ -370,7 +370,7 @@ def test_asked_holds_the_files_resolved_outputs_and_ignored_paths() -> None:
         FAKE, standards=STD, files=files, resolved=None, taken=None
     ) == Policy(configuration=FAKE, standards=STD, files=FrozenList(files))
     resolved = FrozenOrderedDict({"lint": "/logs/lint.json"})
-    taken = Taken(
+    taken = git_index.Snapshot(
         root="/work",
         prefix="part/",
         tree="tree",

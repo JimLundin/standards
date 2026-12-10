@@ -13,7 +13,7 @@ from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Context, Unit
 
-from standards_python.gates import python as python_gate
+from standards_python.gates import python
 from tests.texts import KINDS
 
 PASSED: Final = "All checks passed\n"
@@ -31,12 +31,9 @@ def root(tmp_path: Path) -> Path:
 
 
 def exceptions(given: Context) -> Unit:
-    policy = partial(policed, standard=python_gate.STANDARD_POLICY, kinds=KINDS)
+    policy = partial(policed, standard=python.STANDARD_POLICY, kinds=KINDS)
     first, *_ = repository_units(
-        given,
-        policy=policy,
-        scan=partial(python_gate.scanned, files=()),
-        rules=(),
+        given, policy=policy, scan=partial(python.scanned, files=()), rules=()
     )
     return first
 

@@ -1,8 +1,8 @@
 from standards_runtime.collections import FrozenList
 from standards_testkit.helpers import entry, load
 
+from checks.base import values
 from checks.base.stale import Finding, reported, stale_exceptions
-from checks.base.values import Finding as Reported
 
 
 def test_an_unchecked_path_leaves_its_matching_exceptions_undecided() -> None:
@@ -51,11 +51,11 @@ def test_a_rule_reports_the_same_findings_as_lines_and_records() -> None:
     exceptions = load(entry("src/b.ts", rule="api"))
     stale = stale_exceptions(exceptions.entries, found=())
     found = (
-        Reported(
+        values.Finding(
             rule="api", message="exports too much", path="src/a.ts", line=12
         ),
-        Reported(rule="api", message="has no entry", path="src/c.ts"),
-        Reported(rule="api", message="nowhere"),
+        values.Finding(rule="api", message="has no entry", path="src/c.ts"),
+        values.Finding(rule="api", message="nowhere"),
     )
     outcome = reported(found, stale=stale)
     assert outcome.lines == (
@@ -68,7 +68,7 @@ def test_a_rule_reports_the_same_findings_as_lines_and_records() -> None:
     assert outcome.status == 1
     assert outcome.findings == (
         *found,
-        Reported(
+        values.Finding(
             rule="stale-exception",
             message="(src/b.ts, api) matches no finding; fix: remove the entry",
             path="exceptions.toml",

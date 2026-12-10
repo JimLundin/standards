@@ -2,12 +2,12 @@ from dataclasses import field, replace
 from typing import Literal, final
 lazy from collections.abc import Mapping, Sequence
 
+from checks.base import values
 from checks.base.exceptions import MUTATION, Exceptions
 from checks.base.schema import Malformed
 from checks.base.sides import side_of
 from checks.base.stale import Finding, stale_exceptions
 from checks.base.values import Failed, Outcome, Verdict, matches, normalized
-from checks.base.values import Finding as Reported
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -148,7 +148,10 @@ def skipped(
 
 
 def scored(
-    scores: Mapping[str, Tally], *, survivors: Sequence[Reported], status: int
+    scores: Mapping[str, Tally],
+    *,
+    survivors: Sequence[values.Finding],
+    status: int,
 ) -> Outcome:
     return Outcome(
         lines=FrozenList(
@@ -164,7 +167,7 @@ def scored(
 def credited(
     scores: Mapping[str, Tally],
     *,
-    findings: Sequence[Reported],
+    findings: Sequence[values.Finding],
     selected: Sequence[str],
 ) -> FrozenList[str]:
     failing = FrozenOrderedSet((
@@ -180,8 +183,8 @@ def credit(
     verdict: Verdict,
     *,
     scores: Mapping[str, Tally],
-    found: Sequence[Reported],
-    audited: Sequence[Reported],
+    found: Sequence[values.Finding],
+    audited: Sequence[values.Finding],
     selected: Sequence[str],
 ) -> Verdict:
     passed = credited(scores, findings=audited, selected=selected)
@@ -193,8 +196,8 @@ def credit(
 
 
 def owned(
-    findings: Sequence[Reported], *, selected: Sequence[str]
-) -> FrozenOrderedDict[str, FrozenList[Reported]]:
+    findings: Sequence[values.Finding], *, selected: Sequence[str]
+) -> FrozenOrderedDict[str, FrozenList[values.Finding]]:
     return FrozenOrderedDict(
         (path, FrozenList(found for found in findings if found.path == path))
         for path in selected

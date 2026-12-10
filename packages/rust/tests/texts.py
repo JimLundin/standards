@@ -13,7 +13,7 @@ lazy from checks.base.schema import Malformed, Records
 lazy from checks.base.values import Outcome
 lazy from checks.rules.repository.policy import Policy
 
-from standards_rust.gates import rust as rust_gate
+from standards_rust.gates import rust
 from standards_rust.rules import (
     cargo,
     clippy,
@@ -22,8 +22,8 @@ from standards_rust.rules import (
     rust_core,
     rust_layers,
     rust_test_evidence,
+    tool_output,
 )
-from standards_rust.rules import tool_output as rust_output
 from standards_rust.rules.cargo import (
     Artifact,
     CargoMetadata,
@@ -45,9 +45,9 @@ lazy from standards_rust.rules.cargo import CompilerMessage
 lazy from standards_rust.rules.clippy import ClippyConfig
 lazy from standards_rust.rules.rust_layers import Layers
 
-KINDS: Final = rust_gate.KINDS
-known: Final = rust_gate.known
-staged: Final = rust_gate.staged
+KINDS: Final = rust.KINDS
+known: Final = rust.known
+staged: Final = rust.staged
 
 
 def metadata(text: str | None) -> Result[MetadataPayload, Malformed] | None:
@@ -75,7 +75,7 @@ def cargo_known(text: str) -> Records:
 
 
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
-    standard = rust_gate.STANDARD_POLICY
+    standard = rust.STANDARD_POLICY
     held = staged(
         partial(standard_wanted, asked, standard=standard, found=texts)
     )
@@ -103,7 +103,7 @@ def layered(text: str | None) -> Layers:
 
 
 def compiler_messages(text: str) -> FrozenList[CompilerMessage]:
-    return ok(rust_output.compiler_messages(text, records=cargo_known(text)))
+    return ok(tool_output.compiler_messages(text, records=cargo_known(text)))
 
 
 def api_run(

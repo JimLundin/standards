@@ -11,9 +11,9 @@ from tempfile import mkdtemp
 from typing import Final, Literal, Unpack, final
 lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
+from checks.base import package_json
 from checks.base.exceptions import MUTATION, UNUSED
 from checks.base.git_index import listed, project, project_entries
-from checks.base.package_json import MANIFEST as PACKAGE
 from checks.base.package_json import (
     PACKAGE_MANIFEST,
     PackageManifest,
@@ -165,7 +165,7 @@ STRYKER: Final = (
     "npm install -D @stryker-mutator/core@{} @stryker-mutator/vitest-runner@{}"
 )
 TOOLS: Final = f"{CONFIG}/tools"
-MANIFEST: Final = PACKAGE
+MANIFEST: Final = package_json.MANIFEST
 LOCK: Final = "package-lock.json"
 STANDARD: Final = CONFIG
 OWN_PARTS: Final = ("fixtures/",)
@@ -306,7 +306,7 @@ def declared_packages(project: str) -> FrozenList[str]:
     loaded = load_package_json(
         optional(
             decode_json,
-            text=read(project, path=PACKAGE),
+            text=read(project, path=package_json.MANIFEST),
             schema=PackageManifest,
         )
     )
@@ -484,16 +484,19 @@ def manifests(
     context: Context, *, listing: Sequence[File]
 ) -> FrozenOrderedDict[str, Result[PackageManifest, Malformed]]:
     if not any(
-        file.path == PACKAGE and file.mode in REGULAR for file in listing
+        file.path == package_json.MANIFEST and file.mode in REGULAR
+        for file in listing
     ):
         return FrozenOrderedDict()
     manifest = optional(
         decode_json,
-        text=read(context.project, path=PACKAGE),
+        text=read(context.project, path=package_json.MANIFEST),
         schema=PackageManifest,
     )
     members = typescript_format.member_manifests(listing, manifest=manifest)
-    return manifests_at(context.project, paths=(PACKAGE, *members))
+    return manifests_at(
+        context.project, paths=(package_json.MANIFEST, *members)
+    )
 
 
 def formatting(context: Context) -> Formatting:

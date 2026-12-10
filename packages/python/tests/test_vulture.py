@@ -4,8 +4,8 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
+from checks.base import values
 from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import Finding as Reported
 from checks.base.values import Outcome
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
@@ -242,7 +242,7 @@ def test_an_excepted_name_matching_no_finding_is_reported() -> None:
         ),
     )
     assert outcome.findings == FrozenList(
-        Reported(rule="unused", message=line, path="exceptions.toml")
+        values.Finding(rule="unused", message=line, path="exceptions.toml")
         for line in lines(outcome)
     )
     assert_lines_name_the_fix(
@@ -491,7 +491,9 @@ def test_filter_vulture_reports_each_kept_finding_as_unused() -> None:
     report = "app/core.py:5: unused function 'f' (60% confidence)\n"
     message = "unused function 'f' (60% confidence)"
     assert swept(EMPTY_MAPPING, report, "sources").findings == (
-        Reported(rule="unused", message=message, path="app/core.py", line=5),
+        values.Finding(
+            rule="unused", message=message, path="app/core.py", line=5
+        ),
     )
 
 

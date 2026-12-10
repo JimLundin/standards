@@ -4,8 +4,9 @@ from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
+import checks.base.stale
+from checks.base import values
 from checks.base.exceptions import UNNAMED
-from checks.base.stale import Finding as ExceptionFinding
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import (
     Failed,
@@ -16,7 +17,6 @@ from checks.base.values import (
     Verdict,
     text,
 )
-from checks.base.values import Finding as Reported
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -25,10 +25,10 @@ from standards_runtime.collections import (
 from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 
+from standards_rust.rules import scip
 from standards_rust.rules.catalog import UNUSED_PUBLIC
 from standards_rust.rules.public_items import PublicItem, UnreadDocument
 from standards_rust.rules.scip import Document, Occurrence, Symbol, base
-from standards_rust.rules.scip import symbol as parsed
 
 TEST_FOLDERS: Final = FrozenOrderedSet(("tests", "benches"))
 NOT_STARTED: Final = 127
@@ -233,7 +233,7 @@ def workspace(
         (occurrence.symbol, found)
         for document in documents
         for occurrence in document.occurrences
-        if (found := parsed(occurrence.symbol)) is not None
+        if (found := scip.symbol(occurrence.symbol)) is not None
     )
     references = listed_references(documents, roots=roots)
     definitions = grouped(
@@ -410,8 +410,8 @@ class Finding:
     message: str
     rule: str
 
-    def reported(self) -> Reported:
-        return Reported(
+    def reported(self) -> values.Finding:
+        return values.Finding(
             rule=self.rule, message=self.message, path=self.path, line=self.line
         )
 
@@ -475,7 +475,7 @@ def run(
                 if entry.rule.startswith(f"{UNUSED_PUBLIC}:")
             ),
             found=FrozenList(
-                ExceptionFinding(path=finding.path, rule=finding.rule)
+                checks.base.stale.Finding(path=finding.path, rule=finding.rule)
                 for finding in found
             ),
         )

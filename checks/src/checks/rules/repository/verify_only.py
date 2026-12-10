@@ -1,5 +1,5 @@
+import re
 from re import Pattern
-from re import compile as regex
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -11,9 +11,9 @@ lazy from checks.rules.repository.run_steps import Job, StepFile
 RULE: Final = "workflows/verify-only"
 SKIPPED: Final = "workflows/skipped-check"
 MERGE_GROUP: Final = "merge_group"
-RUN: Final = regex(r"\bchecks run\b")
-VERIFY: Final = regex(r"\bchecks verify\b")
-CONDITION: Final = regex(
+RUN: Final = re.compile(r"\bchecks run\b")
+VERIFY: Final = re.compile(r"\bchecks verify\b")
+CONDITION: Final = re.compile(
     r"github\.event_name\s*(?P<sign>==|!=)\s*'(?P<event>[^']*)'"
 )
 FIX: Final = (

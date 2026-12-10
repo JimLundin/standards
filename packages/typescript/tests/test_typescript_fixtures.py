@@ -1,19 +1,19 @@
+import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from hashlib import sha256
 from os import defpath, getenv, link, pathsep
 from pathlib import Path
-from re import compile as regex
 from shutil import copyfile, copytree, ignore_patterns
 from tempfile import mkdtemp
 from typing import Final, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
+import checks.runtime.git
 import pytest
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Finding
-from checks.runtime.git import git as run_git
-from checks.runtime.process import run as started
+from checks.runtime import process
 from standards_runtime.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -29,7 +29,7 @@ COMPLIANT: Final = "compliant"
 COPIED: Final = FrozenList(("stryker.config.json", "tsconfig.base.json"))
 NO_FILES: Final[FrozenOrderedDict[str, str]] = FrozenOrderedDict()
 
-ANSI: Final = regex(r"\x1b\[[0-9;]*m")
+ANSI: Final = re.compile(r"\x1b\[[0-9;]*m")
 
 
 @final
@@ -218,13 +218,15 @@ def checked(run: Gated) -> Checked:
 
 
 def git(directory: Path, *arguments: str) -> str:
-    done = run_git(EMPTY_MAPPING, *arguments, directory=str(directory))
+    done = checks.runtime.git.git(
+        EMPTY_MAPPING, *arguments, directory=str(directory)
+    )
     assert done.returncode == 0, done.stderr
     return done.stdout
 
 
 def npm(project: Path, *arguments: str) -> None:
-    done = started("npm", *arguments, cwd=str(project))
+    done = process.run("npm", *arguments, cwd=str(project))
     assert done.returncode == 0, done.stderr
 
 

@@ -1,8 +1,8 @@
+import os
 from contextlib import contextmanager
 from fcntl import LOCK_EX, LOCK_NB, flock
 from itertools import chain, islice
 from os import O_CREAT, O_RDWR, close, process_cpu_count
-from os import open as open_descriptor
 from time import sleep
 from typing import Final
 lazy from collections.abc import Callable, Generator, Sequence
@@ -19,7 +19,7 @@ def cores() -> int:
 
 
 def held(path: Path) -> FrozenList[int]:
-    descriptor = open_descriptor(path, O_RDWR | O_CREAT, 0o600)
+    descriptor = os.open(path, O_RDWR | O_CREAT, 0o600)
     try:
         flock(descriptor, LOCK_EX | LOCK_NB)
     except BlockingIOError:

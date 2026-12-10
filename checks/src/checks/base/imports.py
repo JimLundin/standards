@@ -1,5 +1,5 @@
+import ast
 from ast import AST, Constant, Import, ImportFrom, Name, parse, stmt, walk
-from ast import Module as ParsedModule
 from functools import cache
 from pathlib import PurePosixPath
 from typing import Final, final
@@ -110,9 +110,7 @@ def statements(
                 pass
 
 
-def imported(
-    tree: ParsedModule, *, origin: Source
-) -> Iterator[ImportStatement]:
+def imported(tree: ast.Module, *, origin: Source) -> Iterator[ImportStatement]:
     return statements(FrozenList(walk(tree)), origin=origin)
 
 

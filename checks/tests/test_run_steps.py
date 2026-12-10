@@ -15,7 +15,7 @@ from checks.rules.repository.run_steps import (
     findings,
 )
 from checks.runtime.decoder import decode_yaml
-from tests.texts import workflows_run as run
+from tests.texts import workflows_run
 
 PATH: Final = ".github/workflows/ci.yml"
 
@@ -139,7 +139,7 @@ def test_a_job_or_action_without_steps_checks_only_its_defaults() -> None:
         named(line, " [") for line in findings("a.yml", file=file)
     ) == ("a.yml: the defaults of job `build` uses `shell: python`",)
     action = FrozenOrderedDict({"action.yml": "runs:\n  using: composite\n"})
-    assert run("", load(None), action).lines == ("All checks passed",)
+    assert workflows_run("", load(None), action).lines == ("All checks passed",)
 
 
 def test_a_composite_action_without_steps_keeps_its_runner() -> None:
@@ -174,12 +174,14 @@ jobs:
 
 def test_the_workflows_unit_reports_and_excepts_a_run_step() -> None:
     files = FrozenOrderedDict({PATH: WORKFLOW})
-    found = run("", load(None), files)
+    found = workflows_run("", load(None), files)
     assert found.status == 1
     first, summary = found.lines
     assert first.startswith(f"{PATH}: job `build` step 2 uses `&&`")
     assert summary == "Found 1 issues"
     excepting = load(entry(PATH, rule="workflows/run"))
-    assert run("", excepting, files).status == 0
-    stale = run("", excepting, FrozenOrderedDict({PATH: "on: push\n"}))
+    assert workflows_run("", excepting, files).status == 0
+    stale = workflows_run(
+        "", excepting, FrozenOrderedDict({PATH: "on: push\n"})
+    )
     assert "matches no finding" in next(iter(stale.lines))

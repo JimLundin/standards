@@ -10,6 +10,7 @@ from standards_testkit.fixes import (
 )
 from standards_testkit.helpers import entry, load, ok
 
+import checks.base.exceptions
 from checks.base.catalog import Rule, catalog, validate
 from checks.base.exceptions import (
     UNNAMED,
@@ -26,7 +27,6 @@ from checks.base.exceptions import (
     python_finding_key,
     read_python_key,
 )
-from checks.base.exceptions import parse_entry as parse_fields
 from checks.base.schema import Malformed, TomlValue
 from checks.runtime.decoder import decode_json
 
@@ -94,7 +94,7 @@ def parse_entry(index: int, fields: TomlValue) -> Result[ExceptionEntry, Issue]:
             schema=ExceptionDocument,
         )
     )
-    return parse_fields(
+    return checks.base.exceptions.parse_entry(
         index, entry=next(iter(document.get("exception", ())), None)
     )
 

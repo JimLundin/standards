@@ -1,4 +1,4 @@
-from re import compile as regex
+import re
 from typing import Final, final
 lazy from collections.abc import Iterable, Mapping
 
@@ -21,8 +21,8 @@ REFSPEC: Final = f"+{REF}:{FETCHED}"
 UNION: Final = "cat_sort_uniq"
 PUSH_ATTEMPTS: Final = 3
 REF_ABSENT: Final = 2
-KEY: Final = regex(r"[0-9a-fA-F]{40}")
-USERINFO: Final = regex(r"(?<=://)[^/\s]+@")
+KEY: Final = re.compile(r"[0-9a-fA-F]{40}")
+USERINFO: Final = re.compile(r"(?<=://)[^/\s]+@")
 
 
 @final

@@ -14,14 +14,18 @@ lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository.policy import Policy
 
-from standards_python.gates import python as python_gate
-from standards_python.rules import banned, dependencies, purity
-from standards_python.rules import tool_config as python_tool_config
-from standards_python.rules import tool_output as python_output
+from standards_python.gates import python
+from standards_python.rules import (
+    banned,
+    dependencies,
+    purity,
+    tool_config,
+    tool_output,
+)
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 
-KINDS: Final = python_gate.KINDS
-known: Final = python_gate.known
+KINDS: Final = python.KINDS
+known: Final = python.known
 
 
 def pyproject(text: str | None) -> Result[Pyproject, Malformed] | None:
@@ -35,8 +39,8 @@ def loaded(text: str | None) -> Pyproject:
 def ruff_findings(
     report: str, root: str
 ) -> Result[FrozenList[Finding], Malformed]:
-    return python_output.ruff_findings(
-        decode_json(report, schema=list[python_output.RuffFinding]), root=root
+    return tool_output.ruff_findings(
+        decode_json(report, schema=list[tool_output.RuffFinding]), root=root
     )
 
 
@@ -44,11 +48,11 @@ def type_findings(
     report: str, root: str
 ) -> Result[FrozenList[Finding], Malformed]:
     decoded = decode_json(report, schema=Mapping[str, JsonValue])
-    diagnostics = python_output.diagnostics_of(decoded)
+    diagnostics = tool_output.diagnostics_of(decoded)
     if isinstance(diagnostics, Err):
         return diagnostics
-    return python_output.type_findings(
-        validate(diagnostics.value, schema=list[python_output.Diagnostic]),
+    return tool_output.type_findings(
+        validate(diagnostics.value, schema=list[tool_output.Diagnostic]),
         root=root,
     )
 
@@ -63,7 +67,7 @@ def banned_run(
         ok(named),
         sources=FrozenOrderedDict((path, "") for path in files),
         exceptions=exceptions,
-        standard=python_gate.STANDARD_MODULES,
+        standard=python.STANDARD_MODULES,
     )
 
 
@@ -119,24 +123,24 @@ def shell_paths(text: str | None, paths: Sequence[str]) -> FrozenList[str]:
 def basedpyright_config(
     path: str, text: str, extra_paths: Sequence[str]
 ) -> Result[str, Malformed]:
-    return python_tool_config.basedpyright_config(
+    return tool_config.basedpyright_config(
         path,
         pyproject=decode_toml(text, schema=Pyproject),
         extra_paths=extra_paths,
     )
 
 
-def ruff_run(files: str, report: str, cwd: str) -> python_tool_config.RuffRun:
-    return python_tool_config.RuffRun(
+def ruff_run(files: str, report: str, cwd: str) -> tool_config.RuffRun:
+    return tool_config.RuffRun(
         files=files,
-        report=decode_json(report, schema=list[python_tool_config.RuffFinding]),
+        report=decode_json(report, schema=list[tool_config.RuffFinding]),
         cwd=cwd,
     )
 
 
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
-    standard = python_gate.STANDARD_POLICY
-    held = python_gate.staged(
+    standard = python.STANDARD_POLICY
+    held = python.staged(
         partial(standard_wanted, asked, standard=standard, found=texts)
     )
     return ok(standard_run(asked, standard=standard, found=texts, held=held))

@@ -10,7 +10,7 @@ from checks.runtime.process import run
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.recordings import Recorder, gated, record
 
-from standards_typescript.gates import typescript as gate
+from standards_typescript.gates import typescript
 from tests.behaviours import BEHAVIOURS
 from tests.cases import CASES, EXAMPLE, RECORDED, SCANS, laid
 
@@ -20,7 +20,7 @@ COMMAND: Final = (
 KNIP: Final = FrozenList(("KNIP",))
 OUTPUTS: Final = FrozenOrderedDict({
     **FrozenOrderedDict(
-        (name, gate.LINT_TOOLS)
+        (name, typescript.LINT_TOOLS)
         for name in (
             "oxlint.json",
             "oxlint-imports.json",

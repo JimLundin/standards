@@ -1,6 +1,6 @@
+import re
 from itertools import dropwhile
 from re import Match
-from re import compile as regex
 from typing import Final, Protocol, assert_never, final
 lazy from collections.abc import Iterator
 
@@ -28,7 +28,7 @@ DESCRIPTOR_PATTERN: Final = (
     r"|(?P<name>`[^`]*`|[^/#.!:(\[`]*)"
     r"(?:(?P<method>\([^)]*\)\.)|(?P<suffix>[/#.!:]))"
 )
-DESCRIPTOR: Final = regex(DESCRIPTOR_PATTERN)
+DESCRIPTOR: Final = re.compile(DESCRIPTOR_PATTERN)
 
 
 @final

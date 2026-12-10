@@ -52,6 +52,7 @@ lazy from checks.base.schema import Wanted
 lazy from checks.plan.declaration import Context, Selected, Step
 lazy from checks.runtime.schemas import Kinds
 
+import standards_rust.rules.cargo
 from standards_rust.gates.manifests import described
 from standards_rust.rules import (
     cargo_commands,
@@ -79,7 +80,6 @@ from standards_rust.rules.cargo import (
     unpublished_libraries,
     workspace,
 )
-from standards_rust.rules.cargo import metadata_of as cargo_metadata
 from standards_rust.rules.cargo_commands import (
     MUTATED,
     NEXTEST,
@@ -324,7 +324,7 @@ def environment(
 
 
 def metadata_of(context: Context) -> Result[CargoMetadata, Malformed]:
-    return cargo_metadata(
+    return standards_rust.rules.cargo.metadata_of(
         described(context.project, environment=context.environment)
     )
 

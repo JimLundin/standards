@@ -5,13 +5,13 @@ lazy from collections.abc import Iterator, Sequence
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
 
+from checks.base import values
 from checks.base.exceptions import (
     EXCEPTIONS,
     ExceptionEntry,
     ExceptionKey,
     Issue,
 )
-from checks.base.values import Finding as Reported
 from checks.base.values import Outcome, matches, summarized
 
 STALE: Final = "stale-exception"
@@ -68,8 +68,8 @@ def written(entry: ExceptionEntry) -> str:
     return f"{entry.path}, {entry.rule}"
 
 
-def stale_finding(issue: Issue) -> Reported:
-    return Reported(
+def stale_finding(issue: Issue) -> values.Finding:
+    return values.Finding(
         rule=STALE, message=f"({issue.entry}) {issue.message}", path=EXCEPTIONS
     )
 
@@ -78,7 +78,7 @@ def issue_line(issue: Issue) -> str:
     return f"{issue.path}: {issue.message}"
 
 
-def shown(finding: Reported) -> str:
+def shown(finding: values.Finding) -> str:
     if finding.path is None:
         return finding.message
     if finding.line is None:
@@ -87,7 +87,7 @@ def shown(finding: Reported) -> str:
 
 
 def reported(
-    found: Sequence[Reported],
+    found: Sequence[values.Finding],
     *,
     stale: Sequence[Issue] = (),
     passing: str = "All checks passed",

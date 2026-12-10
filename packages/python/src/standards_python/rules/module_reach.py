@@ -1,4 +1,22 @@
-from ast import AST, Attribute, Import, Module, parse, walk
+import builtins
+from ast import (
+    AST,
+    AsyncFunctionDef,
+    Attribute,
+    ClassDef,
+    ExceptHandler,
+    FunctionDef,
+    Import,
+    ImportFrom,
+    MatchAs,
+    MatchStar,
+    Module,
+    Name,
+    Store,
+    arg,
+    parse,
+    walk,
+)
 from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
@@ -14,6 +32,7 @@ from standards_python.rules.data_index import imported_module
 from standards_python.rules.python_source import Finding, dotted
 
 IMPORT_THE_NAME: Final = "import-the-name"
+BUILTIN_LOOKALIKES: Final = FrozenOrderedSet(("Set",))
 LIVE_SLOTS: Final = FrozenOrderedSet((
     "os.environ",
     "sys.argv",
@@ -75,9 +94,31 @@ def reached_module(
             return None
 
 
-def reaches(
+def bound_names(node: AST) -> Iterator[str]:
+    match node:
+        case Name(id=name, ctx=Store()):
+            yield name
+        case (
+            FunctionDef(name=name)
+            | AsyncFunctionDef(name=name)
+            | ClassDef(name=name)
+            | arg(arg=name)
+            | ExceptHandler(name=str() as name)
+            | MatchAs(name=str() as name)
+            | MatchStar(name=str() as name)
+        ):
+            yield name
+        case Import(names=aliases):
+            yield from (imported_module(alias)[0] for alias in aliases)
+        case ImportFrom(names=aliases):
+            yield from (alias.asname or alias.name for alias in aliases)
+        case _:
+            pass
+
+
+def module_reached(
     tree: Module, *, names: Mapping[str, str], modules: Container[str]
-) -> Iterator[Finding]:
+) -> Iterator[tuple[Attribute, str]]:
     for node in walk(tree):
         match node:
             case Attribute(attr=attribute) if (
@@ -86,9 +127,37 @@ def reaches(
                 and (name := f"{module}.{attribute}") not in LIVE_SLOTS
                 and name not in modules
             ):
-                yield reach(node, module=module)
+                yield node, module
             case _:
                 pass
+
+
+def clashing(
+    tree: Module, *, reached: Sequence[tuple[Attribute, str]]
+) -> FrozenOrderedSet[str]:
+    attributes = FrozenList(
+        attribute
+        for attribute, _ in FrozenOrderedSet(
+            (node.attr, module) for node, module in reached
+        )
+    )
+    return FrozenOrderedSet((
+        *BUILTIN_LOOKALIKES,
+        *(name for node in walk(tree) for name in bound_names(node)),
+        *(name for name in attributes if attributes.count(name) > 1),
+    ))
+
+
+def reaches(
+    tree: Module, *, names: Mapping[str, str], modules: Container[str]
+) -> Iterator[Finding]:
+    reached = FrozenList(module_reached(tree, names=names, modules=modules))
+    clashes = clashing(tree, reached=reached)
+    yield from (
+        reach(node, module=module)
+        for node, module in reached
+        if node.attr not in clashes and not hasattr(builtins, node.attr)
+    )
 
 
 def import_prefixes(node: AST) -> Iterator[str]:

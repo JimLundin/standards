@@ -13,7 +13,7 @@ from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, tracked, write
 lazy from checks.plan.declaration import Context, Unit
 
-from standards_rust.gates import rust as rust_gate
+from standards_rust.gates import rust
 from tests.texts import KINDS
 
 PASSED: Final = "All checks passed\n"
@@ -31,11 +31,11 @@ def root(tmp_path: Path) -> Path:
 
 
 def exceptions(given: Context) -> Unit:
-    policy = partial(policed, standard=rust_gate.STANDARD_POLICY, kinds=KINDS)
+    policy = partial(policed, standard=rust.STANDARD_POLICY, kinds=KINDS)
     first, *_ = repository_units(
         given,
         policy=policy,
-        scan=partial(scanned, scans=rust_gate.rule_scans),
+        scan=partial(scanned, scans=rust.rule_scans),
         rules=(),
     )
     return first

@@ -9,8 +9,7 @@ from standards_testkit.helpers import entry, load
 
 from checks.base.values import Finding, Outcome
 from checks.rules.repository.workflows import actionlint_failed
-from tests.texts import workflows_result
-from tests.texts import workflows_run as run
+from tests.texts import workflows_result, workflows_run
 
 FINDING: Final = dumps(
     FrozenOrderedDict({
@@ -25,7 +24,7 @@ FINDING: Final = dumps(
 
 
 def test_a_finding_fails_with_its_rule_and_fix() -> None:
-    outcome = run(f"{FINDING}\n", load(None))
+    outcome = workflows_run(f"{FINDING}\n", load(None))
     assert outcome.status == 1
     assert outcome.lines == (
         (
@@ -49,7 +48,7 @@ def test_a_finding_fails_with_its_rule_and_fix() -> None:
 
 def test_an_excepted_finding_is_not_reported() -> None:
     excepting = entry(".github/workflows/ci.yml", rule="workflows/expression")
-    outcome = run(f"{FINDING}\n", load(excepting))
+    outcome = workflows_run(f"{FINDING}\n", load(excepting))
     assert outcome == Outcome(lines=FrozenList(("All checks passed",)))
 
 
@@ -64,7 +63,9 @@ runs:
 
 
 def test_a_run_step_finding_is_reported_at_its_file_without_the_path() -> None:
-    outcome = run("", load(None), FrozenOrderedDict({ACTION: SCRIPTED}))
+    outcome = workflows_run(
+        "", load(None), FrozenOrderedDict({ACTION: SCRIPTED})
+    )
     (line, _) = outcome.lines
     assert line.startswith(f"{ACTION}: ")
     assert outcome.findings == (
@@ -74,7 +75,7 @@ def test_a_run_step_finding_is_reported_at_its_file_without_the_path() -> None:
             path=ACTION,
         ),
     )
-    excepted = run(
+    excepted = workflows_run(
         "",
         load(entry(ACTION, rule="workflows/run")),
         FrozenOrderedDict({ACTION: SCRIPTED}),
@@ -101,7 +102,7 @@ def test_a_shellcheck_exception_covers_only_its_code() -> None:
     for code, status in (("SC2086", 0), ("SC2046", 1)):
         rule = f"workflows/shellcheck/{code}"
         excepting = entry(".github/workflows/ci.yml", rule=rule)
-        found = run(SHELLCHECK, load(excepting))
+        found = workflows_run(SHELLCHECK, load(excepting))
         assert found.status == status, code
 
 
@@ -109,7 +110,7 @@ def test_a_shellcheck_code_outside_a_shellcheck_finding_keeps_its_kind() -> (
     None
 ):
     finding = FINDING.replace("is not allowed here", "names SC2086")
-    found = run(f"{finding}\n", load(None))
+    found = workflows_run(f"{finding}\n", load(None))
     assert "[workflows/expression]" in next(iter(found.lines))
 
 
@@ -122,7 +123,7 @@ def test_actionlint_fields_are_validated_before_reporting() -> None:
 
 def test_clean_actionlint_output_reports_the_stale_workflow_exception() -> None:
     excepting = entry(".github/workflows/ci.yml", rule="workflows/expression")
-    found = run("", load(excepting))
+    found = workflows_run("", load(excepting))
     assert found.status == 1
     assert "matches no finding" in next(iter(found.lines))
 

@@ -5,7 +5,7 @@ lazy from collections.abc import Sequence
 
 from checks.base.schema import JsonValue, Malformed
 from checks.base.sides import tests_of
-from checks.base.stale import Finding as ExceptionFinding
+from checks.base.stale import Finding
 from checks.base.values import Outcome, relative
 from standards_runtime.collections import (
     FrozenList,
@@ -110,9 +110,7 @@ def ruff_stale(
         if PYTHON_RULES.kind(entry.rule) == "ruff"
     )
     evidence = FrozenList(
-        ExceptionFinding(
-            path=relative(item.get("filename"), cwd=ran.cwd), rule=rule
-        )
+        Finding(path=relative(item.get("filename"), cwd=ran.cwd), rule=rule)
         for item in found
         if (code := item.get("code"))
         for rule in selectors

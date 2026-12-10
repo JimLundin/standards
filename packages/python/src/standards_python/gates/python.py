@@ -24,6 +24,7 @@ from checks.base.values import (
     Verdict,
     posix,
 )
+from checks.gates import shared
 from checks.gates.judging import (
     exceptions_at,
     read,
@@ -46,7 +47,6 @@ from checks.gates.shared import (
     repository_units,
     volume,
 )
-from checks.gates.shared import files as indexed
 from checks.plan.declaration import Command, Rule, Unit
 from checks.plan.units import digest, fingerprint
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited, stopped
@@ -94,9 +94,10 @@ from standards_python.rules import (
     policy,
     purity,
     pyproject,
+    structure,
+    tool_config,
     vendor_calls,
 )
-from standards_python.rules import structure as structure_rule
 from standards_python.rules.catalog import GUARDED_VENDOR_CALLS
 from standards_python.rules.dependencies import (
     called_side,
@@ -136,7 +137,6 @@ from standards_python.rules.python_commands import (
     release_arguments,
 )
 from standards_python.rules.reach import Located, located, reached
-from standards_python.rules.tool_config import RuffFinding as StaleFinding
 from standards_python.rules.tool_config import (
     RuffRun,
     basedpyright_config,
@@ -372,7 +372,7 @@ def stale_ruff(
         files=logged_text(context, name="ruff-files"),
         report=decode_json(
             logged_text(context, name="ruff-findings.json"),
-            schema=list[StaleFinding],
+            schema=list[tool_config.RuffFinding],
         ),
         cwd=context.project,
     )
@@ -870,7 +870,7 @@ def guarded_calls(
 RULES: Final[FrozenOrderedDict[str, Rule[SourceJudge]]] = FrozenOrderedDict({
     "immutability": Rule(judge=partial(sourced, judge=immutability.run)),
     "purity": Rule(judge=pure, inputs=purity_inputs),
-    "structure": Rule(judge=partial(sourced, judge=structure_rule.run)),
+    "structure": Rule(judge=partial(sourced, judge=structure.run)),
     GUARDED_VENDOR_CALLS: Rule(judge=guarded_calls),
 })
 
@@ -1044,8 +1044,8 @@ def unused_inputs(side: Side) -> Callable[[Context], str | None]:
         )
         return digest((
             python_inputs(context),
-            fingerprint(indexed(found.value)),
-            fingerprint(indexed(manifests)),
+            fingerprint(shared.files(found.value)),
+            fingerprint(shared.files(manifests)),
         ))
 
     return inputs
