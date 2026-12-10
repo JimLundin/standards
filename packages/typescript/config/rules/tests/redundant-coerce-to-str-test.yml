@@ -1,0 +1,14 @@
+id: redundant-coerce-to-str
+valid:
+  - |
+    const label = (count: number): string => String(count);
+  - |
+    const label = (count: Option.Option<number>): string =>
+      Option.match(count, { onNone: () => "none", onSome: (value) => String(value) });
+invalid:
+  - |
+    const label = (count: number | undefined): string => (count === undefined ? "" : String(count));
+  - |
+    const label = (count: number | undefined): string => count?.toString() ?? "";
+  - |
+    const label = (value: unknown): string => (typeof value === "string" ? value : "");

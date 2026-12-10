@@ -1,0 +1,33 @@
+id: manual-find-return-none
+valid:
+  - |
+    const ready = (items: ReadonlyArray<Item>): Option.Option<Item> => Array.findFirst(items, (item) => item.ok);
+  - |
+    const total = (items: ReadonlyArray<Item>): number => {
+      for (const item of items) {
+        record(item);
+        if (item.ok) {
+          return item.size;
+        }
+      }
+      return 0;
+    };
+invalid:
+  - |
+    const ready = (items: ReadonlyArray<Item>): Item | undefined => {
+      for (const item of items) {
+        if (item.ok) {
+          return item;
+        }
+      }
+      return undefined;
+    };
+  - |
+    const ready = (items: ReadonlyArray<Item>): Option.Option<Item> => {
+      for (const item of items) {
+        if (item.ok) {
+          return Option.some(item);
+        }
+      }
+      return Option.none();
+    };

@@ -1,0 +1,20 @@
+id: redundant-guard-same-return
+language: typescript
+severity: error
+message: a guard that returns what the next statement returns anyway changes nothing
+note: drop the guard and keep the one `return`
+utils:
+  returns-it:
+    any:
+      - kind: return_statement
+        pattern: return $R
+      - kind: statement_block
+        all:
+          - has: { kind: return_statement, pattern: return $R }
+          - not: { has: { nthChild: 2 } }
+rule:
+  kind: if_statement
+  all:
+    - not: { has: { field: alternative, kind: else_clause } }
+    - has: { field: consequence, matches: returns-it }
+    - precedes: { stopBy: neighbor, kind: return_statement, pattern: return $R }

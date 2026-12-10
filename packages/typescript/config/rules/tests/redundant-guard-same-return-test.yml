@@ -1,0 +1,17 @@
+id: redundant-guard-same-return
+valid:
+  - |
+    const pick = (ready: boolean, value: number): number => {
+      if (ready) {
+        return value;
+      }
+      return 0;
+    };
+invalid:
+  - |
+    const pick = (ready: boolean, value: number): number => {
+      if (ready) {
+        return value;
+      }
+      return value;
+    };

@@ -1,0 +1,40 @@
+id: len-arity-raise
+valid:
+  - |
+    const pair = (values: readonly [string, string]) => Effect.succeed(values);
+  - |
+    const label = (values: ReadonlyArray<string>): string => {
+      if (values.length > 1) {
+        return "many";
+      }
+      return "one";
+    };
+  - |
+    const send = (refused: ReadonlyArray<Reply>) => {
+      if (refused.length > 0) {
+        return Effect.fail(new Refused());
+      }
+      return Effect.void;
+    };
+  - |
+    const check = (left: ReadonlyArray<string>, right: ReadonlyArray<string>) => {
+      if (left.length !== right.length) {
+        return Effect.fail(new Mismatch());
+      }
+      return Effect.void;
+    };
+invalid:
+  - |
+    const triple = (values: ReadonlyArray<string>) => {
+      if (values.length < ARITY) {
+        return Effect.fail(new WrongArity());
+      }
+      return Effect.succeed(values);
+    };
+  - |
+    const pair = (values: ReadonlyArray<string>) => {
+      if (values.length !== 2) {
+        return Effect.fail(new WrongArity());
+      }
+      return Effect.succeed(values);
+    };

@@ -1,0 +1,19 @@
+id: manual-bool-str-parse
+valid:
+  - |
+    const decodeFlag = Schema.decodeUnknownEffect(Schema.Literals(["true", "false"]));
+  - |
+    const verbose = (text: string): boolean => text === "true";
+invalid:
+  - |
+    const flag = (text: string): Option.Option<boolean> => {
+      if (text === "true") {
+        return Option.some(true);
+      } else if (text === "false") {
+        return Option.some(false);
+      }
+      return Option.none();
+    };
+  - |
+    const flag = (text: string): boolean | undefined =>
+      text === "true" ? true : text === "false" ? false : undefined;

@@ -1,0 +1,11 @@
+id: oswalk-relpath-sep-replace
+valid:
+  - |
+    const relative = (root: string, file: string): string => path.relative(root, file);
+  - |
+    const words = (text: string): ReadonlyArray<string> => text.split(" ");
+invalid:
+  - |
+    const relative = (root: string, file: string): string => path.relative(root, file).replaceAll(path.sep, "/");
+  - |
+    const relative = (root: string, file: string): string => path.relative(root, file).split(path.sep).join("/");

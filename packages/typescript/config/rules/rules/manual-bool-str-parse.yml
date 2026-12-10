@@ -1,0 +1,28 @@
+id: manual-bool-str-parse
+language: typescript
+severity: error
+message: comparing text to `"true"` and then `"false"` parses a boolean by hand
+note: "decode the text at the boundary with `Schema.Literals([\"true\", \"false\"])` and derive the boolean from the decoded value"
+utils:
+  is-true:
+    kind: binary_expression
+    any:
+      - pattern: $S === "true"
+      - pattern: $S == "true"
+  is-false:
+    kind: binary_expression
+    any:
+      - pattern: $S === "false"
+      - pattern: $S == "false"
+rule:
+  any:
+    - kind: if_statement
+      all:
+        - has: { field: condition, has: { matches: is-true } }
+        - has:
+            field: alternative
+            has: { kind: if_statement, has: { field: condition, has: { matches: is-false } } }
+    - kind: ternary_expression
+      all:
+        - has: { field: condition, matches: is-true }
+        - has: { field: alternative, has: { stopBy: end, matches: is-false } }

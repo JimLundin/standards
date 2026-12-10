@@ -1,0 +1,17 @@
+id: mutual-isinstance-or-and
+valid:
+  - |
+    const same = (left: number | string, right: number | string): boolean => {
+      if (typeof left !== typeof right) {
+        return false;
+      }
+      return left === right;
+    };
+invalid:
+  - |
+    const same = (left: number | string, right: number | string): boolean => {
+      if (typeof left === "number" || typeof right === "number") {
+        return typeof left === "number" && typeof right === "number" && left === right;
+      }
+      return left === right;
+    };

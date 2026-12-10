@@ -1,0 +1,34 @@
+id: init-populate-iterate-dict
+valid:
+  - |
+    const totals = new Map(rows.map((row) => [row.key, row.value]));
+    for (const [key, value] of totals) {
+      use(key, value);
+    }
+  - |
+    const seen = new Map<string, number>();
+    for (const row of rows) {
+      other.set(row.key, row.value);
+    }
+  - |
+    const options = {};
+    for (const row of rows) {
+      use(row);
+    }
+invalid:
+  - |
+    const totals = new Map<string, number>();
+    for (const row of rows) {
+      totals.set(row.key, row.value);
+    }
+    for (const [key, value] of totals) {
+      use(key, value);
+    }
+  - |
+    const totals: Record<string, number> = {};
+    for (const row of rows) {
+      totals[row.key] = row.value;
+    }
+  - |
+    const totals = new Map();
+    rows.forEach((row) => totals.set(row.key, row.value));

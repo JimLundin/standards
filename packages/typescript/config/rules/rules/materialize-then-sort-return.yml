@@ -1,0 +1,27 @@
+id: materialize-then-sort-return
+language: typescript
+severity: error
+message: a temporary array built only to be sorted and returned names a step that needs no name
+note: "chain the sort onto the expression and return it, such as `return items.map(name).toSorted(order)`"
+utils:
+  derived:
+    kind: call_expression
+    has:
+      field: function
+      kind: member_expression
+      has: { field: property, regex: "^(map|filter|flatMap|concat|slice|toReversed)$" }
+rule:
+  kind: return_statement
+  all:
+    - any:
+        - pattern: return Array.sort($T, $_O)
+        - pattern: return $T.toSorted($$$)
+        - pattern: return $T.sort($$$)
+    - follows:
+        stopBy: neighbor
+        kind: lexical_declaration
+        has:
+          kind: variable_declarator
+          all:
+            - has: { field: name, pattern: $T }
+            - has: { field: value, any: [{ matches: derived }, { kind: array }] }

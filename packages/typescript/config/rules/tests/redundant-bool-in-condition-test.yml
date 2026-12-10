@@ -1,0 +1,15 @@
+id: redundant-bool-in-condition
+valid:
+  - |
+    if (name !== undefined && ready) {
+      start();
+    }
+  - |
+    const ready = (name: string | undefined, open: boolean): boolean => Boolean(name) && open;
+invalid:
+  - |
+    if (Boolean(name) && ready) {
+      start();
+    }
+  - |
+    const label = ready || Boolean(name) ? "on" : "off";

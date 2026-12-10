@@ -1,0 +1,28 @@
+id: manual-float-dot-check
+language: typescript
+severity: error
+message: looking for a `.` before parsing a number guesses the format by hand
+note: "decode the text with `Schema.NumberFromString` or `Schema.FiniteFromString`, which fails on what isn't a number"
+utils:
+  dot-test:
+    kind: call_expression
+    any:
+      - pattern: $S.includes(".")
+      - pattern: $S.indexOf(".")
+  parse:
+    kind: call_expression
+    any:
+      - pattern: Number.parseFloat($S)
+      - pattern: parseFloat($S)
+      - pattern: Number($S)
+rule:
+  any:
+    - kind: if_statement
+    - kind: ternary_expression
+  all:
+    - has:
+        field: condition
+        any: [{ matches: dot-test }, { has: { stopBy: end, matches: dot-test } }]
+    - has:
+        field: consequence
+        any: [{ matches: parse }, { has: { stopBy: end, matches: parse } }]
