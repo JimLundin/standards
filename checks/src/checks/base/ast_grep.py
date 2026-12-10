@@ -7,7 +7,6 @@ lazy from collections.abc import Container, Sequence
 from ordered.types import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.schema import (
-    InvalidInputError,
     JsonValue,
     Records,
     Schema,
@@ -46,14 +45,20 @@ class Metadata:
     min_file_count: int = 0
 
 
-class Bound(TypedDict, extra_items=JsonValue):
-    NAME: NotRequired[Captured]
+class ItemBindings(TypedDict, extra_items=JsonValue):
+    NAME: Captured
 
 
 @final
 @dataclass(frozen=True, slots=True)
-class Captures:
-    single: Bound
+class ItemVariables:
+    single: ItemBindings
+
+
+class ItemRecord(TypedDict, extra_items=JsonValue):
+    file: str
+    range: Span
+    metaVariables: ItemVariables
 
 
 class AstGrepRecord(TypedDict, extra_items=JsonValue):
@@ -61,7 +66,6 @@ class AstGrepRecord(TypedDict, extra_items=JsonValue):
     range: Span
     ruleId: str
     message: str
-    metaVariables: NotRequired[Captures]
     note: NotRequired[str | None]
     severity: NotRequired[str]
     replacement: NotRequired[str]
@@ -98,6 +102,7 @@ class Scanned:
 
 
 AST_GREP_RECORD: Final[Schema[AstGrepRecord]] = Schema("AstGrepRecord")
+ITEM_RECORD: Final[Schema[ItemRecord]] = Schema("ItemRecord")
 ITEM: Final = "item"
 WITHOUT_ITEMS: Final = FrozenList((f"--off={ITEM}",))
 ONLY_ITEMS: Final = FrozenList(("--filter", f"^{ITEM}$"))
@@ -174,7 +179,7 @@ def fixed(message: str, note: str | None) -> str:
 
 
 def parse_match(record: AstGrepRecord) -> Match:
-    start = counted(record.get("range").start)
+    start = one_based(record.get("range").start)
     return Match(
         posix(record.get("file")),
         start.line,
@@ -198,32 +203,23 @@ def named_files(
     )
 
 
-@final
-class UnnamedItemError(InvalidInputError):
-    def __init__(self, origin: str) -> None:
-        super().__init__("the item binds no $NAME", origin)
-
-
-def counted(position: Position) -> Position:
+def one_based(position: Position) -> Position:
     return Position(position.line + 1, position.column)
 
 
-def parse_item(record: AstGrepRecord, origin: str) -> Item:
+def parse_item(record: ItemRecord) -> Item:
     span = record.get("range")
-    match record.get("metaVariables", Captures(Bound())).single:
-        case {"NAME": Captured(text=name)}:
-            return Item(
-                posix(record.get("file")),
-                Span(counted(span.start), counted(span.end)),
-                name,
-            )
-        case _:
-            raise UnnamedItemError(origin)
+    return Item(
+        posix(record.get("file")),
+        Span(one_based(span.start), one_based(span.end)),
+        record.get("metaVariables").single.get("NAME").text,
+    )
 
 
 def item_at(records: Records, number: int, line: str) -> Item:
-    origin = f"item line {number}"
-    return parse_item(accepted(records, AST_GREP_RECORD, line, origin), origin)
+    return parse_item(
+        accepted(records, ITEM_RECORD, line, f"item line {number}")
+    )
 
 
 def items_of(report: str, records: Records) -> FrozenList[Item]:
@@ -256,10 +252,10 @@ def numbered(report: str) -> FrozenList[tuple[int, str]]:
 
 
 def wanted(report: str, items: str = "") -> FrozenList[Wanted]:
-    return FrozenList(
-        Wanted(AST_GREP_RECORD, line)
-        for _, line in (*numbered(report), *numbered(items))
-    )
+    return FrozenList((
+        *(Wanted(AST_GREP_RECORD, line) for _, line in numbered(report)),
+        *(Wanted(ITEM_RECORD, line) for _, line in numbered(items)),
+    ))
 
 
 def parsed(report: str, records: Records) -> FrozenList[Match]:

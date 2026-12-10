@@ -681,10 +681,15 @@ def rule_unit(check: str, row: Rule[SourceJudge], found: Sides) -> Unit:
 
 def rule_scans(files: Sequence[str], context: Context) -> FrozenList[Scan]:
     return FrozenList((
-        Scan(Path(HOME, RULES_CONFIG).as_posix(), FrozenList(files)),
+        Scan(
+            Path(HOME, RULES_CONFIG).as_posix(),
+            FrozenList(files),
+            names_items=True,
+        ),
         Scan(
             Path(HOME, RULES_CORE_CONFIG).as_posix(),
             purity.core_paths(pyproject_at(context.project), files),
+            names_items=False,
         ),
     ))
 

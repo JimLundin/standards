@@ -1138,13 +1138,18 @@ def core_scan(context: Context, files: Sequence[str]) -> Scan:
     return Scan(
         Path(context.standards, RULES_CORE_CONFIG).as_posix(),
         rust_core.core_files(found, files),
+        names_items=False,
     )
 
 
 def rule_scans(context: Context) -> FrozenList[Scan]:
     files = written_in(context, "rust")
     return FrozenList((
-        Scan(Path(context.standards, RULES_CONFIG).as_posix(), files),
+        Scan(
+            Path(context.standards, RULES_CONFIG).as_posix(),
+            files,
+            names_items=True,
+        ),
         core_scan(context, files),
     ))
 
@@ -1155,7 +1160,7 @@ def units(context: Context) -> FrozenList[Unit]:
             context,
             partial(policed, STANDARD_POLICY, KINDS),
             partial(scanned, rule_scans),
-            required(LANGUAGES, "rust").files,
+            (*required(LANGUAGES, "rust").files, f"**/{MANIFEST}"),
             READS,
         ),
         Unit(

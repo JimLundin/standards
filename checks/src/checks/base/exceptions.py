@@ -339,7 +339,7 @@ class RuleMatcher(TypedDict, total=False, extra_items=JsonValue):
 
 class RuleDefinition(TypedDict, extra_items=JsonValue):
     id: str
-    rule: NotRequired[RuleMatcher]
+    rule: RuleMatcher
 
 
 RULE_DEFINITION: Final[Schema[RuleDefinition]] = Schema(

@@ -1,9 +1,9 @@
 from typing import Final
 lazy from pathlib import Path
 
-from checks.runtime.git import git as run_git
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import gated
+from standards_testkit.worktrees import tracked_project
 
 CONSTRUCTS: Final = FrozenOrderedDict({
     "construct-expr-if-let": (
@@ -37,29 +37,10 @@ CONSTRUCTS: Final = FrozenOrderedDict({
 })
 
 
-def git(directory: Path, *arguments: str) -> None:
-    done = run_git({}, str(directory), *arguments)
-    assert done.returncode == 0, done.stderr
-
-
 def test_each_overlapping_construct_has_one_finding(tmp_path: Path) -> None:
-    project = tmp_path / "project"
-    (project / "src").mkdir(parents=True)
-    _ = (project / "src/lib.rs").write_text(
-        "".join(f"{line}\n" for line in CONSTRUCTS.values()), newline="\n"
-    )
-    git(project, "init", "-q")
-    git(project, "add", "-A")
-    git(
-        project,
-        "-c",
-        "user.name=case",
-        "-c",
-        "user.email=case@example.com",
-        "commit",
-        "-q",
-        "-m",
-        "constructs",
+    project = tracked_project(
+        tmp_path / "project",
+        {"src/lib.rs": "".join(f"{line}\n" for line in CONSTRUCTS.values())},
     )
     found = FrozenList(
         (finding.line, finding.rule)

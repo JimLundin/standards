@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial, wraps
 from hashlib import sha256 as hash_sha256
 from pathlib import Path, PurePosixPath
@@ -537,6 +537,7 @@ def logged_text(path: str) -> str:
 class Scan:
     config: str
     files: FrozenList[str]
+    names_items: bool
 
 
 type Scans = Callable[[Context], Sequence[Scan]]
@@ -564,9 +565,9 @@ def ast_grep_cli(context: Context) -> FrozenList[str]:
 
 
 def scan_report(
-    context: Context, name: str, scan: Scan, selected: Sequence[str]
+    context: Context, report_suffix: str, scan: Scan, selected: Sequence[str]
 ) -> str:
-    output = Path(context.logs, f"ast-grep-{name}.jsonl")
+    output = Path(context.logs, f"ast-grep-{report_suffix}.jsonl")
     status = captured(
         context,
         (
@@ -595,20 +596,12 @@ def ast_grep_report(context: Context, scans: Sequence[Scan]) -> str:
     )
 
 
-def names_items(scan: Scan) -> bool:
-    return (
-        Path(scan.config)
-        .parent.joinpath("rules", f"{ast_grep.ITEM}.yml")
-        .is_file()
-    )
-
-
 def item_report(context: Context, scans: Sequence[Scan]) -> str:
     exceptions = exceptions_at(context.project)
     named = FrozenList(
-        Scan(scan.config, ast_grep.named_files(scan.files, exceptions))
+        replace(scan, files=ast_grep.named_files(scan.files, exceptions))
         for scan in scans
-        if names_items(scan)
+        if scan.names_items
     )
     return "".join(
         scan_report(context, f"items-{number}", scan, ast_grep.ONLY_ITEMS)

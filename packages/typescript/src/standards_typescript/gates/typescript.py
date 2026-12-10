@@ -760,11 +760,14 @@ def rule_scans(context: Context) -> FrozenList[Scan]:
     scripts = script_paths(context)
     return FrozenList((
         Scan(
-            Path(context.standards, RULES_FOLDER, SGCONFIG).as_posix(), scripts
+            Path(context.standards, RULES_FOLDER, SGCONFIG).as_posix(),
+            scripts,
+            names_items=True,
         ),
         Scan(
             tsx_config(context),
             FrozenList(path for path in scripts if path.endswith(".tsx")),
+            names_items=False,
         ),
     ))
 

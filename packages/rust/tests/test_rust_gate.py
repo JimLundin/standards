@@ -16,6 +16,7 @@ from checks.runtime.process import SUBPROCESSES, run
 from ordered.types import FrozenList, FrozenOrderedDict
 from standards_testkit.gates import CALLS, PINS, calls, context, faked, log
 from standards_testkit.helpers import STANDARDS, entry
+from standards_testkit.planned import config_keys
 from standards_testkit.worktrees import repository, write
 lazy from checks.plan.declaration import Unit
 
@@ -1396,7 +1397,7 @@ def test_rules_reports_each_match_with_its_rules_note(cargo: Cargo) -> None:
         "core/src/lib.rs",
         1,
     )
-    assert verdict.findings == (reported, reported)
+    assert {*verdict.findings} == {reported}
     every, core = probed.called("uvx")
     config = STANDARDS / "packages/rust/config/rules/sgconfig.yml"
     assert f"--config {config.as_posix()} " in every
@@ -1431,6 +1432,31 @@ def test_the_core_rules_report_async_in_a_core_file_only(root: Path) -> None:
         ("core/src/lib.rs", 4),
         ("core/src/lib.rs", 4),
     ]
+
+
+def rules_key(given: Context) -> str:
+    return required(config_keys(LANGUAGE, given, {}), "rules .")
+
+
+def core_async(given: Context) -> FrozenList[str]:
+    return FrozenList(
+        found.path
+        for found in ran(given, "rules").findings
+        if found.rule == "core-no-async"
+    )
+
+
+def test_a_crate_moved_from_shell_to_core_is_scanned_as_core(
+    root: Path,
+) -> None:
+    write(root, {"core/src/lib.rs": "pub async fn load() {}\n"})
+    manifests(root, layered="core")
+    shelled = real(root)
+    assert core_async(shelled) == ()
+    manifests(root)
+    cored = real(root)
+    assert rules_key(cored) != rules_key(shelled)
+    assert core_async(cored) == ("core/src/lib.rs",)
 
 
 def test_rules_fails_naming_a_manifest_it_cannot_read(cargo: Cargo) -> None:

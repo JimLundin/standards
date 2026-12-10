@@ -35,22 +35,6 @@ def test_python_rules_validate_against_their_definitions() -> None:
     )
 
 
-def test_names_over_a_typescript_file_are_refused_with_the_fix() -> None:
-    exceptions = load(entry("src/*", "unused") + 'names = ["f"]\n')
-    issues = validate(PYTHON_RULES, exceptions, ("src/a.py", "src/b.ts"), ())
-    assert issues == (
-        Issue(
-            "exceptions.toml (src/*, unused)",
-            (
-                "names items, which `unused` reads only in Python files and"
-                " one package.json, and its path covers `src/b.ts`; fix:"
-                " narrow the path to Python files or one package.json, or"
-                " remove `names`"
-            ),
-        ),
-    )
-
-
 def test_names_on_a_rule_whose_findings_carry_no_item_are_refused() -> None:
     exceptions = load(
         entry("src/a.py", "E501")

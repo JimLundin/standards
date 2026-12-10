@@ -132,7 +132,7 @@ def test_policy_validates_rule_and_structure_rules_against_their_definitions(
         + entry("src/a.py", "STR002:Class.method")
         + entry("src/a.py", "STR009"),
         "src/a.py": "x = 1\n",
-        f"{PY}/config/rules/rules/for-range-len.yml": f"id: {rule_id}\nseverity: warning\n",
+        f"{PY}/config/rules/rules/for-range-len.yml": f"id: {rule_id}\nseverity: warning\nrule:\n  kind: x\n",
     }
     outcome = run(Policy(PYTHON, STD, FrozenList(("src/a.py",))), texts)
     assert lines(outcome) == (
@@ -148,7 +148,7 @@ def test_policy_validates_rule_and_structure_paths() -> None:
         + entry("gone.py", "for-range-len")
         + entry("gone.py", "STR002"),
         "src/a.py": "x = 1\n",
-        f"{PY}/config/rules/rules/for-range-len.yml": "id: for-range-len\n",
+        f"{PY}/config/rules/rules/for-range-len.yml": "id: for-range-len\nrule:\n  kind: x\n",
     }
     outcome = run(Policy(PYTHON, STD, FrozenList(("src/a.py",))), texts)
     assert lines(outcome) == (

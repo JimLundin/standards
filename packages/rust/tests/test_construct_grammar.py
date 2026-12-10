@@ -172,24 +172,24 @@ def matchers() -> FrozenList[RuleMatcher]:
     )
     assert [found for found in decoded if isinstance(found, Malformed)] == []
     return FrozenList(
-        found.get("rule", RuleMatcher())
+        found.get("rule")
         for found in decoded
         if not isinstance(found, Malformed)
     )
 
 
-def reported(matcher: RuleMatcher) -> Iterator[str]:
+def named_kinds(matcher: RuleMatcher) -> Iterator[str]:
     yield from (kind for kind in (matcher.get("kind"),) if kind is not None)
     for nested in (*matcher.get("any", ()), *matcher.get("all", ())):
-        yield from reported(nested)
+        yield from named_kinds(nested)
 
 
-def whole(matcher: RuleMatcher) -> Iterator[str]:
+def kinds_banned_outright(matcher: RuleMatcher) -> Iterator[str]:
     if FrozenOrderedSet(matcher) == BARE:
-        yield from reported(matcher)
+        yield from named_kinds(matcher)
     if FrozenOrderedSet(matcher) == UNION:
         for nested in matcher.get("any", ()):
-            yield from whole(nested)
+            yield from kinds_banned_outright(nested)
 
 
 def denied() -> FrozenOrderedSet[str]:
@@ -197,7 +197,7 @@ def denied() -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
         kind
         for matcher in matchers()
-        for kind in reported(matcher)
+        for kind in named_kinds(matcher)
         if kind not in classified
     )
 
@@ -222,6 +222,6 @@ def test_no_rule_denies_an_allowed_kind() -> None:
     assert [
         kind
         for matcher in matchers()
-        for kind in whole(matcher)
+        for kind in kinds_banned_outright(matcher)
         if kind in ALLOWED
     ] == []
