@@ -11,7 +11,7 @@ from standards_runtime.results import Ok
 lazy from checks.base.sides import Language
 lazy from checks.plan.keys import Keys
 
-from standards_testkit.helpers import PINS
+from standards_testkit.helpers import LANGUAGES, PINS
 
 TRUE: Final = Command(argv=FrozenList(("true",)))
 NO_COMMAND_CHECKS: Final = CommandChecks(
@@ -49,6 +49,7 @@ def context(
             value=snapshot(files, prefix=prefix, outside_blob=outside_blob)
         ),
         logs="/logs",
+        languages=LANGUAGES,
     )
 
 

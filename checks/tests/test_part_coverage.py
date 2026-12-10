@@ -1,6 +1,6 @@
 from typing import Final
 
-from standards_runtime.collections import FrozenList
+from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, load
 
 from checks.base.exceptions import EXCEPTIONS
@@ -17,16 +17,18 @@ ISSUE: Final = "Found 1 issues"
 
 def test_the_root_part_covers_its_language_everywhere() -> None:
     root = Covering(language="python", path=".")
-    assert covers(root, path="tools/run.py")
-    assert not covers(root, path="crates/web/index.ts")
+    assert covers(root, path="tools/run.py", language="python")
+    assert not covers(root, path="crates/web/index.ts", language="typescript")
     assert not covers(
-        Covering(language="python", path="app"), path="tools/run.py"
+        Covering(language="python", path="app"),
+        path="tools/run.py",
+        language="python",
     )
 
 
 def test_an_uncovered_source_is_a_parts_finding_at_its_path() -> None:
     found = checked(
-        ("tools/run.py", "app/a.py", "README.md"),
+        FrozenOrderedDict({"tools/run.py": "python", "app/a.py": "python"}),
         parts=(Covering(language="python", path="app"),),
         exceptions=load(None),
     )
@@ -46,7 +48,7 @@ def test_an_excepted_source_is_no_finding_and_an_unmatched_entry_is_stale() -> (
         entry("tools/run.py", rule="parts") + entry("app/a.py", rule="parts")
     )
     found = checked(
-        ("tools/run.py", "app/a.py"),
+        FrozenOrderedDict({"tools/run.py": "python", "app/a.py": "python"}),
         parts=(Covering(language="python", path="app"),),
         exceptions=excepted,
     )

@@ -4,12 +4,10 @@ lazy from pathlib import Path
 
 from standards_runtime.records import record
 lazy from standards_runtime.collections import FrozenOrderedDict
-lazy from standards_runtime.results import Result
 
-lazy from checks.base.schema import Malformed
 lazy from checks.plan.declaration import Tools
 lazy from checks.runtime.notes import Failure
-lazy from checks.runtime.package import Package
+lazy from checks.runtime.package import Loader
 
 
 @final
@@ -19,7 +17,7 @@ class Shell:
     environment: FrozenOrderedDict[str, str]
     tools: Tools
     home: Path
-    languages: FrozenOrderedDict[str, Callable[[], Result[Package, Malformed]]]
+    languages: FrozenOrderedDict[str, Loader]
     clock: Callable[[], float]
     write: Callable[[str], object]
     tell: Callable[[str], object]

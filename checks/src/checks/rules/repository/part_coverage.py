@@ -1,13 +1,16 @@
 from pathlib import PurePosixPath
 from typing import final
-lazy from collections.abc import Sequence
+lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+)
 from standards_runtime.records import record
 
 from checks.base.exceptions import PARTS
 from checks.base.items import UNNAMED
-from checks.base.sides import language_of
 from checks.base.stale import reported
 from checks.base.values import Finding
 from checks.rules.repository.script_mode import stale
@@ -22,40 +25,42 @@ class Covering:
     path: str
 
 
-def covers(part: Covering, *, path: str) -> bool:
-    return part.language == language_of(path) and PurePosixPath(
-        path
-    ).is_relative_to(part.path)
-
-
-def uncovered(
-    paths: Sequence[str], *, parts: Sequence[Covering]
-) -> FrozenOrderedSet[str]:
-    return FrozenOrderedSet(
-        path
-        for path in paths
-        if language_of(path) is not None
-        and not any(covers(part, path=path) for part in parts)
+def covers(part: Covering, *, path: str, language: str) -> bool:
+    return part.language == language and PurePosixPath(path).is_relative_to(
+        part.path
     )
 
 
-def advice(path: str) -> str:
+def uncovered(
+    paths: Mapping[str, str], *, parts: Sequence[Covering]
+) -> FrozenOrderedDict[str, str]:
+    return FrozenOrderedDict(
+        (path, language)
+        for path, language in paths.items()
+        if not any(covers(part, path=path, language=language) for part in parts)
+    )
+
+
+def advice(language: str) -> str:
     return (
-        f"is {language_of(path)} source that no `[[part]]` in"
+        f"is {language} source that no `[[part]]` in"
         " checks.toml covers; fix: declare a part of that language whose"
         " `path` holds it, or move it into one"
     )
 
 
 def checked(
-    paths: Sequence[str], *, parts: Sequence[Covering], exceptions: Exceptions
+    paths: Mapping[str, str],
+    *,
+    parts: Sequence[Covering],
+    exceptions: Exceptions,
 ) -> Outcome:
     found = uncovered(paths, parts=parts)
     return reported(
         FrozenList(
-            Finding(rule=PARTS, message=advice(path), path=path)
-            for path in found
+            Finding(rule=PARTS, message=advice(language), path=path)
+            for path, language in found.items()
             if not exceptions.covers(PARTS, path=path, item=UNNAMED)
         ),
-        stale=stale(exceptions, rule=PARTS, paths=found),
+        stale=stale(exceptions, rule=PARTS, paths=FrozenOrderedSet(found)),
     )

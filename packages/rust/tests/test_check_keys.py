@@ -7,13 +7,7 @@ import pytest
 from checks.base.git_index import File
 from checks.plan import command_checks
 from checks.plan.declaration import Check
-from checks.plan.digests import (
-    Context,
-    digest,
-    fingerprint,
-    key,
-    project_inputs,
-)
+from checks.plan.digests import Context, digest, fingerprint, key
 from checks.plan.keys import Facts, keys
 from standards_runtime.collections import (
     FrozenList,
@@ -60,7 +54,7 @@ COMMAND_CHECK_SCOPED: Final = FrozenOrderedSet(("format",))
 
 
 def scoped(found: ProjectFiles, _: declaration.Context) -> str | None:
-    return project_inputs(found.rust_inputs, side=None, shared=found.shared)
+    return fingerprint(found.rust_inputs)
 
 
 @final

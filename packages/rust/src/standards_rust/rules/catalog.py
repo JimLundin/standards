@@ -3,12 +3,18 @@ from typing import Final
 
 from checks.base.catalog import RULE_FAMILY, Family, Rule, catalog
 from checks.base.exceptions import FLAKY
+from checks.base.sides import Files
+from standards_runtime.collections import FrozenList
 
 from standards_rust.rules.syntax import ASSERT_COMPARISON
 
 API: Final = "api"
 BOX: Final = "box"
 UNUSED_PUBLIC: Final = "unused-public"
+RUST_CODE: Final = Files(
+    files=FrozenList(("**/*.rs",)),
+    tests=FrozenList(("**/tests.rs", "**/*_tests.rs")),
+)
 
 RUST_LINT: Final = re.compile(r"(?:clippy::)?[a-z_]+")
 PUBLIC_ITEM: Final = re.compile(

@@ -9,7 +9,7 @@ from standards_runtime.records import error, record
 from checks.plan.verdicts import NOT_STARTED
 lazy from checks.base.git_index import Taken
 lazy from checks.base.pins import PinName, Pins
-lazy from checks.base.sides import Side
+lazy from checks.base.sides import Files, Language, Side
 lazy from checks.base.values import Verdict
 
 type Scope = Literal["project", "packages", "modules", "files"]
@@ -103,6 +103,9 @@ class Context:
     environment: FrozenOrderedDict[str, str] = field(
         default_factory=FrozenOrderedDict
     )
+    languages: FrozenOrderedDict[Language, Files] = field(
+        default_factory=FrozenOrderedDict
+    )
 
 
 @final
@@ -136,6 +139,7 @@ class Rule[Judge]:
     scope: Scope = "project"
     side: Side | None = None
     inputs: Fingerprint | None = None
+    tools: FrozenList[PinName] = field(default_factory=FrozenList)
 
 
 @final

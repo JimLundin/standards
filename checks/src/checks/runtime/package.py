@@ -10,6 +10,7 @@ lazy from checks.base.comments import Source
 lazy from checks.base.exceptions import Excepted, Issue
 lazy from checks.base.pins import Pins
 lazy from checks.base.schema import Malformed
+lazy from checks.base.sides import Files
 lazy from checks.plan.declaration import Check, Context, Tools
 lazy from checks.plan.selection import Selection
 lazy from checks.plan.tools import Tool
@@ -71,6 +72,7 @@ class Readers:
 @record
 class Package:
     language: str
+    files: Files
     tools: ToolsOf
     checks: Callable[[Context], FrozenList[Check]]
     toolchain: Callable[[Context], str]
@@ -81,6 +83,9 @@ class Package:
     unready: Unready = always_ready
     command_check_packages: bool = False
     config: FrozenList[str] = field(default_factory=FrozenList)
+
+
+type Loader = Callable[[], Result[Package, Malformed]]
 
 
 @final
@@ -94,3 +99,4 @@ class Run:
     logs: str
     tools: Tools
     environment: FrozenOrderedDict[str, str]
+    languages: FrozenOrderedDict[str, Files]

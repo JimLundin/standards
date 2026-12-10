@@ -13,7 +13,7 @@ from standards_runtime.collections import (
 from standards_runtime.records import record
 
 from checks.base.imports import edges_of, importable, parsings, paths_of
-from checks.base.sides import OTHER, Side, side_of
+from checks.base.sides import OTHER, Languages, Side, side_of
 from checks.base.values import any_match, reach
 lazy from checks.base.git_index import File
 lazy from checks.base.imports import Module
@@ -234,25 +234,31 @@ def command_check_inputs(
     ))
 
 
-def belongs(file: File, *, excluded: str | None, shared: Sequence[str]) -> bool:
-    return (
-        excluded is None
-        or side_of(file.path) != excluded
-        or any_match(file.path, globs=shared)
+def belongs(
+    path: str, *, excluded: Side, shared: Sequence[str], languages: Languages
+) -> bool:
+    return side_of(path, languages=languages) != excluded or any_match(
+        path, globs=shared
     )
 
 
 def project_inputs(
-    files: Sequence[File], *, side: Side | None, shared: Sequence[str]
+    files: Sequence[File],
+    *,
+    side: Side | None,
+    shared: Sequence[str],
+    languages: Languages,
 ) -> str:
-    excluded = next(
-        (other for mine, other in OTHER.items() if mine == side), None
-    )
+    excluded = OTHER.get(side) if side is not None else None
+    if excluded is None:
+        return fingerprint(files)
     return fingerprint(
         FrozenList(
             file
             for file in files
-            if belongs(file, excluded=excluded, shared=shared)
+            if belongs(
+                file.path, excluded=excluded, shared=shared, languages=languages
+            )
         )
     )
 

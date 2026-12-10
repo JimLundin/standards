@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 from glob import escape
@@ -13,7 +13,6 @@ from checks.base import ast_grep
 from checks.base.git_index import project_entries
 from checks.base.imports import Module, source
 from checks.base.schema import JsonValue, Malformed
-from checks.base.sides import files_of, language_of, side_of
 from checks.base.values import (
     Failed,
     Finding,
@@ -22,7 +21,6 @@ from checks.base.values import (
     Reason,
     Skipped,
     Verdict,
-    posix,
 )
 from checks.languages import shared
 from checks.languages.judging import (
@@ -64,7 +62,6 @@ from standards_runtime.collections import (
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.git_index import Entry, Snapshot
-lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Side
 lazy from checks.plan.declaration import Context, Selected
 lazy from checks.plan.tools import Tool
@@ -97,16 +94,18 @@ from standards_python.rules import (
     structure,
     vendor_calls,
 )
-from standards_python.rules.catalog import GUARDED_VENDOR_CALLS
+from standards_python.rules.catalog import GUARDED_VENDOR_CALLS, PYTHON_CODE
 from standards_python.rules.commands import (
+    UV_RUN,
     conftests,
     import_linter,
+    mutmut_run,
     release_arguments,
 )
 from standards_python.rules.dependencies import (
     called_side,
     dependent_use,
-    entry_points,
+    entry_loaded,
     folder_of,
     manifest_folders,
     own_callers,
@@ -131,7 +130,6 @@ from standards_python.rules.mutmut import (
     module_findings,
     mutant_diffs,
     mutant_metadata,
-    mutant_patterns,
     mutmut_outcome,
     passing_modules,
 )
@@ -184,14 +182,6 @@ STANDARD_POLICY: Final = Standard(
 )
 
 
-def known(wanted: Sequence[Wanted]) -> Records:
-    return schemas.known(KINDS, wanted=wanted)
-
-
-def staged(want: schemas.Want) -> Records:
-    return schemas.staged(KINDS, want=want)
-
-
 LOCK: Final = "uv.lock"
 CONTRACTS: Final = ".importlinter"
 NO_LOCK: Final = Verdict(status=Skipped(reason=Reason(text="no uv.lock")))
@@ -205,15 +195,8 @@ NO_FORK: Final = Verdict(
         )
     )
 )
-UV_RUN: Final = FrozenList(("uv", "run", "--frozen", "-q"))
 FORK: Final = "import os; os.fork"
 ENVIRONMENT: Final = "import sys; print(sys.executable)"
-MUTMUT_SHELL: Final = (
-    "import sys; from mutmut.configuration import config;"
-    " given = sys.argv[1:]; split = given.index('--');"
-    " config().do_not_mutate.extend(given[:split]);"
-    " from mutmut.__main__ import cli; cli(['run', *given[split + 1:]])"
-)
 MUTMUT_DIFFS: Final = (
     "import json, sys; from pathlib import Path;"
     " from mutmut.mutation.diff_apply import get_diff_for_mutant as diff;"
@@ -233,12 +216,17 @@ class Sides:
     sources: FrozenList[str]
     tests: FrozenList[str]
 
+    def has(self, side: Side | None) -> bool:
+        return side is None or bool(
+            self.tests if side == "tests" else self.sources
+        )
+
 
 def sides_of(context: Context) -> Sides:
     found = FrozenList(
         (side, entry.path)
         for entry in project_entries(context.snapshot)
-        if language_of(entry.path) == "python" and (side := side_of(entry.path))
+        if (side := PYTHON_CODE.side(entry.path))
     )
     return Sides(
         files=FrozenList(path for _, path in found),
@@ -711,24 +699,6 @@ def shell_only(
     )
 
 
-def mutmut_run(
-    shell: Sequence[str], *, modules: Sequence[str], jobs: int
-) -> FrozenList[str]:
-    names = ("--max-children", str(jobs), *mutant_patterns(modules))
-    if not shell:
-        return FrozenList((*UV_RUN, "mutmut", "run", *names))
-    patterns = FrozenList(map(escape, shell))
-    return FrozenList((
-        *UV_RUN,
-        "python",
-        "-c",
-        MUTMUT_SHELL,
-        *patterns,
-        "--",
-        *names,
-    ))
-
-
 def mutated(
     context: Context, *, sources: Sequence[str], selected: Sequence[str]
 ) -> Verdict:
@@ -746,7 +716,9 @@ def mutated(
     run_log = Path(context.logs, "mutmut-run")
     status = appended(
         context,
-        argv=mutmut_run(shell, modules=selected, jobs=context.jobs),
+        argv=mutmut_run(
+            FrozenList(map(escape, shell)), modules=selected, jobs=context.jobs
+        ),
         log=str(run_log),
     )
     return mutants_judged(
@@ -871,23 +843,6 @@ def guarded_calls(
     )
 
 
-RULES: Final[FrozenOrderedDict[str, Rule[SourceJudge]]] = FrozenOrderedDict({
-    "immutability": Rule(judge=partial(sourced, judge=immutability.run)),
-    "purity": Rule(judge=pure, inputs=purity_inputs),
-    "structure": Rule(judge=partial(sourced, judge=structure.run)),
-    GUARDED_VENDOR_CALLS: Rule(judge=guarded_calls),
-})
-
-
-def rule_check(check: str, *, row: Rule[SourceJudge], found: Sides) -> Check:
-    return Check(
-        name=check,
-        scope=row.scope,
-        run=partial(checked, check=check, judge=row.judge, files=found.files),
-        inputs=row.inputs,
-    )
-
-
 def rule_scans(
     files: Sequence[str], *, declared: Pyproject
 ) -> FrozenList[Scan]:
@@ -959,7 +914,7 @@ def banned_judged(
                 (path, text) for path, text in sources.items() if path in named
             )
         ),
-        records=known(ast_grep.wanted(report)),
+        records=schemas.known(KINDS, wanted=ast_grep.wanted(report)),
     )
     if isinstance(matched, Err):
         return matched
@@ -1051,39 +1006,24 @@ def callers(
     )
 
 
-def loaded(
-    declared: Pyproject, *, paths: Sequence[str]
-) -> FrozenList[tuple[str, str]]:
-    found = entry_points(declared)
-    return FrozenList(
-        (posix(path), attribute)
-        for path in paths
-        for module, attribute in found
-        if source(posix(path)).module == module
-    )
-
-
-def unused_inputs(side: Side) -> Callable[[Context], str | None]:
-    def inputs(context: Context) -> str | None:
-        found = caller_entries(context, side=side)
-        if isinstance(found, Err):
-            return None
-        manifests = FrozenList(
-            entry
-            for entry in (
-                context.snapshot.value.worktree
-                if isinstance(context.snapshot, Ok)
-                else ()
-            )
-            if basename(entry.path) == PYPROJECT
+def unused_inputs(context: Context, *, side: Side) -> str | None:
+    found = caller_entries(context, side=side)
+    if isinstance(found, Err):
+        return None
+    manifests = FrozenList(
+        entry
+        for entry in (
+            context.snapshot.value.worktree
+            if isinstance(context.snapshot, Ok)
+            else ()
         )
-        return digest((
-            python_inputs(context),
-            fingerprint(shared.files(found.value)),
-            fingerprint(shared.files(manifests)),
-        ))
-
-    return inputs
+        if basename(entry.path) == PYPROJECT
+    )
+    return digest((
+        python_inputs(context),
+        fingerprint(shared.files(found.value)),
+        fingerprint(shared.files(manifests)),
+    ))
 
 
 def tested_callers(
@@ -1098,11 +1038,11 @@ def tested_callers(
 
 
 def vultured(
-    side: Side, *, paths: Sequence[str], context: Context
+    context: Context, *, files: Sequence[str], side: Side
 ) -> Result[Outcome, Malformed]:
     cwd = context.project
     excepted = exceptions_at(cwd)
-    paired = pairs_tests(side, entries=excepted.entries, paths=paths)
+    paired = pairs_tests(side, entries=excepted.entries, paths=files)
     found = callers(context, side=side)
     if isinstance(found, Err):
         return found
@@ -1115,55 +1055,45 @@ def vultured(
     reach = unused.Reach(
         callers=found.value,
         tests=tested.value,
-        loaded=loaded(declared.value, paths=paths),
+        loaded=entry_loaded(declared.value, paths=files),
     )
-    sources = texts(cwd, paths=(*paths, *reach.callers, *(reach.tests or ())))
+    sources = texts(cwd, paths=(*files, *reach.callers, *(reach.tests or ())))
     return Ok(
         value=unused.swept(
-            side, paths=paths, reach=reach, sources=sources, excepted=excepted
+            side, paths=files, reach=reach, sources=sources, excepted=excepted
         )
     )
 
 
-def swept(
-    context: Context,
-    *,
-    check: str,
-    side: Side,
-    files: Sequence[str],
-    **_: Unpack[Selected],
-) -> Verdict:
-    return ruled(
-        context,
-        check=check,
-        judge=partial(vultured, side, paths=files, context=context),
-    )
+RULES: Final[FrozenOrderedDict[str, Rule[SourceJudge]]] = FrozenOrderedDict({
+    "immutability": Rule(judge=partial(sourced, judge=immutability.run)),
+    "purity": Rule(judge=pure, inputs=purity_inputs),
+    "structure": Rule(judge=partial(sourced, judge=structure.run)),
+    GUARDED_VENDOR_CALLS: Rule(judge=guarded_calls),
+    "unused": Rule(
+        judge=partial(vultured, side="sources"),
+        side="sources",
+        inputs=partial(unused_inputs, side="sources"),
+        tools=FrozenList(("VULTURE",)),
+    ),
+    "unused-tests": Rule(
+        judge=partial(vultured, side="tests"),
+        side="tests",
+        inputs=partial(unused_inputs, side="tests"),
+        tools=FrozenList(("VULTURE",)),
+    ),
+})
 
 
-def unused_check(check: str, *, side: Side, files: Sequence[str]) -> Check:
+def rule_check(check: str, *, row: Rule[SourceJudge], found: Sides) -> Check:
     return Check(
         name=check,
-        scope="project",
-        run=partial(swept, check=check, side=side, files=files),
-        tools=FrozenList(("VULTURE",)),
-        side=side,
-        inputs=unused_inputs(side),
+        scope=row.scope,
+        run=partial(checked, check=check, judge=row.judge, files=found.files),
+        tools=row.tools,
+        side=row.side,
+        inputs=row.inputs,
     )
-
-
-def unused_checks(found: Sides) -> FrozenList[Check]:
-    return FrozenList((
-        *(
-            (unused_check("unused", side="sources", files=found.files),)
-            if found.sources
-            else ()
-        ),
-        *(
-            (unused_check("unused-tests", side="tests", files=found.files),)
-            if found.tests
-            else ()
-        ),
-    ))
 
 
 def imports(context: Context) -> FrozenList[Check]:
@@ -1202,7 +1132,7 @@ def checks(context: Context) -> FrozenList[Check]:
                 context,
                 policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
                 scan=partial(scanned, files=found.files),
-                rules=(*files_of("python").files, PYPROJECT),
+                rules=(*PYTHON_CODE.files, PYPROJECT),
                 reads=READS,
             )
         ),
@@ -1227,8 +1157,8 @@ def checks(context: Context) -> FrozenList[Check]:
         *(
             rule_check(check, row=row, found=found)
             for check, row in RULES.items()
+            if found.has(row.side)
         ),
-        *unused_checks(found),
         *imports(context),
         *mutation(context, sources=found.sources),
         duplication(context, formats="python"),
@@ -1238,6 +1168,7 @@ def checks(context: Context) -> FrozenList[Check]:
 
 LANGUAGE: Final = Package(
     language="python",
+    files=PYTHON_CODE,
     tools=tools,
     checks=checks,
     toolchain=toolchain,

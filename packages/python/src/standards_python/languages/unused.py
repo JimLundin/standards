@@ -8,7 +8,6 @@ from re import IGNORECASE
 from typing import Final, Protocol, final, runtime_checkable
 lazy from collections.abc import Container, Mapping, Sequence
 
-from checks.base.sides import side_of
 from checks.base.values import Outcome, normalized, posix
 from standards_runtime.collections import (
     FrozenList,
@@ -19,6 +18,7 @@ from standards_runtime.records import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.sides import Side
 
+from standards_python.rules.catalog import PYTHON_CODE
 from standards_python.rules.keyed import KeyedField, keyed
 from standards_python.rules.vulture import Swept, swept_outcome, vulture_paths
 
@@ -194,7 +194,7 @@ def unused_code(
 
 def sided(paths: Sequence[str], *, side: Side) -> FrozenList[str]:
     return FrozenList(
-        posix(file) for file in paths if side_of(posix(file)) == side
+        posix(file) for file in paths if PYTHON_CODE.side(posix(file)) == side
     )
 
 

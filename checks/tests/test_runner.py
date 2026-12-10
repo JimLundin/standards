@@ -36,7 +36,7 @@ from standards_testkit.runner import (
 
 from checks.base.git_index import File, GitFailure, project_entries
 from checks.base.schema import Malformed
-from checks.base.sides import LANGUAGES
+from checks.base.sides import Files
 from checks.base.values import Failed, Flaky, Passed, Reason, Skipped, Verdict
 from checks.languages.shared import repository_checks
 from checks.plan.declaration import (
@@ -518,7 +518,7 @@ def test_a_key_holds_the_modules_the_runner_reaches_and_its_own_package(
     )
     for path in ("checks/src/checks/read.py", "checks/src/checks/apart.py"):
         write(work / f"home/{path}", text="PART = 1\n")
-    for name in LANGUAGES:
+    for name in ("python", "rust", "typescript"):
         write(
             work / f"home/packages/{name}/config/lint.toml", text="edited = 0\n"
         )
@@ -1071,6 +1071,7 @@ def fixture_run(work: Path, selection: Selection) -> int:
     )
     found = Package(
         language="fixture",
+        files=Files(files=FrozenList(), tests=FrozenList()),
         tools=language.tools,
         checks=language.checks,
         toolchain=language.toolchain,
@@ -1086,6 +1087,7 @@ def fixture_run(work: Path, selection: Selection) -> int:
             logs=str(work / "logs"),
             tools=fake_tools(work / "logs"),
             environment=FrozenOrderedDict({"PATH": "/usr/bin"}),
+            languages=FrozenOrderedDict(),
         ),
         host=host(work),
     )

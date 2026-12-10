@@ -28,6 +28,7 @@ from checks.plan.selection import Project, chosen_checks
 from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.git import worktree
 lazy from checks.base.git_index import Entry, File, GitFailure
+lazy from checks.base.sides import Languages
 lazy from checks.plan.declaration import Check
 lazy from checks.runtime.package import Package, Run
 
@@ -103,9 +104,13 @@ def warmed(folder: str) -> None:
         _ = scanned(module.text)
 
 
-def project_tests(entries: Sequence[Entry]) -> FrozenOrderedSet[str]:
+def project_tests(
+    entries: Sequence[Entry], *, languages: Languages
+) -> FrozenOrderedSet[str]:
     return FrozenOrderedSet(
-        entry.path for entry in entries if side_of(entry.path) == "tests"
+        entry.path
+        for entry in entries
+        if side_of(entry.path, languages=languages) == "tests"
     )
 
 
@@ -155,7 +160,7 @@ def standards_of(
             code=digests.code(
                 standard_modules(run.home, found=owned.modules),
                 project=project_modules(run.project, entries=inside),
-                tests=project_tests(inside),
+                tests=project_tests(inside, languages=context.languages),
                 always=(RUNNER,),
             ),
             config=config,
@@ -172,6 +177,7 @@ def context_of(run: Run) -> Context:
         logs=run.logs,
         tools=run.tools,
         environment=run.environment,
+        languages=run.languages,
     )
 
 

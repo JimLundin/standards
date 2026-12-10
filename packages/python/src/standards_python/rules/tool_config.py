@@ -18,7 +18,7 @@ from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result
 lazy from checks.base.exceptions import ExceptionEntry, Exceptions
 
-from standards_python.rules.catalog import PYTHON_RULES
+from standards_python.rules.catalog import PYTHON_CODE, PYTHON_RULES
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 from standards_python.rules.source import concluded, stale_found
 from standards_python.rules.tool_output import RuffFinding
@@ -53,7 +53,7 @@ def ruff_config(
         rule for rule in skipped if PYTHON_RULES.kind(rule) == "ruff"
     )
     ignored: Ignores = FrozenOrderedDict((
-        *((glob, TEST_IGNORES) for glob in tests_of("python")),
+        *((glob, TEST_IGNORES) for glob in tests_of(PYTHON_CODE)),
         *((path, EFFECTS) for path in shell),
         *(((ALL_FILES, companion),) if companion else ()),
     ))

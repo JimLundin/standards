@@ -19,7 +19,10 @@ from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result, collected
 lazy from checks.base.exceptions import Exceptions
 
-from standards_typescript.rules.catalog import TYPESCRIPT_PURITY
+from standards_typescript.rules.catalog import (
+    TYPESCRIPT_CODE,
+    TYPESCRIPT_PURITY,
+)
 from standards_typescript.rules.policy import (
     SyntaxNode,
     node_text,
@@ -71,7 +74,7 @@ TOOLING: Final = FrozenList((
     "**/*.config.{ts,tsx,mts,js,mjs}",
     "**/vitest.setup.ts",
 ))
-CODE_EXCLUSIONS: Final = tests_of("typescript") + TOOLING
+CODE_EXCLUSIONS: Final = tests_of(TYPESCRIPT_CODE) + TOOLING
 LINT_EXCLUSIONS: Final = FrozenList((
     "**/*.test.{ts,tsx}",
     "**/test/**",

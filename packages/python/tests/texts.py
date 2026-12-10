@@ -5,6 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base import ast_grep
 from checks.base.schema import JsonValue
 from checks.languages.shared import standard_run, standard_wanted
+from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, optional, validate
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Result
@@ -26,7 +27,7 @@ from standards_python.rules.items import sources_items
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 
 KINDS: Final = python.KINDS
-known: Final = python.known
+known: Final = partial(schemas.known, KINDS)
 
 
 def pyproject(text: str | None) -> Result[Pyproject, Malformed] | None:
@@ -65,7 +66,7 @@ def banned_run(
     named = ast_grep.located(
         report,
         items=sources_items(sources),
-        records=known(ast_grep.wanted(report)),
+        records=known(wanted=ast_grep.wanted(report)),
     )
     return banned.run(
         ok(named),
@@ -144,7 +145,8 @@ def ruff_run(files: str, report: str, cwd: str) -> tool_config.RuffRun:
 
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
     standard = python.STANDARD_POLICY
-    held = python.staged(
-        partial(standard_wanted, asked, standard=standard, found=texts)
+    held = schemas.staged(
+        KINDS,
+        want=partial(standard_wanted, asked, standard=standard, found=texts),
     )
     return ok(standard_run(asked, standard=standard, found=texts, held=held))

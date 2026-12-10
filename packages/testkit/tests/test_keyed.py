@@ -10,7 +10,7 @@ from checks.plan.keys import Facts, Keys
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Ok
 
-from standards_testkit.helpers import PINS, entry, exception_document
+from standards_testkit.helpers import LANGUAGES, PINS, entry, exception_document
 from standards_testkit.keyed import (
     TRUE,
     check,
@@ -68,6 +68,7 @@ def test_a_context_reads_its_snapshot_at_the_pinned_versions() -> None:
             )
         ),
         logs="/logs",
+        languages=LANGUAGES,
     )
     assert context(EMPTY_MAPPING).snapshot == Ok(value=snapshot(EMPTY_MAPPING))
     assert context(
@@ -84,6 +85,7 @@ def test_a_context_reads_its_snapshot_at_the_pinned_versions() -> None:
             )
         ),
         logs="/logs",
+        languages=LANGUAGES,
     )
 
 

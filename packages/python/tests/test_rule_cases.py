@@ -5,7 +5,7 @@ lazy from collections.abc import Callable, Mapping, Sequence
 import pytest
 from checks.base import ast_grep
 from checks.base.git_index import File, matching
-from checks.base.sides import language_of, side_of
+from checks.base.sides import language_of
 from checks.base.values import Outcome
 from checks.languages.judging import read
 from checks.languages.shared import STEP_FILES, declared_coverage, policy_judged
@@ -21,7 +21,7 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_testkit.cases import ran
-from standards_testkit.helpers import STANDARDS, excepted, ok
+from standards_testkit.helpers import LANGUAGES, STANDARDS, excepted, ok
 from standards_testkit.recorded import overlaid
 lazy from standards_testkit.catalogued import Case
 
@@ -34,6 +34,8 @@ from standards_python.rules import (
     structure,
     vendor_calls,
 )
+from standards_python.rules.catalog import PYTHON_CODE
+from standards_python.rules.dependencies import entry_loaded
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 from standards_python.rules.tool_output import (
     RuffFinding,
@@ -51,9 +53,7 @@ ROOT: Final = "/project"
 
 def python_files(project: Project, *sides: str) -> FrozenList[str]:
     return FrozenList(
-        path
-        for path in project
-        if language_of(path) == "python" and side_of(path) in sides
+        path for path in project if PYTHON_CODE.side(path) in sides
     )
 
 
@@ -115,7 +115,9 @@ def scanned(case: Case, project: Project) -> Outcome:
         if (found := case.recorded.get(name)) is not None
     )
     named = ast_grep.named(
-        report, items="", records=python.known(ast_grep.wanted(report))
+        report,
+        items="",
+        records=schemas.known(python.KINDS, wanted=ast_grep.wanted(report)),
     )
     return banned.run(
         ok(named),
@@ -132,7 +134,7 @@ def swept(_: Case, project: Project) -> Outcome:
     reach = unused.Reach(
         callers=FrozenList(),
         tests=python_files(project, "sources") if paired else None,
-        loaded=python.loaded(declared(project), paths=paths),
+        loaded=entry_loaded(declared(project), paths=paths),
     )
     return unused.swept(
         "sources", paths=paths, reach=reach, sources=project, excepted=found
@@ -194,9 +196,14 @@ def executable(_: Case, project: Project) -> Outcome:
 
 def covered(_: Case, project: Project) -> Outcome:
     return declared_coverage(
-        FrozenList(project),
+        FrozenOrderedDict(
+            (path, language)
+            for path in project
+            if (language := language_of(path, languages=LANGUAGES))
+        ),
         declared=project.get(CHECKS_TOML),
         excepted=excepted(project),
+        languages=FrozenList(LANGUAGES),
     )
 
 

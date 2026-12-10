@@ -1,4 +1,5 @@
 import re
+from dataclasses import field
 from pathlib import PurePosixPath
 from re import DOTALL, Pattern
 from typing import Final, Protocol, TypedDict, Unpack, final
@@ -28,8 +29,7 @@ from checks.base.exceptions import (
 )
 from checks.base.mutation import MUTATION_SCORE
 from checks.base.package_json import MANIFEST
-from checks.base.sides import language_of
-from checks.base.values import matches
+from checks.base.values import any_match, matches
 
 WORKFLOWS: Final = re.compile(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
 DRIFT: Final = re.compile(r"drift:.*", DOTALL)
@@ -136,6 +136,7 @@ class Catalog:
     language: str
     entries: FrozenList[Entry]
     known: Known = known_to_entries
+    named: FrozenList[str] = field(default_factory=FrozenList)
 
     def entry(self, rule: str) -> Entry | None:
         return next(
@@ -152,10 +153,17 @@ class Catalog:
 
 
 def catalog(
-    language: str, *, entries: Sequence[Entry], known: Known = known_to_entries
+    language: str,
+    *,
+    entries: Sequence[Entry],
+    known: Known = known_to_entries,
+    named: Sequence[str] = (),
 ) -> Catalog:
     return Catalog(
-        language=language, entries=CORE + FrozenList(entries), known=known
+        language=language,
+        entries=CORE + FrozenList(entries),
+        known=known,
+        named=FrozenList(named),
     )
 
 
@@ -186,29 +194,24 @@ def rule_problem(
 
 
 def names_problem(
-    entry: ExceptionEntry, *, rule_kind: str, matched: Sequence[str]
+    catalog: Catalog, *, entry: ExceptionEntry, matched: Sequence[str]
 ) -> str:
     if not entry.names:
         return ""
-    if rule_kind not in NAMING:
+    if catalog.kind(entry.rule) not in NAMING:
         return (
             "names items, but only ast-grep rules and `unused` name the item"
             " of a finding; fix: remove `names`"
         )
     other = next(
-        (
-            file
-            for file in matched
-            if language_of(file) == "typescript"
-            or PurePosixPath(file).name == MANIFEST
-        ),
+        (file for file in matched if not any_match(file, globs=catalog.named)),
         None,
     )
     if entry.rule == UNUSED and other is not None:
         return (
-            "names items, which `unused` reads only in Python files, and its"
-            f" path covers `{other}`; fix: narrow the path to Python files, or"
-            " remove `names`"
+            f"names items, but `unused` names no item in `{other}`; fix:"
+            " narrow the path to files whose `unused` findings name an item,"
+            " or remove `names`"
         )
     return ""
 
@@ -265,7 +268,7 @@ def invalidity(
             "path matches no tracked file; fix: point the path at a tracked"
             " file, or remove the entry"
         )
-    if problem := names_problem(entry, rule_kind=rule_kind, matched=matched):
+    if problem := names_problem(catalog, entry=entry, matched=matched):
         return problem
     if problem := manifest_problem(entry, matched=matched):
         return problem

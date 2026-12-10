@@ -9,13 +9,17 @@ from checks.plan.declaration import NO_TOOLS, Context, Finished, Locate, Tools
 from checks.runtime.git import worktree
 from checks.runtime.shell import Shell
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Result
-lazy from checks.base.schema import Malformed
 lazy from checks.plan.declaration import Environment, Invocation
-lazy from checks.runtime.package import Package
+lazy from checks.runtime.package import Loader
 
 from standards_testkit.contexts import logs_of
-from standards_testkit.helpers import NO_ENVIRONMENT, PINS, STANDARDS, run_part
+from standards_testkit.helpers import (
+    LANGUAGES,
+    NO_ENVIRONMENT,
+    PINS,
+    STANDARDS,
+    run_part,
+)
 from standards_testkit.worktrees import held, tracked_project
 
 CALLS: Final = "calls"
@@ -59,6 +63,7 @@ def context(
         logs=str(kept),
         tools=tools,
         environment=FrozenOrderedDict(environment),
+        languages=LANGUAGES,
     )
 
 
@@ -66,7 +71,7 @@ def shell(
     folder: Path,
     *,
     tools: Tools = AT_PINS,
-    known: Mapping[str, Callable[[], Result[Package, Malformed]]] | None = None,
+    known: Mapping[str, Loader] | None = None,
     environment: Mapping[str, str] = NO_ENVIRONMENT,
 ) -> Shell:
     return Shell(

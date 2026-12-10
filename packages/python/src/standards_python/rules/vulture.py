@@ -26,14 +26,14 @@ from checks.base.exceptions import (
     unused_by_name,
 )
 from checks.base.items import FindingItem, ItemName, Unnamed, item_at, listed
-from checks.base.sides import pytest_collects, side_of
 from checks.base.stale import issue_line, stale_exceptions
-from checks.base.values import Outcome, listing, matches, posix, text
+from checks.base.values import Outcome, any_match, listing, matches, posix, text
 from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_runtime.records import record
 lazy from checks.base.ast_grep import Item
 lazy from checks.base.sides import Side
 
+from standards_python.rules.catalog import PYTEST_MODULES, PYTHON_CODE
 from standards_python.rules.items import first_line, python_items
 
 FUNCTION_HOOKS: Final = FrozenOrderedSet((
@@ -141,7 +141,7 @@ def collected_by_pytest(finding: Finding, *, segments: Sequence[str]) -> bool:
             )
         case _:
             named = False
-    return named and pytest_collects(finding.file)
+    return named and any_match(finding.file, globs=PYTEST_MODULES)
 
 
 def drops(entry: ExceptionEntry, *, finding: Finding) -> bool:
@@ -199,7 +199,9 @@ def stale(
         for file in swept.paths
         if matches(path := posix(file), glob=entry.path)
     )
-    here = FrozenList(path for path in covered if side_of(path) == swept.side)
+    here = FrozenList(
+        path for path in covered if PYTHON_CODE.side(path) == swept.side
+    )
     if not here:
         return FrozenList()
     defined_here = FrozenOrderedSet(
@@ -257,11 +259,13 @@ def filter_vulture(
         if not any(drops(entry, finding=finding) for entry in entries)
     )
     paths = FrozenList(posix(path) for path in swept.paths)
-    checked = FrozenList(path for path in paths if side_of(path) == swept.side)
+    checked = FrozenList(
+        path for path in paths if PYTHON_CODE.side(path) == swept.side
+    )
     unchecked = FrozenList(
         path
         for path in paths
-        if side_of(path) != swept.side and swept.other is None
+        if PYTHON_CODE.side(path) != swept.side and swept.other is None
     )
     broad = FrozenList(
         entry for entry in entries if broad_entry(entry, checked=checked)
@@ -309,7 +313,12 @@ def filter_vulture(
 def pairs_tests(
     side: Side, *, entries: Sequence[ExceptionEntry], paths: Sequence[str]
 ) -> bool:
-    return side == "sources" and mixed_unused(entries, paths=paths)
+    return side == "sources" and mixed_unused(
+        entries,
+        sided=FrozenList(
+            (path, found) for path in paths if (found := PYTHON_CODE.side(path))
+        ),
+    )
 
 
 def swept_outcome(
@@ -331,6 +340,6 @@ def vulture_paths(
     return FrozenList(
         file
         for file in paths
-        if pytest_collects(path := posix(file))
+        if any_match(path := posix(file), globs=PYTEST_MODULES)
         or any(matches(path, glob=entry.path) for entry in entries)
     )

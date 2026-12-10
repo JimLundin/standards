@@ -3,14 +3,15 @@ from pathlib import PurePosixPath
 from typing import Final, Literal
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from checks.base.sides import language_of, side_of
-from checks.base.values import normalized
+from checks.base.imports import source
+from checks.base.values import normalized, posix
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Result
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.schema import Malformed
 lazy from checks.base.sides import Side
 
+from standards_python.rules.catalog import PYTHON_CODE
 from standards_python.rules.pyproject import Pyproject, UvSource, load_pyproject
 
 type Use = Literal["runtime", "dev"]
@@ -104,6 +105,18 @@ def entry_points(pyproject: Pyproject) -> FrozenList[tuple[str, str]]:
     )
 
 
+def entry_loaded(
+    declared: Pyproject, *, paths: Sequence[str]
+) -> FrozenList[tuple[str, str]]:
+    found = entry_points(declared)
+    return FrozenList(
+        (posix(path), attribute)
+        for path in paths
+        for module, attribute in found
+        if source(posix(path)).module == module
+    )
+
+
 def folder_of(taken: Snapshot) -> str:
     return taken.prefix.rstrip("/") or "."
 
@@ -116,11 +129,7 @@ def inside(folder: str, *, path: str) -> str | None:
 
 
 def python_on(path: str | None, *, side: Side) -> bool:
-    return (
-        path is not None
-        and language_of(path) == "python"
-        and side_of(path) == side
-    )
+    return path is not None and PYTHON_CODE.side(path) == side
 
 
 def python_entries(

@@ -55,6 +55,7 @@ from standards_runtime.collections import (
 from standards_runtime.records import record
 from standards_runtime.results import Err, Ok, Result
 
+from standards_typescript.rules.catalog import TYPESCRIPT_CODE
 from standards_typescript.rules.config_data import json_table
 
 CONFIGS: Final = FrozenList(("knip.json", "knip.jsonc"))
@@ -471,7 +472,7 @@ def production_config(
             "includeEntryExports": True,
             "ignoreFiles": FrozenList((
                 *patterns(config.fields.get("ignoreFiles", ())),
-                *tests_of("typescript"),
+                *tests_of(TYPESCRIPT_CODE),
             )),
         })
     )
