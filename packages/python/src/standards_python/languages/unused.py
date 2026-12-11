@@ -12,12 +12,10 @@ from ast import (
     stmt,
     walk,
 )
-from importlib import import_module
-from inspect import getmembers
 from pathlib import Path
 from pkgutil import get_data
 from re import IGNORECASE
-from typing import Final, Protocol, final, runtime_checkable
+from typing import Final, final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from checks.base.imports import source
@@ -32,53 +30,9 @@ from standards_python.rules.dependencies import entry_loaded
 from standards_python.rules.keyed import KeyedField, keyed
 from standards_python.rules.pyproject import Standards, tools_of
 from standards_python.rules.vulture import Swept, swept_outcome, vulture_paths
+from vulture import Vulture
 lazy from standards_python.rules.pyproject import Pyproject
 
-
-class Item(Protocol):
-    @property
-    def name(self) -> str: ...
-
-    @property
-    def confidence(self) -> int: ...
-
-    @property
-    def message(self) -> str: ...
-
-    @property
-    def filename(self) -> Path: ...
-
-    @property
-    def first_lineno(self) -> int: ...
-
-
-@runtime_checkable
-class Scan(Protocol):
-    @property
-    def exit_code(self) -> int: ...
-
-    @property
-    def defined_imports(self) -> list[Item]: ...
-
-    @property
-    def used_names(self) -> Container[str]: ...
-
-    def scan(self, code: str, filename: Path) -> None: ...
-
-    def get_unused_code(self) -> list[Item]: ...
-
-
-def public(name: str) -> object:
-    found = FrozenOrderedDict[str, object](getmembers(import_module("vulture")))
-    match found.get(name):
-        case None:
-            message = f"vulture has no {name}"
-            raise ImportError(message)
-        case value:
-            return value
-
-
-VULTURE: Final = public("Vulture")
 VARIABLE_CONFIDENCE: Final = 60
 PACKAGE: Final = "__init__.py"
 NOQA: Final = re.compile(r"# noqa", IGNORECASE)
@@ -187,11 +141,6 @@ def report(item: Unused) -> str:
     )
 
 
-def scanner() -> Scan | None:
-    scan = VULTURE() if callable(VULTURE) else None
-    return scan if isinstance(scan, Scan) else None
-
-
 def whitelist(path: Path) -> bytes | None:
     try:
         return get_data("vulture", path.as_posix())
@@ -199,7 +148,7 @@ def whitelist(path: Path) -> bytes | None:
         return None
 
 
-def whitelisted(scan: Scan) -> None:
+def whitelisted(scan: Vulture) -> None:
     for name in FrozenOrderedSet(item.name for item in scan.defined_imports):
         path = Path("whitelists") / f"{name}_whitelist.py"
         if data := whitelist(path):
@@ -210,14 +159,21 @@ def unsuppressed(text: str) -> str:
     return NOQA.sub("#-noqa", text)
 
 
-def scanned_all(scan: Scan, *, sources: Mapping[str, str]) -> None:
-    for index, (path, text) in enumerate(sources.items()):
-        scan.scan(unsuppressed(text), filename=neutral_path(index, path=path))
+def scanned_all(sources: Mapping[str, str]) -> Vulture | None:
+    try:
+        scan = Vulture()
+        for index, (path, text) in enumerate(sources.items()):
+            scan.scan(
+                unsuppressed(text), filename=neutral_path(index, path=path)
+            )
+    except RecursionError:
+        return None
     whitelisted(scan)
+    return None if scan.exit_code else scan
 
 
 def unused_code(
-    scan: Scan, *, sources: Mapping[str, str]
+    scan: Vulture, *, sources: Mapping[str, str]
 ) -> FrozenList[Unused]:
     paths = FrozenOrderedDict(
         (neutral_path(index, path=path), path)
@@ -272,13 +228,10 @@ def findings(
     callers: Sequence[str] = (),
     loaded: Sequence[tuple[str, str]] = (),
 ) -> FrozenList[str] | None:
-    scan = scanner()
-    if scan is None:
-        return None
     checked = sided(paths, side=side)
     scanned = read_from(sources, paths=(*checked, *callers))
-    scanned_all(scan, sources=scanned)
-    if scan.exit_code:
+    scan = scanned_all(scanned)
+    if scan is None:
         return None
     reported = FrozenOrderedSet(map(normalized, checked))
     fields = keyed(scanned)

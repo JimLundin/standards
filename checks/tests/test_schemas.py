@@ -1,8 +1,8 @@
 from typing import Final
 
-from standards_testkit.declarations import declared_schemas
+from standards_testkit.declarations import declared_schema_names
 from standards_testkit.helpers import entry, ok
-from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Ok
 from std.schema import Malformed
 
@@ -26,10 +26,8 @@ A_IS_ONE: Final = Ok(value=FrozenOrderedDict({"a": 1}))
 
 
 def test_the_core_knows_every_schema_it_declares_but_package_json() -> None:
-    declared = declared_schemas(*CORE)
-    names = FrozenOrderedSet(schema.name for schema in declared)
-    assert sorted(names) == sorted((*KINDS, PACKAGE_MANIFEST.name))
-    assert len(declared) == len(KINDS) + 1
+    declared = declared_schema_names(*CORE)
+    assert sorted(declared) == sorted((*KINDS, PACKAGE_MANIFEST.name))
 
 
 def test_a_schema_is_decoded_from_the_form_it_declares() -> None:
