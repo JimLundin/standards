@@ -4,12 +4,12 @@ lazy from collections.abc import Iterator, Sequence
 import checks.base.stale
 from checks.base import values
 from checks.base.items import UNNAMED
-from checks.base.schema import Malformed
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Outcome, posix
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.collections import FrozenList, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import Malformed
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records, Wanted
 

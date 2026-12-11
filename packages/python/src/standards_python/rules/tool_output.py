@@ -1,10 +1,10 @@
 from typing import Final, NotRequired, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import JsonValue, Malformed
 from checks.base.values import Finding, Outcome, relative
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList, FrozenOrderedSet
+from std.result import Err, Ok, Result
+from std.schema import JsonValue, Malformed
 lazy from checks.base.markup import XmlElement
 
 FAILURES: Final = FrozenOrderedSet(("failure", "error"))

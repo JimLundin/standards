@@ -12,7 +12,6 @@ from typing import Final, Unpack, final
 from checks.base import ast_grep
 from checks.base.git_index import project_entries
 from checks.base.imports import Module, source
-from checks.base.schema import JsonValue, Malformed
 from checks.base.values import (
     Failed,
     Finding,
@@ -52,18 +51,15 @@ from checks.plan.digests import digest, fingerprint
 from checks.plan.end_to_end import started
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited, stopped
 from checks.runtime import schemas
-from checks.runtime.decoder import decode_json, decode_toml, validate
 from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, invoked, removed
 from checks.runtime.runner import log_of
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.decode import decode_json, decode_toml, validate
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import JsonValue, Malformed
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.sides import Side
 lazy from checks.plan.declaration import Context, Selected

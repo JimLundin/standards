@@ -2,12 +2,8 @@ from pathlib import PurePosixPath
 from typing import final
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
 
 from checks.base.exceptions import PARTS
 from checks.base.items import UNNAMED

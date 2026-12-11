@@ -2,9 +2,9 @@ from typing import Final
 lazy from collections.abc import Mapping
 
 import pytest
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import load
+from std.collections import FrozenList, FrozenOrderedDict
 
 from checks.base.values import Finding
 from tests.texts import workflows_run

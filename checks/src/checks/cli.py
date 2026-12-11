@@ -10,16 +10,16 @@ from time import monotonic
 from typing import Final, Literal, Protocol, final
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList, FrozenOrderedDict
+from std.decode import decode_toml, optional
+from std.result import Err, Ok, Result
+from std.schema import Malformed
 
 import checks.plan.parts
-from checks.base.schema import Malformed
 from checks.base.values import Passed, reason_of, status_name
 from checks.plan.command_checks import CHECKS_TOML
 from checks.plan.parts import PartDocument, failures
 from checks.plan.selection import Selection, stages_of
-from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.fixing import fixes
 from checks.runtime.forks import UNFINISHED, concurrently
 from checks.runtime.keying import warmed

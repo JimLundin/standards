@@ -1,5 +1,5 @@
 import pytest
-from standards_runtime.collections import FrozenList
+from std.collections import FrozenList
 
 from checks.base.mutation import MUTATION_SCORE, Tally, tallied
 

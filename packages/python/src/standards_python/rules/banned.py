@@ -2,7 +2,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base import ast_grep, stale
 from checks.base.exceptions import RULES, Exceptions
-from standards_runtime.collections import FrozenList
+from std.collections import FrozenList
 lazy from checks.base.values import Outcome
 
 from standards_python.rules.hook_bases import from_own_package

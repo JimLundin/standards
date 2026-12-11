@@ -1,10 +1,10 @@
 from pathlib import Path
 lazy from collections.abc import Mapping
 
-from checks.base.schema import Malformed
-from checks.runtime.decoder import decode_toml
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
-from standards_runtime.results import Err, Ok, Result, collected
+from std.collections import FrozenList, FrozenOrderedSet
+from std.decode import decode_toml
+from std.result import Err, Ok, Result, collected
+from std.schema import Malformed
 
 from standards_rust.rules.config import CargoManifest
 from standards_rust.rules.manifests import (

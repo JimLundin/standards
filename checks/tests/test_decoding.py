@@ -1,73 +1,13 @@
-from math import inf
+from std.collections import FrozenOrderedDict
+from std.result import Err, Ok, Result
+from std.schema import Malformed
 
-import pytest
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok, Result
-from standards_testkit.helpers import ok
-
-from checks.base.schema import EMPTY_MAPPING, Malformed
-from checks.runtime.decoder import (
-    decode_data,
-    decode_env,
-    decode_json,
-    decode_toml,
-    decode_yaml,
-    validate,
-)
+from checks.runtime.decoder import decode_data, decode_env, decode_yaml
 
 
 def message(record: Result[object, Malformed]) -> str:
     assert isinstance(record, Err)
     return record.error.message
-
-
-def test_toml_requires_the_declared_field_type() -> None:
-    assert decode_toml("enabled = true", schema=dict[str, bool]) == Ok(
-        value=FrozenOrderedDict({"enabled": True})
-    )
-    assert message(decode_toml('enabled = "true"', schema=dict[str, bool])) == (
-        "Invalid data for dict (1 validation error)"
-    )
-
-
-def test_toml_syntax_error_reports_location_without_content() -> None:
-    found = message(
-        decode_toml(
-            "private_value = 1\nprivate_value = 2\n", schema=dict[str, bool]
-        )
-    )
-    assert found.startswith("Invalid TOML at line 2")
-    assert "private_value" not in found
-
-
-def test_decoder_requires_a_type_for_nested_values() -> None:
-    assert "untyped values" in message(
-        decode_json('{"entries": ["item"]}', schema=dict[str, object])
-    )
-    assert "untyped values" in message(
-        validate(EMPTY_MAPPING, schema=dict[str, object])
-    )
-
-
-@pytest.mark.parametrize("token", FrozenList(("NaN", "Infinity", "-Infinity")))
-def test_json_rejects_non_json_number_literals(token: str) -> None:
-    assert message(decode_json(f"[{token}]", schema=list[float])).startswith(
-        "Invalid JSON"
-    )
-
-
-def test_json_keeps_non_json_number_literals_inside_strings() -> None:
-    source = r'["NaN \"Infinity\"", "-Infinity"]'
-    assert ok(decode_json(source, schema=list[str])) == [
-        'NaN "Infinity"',
-        "-Infinity",
-    ]
-
-
-def test_toml_keeps_infinity() -> None:
-    assert decode_toml("limit = inf", schema=dict[str, float]) == Ok(
-        value=FrozenOrderedDict({"limit": inf})
-    )
 
 
 def test_yaml_decodes_into_the_declared_type_or_reports_no_content() -> None:

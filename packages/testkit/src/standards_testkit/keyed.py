@@ -6,8 +6,8 @@ from checks.base.pins import PinName
 from checks.plan import digests
 from checks.plan.command_checks import CommandChecks
 from checks.plan.declaration import Check, Command, Context
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Ok
 lazy from checks.base.sides import Language
 lazy from checks.plan.keys import Keys
 

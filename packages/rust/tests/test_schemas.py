@@ -1,8 +1,8 @@
 from typing import Final
 
 from checks.runtime import schemas
-from standards_runtime.collections import FrozenOrderedSet
 from standards_testkit.declarations import declared_schemas
+from std.collections import FrozenOrderedSet
 
 import standards_rust.rules
 from standards_rust.languages.rust import KINDS

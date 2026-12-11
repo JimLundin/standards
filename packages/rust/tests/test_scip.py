@@ -1,9 +1,9 @@
 from typing import Final
 
 import pytest
-from checks.base.schema import Malformed
-from standards_runtime.collections import FrozenList
-from standards_runtime.results import Err, Ok
+from std.collections import FrozenList
+from std.result import Err, Ok
+from std.schema import Malformed
 
 from standards_rust.rules.scip import (
     Descriptor,

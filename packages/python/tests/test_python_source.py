@@ -1,7 +1,7 @@
 from ast import parse
 
 import pytest
-from standards_runtime.collections import FrozenList
+from std.collections import FrozenList
 
 from standards_python.rules.source import dotted, name_of
 

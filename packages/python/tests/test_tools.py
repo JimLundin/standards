@@ -6,10 +6,10 @@ from checks.languages.shared import SCC
 from checks.plan.parts import Part
 from checks.plan.selection import Selection
 from checks.runtime.pins import read_pins
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit import shells
 from standards_testkit.helpers import PINS, STANDARDS, ok
 from standards_testkit.worktrees import write
+from std.collections import FrozenList, FrozenOrderedDict
 lazy import pytest
 
 from standards_python.languages import python

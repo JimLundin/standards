@@ -4,8 +4,8 @@ lazy from collections.abc import Mapping
 
 from checks.base.exceptions import RULES
 from checks.base.schema import EMPTY_MAPPING
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, load
+from std.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.values import Outcome
 
 from tests.texts import banned_run

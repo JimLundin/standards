@@ -1,6 +1,6 @@
-from standards_runtime.collections import FrozenList
 from standards_testkit.helpers import PINS
 from standards_testkit.recordings import stale
+from std.collections import FrozenList
 
 from tests.cases import RECORDED
 from tests.record import COMMAND

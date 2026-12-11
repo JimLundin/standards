@@ -2,7 +2,7 @@ from ast import AsyncFunctionDef, ClassDef, FunctionDef, parse, walk
 lazy from collections.abc import Mapping
 
 from checks.base.ast_grep import Item, Position, Span
-from standards_runtime.collections import FrozenList
+from std.collections import FrozenList
 
 type Definition = ClassDef | FunctionDef | AsyncFunctionDef
 

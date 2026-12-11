@@ -1,11 +1,7 @@
 lazy from collections.abc import Mapping
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
 from standards_testkit.helpers import entry, load
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.git_index import File
 from checks.base.values import Finding, Outcome

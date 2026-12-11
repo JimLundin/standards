@@ -17,14 +17,10 @@ from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Finding
 from checks.runtime import process
 from checks.runtime.budget import family, killed
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
 from standards_testkit.end_to_end import PartRun, run_part
 from standards_testkit.helpers import GIT, STANDARDS, entry
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
 lazy from checks.plan.results import CheckLine, Status
 
 TYPESCRIPT: Final = STANDARDS / "packages/typescript/config"

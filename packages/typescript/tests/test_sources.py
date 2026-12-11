@@ -3,8 +3,8 @@ from checks.base.comments import Comment
 from checks.base.exceptions import Issue
 from checks.languages.shared import sources_of
 from checks.rules.repository.policy import is_source
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import load
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_typescript.languages.typescript import STANDARD_POLICY
 from standards_typescript.rules.drift import TYPESCRIPT

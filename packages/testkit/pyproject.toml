@@ -3,7 +3,7 @@ name = "standards-testkit"
 version = "0.1.0"
 description = "Test helpers the standards' Python packages share"
 requires-python = ">=3.15"
-dependencies = ["checks", "standards-runtime", "pygit2>=1.21.0", "pytest"]
+dependencies = ["checks", "std", "pygit2>=1.21.0", "pytest"]
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
@@ -21,7 +21,7 @@ required-version = ">=0.13"
 
 [tool.uv.sources]
 checks = { workspace = true }
-standards-runtime = { path = "../runtime", editable = true }
+std = { git = "https://github.com/orchestra-dev/std.git", rev = "65e61a47558183f2afcfda16a5bf7701c3c7af23" }
 
 [tool.importlinter]
 root_package = "standards_testkit"

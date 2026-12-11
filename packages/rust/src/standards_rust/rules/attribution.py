@@ -3,16 +3,12 @@ from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import Malformed
 from checks.base.stale import STALE
 from checks.base.values import DRIVE, Finding, Passed, Verdict, normalized
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Ok, Result
+from std.schema import Malformed
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Records
 

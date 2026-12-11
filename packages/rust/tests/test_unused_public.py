@@ -5,10 +5,10 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Finding, Passed, Verdict
-from checks.runtime.decoder import decode_json
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import entry, load, ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.decode import decode_json
 
 from standards_rust.rules.public_items import (
     PublicDocument,

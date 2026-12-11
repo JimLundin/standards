@@ -3,25 +3,13 @@ from dataclasses import field
 from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import JsonValue, Malformed, Recoverable, TomlValue
 
 from checks.base.items import listed
-from checks.base.schema import (
-    JsonValue,
-    Malformed,
-    Records,
-    Recoverable,
-    Schema,
-    TomlValue,
-    Wanted,
-    decoded,
-)
+from checks.base.schema import Records, Schema, Wanted, decoded
 from checks.base.sides import SIDES
 from checks.base.values import matches, within
 lazy from checks.base.items import FindingItem

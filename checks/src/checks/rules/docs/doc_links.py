@@ -9,13 +9,13 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from markdown_it import MarkdownIt, rules_inline
 from markdown_it.token import Token
-from standards_runtime.collections import (
+from std.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
-from standards_runtime.records import record
+from std.record import record
 lazy from markdown_it.parser_inline import RuleFuncInlineType
 lazy from markdown_it.rules_inline import StateInline
 

@@ -2,9 +2,10 @@ from collections.abc import Sequence
 from typing import Final, NotRequired, TypedDict, final
 
 import tomli_w
-from checks.base.schema import Schema, TomlValue
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
+from checks.base.schema import Schema
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
+from std.schema import TomlValue
 
 POINTERS: Final = FrozenList((
     "alloc::boxed::Box",

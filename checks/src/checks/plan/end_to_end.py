@@ -3,15 +3,11 @@ from itertools import chain
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedSet,
-    OrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Result
+from std.collections import FrozenList, FrozenOrderedSet, OrderedSet
+from std.record import record
+from std.result import Err, Result
+from std.schema import Malformed
 
-from checks.base.schema import Malformed
 from checks.plan.command_checks import (
     CHECKS_TOML,
     ChecksDocument,

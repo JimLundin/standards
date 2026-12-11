@@ -3,7 +3,7 @@ from typing import Final
 import pytest
 from checks.base.ast_grep import Match
 from checks.base.items import UNNAMED
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.hook_bases import OWN_HOOK_BASE, from_own_package
 

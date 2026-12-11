@@ -27,7 +27,7 @@ from checks.rules.repository.record_formats import (
     record_format_issues,
 )
 from checks.rules.repository.suppressions import marker_issues
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.exceptions import Excepted, Issue
 lazy from checks.rules.repository.drift import Snapshot
 

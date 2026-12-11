@@ -5,13 +5,13 @@ from pathlib import PurePosixPath
 from typing import Final, Literal, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.collections import (
+from std.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
-from standards_runtime.records import record
+from std.record import record
 
 from checks.base.schema import closed_record
 

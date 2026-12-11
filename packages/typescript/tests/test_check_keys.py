@@ -2,13 +2,9 @@ from json import dumps
 lazy from collections.abc import Sequence
 
 import pytest
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
 from standards_testkit.check_keys import files_of
 from standards_testkit.helpers import manifests
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from standards_typescript.rules.format_scopes import workspace_format
 

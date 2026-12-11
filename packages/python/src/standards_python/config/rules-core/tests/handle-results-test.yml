@@ -4,7 +4,7 @@ valid:
     def compute():
         return compute()
   - |
-    from standards_runtime.results import Err, Ok
+    from std.result import Err, Ok
 
 
     def compute():

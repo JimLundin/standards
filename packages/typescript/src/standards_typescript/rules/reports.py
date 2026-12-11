@@ -2,11 +2,12 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.mutation import Fate, Tally, tallied
-from checks.base.schema import Malformed, camel_record
+from checks.base.schema import camel_record
 from checks.base.values import Finding, normalized
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
+from std.result import Err, Ok, Result
+from std.schema import Malformed
 
 UNSCORED: Final = FrozenOrderedDict({
     "Survived": "survived",

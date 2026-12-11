@@ -6,11 +6,11 @@ import pytest
 from checks.cli import languages
 from checks.plan.declaration import Finished, Invocation
 from checks.runtime.pins import RUNTIME, unpinned
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
 from standards_testkit import shells
 from standards_testkit.helpers import PINS, STANDARDS, decode_json, ok
 from standards_testkit.worktrees import write
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
 lazy from checks.base.sides import Language
 
 from standards_typescript.languages import typescript

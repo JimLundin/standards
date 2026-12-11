@@ -6,13 +6,9 @@ from pathlib import Path
 from typing import Final, Protocol, assert_never, final
 lazy from collections.abc import Callable, Iterator, Mapping, Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Ok, Result
 
 from checks.base.values import (
     Failed,

@@ -3,13 +3,10 @@ from functools import partial
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Result
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Result
+lazy from std.schema import Malformed
 
 from checks.base import ast_grep
 from checks.base.exceptions import UNUSED, load, mixed_unused, unused_by_name
@@ -22,7 +19,6 @@ from checks.plan.declaration import Command, UnreadableError
 from checks.plan.selection import COMMAND_CHECK
 lazy from checks.base.exceptions import ExceptionDocument
 lazy from checks.base.git_index import Entry, Snapshot
-lazy from checks.base.schema import Malformed
 lazy from checks.base.sides import Languages, Side
 lazy from checks.plan.command_checks import CommandChecks
 lazy from checks.plan.declaration import Check, Context

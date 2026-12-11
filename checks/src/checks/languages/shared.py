@@ -6,20 +6,17 @@ from re import escape
 from typing import Final, Protocol, Unpack, assert_never, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.decode import decode_toml, optional
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import Malformed
 
 from checks.base import ast_grep
 from checks.base.exceptions import EXCEPTIONS, RULES
 from checks.base.git_index import File, listed, project
 from checks.base.items import UNNAMED
 from checks.base.pins import PinName
-from checks.base.schema import Malformed
 from checks.base.sides import language_of
 from checks.base.values import (
     Failed,
@@ -52,7 +49,6 @@ from checks.rules.docs import doc_links, glossary
 from checks.rules.docs.doc_links import scope_of
 from checks.rules.repository import markdown, policy, script_mode, workflows
 from checks.rules.repository.script_mode import Modes
-from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.git import scripts, shebangs, tracks_modes
 from checks.runtime.process import appended, captured
 from checks.runtime.runner import log_of

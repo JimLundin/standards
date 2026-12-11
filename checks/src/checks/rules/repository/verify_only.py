@@ -3,8 +3,8 @@ from re import Pattern
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
 
 lazy from checks.rules.repository.run_steps import Job, StepFile
 

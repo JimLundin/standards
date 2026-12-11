@@ -2,17 +2,11 @@ from collections.abc import Sequence
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping
 
-from checks.base.schema import (
-    JsonValue,
-    Malformed,
-    Records,
-    Schema,
-    Wanted,
-    decoded,
-)
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from checks.base.schema import Records, Schema, Wanted, decoded
+from std.collections import FrozenList, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Ok, Result
+from std.schema import JsonValue, Malformed
 
 from standards_rust.rules.rustdoc import FORMATS, RUSTDOC_ENVELOPE
 

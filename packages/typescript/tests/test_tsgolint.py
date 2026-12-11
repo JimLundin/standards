@@ -2,10 +2,10 @@ from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import Malformed
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok, Result
 from standards_testkit.helpers import ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err, Ok, Result
+from std.schema import Malformed
 
 from standards_typescript.rules.tsgolint import (
     CompilerOptions,

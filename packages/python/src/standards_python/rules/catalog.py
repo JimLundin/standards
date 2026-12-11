@@ -12,7 +12,7 @@ from checks.base.exceptions import (
     read_python_key,
 )
 from checks.base.sides import Files
-from standards_runtime.collections import FrozenList
+from std.collections import FrozenList
 
 GUARDED_VENDOR_CALLS: Final = "guarded-vendor-calls"
 IMMUTABILITY: Final = re.compile(r"IMM\d{3}")

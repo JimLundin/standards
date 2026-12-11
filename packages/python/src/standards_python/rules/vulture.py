@@ -28,8 +28,8 @@ from checks.base.exceptions import (
 from checks.base.items import FindingItem, ItemName, Unnamed, item_at, listed
 from checks.base.stale import issue_line, stale_exceptions
 from checks.base.values import Outcome, any_match, listing, matches, posix, text
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
-from standards_runtime.records import record
+from std.collections import FrozenList, FrozenOrderedSet
+from std.record import record
 lazy from checks.base.ast_grep import Item
 lazy from checks.base.sides import Side
 

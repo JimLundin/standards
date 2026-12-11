@@ -1,6 +1,6 @@
 import pytest
-from standards_runtime.collections import FrozenList
 from standards_testkit.cases import ran
+from std.collections import FrozenList
 lazy from standards_testkit.catalogued import Case
 
 from tests.cases import CASES, laid

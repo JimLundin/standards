@@ -2,8 +2,8 @@ from typing import Final, final
 lazy from collections.abc import Mapping
 
 from checks.base.git_index import Entry, File, Snapshot
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
 lazy from checks.base.pins import Pins
 lazy from checks.base.sides import Language
 

@@ -6,11 +6,6 @@ from re import IGNORECASE, escape
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
 from standards_testkit.check_keys import changed_keys
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import (
@@ -30,6 +25,7 @@ from standards_testkit.keyed import (
 )
 from standards_testkit.planned import facts
 from standards_testkit.worktrees import repository, write
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks import cli
 from checks.base.imports import Module, Source, scanned, source

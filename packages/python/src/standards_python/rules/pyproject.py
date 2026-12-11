@@ -1,10 +1,11 @@
 from collections.abc import Mapping, Sequence
 from typing import Final, TypedDict
 
-from checks.base.schema import Malformed, Schema, TomlValue
+from checks.base.schema import Schema
 from pydantic import BaseModel, Field
-from standards_runtime.collections import FrozenOrderedDict, FrozenOrderedSet
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenOrderedDict, FrozenOrderedSet
+from std.result import Err, Ok, Result
+from std.schema import Malformed, TomlValue
 
 TidyImports: Final = TypedDict(
     "TidyImports", {"banned-api": Mapping[str, TomlValue]}, total=False
@@ -109,7 +110,7 @@ class Pyproject(BaseModel, frozen=True):
     tool: PythonTools = Field(default_factory=PythonTools)
 
 
-COMPANIONS: Final = FrozenOrderedSet(("std", "standards-runtime"))
+COMPANION: Final = "std"
 TEST_SUPPORT: Final = "standards-testkit"
 COMPANION_RULES: Final = FrozenOrderedSet((
     "IMM004",
@@ -140,6 +141,6 @@ def load_pyproject(
 
 
 def skipped_rules(document: Pyproject) -> FrozenOrderedSet[str]:
-    if document.project.name in COMPANIONS:
+    if document.project.name == COMPANION:
         return COMPANION_RULES
     return FrozenOrderedSet()

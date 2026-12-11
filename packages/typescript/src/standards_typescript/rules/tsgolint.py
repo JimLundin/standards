@@ -3,16 +3,17 @@ from pathlib import PurePosixPath
 from typing import Literal, NotRequired, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Outcome, absolute, listing, normalized
-from standards_runtime.collections import (
+from std.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from std.record import record
+from std.result import Err, Ok, Result
+from std.schema import JsonValue, Malformed
 
 
 class CompilerOptions(TypedDict, extra_items=JsonValue):

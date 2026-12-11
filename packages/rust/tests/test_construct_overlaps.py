@@ -2,9 +2,9 @@ from typing import Final
 lazy from pathlib import Path
 
 from checks.runtime.process import SUBPROCESSES
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.shells import checked, real
 from standards_testkit.worktrees import tracked_project
+from std.collections import FrozenList, FrozenOrderedDict
 
 CONSTRUCTS: Final = FrozenOrderedDict({
     "construct-expr-if-let": (

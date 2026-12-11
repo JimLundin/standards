@@ -2,7 +2,7 @@ id: immutable-literals
 language: python
 severity: error
 message: a list, dict or set display or comprehension builds a container that anyone holding it can change
-note: "build a `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from standards_runtime.collections; a membership test searches a set display"
+note: "build a `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from std.collections; a membership test searches a set display"
 metadata:
   category: banned
 utils:

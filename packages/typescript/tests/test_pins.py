@@ -3,9 +3,9 @@ lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 import pytest
-from checks.base.schema import JsonValue
-from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.helpers import PINS, STANDARDS, decode_json
+from std.collections import FrozenOrderedDict
+from std.schema import JsonValue
 lazy from checks.base.pins import PinName
 
 from standards_typescript.rules.config_data import json_table

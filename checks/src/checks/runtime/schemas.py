@@ -1,8 +1,10 @@
 from typing import Final, Protocol, assert_never
 lazy from collections.abc import Sequence
 
-from standards_runtime.collections import FrozenOrderedDict
-from standards_runtime.results import Err
+from std.collections import FrozenOrderedDict
+from std.decode import decode_json, decode_toml
+from std.result import Err
+from std.schema import JsonValue, Malformed
 
 from checks.base.ast_grep import (
     AST_GREP_RECORD,
@@ -16,16 +18,10 @@ from checks.base.exceptions import (
     ExceptionDocument,
     RuleDefinition,
 )
-from checks.base.schema import JSON_TABLE, JsonValue, Malformed
+from checks.base.schema import JSON_TABLE
 from checks.rules.repository.run_steps import STEP_FILE, StepFile
 from checks.rules.repository.workflows import ACTIONLINT_ERROR, ActionlintError
-from checks.runtime.decoder import (
-    Decode,
-    decode_data,
-    decode_json,
-    decode_toml,
-    decode_yaml,
-)
+from checks.runtime.decoder import Decode, decode_data, decode_yaml
 lazy from checks.base.schema import Form, Records, Schema, Wanted
 
 type Kinds = FrozenOrderedDict[str, type[object]]

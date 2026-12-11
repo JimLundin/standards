@@ -5,11 +5,11 @@ lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import GIT
 from standards_testkit.runner import FakeLanguage, loadable
 from standards_testkit.shells import AT_PINS, cache_at, faked, shell
 from standards_testkit.worktrees import write
+from std.collections import FrozenList, FrozenOrderedDict
 
 from checks.base.values import Verdict
 from checks.cli import commanded

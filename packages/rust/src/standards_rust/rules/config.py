@@ -3,15 +3,10 @@ from json import dumps
 from typing import Final, Literal, NotRequired, TypedDict
 
 from checks.base.exceptions import FLAKY
-from checks.base.schema import (
-    EMPTY_MAPPING,
-    JsonValue,
-    Malformed,
-    Schema,
-    TomlValue,
-)
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok, Result
+from checks.base.schema import EMPTY_MAPPING, Schema
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err, Ok, Result
+from std.schema import JsonValue, Malformed, TomlValue
 lazy from checks.base.exceptions import Exceptions
 
 type LintLevel = Literal["allow", "warn", "expect", "deny", "forbid"]

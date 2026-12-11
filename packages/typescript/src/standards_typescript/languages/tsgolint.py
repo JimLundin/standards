@@ -3,11 +3,11 @@ from pathlib import Path
 from typing import TextIO
 lazy from collections.abc import Sequence
 
-from checks.base.schema import Malformed
 from checks.runtime import process
-from checks.runtime.decoder import decode_json
-from standards_runtime.collections import FrozenList
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList
+from std.decode import decode_json
+from std.result import Err, Ok, Result
+from std.schema import Malformed
 
 from standards_typescript.languages.typescript import COMPILER, TSGOLINT
 from standards_typescript.rules.tsgolint import (

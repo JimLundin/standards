@@ -8,7 +8,7 @@ from typing import Final
 lazy from collections.abc import Callable, Generator, Mapping, Sequence
 lazy from pathlib import Path
 
-from standards_runtime.collections import FrozenList
+from std.collections import FrozenList
 
 from checks.runtime.cache import cache_root
 

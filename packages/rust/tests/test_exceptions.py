@@ -3,13 +3,9 @@ from typing import Final
 import pytest
 from checks.base.catalog import validate
 from checks.base.exceptions import Issue
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.helpers import entry, load
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from standards_rust.rules.catalog import RUST_RULES
 

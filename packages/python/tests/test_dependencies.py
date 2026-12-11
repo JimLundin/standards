@@ -2,7 +2,7 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 from checks.base.git_index import Entry, Snapshot
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.dependencies import (
     called_side,

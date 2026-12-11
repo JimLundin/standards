@@ -3,10 +3,10 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING, Records, Wanted
-from checks.runtime.decoder import decode_json
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Ok
 from standards_testkit.helpers import ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.decode import decode_json
+from std.result import Ok
 
 from standards_rust.rules.public_items import (
     PublicDocument,

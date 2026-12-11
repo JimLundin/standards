@@ -2,9 +2,10 @@ from collections.abc import Mapping
 from typing import Final, TypedDict
 lazy from collections.abc import Sequence
 
-from standards_runtime.results import Err, Ok, Result
+from std.result import Err, Ok, Result
+from std.schema import JsonValue, Malformed, Recoverable
 
-from checks.base.schema import JsonValue, Malformed, Recoverable, Schema
+from checks.base.schema import Schema
 
 MANIFEST: Final = "package.json"
 

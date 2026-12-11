@@ -4,9 +4,10 @@ from functools import partial
 from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok, Result
 from standards_testkit.helpers import entry, lines, load, ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err, Ok, Result
+from std.schema import Malformed
 
 from checks.base import git_index
 from checks.base.catalog import Family, catalog
@@ -17,7 +18,7 @@ from checks.base.exceptions import (
     RuleKey,
     read_python_key,
 )
-from checks.base.schema import Malformed, Wanted
+from checks.base.schema import Wanted
 from checks.base.values import Finding, Outcome
 from checks.languages.shared import Standard, standard_run, standard_wanted
 from checks.rules.repository.comment_rule import file_issues, reshaped

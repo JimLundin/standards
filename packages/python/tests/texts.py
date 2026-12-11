@@ -3,17 +3,17 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base import ast_grep
-from checks.base.schema import JsonValue
 from checks.languages.shared import standard_run, standard_wanted
 from checks.runtime import schemas
-from checks.runtime.decoder import decode_json, decode_toml, optional, validate
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Result
 from standards_testkit.helpers import ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.decode import decode_json, decode_toml, optional, validate
+from std.result import Err, Result
+from std.schema import JsonValue
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository.policy import Policy
+lazy from std.schema import Malformed
 
 from standards_python.languages import python
 from standards_python.rules import (

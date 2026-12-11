@@ -3,10 +3,10 @@ from re import Match
 from typing import Final, NotRequired, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import JsonValue, Malformed
 from checks.base.values import Finding, Outcome, normalized
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err, Ok, Result
+from std.schema import JsonValue, Malformed
 
 COMPILED: Final = re.compile(
     r"(?:(?P<path>.+)\((?P<line>\d+),\d+\): )?error (?P<rule>TS\d+): (?P<message>.*)"

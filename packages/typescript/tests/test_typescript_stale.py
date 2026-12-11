@@ -5,11 +5,12 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.mutation import Tally
 from checks.base.package_json import PackageManifest
-from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Finding, Outcome
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Ok, Result
 from standards_testkit.helpers import entry, excepted, load, ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Ok, Result
+from std.schema import JsonValue, Malformed
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.package_json import Manifests
 

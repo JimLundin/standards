@@ -3,8 +3,8 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.catalog import CORE
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
 lazy from checks.base.catalog import Catalog, Entry
 lazy from checks.base.values import Outcome
 

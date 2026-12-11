@@ -1,5 +1,5 @@
-from checks.base.schema import Malformed
-from standards_runtime.results import Err, Ok
+from std.result import Err, Ok
+from std.schema import Malformed
 
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 

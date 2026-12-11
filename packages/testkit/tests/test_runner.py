@@ -18,7 +18,7 @@ from checks.plan.declaration import (
 from checks.plan.digests import digest
 from checks.plan.selection import Selection
 from checks.runtime.git import worktree
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.fakes import ABSENT, PASS, check, installed
 from standards_testkit.helpers import NO_REPOSITORY, PINS, ok

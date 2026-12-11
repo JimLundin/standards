@@ -21,11 +21,7 @@ from ast import (
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from checks.base.items import UNNAMED
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 
@@ -146,7 +142,7 @@ def unguarded(call: Call, *, module: str) -> Finding:
             f"the shell calls `{module}` outside a `try` whose handler returns"
             " or raises, so the vendor's own exception escapes; fix: call it"
             " in a `try` whose handler returns `Err(error=...)` from"
-            " `standards_runtime.results` or raises the project's own error,"
+            " `std.result` or raises the project's own error,"
             f" or, for a reviewed boundary, a `{GUARDED_VENDOR_CALLS}`"
             " exception with its reason"
         ),

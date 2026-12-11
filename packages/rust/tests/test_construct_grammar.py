@@ -4,8 +4,8 @@ lazy from collections.abc import Iterator
 import tree_sitter_rust
 from checks.base.exceptions import RuleDefinition, RuleMatcher
 from checks.runtime.decoder import decode_yaml
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_testkit.helpers import STANDARDS, ok
+from std.collections import FrozenList, FrozenOrderedSet
 from tree_sitter import Language
 
 RULES: Final = STANDARDS / "packages/rust/config/rules/rules"

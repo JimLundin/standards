@@ -5,11 +5,12 @@ from urllib.parse import quote
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
-from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed, Schema
+from checks.base.schema import EMPTY_MAPPING, Schema
 from checks.base.values import Outcome, absolute
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import JsonValue, Malformed
 lazy from checks.base.package_json import Manifests
 
 from standards_typescript.rules import layering

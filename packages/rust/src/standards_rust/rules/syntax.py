@@ -3,11 +3,7 @@ from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.exceptions import RECORD_FORMAT, Issue
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.comments import Source
 
 from standards_rust.rules.sources import named_children, node_text, rust_trees

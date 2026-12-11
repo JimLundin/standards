@@ -7,8 +7,8 @@ from checks.base.schema import EMPTY_MAPPING
 from checks.plan import digests
 from checks.plan.declaration import Check, Context
 from checks.plan.keys import Facts, Keys
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Ok
 
 from standards_testkit.helpers import LANGUAGES, PINS, entry, exception_document
 from standards_testkit.keyed import (

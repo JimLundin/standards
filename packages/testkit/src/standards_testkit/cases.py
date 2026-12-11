@@ -2,8 +2,8 @@ from pathlib import Path
 lazy from collections.abc import Callable, Mapping
 
 from checks.runtime.git import listed, repository
-from standards_runtime.collections import FrozenOrderedDict
-from standards_runtime.results import Err
+from std.collections import FrozenOrderedDict
+from std.result import Err
 lazy from checks.base.values import Outcome
 
 from standards_testkit.catalogued import reported, within

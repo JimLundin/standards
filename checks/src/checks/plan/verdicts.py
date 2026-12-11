@@ -2,7 +2,7 @@ from dataclasses import replace
 from typing import Final, assert_never
 lazy from collections.abc import Sequence
 
-from standards_runtime.collections import FrozenList
+from std.collections import FrozenList
 
 from checks.base.values import Failed, Flaky, Passed, Reason, Skipped, Verdict
 lazy from checks.base.values import Finding

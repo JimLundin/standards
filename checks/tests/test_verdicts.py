@@ -1,6 +1,6 @@
 from typing import Final
 
-from standards_runtime.collections import FrozenList
+from std.collections import FrozenList
 
 from checks.base.values import Failed, Finding, Passed, Reason, Skipped, Verdict
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited, stopped

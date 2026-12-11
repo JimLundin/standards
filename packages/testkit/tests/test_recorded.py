@@ -1,6 +1,6 @@
 import pytest
-from standards_runtime.collections import FrozenOrderedDict
-from standards_runtime.results import Err, Ok
+from std.collections import FrozenOrderedDict
+from std.result import Err, Ok
 
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.helpers import PINS, pinned

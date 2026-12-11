@@ -3,7 +3,7 @@ from typing import Final
 import pytest
 from checks.base.catalog import supported_kind
 from checks.base.exceptions import RuleKey
-from standards_runtime.collections import FrozenList
+from std.collections import FrozenList
 
 from standards_python.rules.catalog import PYTHON_RULES, python_rule_is_known
 

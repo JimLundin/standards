@@ -2,21 +2,11 @@ from json import dumps
 from typing import Final, TypedDict, final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
-from checks.base.schema import (
-    JsonValue,
-    Malformed,
-    Records,
-    Schema,
-    Wanted,
-    decoded,
-)
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from checks.base.schema import Records, Schema, Wanted, decoded
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import JsonValue, Malformed
 
 FORMATS: Final = FrozenOrderedSet((61,))
 

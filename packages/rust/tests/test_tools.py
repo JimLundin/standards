@@ -4,9 +4,9 @@ lazy from pathlib import Path
 from checks.cli import languages
 from checks.plan.tools import Tool
 from checks.runtime.pins import RUNTIME
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import PINS, STANDARDS, ok, pinned
 from standards_testkit.worktrees import write
+from std.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.sides import Language
 
 from standards_rust.languages import rust

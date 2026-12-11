@@ -4,11 +4,7 @@ from pkgutil import iter_modules
 lazy from types import ModuleType
 
 from checks.base.schema import Schema
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 
 def members(module: str) -> FrozenList[object]:

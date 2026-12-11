@@ -4,9 +4,9 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.imports import source
 from checks.base.schema import EMPTY_MAPPING
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry, load
+from std.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.values import Outcome
 
 from tests.texts import core_modules, core_paths, purity_run, shell_paths
@@ -134,7 +134,7 @@ def test_only_core_files_are_checked() -> None:
     "code",
     FrozenList((
         "import json\nimport collections.abc\nfrom typing import cast\n",
-        "from standards_runtime.collections import FrozenList\n",
+        "from std.collections import FrozenList\n",
         "import ast\nimport tomllib\nfrom urllib.parse import quote\n",
         "from pathlib import PurePosixPath, PureWindowsPath, PurePath\n",
         "from tokenize import COMMENT, TokenError, generate_tokens\n",

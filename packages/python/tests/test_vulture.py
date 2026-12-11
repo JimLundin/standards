@@ -7,9 +7,9 @@ import pytest
 from checks.base import values
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Outcome
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import dotted, entry, excepted, lines, load
+from std.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.sides import Side
 
 from standards_python.rules.vulture import (

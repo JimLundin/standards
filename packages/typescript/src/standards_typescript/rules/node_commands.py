@@ -1,7 +1,7 @@
 from typing import Final
 lazy from collections.abc import Sequence
 
-from standards_runtime.collections import FrozenList
+from std.collections import FrozenList
 
 NPX: Final = FrozenList(("npx", "--no-install"))
 

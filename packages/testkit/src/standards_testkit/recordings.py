@@ -7,15 +7,15 @@ from typing import Final, Protocol, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 import pygit2
+import std.record
 from checks import cli
 from checks.plan.declaration import Finished, Invocation, Tools
 from checks.plan.parts import Part
 from checks.plan.results import RunResult
 from checks.plan.selection import Selection
-from checks.runtime.decoder import decode_json
 from checks.runtime.shell import Shell
-from standards_runtime import records
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
+from std.decode import decode_json
 lazy from checks.base.pins import PinName, Pins
 
 from standards_testkit.catalogued import NO_RECORDS, Recorded
@@ -56,7 +56,7 @@ def unprepared(_: Path) -> None:
 
 
 @final
-@records.record
+@std.record.record
 class Recorder:
     laid: Callable[[Case], Mapping[str, str]]
     folder: Path

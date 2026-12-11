@@ -4,12 +4,8 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.values import reach
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.results import Err
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.result import Err
 
 from standards_rust.rules import cargo
 from standards_rust.rules.cargo import (

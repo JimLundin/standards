@@ -2,7 +2,7 @@ from typing import Final
 
 import pytest
 from checks.base.catalog import supported_kind
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_typescript.rules.catalog import TYPESCRIPT_RULES
 

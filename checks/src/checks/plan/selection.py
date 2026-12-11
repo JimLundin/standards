@@ -2,12 +2,8 @@ from dataclasses import field, replace
 from typing import Final, Literal, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
 
 from checks.base.values import Failed, Passed, Reason, Skipped, Status, Verdict
 from checks.plan.command_checks import CommandCheck, CommandChecks

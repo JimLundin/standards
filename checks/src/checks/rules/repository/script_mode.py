@@ -4,13 +4,13 @@ from shlex import quote
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.collections import (
+from std.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
-from standards_runtime.records import record
+from std.record import record
 
 from checks.base import ast_grep, values
 from checks.base.exceptions import MODE, SHELL_SCRIPT, YAML_CONFIG

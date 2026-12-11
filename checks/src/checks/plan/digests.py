@@ -4,13 +4,13 @@ from json import dumps
 from typing import Final, final
 lazy from collections.abc import Container, Mapping, Sequence
 
-from standards_runtime.collections import (
+from std.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
-from standards_runtime.records import record
+from std.record import record
 
 from checks.base.imports import edges_of, importable, parsings, paths_of
 from checks.base.sides import OTHER, Languages, Side, side_of

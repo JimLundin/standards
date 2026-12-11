@@ -2,8 +2,9 @@ from typing import Final, TypedDict
 lazy from collections.abc import Mapping
 
 from checks.base.pins import PinName, Pins
-from checks.base.schema import EMPTY_MAPPING, JsonValue
-from standards_runtime.collections import FrozenOrderedDict, FrozenOrderedSet
+from checks.base.schema import EMPTY_MAPPING
+from std.collections import FrozenOrderedDict, FrozenOrderedSet
+from std.schema import JsonValue
 
 LOCKED: Final[FrozenOrderedDict[str, PinName]] = FrozenOrderedDict({
     "@cloudflare/oxlint-config": "CLOUDFLARE_OXLINT_CONFIG",

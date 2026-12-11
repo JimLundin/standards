@@ -4,11 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from markdown_it import MarkdownIt
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.rules.docs.doc_links import (
     SOURCE_BREAK,

@@ -77,7 +77,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pygit2" },
     { name = "pyyaml" },
-    { name = "standards-runtime" },
+    { name = "std" },
     { name = "tomli-w" },
 ]
 
@@ -102,7 +102,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.13" },
     { name = "pygit2", specifier = ">=1.21.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
-    { name = "standards-runtime", editable = "packages/runtime" },
+    { name = "std", git = "https://github.com/orchestra-dev/std.git?rev=65e61a47558183f2afcfda16a5bf7701c3c7af23" },
     { name = "tomli-w", specifier = ">=1.2" },
 ]
 
@@ -645,7 +645,7 @@ source = { editable = "packages/python" }
 dependencies = [
     { name = "checks" },
     { name = "pydantic" },
-    { name = "standards-runtime" },
+    { name = "std" },
     { name = "vulture" },
 ]
 
@@ -666,7 +666,7 @@ dev = [
 requires-dist = [
     { name = "checks", editable = "checks" },
     { name = "pydantic", specifier = ">=2.13" },
-    { name = "standards-runtime", editable = "packages/runtime" },
+    { name = "std", git = "https://github.com/orchestra-dev/std.git?rev=65e61a47558183f2afcfda16a5bf7701c3c7af23" },
     { name = "vulture" },
 ]
 
@@ -684,31 +684,12 @@ dev = [
 ]
 
 [[package]]
-name = "standards-runtime"
-version = "0.1.0"
-source = { editable = "packages/runtime" }
-
-[package.metadata]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "basedpyright" },
-    { name = "coverage" },
-    { name = "hypothesis" },
-    { name = "import-linter" },
-    { name = "mutmut", marker = "sys_platform != 'win32'" },
-    { name = "pytest" },
-    { name = "ruff" },
-    { name = "vulture" },
-]
-
-[[package]]
 name = "standards-rust"
 version = "0.1.0"
 source = { editable = "packages/rust" }
 dependencies = [
     { name = "checks" },
-    { name = "standards-runtime" },
+    { name = "std" },
     { name = "tomli-w" },
     { name = "tree-sitter" },
     { name = "tree-sitter-rust" },
@@ -730,7 +711,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "checks", editable = "checks" },
-    { name = "standards-runtime", editable = "packages/runtime" },
+    { name = "std", git = "https://github.com/orchestra-dev/std.git?rev=65e61a47558183f2afcfda16a5bf7701c3c7af23" },
     { name = "tomli-w", specifier = ">=1.2" },
     { name = "tree-sitter", specifier = ">=0.27.0" },
     { name = "tree-sitter-rust", specifier = ">=0.24.2" },
@@ -757,7 +738,7 @@ dependencies = [
     { name = "checks" },
     { name = "pygit2" },
     { name = "pytest" },
-    { name = "standards-runtime" },
+    { name = "std" },
 ]
 
 [package.dev-dependencies]
@@ -777,7 +758,7 @@ requires-dist = [
     { name = "checks", editable = "checks" },
     { name = "pygit2", specifier = ">=1.21.0" },
     { name = "pytest" },
-    { name = "standards-runtime", editable = "packages/runtime" },
+    { name = "std", git = "https://github.com/orchestra-dev/std.git?rev=65e61a47558183f2afcfda16a5bf7701c3c7af23" },
 ]
 
 [package.metadata.requires-dev]
@@ -799,7 +780,7 @@ source = { editable = "packages/typescript" }
 dependencies = [
     { name = "checks" },
     { name = "pydantic" },
-    { name = "standards-runtime" },
+    { name = "std" },
     { name = "tree-sitter" },
     { name = "tree-sitter-typescript" },
 ]
@@ -821,7 +802,7 @@ dev = [
 requires-dist = [
     { name = "checks", editable = "checks" },
     { name = "pydantic", specifier = ">=2.13" },
-    { name = "standards-runtime", editable = "packages/runtime" },
+    { name = "std", git = "https://github.com/orchestra-dev/std.git?rev=65e61a47558183f2afcfda16a5bf7701c3c7af23" },
     { name = "tree-sitter", specifier = ">=0.27.0" },
     { name = "tree-sitter-typescript", specifier = ">=0.23.2" },
 ]
@@ -837,6 +818,14 @@ dev = [
     { name = "ruff" },
     { name = "standards-testkit", editable = "packages/testkit" },
     { name = "vulture" },
+]
+
+[[package]]
+name = "std"
+version = "0.1.0"
+source = { git = "https://github.com/orchestra-dev/std.git?rev=65e61a47558183f2afcfda16a5bf7701c3c7af23#65e61a47558183f2afcfda16a5bf7701c3c7af23" }
+dependencies = [
+    { name = "pydantic" },
 ]
 
 [[package]]

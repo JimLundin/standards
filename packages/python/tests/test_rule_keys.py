@@ -7,17 +7,13 @@ from checks.base.imports import Module, source
 from checks.plan import digests
 from checks.plan.keys import keys
 from checks.runtime.keying import RUNNER
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
 from standards_testkit import shells
 from standards_testkit.check_keys import changed_keys
 from standards_testkit.helpers import STANDARDS
 from standards_testkit.keyed import NO_COMMAND_CHECKS, context, files, labelled
 from standards_testkit.planned import config_keys, facts
 from standards_testkit.worktrees import repository, tracked, write
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from standards_python.languages.python import (
     LANGUAGE,

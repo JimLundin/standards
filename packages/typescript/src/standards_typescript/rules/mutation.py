@@ -5,16 +5,12 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base import values
 from checks.base.exceptions import MUTATION, Exceptions
 from checks.base.items import UNNAMED
-from checks.base.schema import Malformed
 from checks.base.stale import Finding, stale_exceptions
 from checks.base.values import Failed, Outcome, Verdict, matches, normalized
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import Malformed
 lazy from checks.base.mutation import Tally
 
 from standards_typescript.rules.catalog import TYPESCRIPT_CODE

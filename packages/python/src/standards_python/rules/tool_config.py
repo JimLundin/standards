@@ -4,18 +4,18 @@ from typing import Final, final
 lazy from collections.abc import Sequence
 
 from checks.base.items import UNNAMED
-from checks.base.schema import Malformed
 from checks.base.sides import tests_of
 from checks.base.stale import Finding
 from checks.base.values import Outcome, relative
-from standards_runtime.collections import (
+from std.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from std.record import record
+from std.result import Err, Ok, Result
+from std.schema import Malformed
 lazy from checks.base.exceptions import ExceptionEntry, Exceptions
 
 from standards_python.rules.catalog import PYTHON_CODE, PYTHON_RULES

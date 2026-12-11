@@ -2,4 +2,4 @@ id: record-name
 language: python
 rule:
   any: [{ kind: identifier }, { kind: attribute }]
-  regex: "^((standards_runtime[.])?records[.])?record$"
+  regex: "^((std[.])?record[.])?record$"

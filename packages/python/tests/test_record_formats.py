@@ -2,8 +2,8 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.rules.repository.policy import Policy
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.drift import PYTHON
 from standards_python.rules.policy import parse, record_lines

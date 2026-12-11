@@ -2,12 +2,8 @@ from dataclasses import replace
 from typing import final
 lazy from collections.abc import Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
 
 from checks.base.git_index import project_entries
 from checks.plan.selection import chosen_checks

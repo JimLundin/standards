@@ -1,8 +1,8 @@
 from typing import Final
 
 from checks.rules.repository.policy import Policy
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_rust.rules.catalog import RUST_RULES
 from standards_rust.rules.drift import RUST

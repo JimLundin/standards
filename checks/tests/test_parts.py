@@ -3,14 +3,14 @@ lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import pytest
-from standards_runtime.collections import FrozenList
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import STANDARDS, load_command_checks
 from standards_testkit.shells import shell
+from std.collections import FrozenList
+from std.decode import decode_toml, optional
 
 from checks.cli import commanded
 from checks.plan.parts import Part, PartDocument, Parts, load
-from checks.runtime.decoder import decode_toml, optional
 from tests.test_language import KNOWN
 
 LANGUAGES: Final = ("python", "rust", "typescript")

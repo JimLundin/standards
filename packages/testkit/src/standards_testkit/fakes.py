@@ -6,8 +6,8 @@ from checks.base.git_index import project_entries
 from checks.plan.declaration import Check, Command
 from checks.plan.digests import digest
 from checks.plan.selection import Selection
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
 lazy from checks.base.git_index import Taken
 lazy from checks.plan.declaration import Environment
 lazy from checks.plan.results import CheckLine, RunResult

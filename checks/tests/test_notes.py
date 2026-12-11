@@ -6,9 +6,9 @@ from typing import Final
 
 import pygit2
 import pytest
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err
 from standards_testkit.helpers import GIT, ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err
 
 from checks.base.git_index import GitFailure
 from checks.runtime import notes

@@ -4,23 +4,17 @@ from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
-from checks.base.schema import (
-    JsonValue,
-    Malformed,
-    Records,
-    Schema,
-    Wanted,
-    decoded,
-)
+from checks.base.schema import Records, Schema, Wanted, decoded
 from checks.base.values import normalized, reach
-from standards_runtime.collections import (
+from std.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import JsonValue, Malformed
 
 LAYERS: Final = FrozenOrderedSet(("core", "shell"))
 LIBRARY_KINDS: Final = FrozenOrderedSet(("lib", "rlib"))

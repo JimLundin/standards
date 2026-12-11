@@ -4,24 +4,14 @@ from pathlib import PurePosixPath
 from typing import Final, NotRequired, TypedDict, final
 lazy from collections.abc import Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import JsonValue, Malformed
 
 from checks.base import values
 from checks.base.items import UNNAMED, FindingItem, item_at
-from checks.base.schema import (
-    JsonValue,
-    Malformed,
-    Records,
-    Schema,
-    Wanted,
-    decoded,
-)
+from checks.base.schema import Records, Schema, Wanted, decoded
 from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Outcome, matches, posix
 lazy from checks.base.exceptions import Exceptions

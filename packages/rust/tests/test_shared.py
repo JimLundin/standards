@@ -6,12 +6,12 @@ lazy from pathlib import Path
 import pytest
 from checks.base.values import Failed, Passed, Verdict
 from checks.languages.shared import policed, repository_checks, scanned
-from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.helpers import NO_REPOSITORY
 from standards_testkit.shells import context, log
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, tracked, write
+from std.collections import FrozenOrderedDict
 lazy from checks.plan.declaration import Check, Context
 
 from standards_rust.languages import rust
