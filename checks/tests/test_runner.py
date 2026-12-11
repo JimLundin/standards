@@ -541,14 +541,14 @@ def test_an_untracked_exception_leaves_the_key(work: Path) -> None:
     write(work / "project/shared.py", text="def kept() -> None: ...\n")
     tests_lint = Check(name="lint", scope="project", run=PASS, side="tests")
     fake = FakeLanguage(declared=FrozenList((tests_lint,)))
-    status = synced_run(started(work, fake=fake), kept=host(work))
-    (before,) = told(work, status=status).checks
+    clean = synced_run(started(work, fake=fake), kept=host(work))
+    (before,) = told(work, status=clean).checks
     unstaged(
         work / "project/exceptions.toml",
         text=f'{entry("shared.py", rule="unused")}names = ["kept"]\n',
     )
-    status = synced_run(started(work, fake=fake), kept=host(work))
-    (after,) = told(work, status=status).checks
+    excepted = synced_run(started(work, fake=fake), kept=host(work))
+    (after,) = told(work, status=excepted).checks
     assert after.key == before.key
 
 
