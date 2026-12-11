@@ -22,10 +22,7 @@ FILES: Final = FrozenOrderedSet((SUITE, "tests/test_rules.py"))
 
 
 def loaded(text: str) -> EndToEnd:
-    found = load(
-        decode_toml(text, schema=ChecksDocument) if text is not None else None,
-        files=FILES,
-    )
+    found = load(decode_toml(text, schema=ChecksDocument), files=FILES)
     assert_lines_name_the_fix(found.problems)
     return found
 

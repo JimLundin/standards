@@ -3,7 +3,6 @@ from typing import Final
 from standards_testkit.declarations import declared_schemas
 from standards_testkit.helpers import entry, ok
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_json
 from std.result import Err, Ok
 from std.schema import Malformed
 
