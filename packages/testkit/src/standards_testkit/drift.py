@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import NamedTuple
 lazy from collections.abc import Mapping, Sequence
 
@@ -10,7 +11,7 @@ from standards_testkit.fixes import assert_each_names_the_fix
 
 
 class Drift(NamedTuple):
-    path: str
+    path: PurePosixPath
     key: str
     problem: str
 
@@ -18,7 +19,7 @@ class Drift(NamedTuple):
 def issues(*entries: Drift) -> FrozenList[Issue]:
     found = FrozenList(
         Issue(
-            path=path,
+            path=path.as_posix(),
             message=(
                 f"{problem}, or, if it can't apply, a `drift:{key}` exception"
                 " with its reason"
