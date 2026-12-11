@@ -22,6 +22,7 @@ TEST_FOLDERS: Final = FrozenList((
     "**/tests/**",
     "**/__tests__/**",
 ))
+DATA_FOLDERS: Final = FrozenList(("**/tests/data/**",))
 
 
 @final
@@ -31,7 +32,7 @@ class Files:
     tests: FrozenList[str]
 
     def holds(self, path: str) -> bool:
-        return any_match(path, globs=self.files)
+        return any_match(path, globs=self.files) and not is_data(path)
 
     def side(self, path: str) -> Side | None:
         if not self.holds(path):
@@ -40,6 +41,10 @@ class Files:
 
 
 type Languages = Mapping[Language, Files]
+
+
+def is_data(path: str) -> bool:
+    return any_match(path, globs=DATA_FOLDERS)
 
 
 def tests_of(files: Files) -> FrozenList[str]:
