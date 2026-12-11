@@ -212,10 +212,11 @@ def declares_lints(manifest: CargoManifest) -> bool:
 
 def lint_flags(section: Lints, *, prefix: str) -> Iterator[str]:
     for name, setting in section.items():
-        flag = FLAGS.get(setting.level)
-        if flag is None:
-            continue
-        yield from (flag, f"{prefix}{name}")
+        match FLAGS.get(setting.level):
+            case None:
+                continue
+            case flag:
+                yield from (flag, f"{prefix}{name}")
 
 
 def fragment_lints(fragment: CargoManifest) -> FrozenList[str]:
