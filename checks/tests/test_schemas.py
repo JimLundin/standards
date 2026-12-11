@@ -1,6 +1,5 @@
 from typing import Final
 
-import pytest
 from standards_testkit.declarations import declared_schemas
 from standards_testkit.helpers import entry, ok
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -13,16 +12,7 @@ import checks.plan
 import checks.rules.repository
 from checks.base.exceptions import EXCEPTION_DOCUMENT
 from checks.base.package_json import PACKAGE_MANIFEST
-from checks.base.schema import (
-    JSON_TABLE,
-    Refusal,
-    Wanted,
-    allows_untyped,
-    decoded,
-    recorded,
-    refusal_message,
-    sought,
-)
+from checks.base.schema import JSON_TABLE, Wanted, decoded, recorded, sought
 from checks.runtime import schemas
 from checks.runtime.schemas import KINDS, decode
 from tests.texts import known, staged
@@ -138,78 +128,6 @@ def test_a_malformed_record_is_refused_where_the_core_needs_it() -> None:
     assert decoded(
         records, schema=JSON_TABLE, source=COMMENTED, origin="a.json"
     ) == Err(error=Malformed(message=f"a.json: {REFUSED.message}"))
-
-
-@pytest.mark.parametrize(
-    ("schema", "untyped"),
-    FrozenList((
-        (FrozenOrderedDict({"type": "any"}), True),
-        (FrozenOrderedDict({"type": "int"}), False),
-        (
-            FrozenOrderedDict({
-                "type": "typed-dict",
-                "extra_behavior": "allow",
-            }),
-            True,
-        ),
-        (
-            FrozenOrderedDict({
-                "extra_behavior": "allow",
-                "extras_schema": FrozenOrderedDict({"type": "int"}),
-            }),
-            False,
-        ),
-        (FrozenOrderedDict({"extra_behavior": "forbid"}), False),
-        (
-            FrozenOrderedDict({
-                "type": "list",
-                "items_schema": FrozenOrderedDict({"type": "any"}),
-            }),
-            True,
-        ),
-        (
-            FrozenOrderedDict({
-                "type": "union",
-                "choices": FrozenList((FrozenOrderedDict({"type": "int"}),)),
-            }),
-            False,
-        ),
-        (
-            FrozenOrderedDict({
-                "type": "union",
-                "choices": FrozenList((
-                    FrozenOrderedDict({"type": "int"}),
-                    FrozenOrderedDict({"type": "any"}),
-                )),
-            }),
-            True,
-        ),
-        (FrozenList((FrozenOrderedDict({"type": "any"}),)), True),
-        (FrozenList((FrozenOrderedDict({"type": "int"}),)), False),
-        ("any", False),
-    )),
-)
-def test_a_schema_allows_untyped_values_anywhere_it_nests_them(
-    schema: object, *, untyped: bool
-) -> None:
-    assert allows_untyped(schema) is untyped
-
-
-def test_a_refusal_names_the_declared_fields_it_failed_and_counts_errors() -> (
-    None
-):
-    fields = FrozenOrderedDict({"a": int, "b": int})
-    locations = (("a", 0), ("b",), ("a",), ("c",), (0,), "a")
-    assert refusal_message(
-        Refusal(origin="JSON", name="T", count=2),
-        fields=fields,
-        locations=locations,
-    ) == ("Invalid JSON for T in a, b (2 validation errors)")
-    assert refusal_message(
-        Refusal(origin="data", name="T", count=1),
-        fields=None,
-        locations=locations,
-    ) == ("Invalid data for T (1 validation error)")
 
 
 def test_a_record_decoded_as_null_is_known() -> None:

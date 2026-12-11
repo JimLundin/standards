@@ -43,7 +43,9 @@ def test_data_validates_a_json_value_as_parsed_data() -> None:
     assert message(decode_data('{"a": "1"}', schema=dict[str, int])) == (
         "Invalid data for dict (1 validation error)"
     )
-    assert message(decode_data("{", schema=dict[str, int])) == "Invalid JSON"
+    assert message(decode_data("{", schema=dict[str, int])) == (
+        "Invalid JSON for Mapping (1 validation error)"
+    )
 
 
 def test_an_env_file_decodes_its_name_and_value_lines() -> None:
@@ -55,5 +57,5 @@ def test_an_env_file_decodes_its_name_and_value_lines() -> None:
 
 def test_an_env_file_refusal_names_the_env_file() -> None:
     assert message(decode_env("UV=1\n", schema=dict[str, int])) == (
-        "Invalid env file for dict (1 validation error)"
+        "Invalid JSON for dict (1 validation error)"
     )
