@@ -141,6 +141,44 @@ def test_a_shared_glossary_checks_only_the_docs_its_part_owns() -> None:
     )
 
 
+def test_a_folder_glossary_without_a_gate_governs_its_documents() -> None:
+    files = ("GLOSSARY.md", "docs/GLOSSARY.md", "docs/a.md")
+    repository = FrozenOrderedDict({
+        "GLOSSARY.md": "## Shell\n",
+        "docs/GLOSSARY.md": GLOSSARY,
+        "docs/a.md": "# Factory",
+    })
+    root = scope_of(files, prefix="", parts=("",))
+    assert documents(root) == ("GLOSSARY.md", "docs/GLOSSARY.md", "docs/a.md")
+    assert run(root, texts=repository).lines == (
+        'docs/a.md:1: "Factory"; fix: use "Core"',
+        "Found 1 issues",
+    )
+
+
+def test_a_document_outside_every_part_is_checked_once() -> None:
+    files = ("GLOSSARY.md", "README.md", "one/a.md", "two/b.md")
+    repository = FrozenOrderedDict({
+        "GLOSSARY.md": GLOSSARY,
+        "README.md": "# Factory",
+        "one/a.md": "x",
+        "two/b.md": "x",
+    })
+    parts = ("one/", "two/")
+    assert FrozenList(
+        line
+        for prefix in ("", *parts)
+        for line in run(
+            scope_of(files, prefix=prefix, parts=parts), texts=repository
+        ).lines
+    ) == (
+        'README.md:1: "Factory"; fix: use "Core"',
+        "Found 1 issues",
+        "All checks passed",
+        "All checks passed",
+    )
+
+
 def test_malformed_svg_reports_its_location() -> None:
     outcome = checked(COMMAND, inputs(svg="<svg>\n<text>Factory</svg>"))
 

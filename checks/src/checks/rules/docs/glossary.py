@@ -9,7 +9,7 @@ from xml.parsers.expat import ErrorString
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
 from defusedxml.ElementTree import DefusedXMLParser, ParseError
-from std.collections import FrozenList, FrozenOrderedSet
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 lazy from markdown_it.token import Token
 
@@ -87,22 +87,34 @@ def is_labelled(path: str) -> bool:
     return is_markdown(path) or path.lower().endswith(".svg")
 
 
-def sources(scope: Scope, *, glossary: str) -> FrozenList[str]:
-    return FrozenList(
-        path
+def governed(scope: Scope) -> FrozenOrderedDict[str, FrozenList[str]]:
+    pairs = FrozenList(
+        (path, glossary)
         for path in filter(is_labelled, scope.files)
-        if scope.owns(path)
-        and glossary_path(PurePosixPath(path).parent, files=scope.files)
-        == glossary
+        if scope.contains(path)
+        and (
+            glossary := glossary_path(
+                PurePosixPath(path).parent, files=scope.files
+            )
+        )
+        is not None
+    )
+    return FrozenOrderedDict(
+        (
+            glossary,
+            FrozenList(path for path, owner in pairs if owner == glossary),
+        )
+        for glossary in FrozenOrderedSet(glossary for _, glossary in pairs)
     )
 
 
 def documents(scope: Scope) -> FrozenList[str]:
-    glossary = glossary_path(PurePosixPath(scope.prefix), files=scope.files)
-    if glossary is None:
-        return FrozenList()
+    groups = governed(scope)
     return FrozenList(
-        FrozenOrderedSet((glossary, *sources(scope, glossary=glossary)))
+        FrozenOrderedSet((
+            *groups,
+            *(path for paths in groups.values() for path in paths),
+        ))
     )
 
 
@@ -329,29 +341,39 @@ def document_findings(
         )
 
 
+def glossary_findings(
+    name: str,
+    *,
+    paths: Sequence[str],
+    texts: Mapping[str, str],
+    project: PurePosixPath,
+) -> Iterator[str]:
+    tokens = FrozenList(parse(text(texts, path=name)))
+    declared = FrozenList(terms(tokens))
+    if not any(term.avoided for term in declared):
+        return
+    protections = FrozenList(
+        whole_phrase(term.preferred) for term in declared if not term.avoided
+    )
+    for path in paths:
+        yield from document_findings(
+            str(PurePosixPath(path).relative_to(project)),
+            source=text(texts, path=path),
+            tokens=tokens if path == name else (),
+            glossary=declared,
+            protections=protections,
+        )
+
+
 def run(scope: Scope, *, texts: Mapping[str, str]) -> Outcome:
     project = PurePosixPath(scope.prefix)
-    glossary_pathname = glossary_path(project, files=scope.files)
-    if glossary_pathname is None:
-        return summarized(())
-    glossary_tokens = parse(text(texts, path=glossary_pathname))
-    glossary = FrozenList(terms(glossary_tokens))
-    protections = FrozenList(
-        whole_phrase(term.preferred) for term in glossary if not term.avoided
-    )
-    if not any(term.avoided for term in glossary):
-        return summarized(())
     return summarized(
         FrozenList(
             FrozenOrderedSet(
                 finding
-                for path in sources(scope, glossary=glossary_pathname)
-                for finding in document_findings(
-                    str(PurePosixPath(path).relative_to(project, walk_up=True)),
-                    source=text(texts, path=path),
-                    tokens=glossary_tokens if path == glossary_pathname else (),
-                    glossary=glossary,
-                    protections=protections,
+                for name, paths in governed(scope).items()
+                for finding in glossary_findings(
+                    name, paths=paths, texts=texts, project=project
                 )
             )
         )
