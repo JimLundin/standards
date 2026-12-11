@@ -2,7 +2,7 @@ id: stream-is-an-iterator
 language: python
 severity: error
 message: "this function streams, and its return annotation promises a value a caller could walk twice"
-note: "annotate it `Iterator[...]`, `AsyncIterator[...]`, `Generator[...]` or `AsyncGenerator[...]`: one pass consumes a stream"
+note: "annotate it `Iterator[...]`, `AsyncIterator[...]`, `Generator[...]`, `AsyncGenerator[...]` or std's `Steps[...]`: one pass consumes a stream"
 metadata:
   category: banned
 rule:
@@ -10,7 +10,7 @@ rule:
   has:
     field: return_type
     not:
-      regex: "^((typing|collections[.]abc|abc)[.])?(Iterator|AsyncIterator|Generator|AsyncGenerator)\\b"
+      regex: "^((typing|collections[.]abc|abc)[.])?(Iterator|AsyncIterator|Generator|AsyncGenerator)\\b|^(std[.]effect[.])?Steps\\["
   any:
     - has:
         field: body
