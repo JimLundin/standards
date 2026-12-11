@@ -1,0 +1,12 @@
+id: static-imports
+valid:
+  - 'import { parse } from "./parse.js";'
+  - 'import type { Config } from "./config.js";'
+  - 'export { parse } from "./parse.js";'
+  - "const url = import.meta.url;"
+  - "const found = load(name);"
+invalid:
+  - 'const module = await import("./parse.js");'
+  - "const module = await import(name);"
+  - 'const parse = () => import("./parse.js").then((found) => found.parse);'
+  - 'type Config = typeof import("./config.js");'

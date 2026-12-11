@@ -1,0 +1,18 @@
+id: static-modules
+valid:
+  - "import vulture"
+  - "from importlib.metadata import entry_points"
+  - "from importlib.resources import files"
+  - "import importlib.metadata"
+  - "loader.import_module(name)"
+  - "from app import runpy"
+invalid:
+  - "from importlib import import_module"
+  - "from importlib import reload as fresh"
+  - "module = importlib.import_module(name)"
+  - "spec = importlib.util.spec_from_file_location(name, path)"
+  - "import importlib.util"
+  - "from importlib.util import module_from_spec"
+  - "import runpy"
+  - "import runpy as run"
+  - "from runpy import run_path"

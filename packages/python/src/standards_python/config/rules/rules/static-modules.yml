@@ -1,0 +1,40 @@
+id: static-modules
+language: python
+severity: error
+message: "`importlib` and `runpy` load or run a module picked at run time"
+note: "import the module with an `import` statement"
+metadata:
+  category: banned
+utils:
+  loader:
+    regex: "^(import_module|reload|__import__|util|machinery)$"
+  loader-module:
+    regex: "^(runpy|importlib[.](util|machinery))([.]|$)"
+rule:
+  any:
+    - kind: attribute
+      regex: "^importlib[.](import_module|reload|__import__|util|machinery)$"
+    - kind: import_statement
+      has:
+        field: name
+        any:
+          - kind: dotted_name
+            matches: loader-module
+          - kind: aliased_import
+            has:
+              field: name
+              matches: loader-module
+    - kind: import_from_statement
+      has:
+        field: module_name
+        matches: loader-module
+    - kind: import_from_statement
+      all:
+        - has:
+            field: module_name
+            regex: "^importlib$"
+        - has:
+            field: name
+            stopBy: end
+            kind: identifier
+            matches: loader

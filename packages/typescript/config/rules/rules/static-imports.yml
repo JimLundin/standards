@@ -1,0 +1,12 @@
+id: static-imports
+language: typescript
+severity: error
+message: "an `import()` expression loads a module picked at run time"
+note: "import the module with an `import` statement at the top of the file"
+metadata:
+  category: banned
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: import
