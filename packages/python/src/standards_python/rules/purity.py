@@ -92,6 +92,7 @@ PURE_MODULES: Final = FrozenOrderedSet((
     "shlex",
     "statistics",
     "std.collections",
+    "std.effect",
     "std.record",
     "std.result",
     "std.schema",
@@ -139,7 +140,10 @@ EFFECT_TYPES: Final = FrozenOrderedSet((
 PORT_BASES: Final = FrozenOrderedSet(("ABC", "Protocol"))
 TOOLS: Final = FrozenList(("tools",))
 LAYER: Final = re.compile(r"[\w.]+")
-AWAIT_IN_THE_SHELL: Final = "make it a plain `def` and await in the shell"
+AWAIT_IN_THE_SHELL: Final = (
+    "return a `std.effect` description for the shell to run, or make it a"
+    " plain `def` and await in the shell"
+)
 ONLY_DATA: Final = (
     "fix: take the plain values it would give, and keep it in the shell, or,"
     " if it can't apply, a `PUR003` exception with its reason"

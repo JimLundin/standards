@@ -24,6 +24,7 @@ from tests.behaviours import (
     PURITY,
     REACT_PLUGINS,
     READ,
+    RUN_CALLS,
     SEPARATE_SOURCE,
     SHARED_SOURCE,
     TAGGED_PATH,
@@ -508,11 +509,32 @@ def test_a_core_import_beyond_its_allowlist_fails_lint_unless_excepted() -> (
     found = outcome("core-allowlist")
     lines = "\n".join(found.lines)
     assert not passes(found)
-    assert lines.count("'effect/Effect' import is restricted") == 1
     assert lines.count("'effect/HashMap' import is restricted") == 1
     assert lines.count("'react' import is restricted") == 1
     assert UNEXCEPTED in lines
     assert EXCEPTED not in lines
+
+
+def test_a_core_file_may_describe_effects() -> None:
+    found = outcome("core-describes-effects")
+    assert passes(found), shown(found)
+
+
+def test_a_core_file_that_runs_an_effect_fails_lint() -> None:
+    found = outcome("core-runs-effects")
+    assert not passes(found)
+    called = FrozenList(lines_naming(found, path) for path in RUN_CALLS)
+    assert called == (
+        (
+            "packages/core/src/promised.ts:3:22: 'Effect.runPromise' is restricted from being used. [Error/eslint(no-restricted-properties)]",
+        ),
+        (
+            "packages/core/src/synced.ts:1:10: 'runSync' import from 'effect/Effect' is restricted. [Error/eslint(no-restricted-imports)]",
+        ),
+        (
+            "packages/core/src/launched.ts:3:25: 'Layer.launch' is restricted from being used. [Error/eslint(no-restricted-properties)]",
+        ),
+    )
 
 
 def test_a_core_file_may_import_its_packages_own_subpaths() -> None:
