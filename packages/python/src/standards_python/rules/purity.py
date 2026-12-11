@@ -137,6 +137,7 @@ EFFECT_TYPES: Final = FrozenOrderedSet((
     "type",
 ))
 PORT_BASES: Final = FrozenOrderedSet(("ABC", "Protocol"))
+TOOLS: Final = FrozenList(("tools",))
 LAYER: Final = re.compile(r"[\w.]+")
 AWAIT_IN_THE_SHELL: Final = "make it a plain `def` and await in the shell"
 ONLY_DATA: Final = (
@@ -198,6 +199,21 @@ def shell_paths(
         for path in product_paths(pyproject, paths=paths)
         if within(source(path).module, roots=containers)
         and in_shell(path, cores=cores)
+    )
+
+
+def effect_paths(
+    pyproject: Pyproject, *, paths: Sequence[str]
+) -> FrozenList[str]:
+    shell = FrozenOrderedSet(shell_paths(pyproject, paths=paths))
+    return FrozenList(
+        path
+        for path in paths
+        if path in shell
+        or (
+            within(source(path).module, roots=TOOLS)
+            and PYTHON_CODE.side(path) == "sources"
+        )
     )
 
 
