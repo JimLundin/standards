@@ -30,7 +30,6 @@ from checks.plan.declaration import (
     Invocation,
     Tools,
 )
-from checks.plan.results import CheckLine, RunResult
 from checks.plan.tools import Tool, probe
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime import notes
@@ -44,6 +43,7 @@ from checks.runtime.pins import (
 )
 from checks.runtime.process import SUBPROCESSES
 from checks.runtime.runner import unkept
+from checks.runtime.stream import CheckLine, RunResult
 lazy from checks.base.sides import Language
 lazy from checks.plan.selection import Mode
 lazy from checks.runtime.package import Package

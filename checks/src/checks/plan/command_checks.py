@@ -10,7 +10,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from std.collections import FrozenList, FrozenOrderedSet, OrderedSet
 from std.record import record
 from std.result import Err, Result
-from std.schema import Malformed, Recoverable, TomlValue
+from std.schema import Malformed, TomlValue
 
 from checks.base.pins import PinName, is_pin
 lazy from checks.base.pins import Pins
@@ -182,23 +182,23 @@ def parse_command_check(fields: CommandCheckFields) -> CommandCheck:
 
 
 class CommandCheckFields(TypedDict, total=False, extra_items=TomlValue):
-    name: Recoverable[str]
-    command: Recoverable[Sequence[str]]
-    tools: Recoverable[Sequence[str]]
-    owns: Recoverable[Sequence[str]]
-    reads: Recoverable[Sequence[str]]
-    paths: Recoverable[Sequence[str]]
-    packages: Recoverable[Sequence[str]]
+    name: str | None
+    command: Sequence[str] | None
+    tools: Sequence[str] | None
+    owns: Sequence[str] | None
+    reads: Sequence[str] | None
+    paths: Sequence[str] | None
+    packages: Sequence[str] | None
 
 
 class EndToEndFields(TypedDict, total=False, extra_items=TomlValue):
-    path: Recoverable[str]
+    path: str | None
 
 
 class ChecksDocument(TypedDict, total=False, extra_items=TomlValue):
-    check: Sequence[Recoverable[CommandCheckFields]]
-    e2e: Sequence[Recoverable[EndToEndFields]]
-    generated: Recoverable[str]
+    check: Sequence[CommandCheckFields | None]
+    e2e: Sequence[EndToEndFields | None]
+    generated: str | None
 
 
 def repeats(

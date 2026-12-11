@@ -21,7 +21,8 @@ from standards_testkit.end_to_end import PartRun, run_part
 from standards_testkit.helpers import GIT, STANDARDS, entry
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
-lazy from checks.plan.results import CheckLine, Status
+lazy from checks.plan.results import Status
+lazy from checks.runtime.stream import CheckLine
 
 TYPESCRIPT: Final = STANDARDS / "packages/typescript/config"
 FIXTURES: Final = TYPESCRIPT / "fixtures"

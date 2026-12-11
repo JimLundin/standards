@@ -6,14 +6,15 @@ from std.decode import decode_toml, optional
 from std.result import Err, Ok, Result
 from std.schema import Malformed
 
-from checks.base.exceptions import EXCEPTIONS, ExceptionDocument, load
+from checks.base.exceptions import EXCEPTIONS, load
 from checks.base.values import Outcome, Verdict
 from checks.plan import end_to_end
-from checks.plan.command_checks import CHECKS_TOML, ChecksDocument
+from checks.plan.command_checks import CHECKS_TOML
 from checks.plan.declaration import UnreadableError
 from checks.plan.end_to_end import EndToEnd
 from checks.plan.verdicts import verdict_of
 from checks.runtime.runner import log_of
+from checks.runtime.schemas import ChecksDocument, ExceptionDocument
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.plan.declaration import Context
 

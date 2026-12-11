@@ -6,7 +6,6 @@ from std.decode import decode_toml, optional
 
 from checks.base.ast_grep import Match
 from checks.base.items import UNNAMED
-from checks.plan.command_checks import ChecksDocument
 from checks.plan.end_to_end import (
     E2E_RUNS,
     STARTS_OWN_PROGRAM,
@@ -16,6 +15,7 @@ from checks.plan.end_to_end import (
     started,
     within,
 )
+from checks.runtime.schemas import ChecksDocument
 
 SUITE: Final = "tests/test_cli.py"
 FILES: Final = FrozenOrderedSet((SUITE, "tests/test_rules.py"))

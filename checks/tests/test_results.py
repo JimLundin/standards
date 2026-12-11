@@ -12,17 +12,14 @@ from std.result import Err
 
 from checks.base.values import Finding, Reason, Skipped
 from checks.plan.results import (
-    CheckLine,
     Judged,
     LanguageCheckResult,
     Logged,
-    RunResult,
     Status,
-    check_line,
     exit_code,
     run_status,
 )
-from checks.runtime.stream import emit
+from checks.runtime.stream import CheckLine, RunResult, check_line, emit
 
 SKIPPED: Final = (
     '{"language":"rust","kind":"check","check":"unused-dependencies",'

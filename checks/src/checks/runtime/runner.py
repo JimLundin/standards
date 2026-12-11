@@ -31,9 +31,7 @@ from checks.plan.results import (
     LanguageCheckResult,
     Logged,
     LoggedRun,
-    RunResult,
     Unproven,
-    check_line,
     exit_code,
     run_status,
     status_of,
@@ -60,7 +58,7 @@ from checks.runtime import durations, notes, pool, process
 from checks.runtime.budget import OverBudgetError, bounded
 from checks.runtime.git import repository
 from checks.runtime.keying import context_of, declared, keyed
-from checks.runtime.stream import emit
+from checks.runtime.stream import RunResult, check_line, emit
 lazy from checks.base.git_index import GitFailure
 lazy from checks.plan.command_checks import CommandCheck
 lazy from checks.plan.declaration import Check, Context, Sources, Step, Tools

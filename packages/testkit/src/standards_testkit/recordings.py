@@ -11,9 +11,9 @@ import std.record
 from checks import cli
 from checks.plan.declaration import Finished, Invocation, Tools
 from checks.plan.parts import Part
-from checks.plan.results import RunResult
 from checks.plan.selection import Selection
 from checks.runtime.shell import Shell
+from checks.runtime.stream import RunResult
 from std.collections import FrozenList, FrozenOrderedDict
 from std.decode import decode_json
 lazy from checks.base.pins import PinName, Pins

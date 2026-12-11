@@ -21,7 +21,15 @@ from checks.base.package_json import (
 )
 from checks.base.pins import PinName, Pins
 from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import Failed, Outcome, Passed, Reason, Skipped, Verdict
+from checks.base.values import (
+    Failed,
+    Finding,
+    Outcome,
+    Passed,
+    Reason,
+    Skipped,
+    Verdict,
+)
 from checks.languages.judging import (
     applied,
     exceptions_at,
@@ -47,7 +55,7 @@ from checks.languages.shared import (
     scanned,
     volume,
 )
-from checks.plan.command_checks import CHECKS_TOML, ChecksDocument
+from checks.plan.command_checks import CHECKS_TOML
 from checks.plan.declaration import Check, UnreadableError
 from checks.plan.digests import digest, fingerprint
 from checks.plan.tools import Tool
@@ -57,6 +65,8 @@ from checks.runtime.cache import cache_root
 from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, captured, invoked, kept, removed
 from checks.runtime.runner import log_of
+from pydantic import ConfigDict, with_config
+from pydantic.alias_generators import to_camel
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.decode import decode_json, decode_toml, optional
 from std.record import record
@@ -107,7 +117,7 @@ from standards_typescript.rules.knip import (
 )
 from standards_typescript.rules.layering import Mapped
 from standards_typescript.rules.policy import parse
-from standards_typescript.rules.reports import StrykerReport, VitestReport
+from standards_typescript.rules.reports import StrykerFile, VitestFile
 from standards_typescript.rules.staleness import (
     Audit,
     KnipReport,
@@ -132,11 +142,40 @@ from standards_typescript.rules.tool_output import KnipJson, OxlintReport
 from standards_typescript.rules.tsgolint import Launch, merged
 from standards_typescript.rules.tsx import tsx_twin
 
+CAMEL: Final = ConfigDict(alias_generator=to_camel)
+
+
+@final
+@with_config(CAMEL)
+@record
+class VitestReport:
+    test_results: Sequence[VitestFile]
+
+
+@final
+@with_config(CAMEL)
+@record
+class StrykerReport:
+    files: Mapping[str, StrykerFile]
+
+
+def vitest_findings(
+    text: str | None, *, root: str
+) -> Result[FrozenList[Finding], Malformed]:
+    match optional(decode_json, text=text, schema=VitestReport):
+        case None:
+            return Ok(value=FrozenList())
+        case Ok(value=report):
+            return Ok(value=reports.vitest(report.test_results, root=root))
+        case failed:
+            return failed
+
+
 KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
     schemas.declared(KNIP_FIELDS, kind=KnipFields),
     schemas.declared(OXLINT_INSPECTION, kind=OxlintInspection),
     schemas.declared(OXLINT_SETTINGS, kind=OxlintConfig),
-    schemas.declared(PACKAGE_MANIFEST, kind=PackageManifest),
+    schemas.declared(PACKAGE_MANIFEST, kind=schemas.PackageManifest),
     schemas.declared(STRYKER_FIELDS, kind=StrykerFields),
     schemas.declared(TSCONFIG, kind=TsConfig),
 ))
@@ -298,7 +337,7 @@ def project_tools(project: str) -> Result[FrozenList[Tool], UnreadableError]:
     if isinstance(text, Err):
         return text
     loaded = load_package_json(
-        optional(decode_json, text=text.value, schema=PackageManifest)
+        optional(decode_json, text=text.value, schema=schemas.PackageManifest)
     )
     if isinstance(loaded, Err):
         return Ok(value=FrozenList())
@@ -472,7 +511,7 @@ def decoded_manifests(
     found: Mapping[str, str],
 ) -> FrozenOrderedDict[str, Result[PackageManifest, Malformed]]:
     return FrozenOrderedDict(
-        (path, decode_json(text, schema=PackageManifest))
+        (path, decode_json(text, schema=schemas.PackageManifest))
         for path, text in found.items()
     )
 
@@ -496,7 +535,9 @@ def manifests(
     text = readable(context.project, path=package_json.MANIFEST)
     if isinstance(text, Err):
         return text
-    manifest = optional(decode_json, text=text.value, schema=PackageManifest)
+    manifest = optional(
+        decode_json, text=text.value, schema=schemas.PackageManifest
+    )
     members = format_scopes.member_manifests(listing, manifest=manifest)
     found = readable_texts(
         context.project, paths=(package_json.MANIFEST, *members)
@@ -1520,13 +1561,8 @@ def vitested(context: Context, *, check: str, **_: Unpack[Selected]) -> Verdict:
     )
     if status == NOT_STARTED:
         return NO_NODE
-    found = reports.vitest_report(
-        optional(
-            decode_json,
-            text=read(context.project, path=report.as_posix()),
-            schema=VitestReport,
-        ),
-        root=root(context),
+    found = vitest_findings(
+        read(context.project, path=report.as_posix()), root=root(context)
     )
     if isinstance(found, Err):
         return undecoded(context, check=check, error=found.error)
@@ -1693,8 +1729,8 @@ def mutation_run(
     )
     if isinstance(checked, Err):
         return undecoded(context, check="mutation", error=checked.error)
-    found = reports.stryker(checked.value, root=root(context))
-    scores = reports.stryker_scores(checked.value, root=root(context))
+    found = reports.stryker(checked.value.files, root=root(context))
+    scores = reports.stryker_scores(checked.value.files, root=root(context))
     audit = stryker_audited(context, setup=setup)
     verdict = combined(
         context,
@@ -1859,7 +1895,7 @@ def generated_inputs(context: Context) -> str | None:
     match optional(
         decode_toml,
         text=read(context.project, path=CHECKS_TOML),
-        schema=ChecksDocument,
+        schema=schemas.ChecksDocument,
     ):
         case Ok(value={"generated": str() as given}) if given:
             return generated_key(context.project, given=given)

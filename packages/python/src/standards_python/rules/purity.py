@@ -39,6 +39,11 @@ from standards_python.rules.pyproject import (
     TEST_SUPPORT,
     ImportContract,
     Pyproject,
+    contract_containers,
+    import_contracts,
+    import_linter,
+    project_name,
+    tools_of,
 )
 from standards_python.rules.source import (
     Finding,
@@ -83,11 +88,13 @@ PURE_MODULES: Final = FrozenOrderedSet((
     "math",
     "numbers",
     "operator",
-    "std",
-    "pydantic",
     "re",
     "shlex",
     "statistics",
+    "std.collections",
+    "std.record",
+    "std.result",
+    "std.schema",
     "string",
     "struct",
     "textwrap",
@@ -139,20 +146,22 @@ ONLY_DATA: Final = (
 
 
 def layer_contracts(pyproject: Pyproject) -> FrozenList[ImportContract]:
-    contracts = pyproject.tool.importlinter.contracts
+    contracts = import_contracts(import_linter(tools_of(pyproject)))
     return FrozenList(
-        contract for contract in contracts if contract.type == "layers"
+        contract for contract in contracts if contract.get("type") == "layers"
     )
 
 
 def contract_cores(contract: ImportContract) -> FrozenList[str]:
     layers = FrozenList(
         found.group()
-        for found in LAYER.finditer(next(reversed(contract.layers), ""))
+        for found in LAYER.finditer(
+            next(reversed(contract.get("layers", ())), "")
+        )
     )
     return FrozenList(
         f"{container}.{layer}"
-        for container in contract.containers
+        for container in contract_containers(contract)
         for layer in layers
     )
 
@@ -168,7 +177,7 @@ def core_modules(pyproject: Pyproject) -> FrozenList[str]:
 def product_paths(
     pyproject: Pyproject, *, paths: Sequence[str]
 ) -> FrozenList[str]:
-    if pyproject.project.name == TEST_SUPPORT:
+    if project_name(pyproject) == TEST_SUPPORT:
         return FrozenList()
     return FrozenList(
         path for path in paths if PYTHON_CODE.side(path) == "sources"
@@ -182,7 +191,7 @@ def shell_paths(
     containers = FrozenList(
         container
         for contract in layer_contracts(pyproject)
-        for container in contract.containers
+        for container in contract_containers(contract)
     )
     return FrozenList(
         path

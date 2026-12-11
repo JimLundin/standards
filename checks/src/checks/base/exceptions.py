@@ -6,7 +6,7 @@ lazy from collections.abc import Mapping, Sequence
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 from std.result import Err, Ok, Result, collected
-from std.schema import JsonValue, Malformed, Recoverable, TomlValue
+from std.schema import JsonValue, Malformed, TomlValue
 
 from checks.base.items import listed
 from checks.base.schema import Records, Schema, Wanted, decoded
@@ -313,16 +313,16 @@ def parse_entry(
 
 
 class ExceptionFields(TypedDict, total=False, extra_items=TomlValue):
-    path: Recoverable[str]
-    rule: Recoverable[str]
-    reason: Recoverable[str]
-    names: Recoverable[Sequence[str]]
-    binaries: Recoverable[Sequence[str]]
-    dependencies: Recoverable[Sequence[str]]
+    path: str | None
+    rule: str | None
+    reason: str | None
+    names: Sequence[str] | None
+    binaries: Sequence[str] | None
+    dependencies: Sequence[str] | None
 
 
 class ExceptionDocument(TypedDict, total=False, extra_items=TomlValue):
-    exception: Sequence[Recoverable[ExceptionFields]]
+    exception: Sequence[ExceptionFields | None]
 
 
 EXCEPTION_DOCUMENT: Final[Schema[ExceptionDocument]] = Schema(

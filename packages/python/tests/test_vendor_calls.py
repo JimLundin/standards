@@ -98,6 +98,31 @@ def test_the_standard_library_own_packages_and_the_entry_point_pass(
     assert not reported(code)
 
 
+@pytest.mark.parametrize(
+    "code",
+    FrozenList((
+        "import vendor\nCONFIG = vendor.config(extra=1)\n",
+        "import vendor\n@vendor.decorate(1)\ndef read():\n    return 0\n",
+        "import vendor\nclass Wire:\n    name: str = vendor.field(alias='a')\n",
+        "import vendor\ndef read(value=vendor.default()):\n    return value\n",
+    )),
+)
+def test_a_vendor_call_made_while_declaring_passes(code: str) -> None:
+    assert not reported(code)
+
+
+@pytest.mark.parametrize(
+    "code",
+    FrozenList((
+        "import vendor\nclass Wire:\n    def read(self):\n        return vendor.read()\n",
+        "import vendor\ndef make():\n    @vendor.decorate(1)\n    def read():\n        return 0\n",
+        "import vendor\nREAD = lambda: vendor.read()\n",
+    )),
+)
+def test_a_vendor_call_made_when_a_function_runs_is_reported(code: str) -> None:
+    assert reported(code)
+
+
 def test_a_vendor_call_reached_by_an_imported_name_is_reported() -> None:
     assert reported(
         "from vendor.io import read as fetch\ndef read():\n    return fetch()\n"

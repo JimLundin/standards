@@ -7,7 +7,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from std.collections import FrozenList, FrozenOrderedSet
 from std.record import record
 from std.result import Err, Result
-from std.schema import Malformed, Recoverable, TomlValue
+from std.schema import Malformed, TomlValue
 
 from checks.base.values import Outcome, summarized
 from checks.plan.command_checks import (
@@ -43,13 +43,13 @@ class Parts:
 
 
 class PartFields(TypedDict, total=False, extra_items=TomlValue):
-    language: Recoverable[str]
-    path: Recoverable[str]
-    checks: Recoverable[Sequence[str]]
+    language: str | None
+    path: str | None
+    checks: Sequence[str] | None
 
 
 class PartDocument(TypedDict, total=False, extra_items=TomlValue):
-    part: Sequence[Recoverable[PartFields]]
+    part: Sequence[PartFields | None]
 
 
 def relative(path: str | None) -> bool:

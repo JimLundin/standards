@@ -3,12 +3,8 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.mutation import Fate, Tally, tallied
 from checks.base.values import Finding, normalized
-from pydantic import ConfigDict, with_config
-from pydantic.alias_generators import to_camel
 from std.collections import FrozenList, FrozenOrderedDict
 from std.record import record
-from std.result import Err, Ok, Result
-from std.schema import Malformed
 
 UNSCORED: Final = FrozenOrderedDict({
     "Survived": "survived",
@@ -20,7 +16,6 @@ STRYKER_FATES: Final[FrozenOrderedDict[str, Fate]] = FrozenOrderedDict({
     "Survived": "survived",
     "NoCoverage": "uncovered",
 })
-camel_record: Final = with_config(ConfigDict(alias_generator=to_camel))
 
 
 def stryker_tally(statuses: Sequence[str]) -> Tally:
@@ -38,7 +33,6 @@ class Line:
 
 
 @final
-@camel_record
 @record
 class VitestCase:
     full_name: str
@@ -48,7 +42,6 @@ class VitestCase:
 
 
 @final
-@camel_record
 @record
 class VitestFile:
     name: str
@@ -58,20 +51,12 @@ class VitestFile:
 
 
 @final
-@camel_record
-@record
-class VitestReport:
-    test_results: Sequence[VitestFile]
-
-
-@final
 @record
 class StrykerLocation:
     start: Line
 
 
 @final
-@camel_record
 @record
 class StrykerMutant:
     mutator_name: str
@@ -84,12 +69,6 @@ class StrykerMutant:
 @record
 class StrykerFile:
     mutants: Sequence[StrykerMutant]
-
-
-@final
-@record
-class StrykerReport:
-    files: Mapping[str, StrykerFile]
 
 
 def first_line(text: str) -> str:
@@ -124,11 +103,9 @@ def test_file(root: str, *, file: VitestFile) -> FrozenList[Finding]:
     return FrozenList((Finding(rule="vitest", message=message, path=path),))
 
 
-def vitest(report: VitestReport, *, root: str) -> FrozenList[Finding]:
+def vitest(files: Sequence[VitestFile], *, root: str) -> FrozenList[Finding]:
     return FrozenList(
-        finding
-        for file in report.test_results
-        for finding in test_file(root, file=file)
+        finding for file in files for finding in test_file(root, file=file)
     )
 
 
@@ -143,32 +120,24 @@ def survivor(path: str, *, mutant: StrykerMutant, fate: str) -> Finding:
     )
 
 
-def stryker(report: StrykerReport, *, root: str) -> FrozenList[Finding]:
+def stryker(
+    files: Mapping[str, StrykerFile], *, root: str
+) -> FrozenList[Finding]:
     return FrozenList(
         survivor(relative(root, path=path), mutant=mutant, fate=fate)
-        for path, file in report.files.items()
+        for path, file in files.items()
         for mutant in file.mutants
         if (fate := UNSCORED.get(mutant.status)) is not None
     )
 
 
 def stryker_scores(
-    report: StrykerReport, *, root: str
+    files: Mapping[str, StrykerFile], *, root: str
 ) -> FrozenOrderedDict[str, Tally]:
     return FrozenOrderedDict(
         (
             relative(root, path=path),
             stryker_tally(FrozenList(mutant.status for mutant in file.mutants)),
         )
-        for path, file in report.files.items()
+        for path, file in files.items()
     )
-
-
-def vitest_report(
-    report: Result[VitestReport, Malformed] | None, *, root: str
-) -> Result[FrozenList[Finding], Malformed]:
-    if report is None:
-        return Ok(value=FrozenList())
-    if isinstance(report, Err):
-        return report
-    return Ok(value=vitest(report.value, root=root))

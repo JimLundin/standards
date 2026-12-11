@@ -8,8 +8,8 @@ lazy from collections.abc import Mapping
 from checks.base.schema import EMPTY_MAPPING
 from checks.plan import command_checks
 from checks.plan.declaration import Command
-from checks.plan.results import CheckLine
 from checks.runtime.process import SUBPROCESSES, logged
+from checks.runtime.stream import CheckLine
 from std.collections import FrozenList, FrozenOrderedDict
 from std.record import record
 

@@ -3,9 +3,8 @@ lazy from collections.abc import Sequence
 
 from std.collections import FrozenList, FrozenOrderedSet
 from std.record import record
-from std.schema import closed_record
 
-from checks.base.values import Reason, reason_of, status_name
+from checks.base.values import status_name
 lazy from checks.base import values
 lazy from checks.base.values import Finding
 
@@ -28,7 +27,6 @@ EXIT_CODES: Final[FrozenList[RunStatus]] = FrozenList((
 
 
 @final
-@closed_record
 @record
 class Logged:
     log: str
@@ -86,32 +84,6 @@ class CommandCheckResult:
 type CheckResult = LanguageCheckResult | CommandCheckResult
 
 
-@final
-@closed_record
-@record
-class CheckLine:
-    language: str
-    kind: Kind
-    check: str
-    scope: str
-    key: str | None
-    status: Status
-    reason: Reason | None
-    logged: Logged | None
-    findings: Sequence[Finding]
-    record: Literal["check"] = "check"
-
-
-@final
-@closed_record
-@record
-class RunResult:
-    status: RunStatus
-    errors: Sequence[str]
-    logs: str
-    record: Literal["run"] = "run"
-
-
 def run_status(
     statuses: Sequence[Status], *, errors: Sequence[str]
 ) -> RunStatus:
@@ -126,16 +98,6 @@ def exit_code(status: RunStatus) -> int:
     return EXIT_CODES.index(status)
 
 
-def kind_of(result: CheckResult) -> Kind:
-    match result:
-        case LanguageCheckResult():
-            return "check"
-        case CommandCheckResult():
-            return "command"
-        case _:
-            assert_never(result)
-
-
 def status_of(decision: Decision) -> Status:
     match decision:
         case Judged(status=status) | LoggedRun(status=status):
@@ -146,37 +108,3 @@ def status_of(decision: Decision) -> Status:
             return "unproven"
         case _:
             assert_never(decision)
-
-
-def reason_in(decision: Decision) -> Reason | None:
-    match decision:
-        case Judged(status=status) | LoggedRun(status=status):
-            return reason_of(status)
-        case Recorded() | Unproven():
-            return None
-        case _:
-            assert_never(decision)
-
-
-def logged_in(decision: Decision) -> Logged | None:
-    match decision:
-        case LoggedRun(logged=logged):
-            return logged
-        case Judged() | Recorded() | Unproven():
-            return None
-        case _:
-            assert_never(decision)
-
-
-def check_line(result: CheckResult) -> CheckLine:
-    return CheckLine(
-        language=result.language,
-        kind=kind_of(result),
-        check=result.check,
-        scope=result.scope,
-        key=result.key,
-        status=status_of(result.decision),
-        reason=reason_in(result.decision),
-        logged=logged_in(result.decision),
-        findings=result.findings,
-    )

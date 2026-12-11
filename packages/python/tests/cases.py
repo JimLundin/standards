@@ -231,10 +231,19 @@ def main() -> None:
 """
 VENDOR_GUARDED: Final = """\
 import sys
+from typing import Final
 
 import yaml
+from pydantic import ConfigDict, Field, with_config
 
 from tally.core import report
+
+CLOSED: Final = ConfigDict(extra="forbid")
+
+
+@with_config(CLOSED)
+class Wire:
+    name: str = Field(alias="Name")
 
 
 def main() -> None:
@@ -360,6 +369,20 @@ CASES: Final = FrozenList((
         Found(rule="PUR001:os", path=CORE, line=1),
     ),
     case("PUR001:os", "purity", EMPTY_MAPPING),
+    case(
+        "PUR001:pydantic",
+        "purity",
+        FrozenOrderedDict({CORE: "import pydantic\n\n" + HEAD}),
+        Found(rule="PUR001:pydantic", path=CORE, line=1),
+    ),
+    case(
+        "PUR001:std.decode",
+        "purity",
+        FrozenOrderedDict({
+            CORE: "from std.decode import decode_json\n" + HEAD
+        }),
+        Found(rule="PUR001:std.decode", path=CORE, line=1),
+    ),
     case(
         "STR001:tallied",
         "structure",

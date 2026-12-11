@@ -18,7 +18,7 @@ from std.schema import Malformed
 import checks.plan.parts
 from checks.base.values import Passed, reason_of, status_name
 from checks.plan.command_checks import CHECKS_TOML
-from checks.plan.parts import PartDocument, failures
+from checks.plan.parts import failures
 from checks.plan.selection import Selection, stages_of
 from checks.runtime.fixing import fixes
 from checks.runtime.forks import UNFINISHED, concurrently
@@ -34,6 +34,7 @@ from checks.runtime.pins import (
 )
 from checks.runtime.process import SUBPROCESSES
 from checks.runtime.runner import Host, Remote, run, synced
+from checks.runtime.schemas import PartDocument
 from checks.runtime.shell import Shell
 lazy from checks.base.pins import Pins
 lazy from checks.base.sides import Files
