@@ -31,7 +31,7 @@ from standards_testkit.helpers import (
     ok,
 )
 from standards_testkit.shells import context, log
-from standards_testkit.worktrees import repository, write
+from standards_testkit.worktrees import repository, track, write
 from std.collections import FrozenList, FrozenOrderedDict
 from std.record import record
 from std.schema import JsonValue
@@ -381,6 +381,7 @@ def test_a_fix_runs_ruff_as_its_check_does_with_the_fix_flag(
             "exceptions.toml": entry("a.py", rule="E501"),
         }),
     )
+    track(root / "exceptions.toml")
     given = faked(root, Fake(found="[]", shown=str(root / "a.py")))
     _ = ran(given, check)
     checked, *_ = calls(root)
@@ -416,6 +417,7 @@ def test_lint_reports_the_findings_of_ruff(root: Path) -> None:
             "exceptions.toml": "",
         }),
     )
+    track(root / "exceptions.toml")
     fake = Fake(status=1, probed=ruff(root / "a.py", "E501", 3))
     given = faked(root, fake)
     assert ran(given, "lint") == Verdict(
@@ -441,6 +443,7 @@ def test_lint_reports_an_exception_no_ruff_finding_needs(root: Path) -> None:
             "exceptions.toml": entry("a.py", rule="E501"),
         }),
     )
+    track(root / "exceptions.toml")
     fake = Fake(found="[]", shown=str(root / "a.py"), probed="[]")
     verdict = ran(faked(root, fake), "lint")
     assert isinstance(verdict.status, Failed)
@@ -462,6 +465,7 @@ def test_lint_fails_when_the_stale_exception_probe_cannot_run(
             "exceptions.toml": entry("a.py", rule="E501"),
         }),
     )
+    track(root / "exceptions.toml")
     fake = Fake(
         found="[]",
         shown=str(root / "a.py"),
@@ -655,6 +659,7 @@ def test_the_rules_fix_rewrites_each_file_no_exception_covers(
             "exceptions.toml": entry("b.py", rule="immutable-literals"),
         }),
     )
+    track(root / "exceptions.toml")
     assert fixed(faked(root, Fake(status=1)), "rules") == Verdict(
         status=Passed()
     )
@@ -904,6 +909,7 @@ def test_mutation_credits_each_module_without_its_own_survivor(
             ),
         }),
     )
+    track(root / "exceptions.toml")
     verdict = ran(faked(root, Fake(mutants=root / "mocked")), "mutation")
     survivor, unchecked, stale = verdict.findings
     assert (survivor.path, unchecked.path) == (core, core)
@@ -1076,6 +1082,7 @@ def test_vulture_reads_the_uses_in_a_file_excepted_from_unused(
             "exceptions.toml": entry("app/user.py", rule="unused"),
         }),
     )
+    track(root / "exceptions.toml")
     verdict = swept(root)
     assert isinstance(verdict.status, Failed)
     (stale,) = found(verdict)
@@ -1092,6 +1099,7 @@ def test_no_finding_left_after_the_excepted_files_passes(root: Path) -> None:
             "exceptions.toml": entry("app/**", rule="unused"),
         }),
     )
+    track(root / "exceptions.toml")
     assert swept(root) == Verdict(status=Passed())
 
 
@@ -1109,6 +1117,7 @@ def test_an_exception_for_both_sides_stays_live_while_either_finds_one(
             "exceptions.toml": entry("**/*.py", rule="unused"),
         }),
     )
+    track(root / "exceptions.toml")
     assert swept(root) == Verdict(status=Passed())
     assert swept(root, "unused-tests") == Verdict(status=Passed())
     write(root, files=FrozenOrderedDict({"tests/test_a.py": ""}))
@@ -1229,6 +1238,7 @@ def test_a_vulture_error_fails_the_unused_check(root: Path) -> None:
             "exceptions.toml": entry("app/**", rule="unused"),
         }),
     )
+    track(root / "exceptions.toml")
     verdict = swept(root)
     assert isinstance(verdict.status, Failed)
     assert not verdict.findings

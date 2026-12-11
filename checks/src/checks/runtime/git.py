@@ -424,6 +424,17 @@ def scripts(
     return Ok(value=FrozenOrderedSet(found.value))
 
 
+def untracked(folder: str, *, name: str) -> bool:
+    found = repository(folder)
+    if isinstance(found, Err):
+        return False
+    repo = found.value
+    path = (
+        Path(folder, name).resolve().relative_to(Path(repo.workdir).resolve())
+    )
+    return path.as_posix() not in repo.index
+
+
 def tracks_modes(root: str) -> bool:
     try:
         return pygit2.Repository(root).config.get_bool("core.filemode")

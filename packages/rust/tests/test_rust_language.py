@@ -32,7 +32,7 @@ from checks.runtime.process import SUBPROCESSES, run
 from standards_testkit.helpers import NO_REPOSITORY, PINS, STANDARDS, entry, ok
 from standards_testkit.planned import config_keys
 from standards_testkit.shells import CALLS, calls, context, faked, log
-from standards_testkit.worktrees import repository, write
+from standards_testkit.worktrees import repository, track, write
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 lazy from checks.base.pins import PinName
@@ -772,6 +772,7 @@ def test_core_reports_a_stale_exception_only_when_the_build_completed(
             "exceptions.toml": entry("core/**/*.rs", rule="box")
         }),
     )
+    track(cargo.root / "exceptions.toml")
     stale = "exceptions.toml (core/**/*.rs, box)"
     assert isinstance(cargo.ran("core", ("core",)).status, Failed)
     assert stale in cargo.log("core")
@@ -1089,6 +1090,7 @@ def test_a_test_listed_flaky_that_passes_on_retry_is_flaky(
             "exceptions.toml": entry("*wobbly", rule="flaky")
         }),
     )
+    track(nextest.root / "exceptions.toml")
     given = nextest.context()
     retried = f"   FLAKY 2/2 [   0.005s] {WOBBLY}\n"
     retrying = replace(
@@ -1136,6 +1138,7 @@ def test_a_flaky_exception_no_test_needed_fails_the_tests(
             "exceptions.toml": entry("*wobbly", rule="flaky")
         }),
     )
+    track(nextest.root / "exceptions.toml")
     stale_listed = replace(
         nextest,
         junit=junit(
@@ -1317,6 +1320,7 @@ def test_mutation_keeps_exceptions_for_mutants_it_did_not_run_live(
             "exceptions.toml": entry("app/src/skipped.rs", rule="mutation")
         }),
     )
+    track(release.root / "exceptions.toml")
     skipped = FrozenOrderedDict({
         "file": "app/src/skipped.rs",
         "name": "skipped",

@@ -1047,7 +1047,7 @@ BEHAVIOURS: Final = FrozenOrderedDict((
         }),
     ),
     behaviour(
-        "test-hooks",
+        "test-setup-calls",
         "lint",
         FrozenOrderedDict((path, ENTRY_CALL) for path in TEST_CALLS),
     ),

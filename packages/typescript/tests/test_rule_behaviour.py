@@ -27,7 +27,6 @@ from tests.behaviours import (
     SEPARATE_SOURCE,
     SHARED_SOURCE,
     TAGGED_PATH,
-    TEST_CALLS,
     TESTED_PATH,
     TOGGLED_PATH,
     UI_BANS,
@@ -276,13 +275,9 @@ def test_effect_adapters_combinators_and_entry_calls_pass_lint() -> None:
     assert passes(found), shown(found)
 
 
-def test_test_file_top_level_calls_still_require_a_hook() -> None:
-    found = outcome("test-hooks")
-    lines = "\n".join(found.lines)
-    assert not passes(found)
-    assert lines.count("vitest(require-hook)") == len(TEST_CALLS)
-    for path in TEST_CALLS:
-        assert path in lines
+def test_test_files_take_shared_setup_from_top_level_calls() -> None:
+    found = outcome("test-setup-calls")
+    assert passes(found), shown(found)
 
 
 def test_a_break_of_each_react_and_jsx_plugin_fails_lint_naming_the_rule() -> (
