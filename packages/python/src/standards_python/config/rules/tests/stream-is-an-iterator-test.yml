@@ -23,6 +23,14 @@ valid:
   - |
     def opened(path: str) -> collections.abc.Iterator[int]:
         yield len(path)
+  - |
+    def compared(first: str) -> Steps[str, NotFound]:
+        found = yield from fetch(first)
+        return found.name
+  - |
+    def compared(first: str) -> std.effect.Steps[str, NotFound]:
+        found = yield from fetch(first)
+        return found.name
 invalid:
   - |
     def lines_of(source: Path) -> Iterable[str]:
@@ -36,3 +44,9 @@ invalid:
     async def ticks(count: int) -> Sequence[int]:
         for tick in range(count):
             yield tick
+  - |
+    def compared(first: str) -> Stepsize:
+        yield 1
+  - |
+    def compared(first: str) -> other.Steps[str, NotFound]:
+        yield 1
