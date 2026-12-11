@@ -1173,7 +1173,7 @@ def configured_oxlint(
     read = OxlintRead(
         texts=found,
         manifests=manifests_at(
-            context.project, paths=layering.manifests(setup.files)
+            context.project, paths=layering.manifests(setup.scripts())
         ),
     )
     return oxlint_config(
@@ -1394,7 +1394,7 @@ def lint_run(oxlint: OxlintRun, *, scripts: Sequence[str]) -> Verdict:
         config=(folder / OXLINT).as_posix(),
         cwd=context.project,
         standard=(oxlint.run / OXLINT).as_posix(),
-        files=FrozenList(scripts),
+        files=FrozenList(map(PurePosixPath, scripts)),
         untyped=not typed,
     )
     configs = lint_configs(context, setup=setup)
@@ -1810,7 +1810,7 @@ def stryker_audited(
                 ),
                 cwd=root,
                 layer_maps=FrozenList(setup.layer_maps.values()),
-                files=FrozenList(setup.skipped),
+                files=FrozenList(map(PurePosixPath, setup.skipped)),
             ),
             exceptions=exceptions_at(root),
         ),

@@ -1,5 +1,6 @@
 from json import dumps
 from re import search
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -355,7 +356,9 @@ def test_the_config_s_fields_are_wanted_only_once_its_table_is_read() -> None:
 def test_a_project_without_a_knip_config_has_an_empty_knip_json() -> None:
     config = ok(knip.config_of(EMPTY_MAPPING, records=FrozenOrderedDict()))
     assert config == knip.Config(
-        path="knip.json", table=EMPTY_MAPPING, fields=KnipFields()
+        path=PurePosixPath("knip.json"),
+        table=EMPTY_MAPPING,
+        fields=KnipFields(),
     )
 
 

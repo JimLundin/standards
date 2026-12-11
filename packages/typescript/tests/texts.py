@@ -1,4 +1,5 @@
 from functools import partial
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -140,7 +141,7 @@ def mutation_run(
         report=decode_json(report, schema=mutation.MutationReport),
         scope=decode_json(scope, schema=list[str]),
         cwd=cwd,
-        files=FrozenList(files),
+        files=FrozenList(map(PurePosixPath, files)),
     )
 
 
