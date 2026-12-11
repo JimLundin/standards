@@ -125,6 +125,10 @@ def shell_paths(text: str | None, paths: Sequence[str]) -> FrozenList[str]:
     return purity.shell_paths(loaded(text), paths=paths)
 
 
+def effect_paths(text: str | None, paths: Sequence[str]) -> FrozenList[str]:
+    return purity.effect_paths(loaded(text), paths=paths)
+
+
 def basedpyright_config(
     path: str, text: str, extra_paths: Sequence[str]
 ) -> Result[str, Malformed]:

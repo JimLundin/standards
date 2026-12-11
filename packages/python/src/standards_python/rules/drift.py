@@ -20,6 +20,7 @@ from checks.base.schema import Wanted
 from checks.rules.repository.drift import (
     Configuration,
     Snapshot,
+    ceilings,
     drift,
     extra,
     hidden_settings,
@@ -39,6 +40,7 @@ from standards_python.rules.catalog import PYTHON_RULES
 from standards_python.rules.pyproject import (
     PYPROJECT,
     Basedpyright,
+    Pylint,
     Ruff,
     RuffLint,
     TidyImports,
@@ -62,6 +64,14 @@ WEAK: Final = FrozenOrderedSet((
     "warning",
     "allow",
 ))
+
+
+def limits(lint: RuffLint) -> FrozenOrderedDict[str, int]:
+    return FrozenOrderedDict(
+        (name, value)
+        for name, value in lint.get("pylint", Pylint()).items()
+        if isinstance(value, int)
+    )
 
 
 def ruff_drift(standard: Ruff, *, project: Ruff) -> Iterator[Issue]:
@@ -100,6 +110,12 @@ def ruff_drift(standard: Ruff, *, project: Ruff) -> Iterator[Issue]:
         key=f"{key}.{banned}.banned-api",
         standard=FrozenList(standard_tidy.get("banned-api", ())),
         project=FrozenList(project_tidy.get("banned-api", ())),
+    )
+    yield from ceilings(
+        path,
+        prefix=f"{key}.pylint",
+        standard=limits(standard_lint),
+        project=limits(project_lint),
     )
     hidden = FrozenList(("extend-ignore", "extend-per-file-ignores", "exclude"))
     yield from present(path, data=project_lint, keys=hidden, prefix=key)

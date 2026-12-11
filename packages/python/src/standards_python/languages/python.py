@@ -386,7 +386,7 @@ def lint_configs(
     loaded = pyproject_loaded(context.project)
     if isinstance(loaded, Err):
         return loaded
-    shell = purity.shell_paths(loaded.value, paths=sources)
+    shell = purity.effect_paths(loaded.value, paths=sources)
     excepted = config_line(context, shell=shell)
     if isinstance(excepted, Err):
         return excepted

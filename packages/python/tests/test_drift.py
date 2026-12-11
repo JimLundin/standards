@@ -34,6 +34,9 @@ ignore = ["D"]
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "os.environ".msg = "x"
 "sys.argv".msg = "y"
+[tool.ruff.lint.pylint]
+max-statements = 20
+allow-magic-value-types = ["int"]
 [tool.basedpyright]
 typeCheckingMode = "all"
 reportAny = "error"
@@ -459,3 +462,29 @@ def test_a_renaming_alias_outside_a_package_s_init_is_not_drift() -> None:
     for path in ("src/ordered/extra.py", "src/ordered/not__init__.py"):
         found = alias_drift(path, "import json as encoding\n")
         assert found == refused()
+
+
+def pylint_drift(pylint: str) -> FrozenList[Issue]:
+    project = FrozenOrderedDict({
+        "pyproject.toml": STANDARD_PYPROJECT.replace(
+            "max-statements = 20\n", pylint
+        ),
+        "tests/conftest.py": STANDARD_CONFTEST,
+    })
+    return drifted(snapshot(project, PYTHON_STANDARDS))
+
+
+def test_a_max_statements_above_the_profile_is_drift() -> None:
+    key = "tool.ruff.lint.pylint.max-statements"
+    assert pylint_drift("max-statements = 21\n") == issues(
+        Drift(
+            "pyproject.toml",
+            key,
+            f"{key} is above 20; fix: set it to at most 20",
+        )
+    )
+
+
+def test_a_max_statements_at_or_under_the_profile_is_not_drift() -> None:
+    for pylint in ("max-statements = 20\n", "max-statements = 12\n", ""):
+        assert pylint_drift(pylint) == ()

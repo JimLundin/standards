@@ -9,6 +9,9 @@ from std.schema import Malformed, TomlValue
 TidyImports: Final = TypedDict(
     "TidyImports", {"banned-api": Mapping[str, TomlValue]}, total=False
 )
+Pylint: Final = TypedDict(
+    "Pylint", {"max-statements": int}, total=False, extra_items=TomlValue
+)
 RuffLint: Final = TypedDict(
     "RuffLint",
     {
@@ -16,6 +19,7 @@ RuffLint: Final = TypedDict(
         "ignore": Sequence[str],
         "per-file-ignores": Mapping[str, Sequence[str]],
         "flake8-tidy-imports": TidyImports,
+        "pylint": Pylint,
         "extend-ignore": Sequence[str],
         "extend-per-file-ignores": Mapping[str, Sequence[str]],
         "exclude": Sequence[str],

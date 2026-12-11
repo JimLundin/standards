@@ -6,6 +6,7 @@ from checks.base.exceptions import EXCEPTION_DOCUMENT, Issue
 from checks.base.schema import Wanted
 from checks.rules.repository.drift import (
     Snapshot,
+    ceilings,
     extra,
     intensity,
     missing,
@@ -67,6 +68,23 @@ def test_intensity_names_each_setting_below_the_standard() -> None:
             "profile.ci",
             "profile `ci` runs fewer than 100 cases",
             "set its max_examples to at least 100",
+        ),
+    )
+
+
+def test_ceilings_name_each_limit_above_the_standard() -> None:
+    found = ceilings(
+        "p.toml",
+        prefix="lint",
+        standard=FrozenOrderedDict({"max-a": 20, "max-b": 5, "max-c": 3}),
+        project=FrozenOrderedDict({"max-a": 21, "max-b": 5}),
+    )
+    assert FrozenList(found) == (
+        drifted(
+            "p.toml",
+            "lint.max-a",
+            "lint.max-a is above 20",
+            "set it to at most 20",
         ),
     )
 
