@@ -1,6 +1,6 @@
-from pathlib import PurePath, PurePosixPath
 from typing import Final, NamedTuple, Unpack, final
 lazy from collections.abc import Sequence
+lazy from pathlib import PurePath
 
 from checks.base.git_index import project_entries
 from checks.plan.declaration import Check, Command
@@ -34,7 +34,7 @@ class Spy[T]:
 
 class Status(NamedTuple):
     check: str
-    scope: PurePosixPath
+    scope: str
     status: str
 
 
@@ -51,8 +51,7 @@ class Told:
 
     def statuses(self) -> FrozenList[Status]:
         return FrozenList(
-            Status(told.check, PurePosixPath(told.scope), told.status)
-            for told in self.checks
+            Status(told.check, told.scope, told.status) for told in self.checks
         )
 
     def missing(self) -> FrozenList[str]:

@@ -1,5 +1,4 @@
 from os import pathsep
-from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Sequence
 lazy from pathlib import Path
@@ -225,10 +224,7 @@ def test_appending_keeps_what_the_file_held(tmp_path: Path) -> None:
 
 def test_a_fake_run_tells_each_check_and_records_the_passes(work: Path) -> None:
     found = run_fake(work, fake=(check("lint"), check("bad", command=FAIL)))
-    assert found.statuses() == (
-        ("lint", PurePosixPath(), "passed"),
-        ("bad", PurePosixPath(), "failed"),
-    )
+    assert found.statuses() == (("lint", ".", "passed"), ("bad", ".", "failed"))
     (lint,) = found.of("lint")
     assert lint.logged is not None
     assert lint.logged.log == str(work / "logs/lint.log")
@@ -251,12 +247,12 @@ def test_a_fake_run_takes_a_language_a_selection_and_the_environment(
         ceiling=3600,
         environment=FrozenOrderedDict({"EXTRA": "given"}),
     )
-    assert found.statuses() == (("lint", PurePosixPath(), "passed"),)
+    assert found.statuses() == (("lint", ".", "passed"),)
     assert read(work / "logs/lint.log") == "pass\n/usr/bin\ngiven\n"
     (lint,) = found.checks
     assert recorded(work) == FrozenOrderedDict({lint.key: "rust lint ."})
     again = run_fake(work, fake=fake, selection=Selection(mode="verify"))
-    assert again.statuses() == (("lint", PurePosixPath(), "recorded"),)
+    assert again.statuses() == (("lint", ".", "recorded"),)
 
 
 def test_checks_run_over_the_project() -> None:
