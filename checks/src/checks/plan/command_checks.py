@@ -33,6 +33,11 @@ NAME: Final = re.compile(r"[a-z][a-z0-9-]*")
 PIN: Final = re.compile(r"\$([A-Z][A-Z0-9_]*)")
 CHECK_TABLE: Final = "[[check]]"
 TABLES: Final = FrozenOrderedSet(("check", "part", "docs", "generated", "e2e"))
+PART_E2E: Final = (
+    f"{CHECKS_TOML}: a part's own {CHECKS_TOML} declares `[[e2e]]`, which"
+    " the gate reads only from the root; fix: move the table to the root"
+    f" {CHECKS_TOML}, beside the `[[part]]` tables, with `path` from the root"
+)
 COMMAND_CHECK_KEY_NAMES: Final = ", ".join(
     f"`{key}`" for key in COMMAND_CHECK_KEYS
 )
@@ -226,7 +231,7 @@ def load(
         f"{CHECKS_TOML}: unknown table `{key}`; fix: remove it, or make it a {CHECK_TABLE}"
         for key in data
         if key not in TABLES
-    )
+    ) + FrozenList((PART_E2E,) if "e2e" in data and "part" not in data else ())
     entries = FrozenList(
         entry or CommandCheckFields() for entry in data.get("check", ())
     )

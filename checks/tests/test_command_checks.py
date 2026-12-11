@@ -7,6 +7,7 @@ from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import load_command_checks, pinned
 
 from checks.plan.command_checks import (
+    PART_E2E,
     CommandCheck,
     CommandChecks,
     argv,
@@ -126,6 +127,13 @@ def test_load_reports_each_problem(text: str, problem: str) -> None:
     loaded = load(text, "rust", PACKAGES)
     assert loaded.problems == (f"checks.toml: {problem}",)
     assert loaded.entries == ()
+
+
+def test_an_e2e_table_belongs_in_the_root_checks_toml() -> None:
+    suite = '[[e2e]]\npath = "tests/test_cli.py"\n'
+    root = f'[[part]]\nlanguage = "rust"\npath = "."\n\n{suite}'
+    assert load(suite, "rust", PACKAGES).problems == (PART_E2E,)
+    assert load(root, "rust", PACKAGES).problems == ()
 
 
 def test_packages_are_only_for_a_language_that_declares_them() -> None:

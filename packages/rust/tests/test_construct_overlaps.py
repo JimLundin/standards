@@ -1,8 +1,9 @@
 from typing import Final
 lazy from pathlib import Path
 
+from checks.runtime.process import SUBPROCESSES
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_testkit.helpers import run_part
+from standards_testkit.shells import checked, real
 from standards_testkit.worktrees import tracked_project
 
 CONSTRUCTS: Final = FrozenOrderedDict({
@@ -44,9 +45,10 @@ def test_each_overlapping_construct_has_one_finding(tmp_path: Path) -> None:
             "src/lib.rs": "".join(f"{line}\n" for line in CONSTRUCTS.values())
         }),
     )
+    verdict = checked(
+        "rust", check="rules", given=real(project, tools=SUBPROCESSES)
+    )
     found = FrozenList(
-        (finding.line, finding.rule)
-        for result in run_part("rust", "rules", project=project).checks
-        for finding in result.findings
+        (finding.line, finding.rule) for finding in verdict.findings
     )
     assert FrozenList(sorted(found)) == FrozenList(enumerate(CONSTRUCTS, 1))

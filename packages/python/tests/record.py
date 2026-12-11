@@ -5,6 +5,7 @@ from tempfile import mkdtemp
 from typing import Final
 lazy from collections.abc import Sequence
 
+from checks.runtime.process import SUBPROCESSES
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.recorded import overlaid
 from standards_testkit.recordings import Recorder, check_run, record
@@ -28,7 +29,9 @@ def example(case: Case) -> FrozenOrderedDict[str, str]:
 
 def main(chosen: Sequence[str]) -> int:
     scratch = Path(mkdtemp(prefix="recorded."))
-    recorder = Recorder(laid=example, folder=RECORDED, outputs=OUTPUTS)
+    recorder = Recorder(
+        laid=example, folder=RECORDED, outputs=OUTPUTS, tools=SUBPROCESSES
+    )
     cases = FrozenList(
         case for case in CASES if not chosen or case.record in chosen
     )

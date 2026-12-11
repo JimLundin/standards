@@ -1,6 +1,7 @@
 from typing import Final
 lazy from pathlib import Path
 
+from checks.runtime.process import SUBPROCESSES
 from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.helpers import entry
 from standards_testkit.shells import reported_findings
@@ -31,7 +32,11 @@ def test_an_attribute_s_finding_is_named_by_the_item_it_precedes(
     rules = ("construct-derive", "cfg-predicate")
     assert (
         reported_findings(
-            "rust", root=tmp_path / "project", files=files, rules=rules
+            "rust",
+            root=tmp_path / "project",
+            files=files,
+            rules=rules,
+            tools=SUBPROCESSES,
         )
         == ()
     )

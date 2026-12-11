@@ -1,12 +1,14 @@
 from typing import Final, final
-lazy from collections.abc import Mapping
+lazy from collections.abc import Sequence
 lazy from pathlib import Path
 
 import checks.runtime.git
 import pytest
+from checks.runtime.process import SUBPROCESSES
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.records import record
-from standards_testkit.helpers import GIT, run_part
+from standards_testkit.helpers import GIT
+from standards_testkit.shells import checked, real
 
 
 @final
@@ -373,9 +375,7 @@ def laid(project: Path) -> Path:
 
 
 @pytest.fixture(scope="module")
-def crate_findings(
-    tmp_path_factory: pytest.TempPathFactory,
-) -> FrozenOrderedDict[str, FrozenList[str]]:
+def crate_findings(tmp_path_factory: pytest.TempPathFactory) -> FrozenList[str]:
     project = laid(tmp_path_factory.mktemp("cases") / "project")
     git(project, "init", "-q")
     git(project, "add", "-A")
@@ -390,38 +390,28 @@ def crate_findings(
         "-m",
         "cases",
     )
-    return FrozenOrderedDict(
-        (
-            result.scope,
-            FrozenList(
-                f"{found.path}:{found.line}: {found.rule}"
-                for found in result.findings
-            ),
-        )
-        for result in run_part("rust", "lint", project=project).checks
+    verdict = checked(
+        "rust", check="lint", given=real(project, tools=SUBPROCESSES)
+    )
+    return FrozenList(
+        f"{found.path}:{found.line}: {found.rule}" for found in verdict.findings
     )
 
 
-def test_every_finding_belongs_to_a_case(
-    crate_findings: Mapping[str, FrozenList[str]],
-) -> None:
-    assert FrozenList(crate_findings) == FrozenList(CASES)
+def test_every_finding_belongs_to_a_case(crate_findings: Sequence[str]) -> None:
     cases = FrozenList(f"{name}/src/" for name in CASES)
     assert [
-        finding
-        for findings in crate_findings.values()
-        for finding in findings
-        if not finding.startswith(cases)
+        finding for finding in crate_findings if not finding.startswith(cases)
     ] == []
 
 
 @pytest.mark.parametrize(("name", "case"), CASES.items())
 def test_the_profile_reports_each_case_only_in_its_failing_file(
-    name: str, case: Case, crate_findings: Mapping[str, FrozenList[str]]
+    name: str, case: Case, crate_findings: Sequence[str]
 ) -> None:
     reported = sorted(
         finding.removeprefix(f"{name}/")
-        for finding in crate_findings.get(name, ())
+        for finding in crate_findings
         if finding.startswith(f"{name}/")
     )
     assert reported == sorted(case.findings)

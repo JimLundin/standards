@@ -15,3 +15,5 @@ uv run --frozen -q --all-packages --project /path/to/standards/checks python -I 
 ```bash
 cd packages/python && uv run --frozen -q python -m tests.record
 ```
+
+Tests run each rule in process: they call the rule's function, or pass its failing and passing case through the case runner in `standards_testkit.cases`. A test that starts the whole program fails the `starts-own-program` rule, unless the root `checks.toml` declares its file in an `[[e2e]]` table. Such a file tests only the wiring, with at most 8 starts of the program, and imports its runner from `standards_testkit.end_to_end`.

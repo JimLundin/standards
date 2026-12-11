@@ -23,7 +23,8 @@ from standards_runtime.collections import (
     FrozenOrderedSet,
 )
 from standards_runtime.records import record
-from standards_testkit.helpers import GIT, STANDARDS, PartRun, entry, run_part
+from standards_testkit.end_to_end import PartRun, run_part
+from standards_testkit.helpers import GIT, STANDARDS, entry
 lazy from checks.plan.results import CheckLine, Status
 
 TYPESCRIPT: Final = STANDARDS / "packages/typescript/config"

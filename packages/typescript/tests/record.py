@@ -6,7 +6,7 @@ from tempfile import mkdtemp
 from typing import Final
 lazy from collections.abc import Callable, Sequence
 
-from checks.runtime.process import run
+from checks.runtime.process import SUBPROCESSES, run
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.recordings import Recorder, check_run, record
 
@@ -87,6 +87,7 @@ def main(chosen: Sequence[str]) -> int:
         outputs=OUTPUTS,
         prepare=preparing(installed(scratch)),
         writers=WRITERS,
+        tools=SUBPROCESSES,
     )
     cases = FrozenList(
         case
