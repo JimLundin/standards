@@ -76,7 +76,12 @@ class Uv(BaseModel, frozen=True):
     ]()
 
 
+class Standards(BaseModel, frozen=True):
+    interfaces: Sequence[str] = ()
+
+
 class PythonTools(BaseModel, frozen=True):
+    standards: Standards = Field(default_factory=Standards)
     ruff: Ruff = Field(default_factory=Ruff)
     basedpyright: Basedpyright | None = None
     pytest: Pytest = Field(default_factory=Pytest)
@@ -104,7 +109,7 @@ class Pyproject(BaseModel, frozen=True):
     tool: PythonTools = Field(default_factory=PythonTools)
 
 
-COMPANION: Final = "standards-runtime"
+COMPANIONS: Final = FrozenOrderedSet(("std", "standards-runtime"))
 TEST_SUPPORT: Final = "standards-testkit"
 COMPANION_RULES: Final = FrozenOrderedSet((
     "IMM004",
@@ -135,6 +140,6 @@ def load_pyproject(
 
 
 def skipped_rules(document: Pyproject) -> FrozenOrderedSet[str]:
-    if document.project.name == COMPANION:
+    if document.project.name in COMPANIONS:
         return COMPANION_RULES
     return FrozenOrderedSet()

@@ -1,13 +1,26 @@
 import re
-from ast import Name, Store, parse, walk
+from ast import (
+    AnnAssign,
+    Assign,
+    AsyncFunctionDef,
+    ClassDef,
+    FunctionDef,
+    Name,
+    Store,
+    TypeAlias,
+    parse,
+    stmt,
+    walk,
+)
 from importlib import import_module
 from inspect import getmembers
 from pathlib import Path
 from pkgutil import get_data
 from re import IGNORECASE
 from typing import Final, Protocol, final, runtime_checkable
-lazy from collections.abc import Container, Mapping, Sequence
+lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
+from checks.base.imports import source
 from checks.base.values import Outcome, normalized, posix
 from standards_runtime.collections import (
     FrozenList,
@@ -19,8 +32,10 @@ lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.sides import Side
 
 from standards_python.rules.catalog import PYTHON_CODE
+from standards_python.rules.dependencies import entry_loaded
 from standards_python.rules.keyed import KeyedField, keyed
 from standards_python.rules.vulture import Swept, swept_outcome, vulture_paths
+lazy from standards_python.rules.pyproject import Pyproject
 
 
 class Item(Protocol):
@@ -84,6 +99,49 @@ class Unused:
 
 def private(name: str) -> bool:
     return name.startswith("_") and not name.startswith("__") and name != "_"
+
+
+def defined(node: stmt) -> Iterator[str]:
+    match node:
+        case (
+            ClassDef(name=name)
+            | FunctionDef(name=name)
+            | AsyncFunctionDef(name=name)
+        ):
+            yield name
+        case AnnAssign(target=Name(id=name)) | TypeAlias(name=Name(id=name)):
+            yield name
+        case Assign(targets=targets):
+            yield from (
+                target.id for target in targets if isinstance(target, Name)
+            )
+        case _:
+            return
+
+
+def exported(body: Sequence[stmt]) -> Iterator[str]:
+    for node in body:
+        for name in defined(node):
+            if not private(name):
+                yield name
+        if isinstance(node, ClassDef) and not private(node.name):
+            yield from exported(node.body)
+
+
+def loaded_names(
+    declared: Pyproject, *, paths: Sequence[str], sources: Mapping[str, str]
+) -> FrozenList[tuple[str, str]]:
+    interfaces = declared.tool.standards.interfaces
+    return FrozenList((
+        *entry_loaded(declared, paths=paths),
+        *(
+            (path, name)
+            for path in paths
+            if source(posix(path)).module in interfaces
+            and (text := sources.get(path)) is not None
+            for name in exported(parse(text).body)
+        ),
+    ))
 
 
 def neutral_path(index: int, *, path: str) -> Path:

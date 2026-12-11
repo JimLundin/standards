@@ -108,7 +108,6 @@ from standards_python.rules.commands import (
 from standards_python.rules.dependencies import (
     called_side,
     dependent_use,
-    entry_loaded,
     folder_of,
     manifest_folders,
     own_callers,
@@ -1058,12 +1057,14 @@ def vultured(
     declared = pyproject_loaded(cwd)
     if isinstance(declared, Err):
         return declared
+    sources = texts(cwd, paths=(*files, *found.value, *(tested.value or ())))
     reach = unused.Reach(
         callers=found.value,
         tests=tested.value,
-        loaded=entry_loaded(declared.value, paths=files),
+        loaded=unused.loaded_names(
+            declared.value, paths=files, sources=sources
+        ),
     )
-    sources = texts(cwd, paths=(*files, *reach.callers, *(reach.tests or ())))
     return Ok(
         value=unused.swept(
             side, paths=files, reach=reach, sources=sources, excepted=excepted
