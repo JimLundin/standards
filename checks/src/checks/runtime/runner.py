@@ -164,6 +164,14 @@ class CommandCheckReached:
 type Reached = CheckReached | CommandCheckReached
 
 
+@final
+@record
+class Batch:
+    name: str
+    selected: FrozenList[str]
+    scopes: FrozenList[Scoped]
+
+
 def result_of(
     reached: Reached,
 ) -> type[LanguageCheckResult | CommandCheckResult]:
@@ -328,13 +336,11 @@ def budgeted(
         )
 
 
-def timed(
-    session: Session, *, state: State, reached: Reached, ran: Ran
-) -> State:
+def timed(session: Session, *, state: State, name: str, ran: Ran) -> State:
     seconds = ran.logged.seconds if ran.logged is not None else None
     status = status_name(ran.verdict.status)
     lasted = lasted_after(
-        state.lasted, name=reached.name, seconds=seconds, status=status
+        state.lasted, name=name, seconds=seconds, status=status
     )
     if lasted is None:
         return state
@@ -427,7 +433,7 @@ def reported(
 
 
 def concluded(
-    session: Session, *, state: State, reached: Reached, ran: Ran
+    session: Session, *, state: State, reached: Reached, ran: Ran, timing: str
 ) -> State:
     results = FrozenList(
         result(session, reached=reached, ran=ran, scoped=scoped)
@@ -438,7 +444,7 @@ def concluded(
     )
     told = reported(
         session,
-        state=timed(session, state=state, reached=reached, ran=ran),
+        state=timed(session, state=state, name=timing, ran=ran),
         results=results,
     )
     return remembered(session, state=told, reached=reached, scopes=passed)
@@ -459,29 +465,67 @@ def checked(state: State, check: Check, *, session: Session) -> State:
     told = reported(session, state=state, results=planned.results)
     if planned.selected is None:
         return told
-    selected = handed(check, selected=planned.selected)
     slots = pool.slots(session.run.environment)
     claim = pool.granted(slots, owned=1) if check.parallel else nullcontext(1)
     with claim as jobs:
-        ran = budgeted(
-            session,
-            state=told,
-            name=check.name,
-            log=log_of(project.context, name=check.name),
-            attempt=partial(
-                executed,
-                session.host,
-                context=replace(project.context, jobs=jobs),
+        return reduce(
+            partial(
+                batch_checked,
+                session=session,
                 check=check,
-                selected=selected,
+                context=replace(project.context, jobs=jobs),
             ),
+            batches(check, selected=planned.selected, scopes=planned.scopes),
+            told,
         )
-    reached = CheckReached(
-        name=check.name,
-        scopes=run_scopes(planned.scopes),
-        sources=check.sources,
+
+
+def batches(
+    check: Check, *, selected: Sequence[str], scopes: Sequence[Scoped]
+) -> FrozenList[Batch]:
+    handed_over = handed(check, selected=selected)
+    running = run_scopes(scopes)
+    if not check.separate or not handed_over:
+        return FrozenList((
+            Batch(name=check.name, selected=handed_over, scopes=running),
+        ))
+    return FrozenList(
+        Batch(
+            name=f"{check.name} {scoped.scope}",
+            selected=FrozenList((scoped.scope,)),
+            scopes=FrozenList((scoped,)),
+        )
+        for scoped in running
     )
-    return concluded(session, state=told, reached=reached, ran=ran)
+
+
+def batch_checked(
+    state: State,
+    batch: Batch,
+    *,
+    session: Session,
+    check: Check,
+    context: Context,
+) -> State:
+    ran = budgeted(
+        session,
+        state=state,
+        name=batch.name,
+        log=log_of(context, name=check.name),
+        attempt=partial(
+            executed,
+            session.host,
+            context=context,
+            check=check,
+            selected=batch.selected,
+        ),
+    )
+    reached = CheckReached(
+        name=check.name, scopes=batch.scopes, sources=check.sources
+    )
+    return concluded(
+        session, state=state, reached=reached, ran=ran, timing=batch.name
+    )
 
 
 def command_checked(
@@ -512,7 +556,9 @@ def command_checked(
         ),
     )
     reached = CommandCheckReached(name=check.name, scopes=planned.scopes)
-    return concluded(session, state=told, reached=reached, ran=ran)
+    return concluded(
+        session, state=told, reached=reached, ran=ran, timing=check.name
+    )
 
 
 def through(session: Session, *, state: State) -> State:

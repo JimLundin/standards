@@ -1027,6 +1027,44 @@ def test_a_check_past_its_budget_fails_with_its_time_and_log(
     assert not recorded(work)
 
 
+def test_a_separate_check_keeps_each_scope_it_finished_within_its_budget(
+    work: Path,
+) -> None:
+    given: Spy[FrozenList[str]] = Spy()
+
+    def stopping(context: Context, *, selected: Sequence[str]) -> Verdict:
+        given.record(FrozenList(selected))
+        if "b" in selected:
+            return sleeping(context)
+        return Verdict(status=Passed())
+
+    mutation = Check(
+        name="mutation",
+        scope="packages",
+        run=stopping,
+        packages=FrozenList(("a", "b", "c")),
+        separate=True,
+    )
+    fake = FakeLanguage(
+        declared=FrozenList((mutation,)), folders=FrozenList(("a", "b", "c"))
+    )
+    assert run_fake(work, fake=fake, ceiling=1).statuses() == (
+        ("mutation", "a", "passed"),
+        ("mutation", "b", "failed"),
+        ("mutation", "c", "passed"),
+    )
+    assert FrozenList(sorted(recorded(work).values())) == (
+        "python mutation a",
+        "python mutation c",
+    )
+    assert run_fake(work, fake=fake, ceiling=1).statuses() == (
+        ("mutation", "a", "recorded"),
+        ("mutation", "c", "recorded"),
+        ("mutation", "b", "failed"),
+    )
+    assert given.seen() == (("a",), ("b",), ("c",), ("b",))
+
+
 def unreadable(_: Context, **_options: Sequence[str]) -> Verdict:
     cause = UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid start byte")
     raise UnreadableError(path="app.py", cause=cause)
