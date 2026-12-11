@@ -2,16 +2,17 @@ from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from checks.base.schema import EMPTY_MAPPING, Malformed
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import absolute, normalized
-from standards_runtime.collections import (
+from std.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import Malformed
 
 from standards_rust.rules.cargo import (
     CargoDependency,

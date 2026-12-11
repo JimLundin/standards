@@ -3,11 +3,7 @@ lazy from collections.abc import Sequence
 
 import pytest
 from hypothesis import given, strategies
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.values import (
     Outcome,

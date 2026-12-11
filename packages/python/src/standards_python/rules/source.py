@@ -15,8 +15,8 @@ from checks.base.exceptions import (
 )
 from checks.base.stale import issue_line, stale_exceptions
 from checks.base.values import Outcome, matches, summarized
-from standards_runtime.collections import FrozenList
-from standards_runtime.records import record
+from std.collections import FrozenList
+from std.record import record
 lazy from checks.base.exceptions import ExceptionKey
 lazy from checks.base.items import FindingItem
 

@@ -3,8 +3,8 @@ from pathlib import PurePosixPath
 from typing import Final, Literal, Protocol, TypedDict, Unpack, final, override
 lazy from collections.abc import Callable, Mapping, Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import error, record
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import error, record
 
 from checks.plan.verdicts import NOT_STARTED
 lazy from checks.base.git_index import Taken

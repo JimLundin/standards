@@ -2,9 +2,8 @@ from json import dumps
 from typing import Final, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import EMPTY_MAPPING, JsonValue
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Outcome
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import (
     as_json,
     decode_json,
@@ -13,6 +12,8 @@ from standards_testkit.helpers import (
     manifests,
     ok,
 )
+from std.collections import FrozenList, FrozenOrderedDict
+from std.schema import JsonValue
 
 from standards_typescript.rules import layering
 from standards_typescript.rules.tool_config import (

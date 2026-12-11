@@ -2,7 +2,7 @@ from typing import Final, assert_never
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.exceptions import Issue
-from checks.base.schema import EMPTY_MAPPING, Malformed, Wanted, decoded
+from checks.base.schema import EMPTY_MAPPING, Wanted, decoded
 from checks.base.values import text
 from checks.rules.repository.drift import (
     Configuration,
@@ -12,8 +12,9 @@ from checks.rules.repository.drift import (
     present,
     refusal,
 )
-from standards_runtime.collections import FrozenList
-from standards_runtime.results import Err, Ok, Result, collected
+from std.collections import FrozenList
+from std.result import Err, Ok, Result, collected
+from std.schema import Malformed
 lazy from checks.base.comments import Source
 
 from standards_rust.rules.catalog import RUST_RULES

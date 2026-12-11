@@ -1,8 +1,8 @@
 from typing import Final, Literal, assert_never, final
 lazy from collections.abc import Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
-from standards_runtime.records import record
+from std.collections import FrozenList, FrozenOrderedSet
+from std.record import record
 
 from checks.base.schema import closed_record
 from checks.base.values import Reason, reason_of, status_name

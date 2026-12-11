@@ -2,9 +2,9 @@ from typing import Final
 lazy from pathlib import Path
 
 from checks.runtime.process import SUBPROCESSES
-from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.helpers import entry
 from standards_testkit.shells import reported_findings
+from std.collections import FrozenOrderedDict
 
 LIBRARY: Final = """\
 #[derive(Debug, Display)]

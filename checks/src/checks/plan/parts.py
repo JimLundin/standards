@@ -4,11 +4,11 @@ from pathlib import PurePosixPath
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
-from standards_runtime.records import record
-from standards_runtime.results import Err, Result
+from std.collections import FrozenList, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Result
+from std.schema import Malformed, Recoverable, TomlValue
 
-from checks.base.schema import Malformed, Recoverable, TomlValue
 from checks.base.values import Outcome, summarized
 from checks.plan.command_checks import (
     CHECKS_TOML,

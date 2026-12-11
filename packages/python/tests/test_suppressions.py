@@ -3,9 +3,9 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.exceptions import Exceptions, Issue
 from checks.languages.shared import sources_of
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.helpers import load
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_python.languages.python import STANDARD_POLICY
 from standards_python.rules.policy import is_suppression, parse, suppressions

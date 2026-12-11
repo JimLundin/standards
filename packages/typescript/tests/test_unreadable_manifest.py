@@ -1,14 +1,14 @@
 from typing import Final
 lazy from pathlib import Path
 
-from checks.base.schema import Malformed
 from checks.base.values import Failed, Reason, Verdict
 from checks.cli import languages, unready
-from standards_runtime.collections import FrozenOrderedDict
-from standards_runtime.results import Err
 from standards_testkit import shells
 from standards_testkit.helpers import PINS, ok
 from standards_testkit.worktrees import tracked_project
+from std.collections import FrozenOrderedDict
+from std.result import Err
+from std.schema import Malformed
 
 from standards_typescript.languages.typescript import (
     format_check,

@@ -2,11 +2,6 @@ from dataclasses import replace
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
 from standards_testkit.check_keys import (
     CHECKS_TEXT,
     FILES,
@@ -17,6 +12,7 @@ from standards_testkit.check_keys import (
 from standards_testkit.helpers import load_command_checks
 from standards_testkit.keyed import TRUE
 from standards_testkit.planned import labelled
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.git_index import File
 from checks.plan import digests

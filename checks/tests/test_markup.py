@@ -1,8 +1,8 @@
 from typing import Final
 
 import pytest
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err, Ok
 
 from checks.base.markup import XmlElement
 from checks.runtime.markup import decode_xml

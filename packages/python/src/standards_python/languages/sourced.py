@@ -5,11 +5,11 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import Exceptions
 from checks.languages.judging import exceptions_at, read, ruled, texts
-from checks.runtime.decoder import decode_toml, optional
-from standards_runtime.results import Err, Ok, Result
-lazy from checks.base.schema import Malformed
+from std.decode import decode_toml, optional
+from std.result import Err, Ok, Result
 lazy from checks.base.values import Outcome, Verdict
 lazy from checks.plan.declaration import Context, Selected
+lazy from std.schema import Malformed
 
 from standards_python.rules.pyproject import (
     Pyproject,

@@ -3,7 +3,7 @@ lazy from collections.abc import Mapping
 
 from checks.base.imports import Module, source
 from checks.base.schema import EMPTY_MAPPING
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.reach import Located, located, reached
 

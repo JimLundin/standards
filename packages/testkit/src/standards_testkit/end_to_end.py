@@ -10,8 +10,8 @@ from checks.plan import command_checks
 from checks.plan.declaration import Command
 from checks.plan.results import CheckLine
 from checks.runtime.process import SUBPROCESSES, logged
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
 
 from standards_testkit.helpers import decode_json, git_environment
 

@@ -1,8 +1,9 @@
 import pytest
-from checks.base.schema import EMPTY_MAPPING, Malformed
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok
+from checks.base.schema import EMPTY_MAPPING
 from standards_testkit.helpers import decode_toml, entry, excepted, load
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err, Ok
+from std.schema import Malformed
 
 from standards_rust.rules.config import (
     CargoLints,

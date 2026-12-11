@@ -2,11 +2,11 @@ from pathlib import Path
 from typing import Final
 lazy from collections.abc import Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Result
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err, Result
+from std.schema import Malformed
 
 from checks.base.pins import Pins
-from checks.base.schema import Malformed
 from checks.plan.declaration import Finished, Invocation
 from checks.plan.tools import Tool, mismatch, probe
 from checks.runtime.decoder import decode_env

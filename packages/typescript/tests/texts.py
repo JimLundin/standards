@@ -4,14 +4,14 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.languages.shared import standard_run, standard_wanted
 from checks.runtime import schemas
-from checks.runtime.decoder import decode_json, optional
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Result
 from standards_testkit.helpers import manifests, ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.decode import decode_json, optional
+from std.result import Err, Result
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Malformed
 lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository.policy import Policy
+lazy from std.schema import Malformed
 
 from standards_typescript.languages import typescript
 from standards_typescript.rules import (

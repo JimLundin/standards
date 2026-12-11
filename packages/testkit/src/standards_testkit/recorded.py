@@ -4,10 +4,11 @@ from typing import Final, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.pins import PinName
-from checks.base.schema import Malformed, closed_record
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from checks.base.schema import closed_record
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import Malformed
 lazy from checks.base.pins import Pins
 
 PROJECT: Final = "/project"

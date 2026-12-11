@@ -3,11 +3,11 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err
 from standards_testkit.drift import Drift, issues, refused
 from standards_testkit.helpers import ok
 from standards_testkit.snapshots import Snapshots
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err
 lazy from checks.base.exceptions import Issue
 lazy from checks.rules.repository.drift import Snapshot
 

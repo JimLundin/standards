@@ -8,11 +8,11 @@ from checks.languages.judging import texts
 from checks.plan.digests import digest, fingerprint
 from checks.plan.keys import filed
 from checks.runtime.process import invoked
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok, Result, collected
-lazy from checks.base.schema import Malformed
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err, Ok, Result, collected
 lazy from checks.base.values import Outcome
 lazy from checks.plan.declaration import Context
+lazy from std.schema import Malformed
 
 from standards_python.languages.sourced import (
     PYPROJECT,

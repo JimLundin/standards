@@ -8,17 +8,17 @@ from checks.base.exceptions import MUTATION, ExceptionEntry, Exceptions
 from checks.base.imports import source
 from checks.base.items import UNNAMED
 from checks.base.mutation import Fate, Tally, tallied
-from checks.base.schema import Malformed
 from checks.base.stale import Finding, stale_exceptions
 from checks.base.values import Outcome, matches
-from standards_runtime.collections import (
+from std.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import Malformed
 
 from standards_python.rules.source import stale_entries, stale_finding
 

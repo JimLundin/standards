@@ -2,8 +2,8 @@ from collections import Counter
 from typing import Final, Literal, final
 lazy from collections.abc import Sequence
 
-from standards_runtime.collections import FrozenOrderedDict
-from standards_runtime.records import record
+from std.collections import FrozenOrderedDict
+from std.record import record
 
 MUTATION_SCORE: Final = 80
 

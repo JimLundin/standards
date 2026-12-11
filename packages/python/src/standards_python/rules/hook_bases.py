@@ -2,11 +2,7 @@ from ast import AST, ClassDef, Import, ImportFrom, parse, walk
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base import ast_grep
 
 from standards_python.rules.data_index import imported_module

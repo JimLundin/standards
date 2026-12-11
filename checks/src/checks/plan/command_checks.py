@@ -7,16 +7,12 @@ from shlex import join
 from typing import Final, TypedDict, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedSet,
-    OrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Result
+from std.collections import FrozenList, FrozenOrderedSet, OrderedSet
+from std.record import record
+from std.result import Err, Result
+from std.schema import Malformed, Recoverable, TomlValue
 
 from checks.base.pins import PinName, is_pin
-from checks.base.schema import Malformed, Recoverable, TomlValue
 lazy from checks.base.pins import Pins
 
 CHECKS_TOML: Final = "checks.toml"

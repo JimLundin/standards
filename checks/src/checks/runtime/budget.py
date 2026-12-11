@@ -4,8 +4,8 @@ from signal import ITIMER_REAL, SIGALRM, SIGKILL, setitimer, signal
 from typing import final, override
 lazy from collections.abc import Generator, Sequence
 
-from standards_runtime.collections import FrozenList
-from standards_runtime.records import error
+from std.collections import FrozenList
+from std.record import error
 
 from checks.plan.budget import descendants, parents_of
 from checks.runtime.process import run

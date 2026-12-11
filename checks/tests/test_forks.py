@@ -4,9 +4,9 @@ from os import getpid
 from time import monotonic, sleep
 lazy from pathlib import Path
 
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fakes import Spy
 from standards_testkit.shells import cache_at, shell
+from std.collections import FrozenList, FrozenOrderedDict
 
 from checks.runtime.forks import UNFINISHED, concurrently
 from checks.runtime.pool import PAUSE, cores

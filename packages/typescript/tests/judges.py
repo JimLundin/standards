@@ -5,16 +5,16 @@ lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 from checks.base import ast_grep
 from checks.base.exceptions import UNUSED
 from checks.base.git_index import matching
-from checks.base.schema import Malformed
 from checks.base.values import Outcome
 from checks.languages.judging import read
 from checks.languages.shared import policy_judged
 from checks.rules.repository import policy
 from checks.runtime import schemas
-from checks.runtime.decoder import decode_json
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok, Result, collected
 from standards_testkit.helpers import STANDARDS, excepted, ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.decode import decode_json
+from std.result import Err, Ok, Result, collected
+from std.schema import Malformed
 lazy from standards_testkit.catalogued import Case, Recorded
 
 from standards_typescript.languages import typescript

@@ -6,13 +6,9 @@ from typing import Final, final
 lazy from collections.abc import Iterable, Mapping, Sequence
 
 import pygit2
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Ok, Result
 lazy from pygit2.enums import FileMode, FileStatus, RepositoryOpenFlag
 
 from checks.base.git_index import Entry, GitFailure, Snapshot, path_bytes

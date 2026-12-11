@@ -3,8 +3,8 @@ from typing import Final
 import pytest
 from checks.base.catalog import validate
 from checks.base.exceptions import Issue, RuleKey
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, load
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.catalog import PYTHON_RULES
 

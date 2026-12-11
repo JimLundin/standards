@@ -1,60 +1,15 @@
-from datetime import date, datetime, time
-from typing import Annotated, Final, Literal, Never, TypeIs, final
+from typing import Final, Literal, Never, TypeIs, final
 lazy from collections.abc import Mapping, Sequence
 
-from pydantic import BeforeValidator, ConfigDict, Field, with_config
+from pydantic import ConfigDict, with_config
 from pydantic.alias_generators import to_camel
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Result
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Result
+from std.schema import JsonValue, Malformed
 
 closed_record: Final = with_config(ConfigDict(extra="forbid"))
 camel_record: Final = with_config(ConfigDict(alias_generator=to_camel))
-
-
-type JsonValue = (
-    bool
-    | int
-    | float
-    | str
-    | Sequence[JsonValue]
-    | Mapping[str, JsonValue]
-    | None
-)
-type TomlValue = (
-    bool
-    | int
-    | float
-    | str
-    | datetime
-    | date
-    | time
-    | Sequence[TomlValue]
-    | Mapping[str, TomlValue]
-)
-
-
-def invalid_toml_value(_: object) -> None:
-    return None
-
-
-type Recoverable[T] = Annotated[
-    T | Annotated[None, BeforeValidator(invalid_toml_value)],
-    Field(union_mode="left_to_right"),
-]
-
-
-@final
-@record
-class Malformed:
-    message: str
-
-    def at(self, origin: str) -> Malformed:
-        return Malformed(message=f"{origin}: {self.message}")
 
 
 type Form = Literal["json", "toml", "yaml", "data"]
@@ -130,7 +85,6 @@ def refusal_message(
     )
 
 
-JSON_STRING: Final = r'"(?:\\.|[^"\\])*"'
 ABSENT: Final = object()
 EMPTY_MAPPING: Final = FrozenOrderedDict[str, Never]()
 

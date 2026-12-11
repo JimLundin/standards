@@ -1,8 +1,8 @@
 from typing import Final
 
 from checks.base.values import Finding, Outcome
-from standards_runtime.collections import FrozenList
 from standards_testkit.helpers import decode_json, ok
+from std.collections import FrozenList
 
 from standards_typescript.rules.tool_output import (
     KNIP_KINDS,

@@ -1,14 +1,8 @@
 from json import dumps
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import EMPTY_MAPPING, JsonValue, Malformed
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Outcome, matches
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.results import Err, Ok
 from standards_testkit.helpers import (
     decode_json,
     decode_toml,
@@ -17,6 +11,9 @@ from standards_testkit.helpers import (
     load,
     ok,
 )
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.result import Err, Ok
+from std.schema import JsonValue, Malformed
 
 from standards_python.rules import tool_config
 from standards_python.rules.pyproject import Ruff

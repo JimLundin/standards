@@ -2,27 +2,18 @@ import re
 from functools import cache
 from json import dumps
 from re import MULTILINE
-from tomllib import TOMLDecodeError, loads
 from typing import Final, Protocol, final, override
 lazy from collections.abc import Callable
 
 from pydantic import PydanticUserError, TypeAdapter, ValidationError
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList, FrozenOrderedDict
+from std.decode import validate
+from std.result import Err, Ok, Result
+from std.schema import JsonValue, Malformed
 lazy import yaml
 
-from checks.base.schema import (
-    JSON_STRING,
-    JsonValue,
-    Malformed,
-    Refusal,
-    allows_untyped,
-    refusal_message,
-)
+from checks.base.schema import Refusal, allows_untyped, refusal_message
 
-NON_JSON_NUMBER: Final = re.compile(
-    rf"{JSON_STRING}|(?P<number>NaN|-?Infinity)"
-)
 BOOL: Final = "tag:yaml.org,2002:bool"
 CORE_BOOL: Final = re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$")
 ENV_LINE: Final = re.compile(r"^([A-Z_]+)=(.*)$", MULTILINE)
@@ -83,45 +74,11 @@ def _validated_json[T](
         )
 
 
-def decode_json[T](text: str, *, schema: type[T]) -> Result[T, Malformed]:
-    if any(
-        match.lastgroup == "number" for match in NON_JSON_NUMBER.finditer(text)
-    ):
-        return Err(error=Malformed(message="Invalid JSON number literal"))
-    return _validated_json(text, schema=schema, origin="JSON")
-
-
 def decode_env[T](text: str, *, schema: type[T]) -> Result[T, Malformed]:
     lines = FrozenOrderedDict(ENV_LINE.findall(text))
     return _validated_json(
         dumps(lines, default=dict), schema=schema, origin="env file"
     )
-
-
-def validate[T](value: object, *, schema: type[T]) -> Result[T, Malformed]:
-    adapter: Result[TypeAdapter[T], Malformed] = _adapter(schema)
-    if isinstance(adapter, Err):
-        return adapter
-    try:
-        return Ok(value=adapter.value.validate_python(value, strict=True))
-    except ValidationError as error:
-        return Err(
-            error=Malformed(
-                message=_validation_message("data", schema=schema, error=error)
-            )
-        )
-
-
-def decode_toml[T](text: str, *, schema: type[T]) -> Result[T, Malformed]:
-    try:
-        contents: object = loads(text)
-    except TOMLDecodeError as error:
-        return Err(
-            error=Malformed(
-                message=f"Invalid TOML at line {error.lineno}, column {error.colno}"
-            )
-        )
-    return validate(contents, schema=schema)
 
 
 type YamlLoad = Callable[[str, type[yaml.SafeLoader]], object]
@@ -190,9 +147,3 @@ def decode_data[T](text: str, *, schema: type[T]) -> Result[T, Malformed]:
     except ValidationError:
         return Err(error=Malformed(message="Invalid JSON"))
     return validate(value, schema=schema)
-
-
-def optional[T](
-    decode: Decode, *, text: str | None, schema: type[T]
-) -> Result[T, Malformed] | None:
-    return decode(text, schema=schema) if text is not None else None

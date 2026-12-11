@@ -4,14 +4,10 @@ from typing import Final, final
 lazy from collections.abc import Sequence
 
 import pytest
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok
 from standards_testkit.helpers import GIT, NO_REPOSITORY, ok
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Ok
 
 from checks.base.git_index import (
     Entry,

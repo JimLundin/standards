@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base.exceptions import Issue
 from checks.base.schema import EMPTY_MAPPING
 from checks.rules.repository.drift import Snapshot
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.fixes import assert_each_names_the_fix
 

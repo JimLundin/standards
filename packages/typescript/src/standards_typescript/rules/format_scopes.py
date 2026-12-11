@@ -10,16 +10,12 @@ from checks.base.package_json import (
     PackageManifest,
     load_package_json,
 )
-from checks.base.schema import Malformed
 from checks.base.values import matches
 from checks.plan import digests
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Result, collected
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Result, collected
+from std.schema import Malformed
 lazy from checks.base.git_index import File
 
 LITERAL_OR_SINGLE_WILDCARD: Final = re.compile(r"(?:[A-Za-z0-9_.@-]+|\*)$")

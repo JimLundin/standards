@@ -3,9 +3,9 @@ from fnmatch import fnmatchcase
 from typing import final
 lazy from collections.abc import Sequence
 
-from standards_runtime.collections import FrozenList
-from standards_runtime.records import record
-from standards_runtime.results import Ok, Result
+from std.collections import FrozenList
+from std.record import record
+from std.result import Ok, Result
 
 
 @final

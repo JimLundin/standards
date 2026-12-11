@@ -2,8 +2,8 @@ from typing import Final
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
-from standards_runtime.collections import FrozenOrderedDict
-from standards_runtime.results import Err, Result
+from std.collections import FrozenOrderedDict
+from std.result import Err, Result
 
 from checks.plan.budget import durations_of, durations_text, place_of
 from checks.runtime.cache import cache_root

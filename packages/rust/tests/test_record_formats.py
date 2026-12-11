@@ -1,7 +1,7 @@
 lazy from collections.abc import Sequence
 
 import pytest
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 from tree_sitter import Node
 
 from standards_rust.rules.policy import bound_path, record_lines

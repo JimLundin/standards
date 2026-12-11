@@ -2,10 +2,10 @@ from checks.plan import digests
 from checks.plan.command_checks import line
 from checks.plan.declaration import Check
 from checks.plan.keys import Facts, keys
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.check_keys import CHECKS_TEXT, FILES, files_of
 from standards_testkit.helpers import PINS, load, load_command_checks
 from standards_testkit.keyed import TRUE, context, files, labelled
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_rust.rules.cargo import workspace
 from standards_rust.rules.inputs import workspace_files

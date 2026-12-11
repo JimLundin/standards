@@ -6,17 +6,17 @@ lazy from collections.abc import Sequence
 
 from checks.base.exceptions import FLAKY, MUTATION, Exceptions
 from checks.base.mutation import Fate, Tally, tallied
-from checks.base.schema import JsonValue, Malformed
 from checks.base.stale import issue_line, stale_exceptions, stale_finding
 from checks.base.values import Finding, Outcome, matches, posix, summarized
-from standards_runtime.collections import (
+from std.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import JsonValue, Malformed
 lazy from checks.base.markup import XmlElement
 
 FLAKY_RUNS: Final = FrozenOrderedSet(("flakyFailure", "flakyError"))

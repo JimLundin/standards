@@ -2,12 +2,8 @@ import re
 from typing import Final, final
 lazy from collections.abc import Iterable, Mapping
 
-from standards_runtime import records
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
+import std.record
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.plan.declaration import Invocation
 from checks.runtime.git import (
@@ -33,7 +29,7 @@ USERINFO: Final = re.compile(r"(?<=://)[^/\s]+@")
 
 
 @final
-@records.record
+@std.record.record
 class Failure:
     operation: str
     diagnostic: str

@@ -2,13 +2,10 @@ from pathlib import Path
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.decode import decode_toml, optional
+from std.record import record
+from std.result import Err, Ok, Result
 
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
 from checks.base.git_index import project_entries
@@ -25,7 +22,6 @@ from checks.plan.command_checks import (
 from checks.plan.declaration import Context
 from checks.plan.keys import GENERATED, Facts, claimed, filed, keys, modules_of
 from checks.plan.selection import Project, chosen_checks
-from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.git import worktree
 lazy from checks.base.git_index import Entry, File, GitFailure
 lazy from checks.base.sides import Languages

@@ -4,11 +4,7 @@ from itertools import groupby, takewhile
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.base.exceptions import COMMENT, Issue
 lazy from checks.base.comments import Comment, Source

@@ -1,9 +1,9 @@
 from datetime import date
 
 import pytest
-from checks.runtime.decoder import decode_toml
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err
+from std.collections import FrozenList, FrozenOrderedDict
+from std.decode import decode_toml
+from std.result import Err
 
 from standards_rust.rules.clippy import (
     PLAIN,

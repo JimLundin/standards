@@ -4,14 +4,11 @@ from itertools import takewhile
 from pathlib import PurePosixPath
 from typing import Final, TypedDict, final
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.schema import JsonValue
 
-from checks.base.schema import JsonValue, Schema
+from checks.base.schema import Schema
 
 RULE: Final = "workflows/run"
 COMPOSITE: Final = "composite"

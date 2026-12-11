@@ -7,13 +7,6 @@ lazy from collections.abc import Mapping, Sequence
 
 import pygit2
 import pytest
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Ok, Result
 from standards_testkit.fakes import ABSENT, PASS, Spy, Told, check
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import GIT, PINS, entry, ok
@@ -33,9 +26,12 @@ from standards_testkit.runner import (
     told,
     write,
 )
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Ok, Result
+from std.schema import Malformed
 
 from checks.base.git_index import File, GitFailure, project_entries
-from checks.base.schema import Malformed
 from checks.base.sides import Files
 from checks.base.values import Failed, Flaky, Passed, Reason, Skipped, Verdict
 from checks.languages.shared import repository_checks

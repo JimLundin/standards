@@ -14,7 +14,7 @@ from checks.plan.declaration import (
 from checks.plan.tools import Tool
 from checks.runtime.git import worktree
 from checks.runtime.pins import installed
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.helpers import LANGUAGES, NO_ENVIRONMENT, PINS, STANDARDS
 from standards_testkit.shells import (

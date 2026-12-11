@@ -7,7 +7,6 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 import checks.base.stale
 from checks.base import values
 from checks.base.items import UNNAMED
-from checks.base.schema import Malformed
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import (
     Failed,
@@ -18,13 +17,10 @@ from checks.base.values import (
     Verdict,
     text,
 )
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Ok, Result
+from std.schema import Malformed
 lazy from checks.base.exceptions import Exceptions
 
 from standards_rust.rules import scip

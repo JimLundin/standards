@@ -1,6 +1,6 @@
 from typing import Final
 
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 
 from checks.base.sides import Files, language_of, side_of
 

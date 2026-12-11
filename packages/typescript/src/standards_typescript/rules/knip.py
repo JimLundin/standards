@@ -34,8 +34,6 @@ from checks.base.package_json import (
 from checks.base.schema import (
     EMPTY_MAPPING,
     JSON_TABLE,
-    JsonValue,
-    Malformed,
     Records,
     Schema,
     Wanted,
@@ -46,13 +44,10 @@ from checks.base.schema import (
 from checks.base.sides import tests_of
 from checks.base.stale import reported
 from checks.base.values import Outcome, matches
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Ok, Result
+from std.schema import JsonValue, Malformed
 
 from standards_typescript.rules.catalog import TYPESCRIPT_CODE
 from standards_typescript.rules.config_data import json_table

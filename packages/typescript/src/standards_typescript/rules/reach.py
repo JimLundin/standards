@@ -3,17 +3,14 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import PackageManifest, load_package_json
-from checks.base.schema import EMPTY_MAPPING, Malformed
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import normalized, reach
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import Malformed
 lazy from checks.base.package_json import Manifests
-lazy from checks.base.schema import JsonValue
+lazy from std.schema import JsonValue
 
 from standards_typescript.rules.layering import (
     folders,

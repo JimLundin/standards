@@ -4,11 +4,7 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.plan.tools import PLACEHOLDER
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.pins import Pins
 lazy from checks.plan.tools import Tool
 

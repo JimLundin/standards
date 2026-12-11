@@ -15,7 +15,7 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.data_index import (
     assigned_value,
@@ -91,9 +91,9 @@ def test_reference(
         ("re.Match", True),
         ("typing.List", True),
         ("collections.abc.Sequence", True),
-        ("standards_runtime.collections.FrozenList", True),
-        ("standards_runtime.FrozenList", False),
-        ("standards_runtime.other.FrozenList", False),
+        ("std.collections.FrozenList", True),
+        ("std.FrozenList", False),
+        ("std.other.FrozenList", False),
         ("List", False),
     )),
 )

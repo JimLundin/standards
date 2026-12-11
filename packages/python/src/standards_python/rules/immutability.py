@@ -28,11 +28,7 @@ from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.items import UNNAMED
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 
@@ -51,10 +47,10 @@ HASH_ORDERED_SET: Final = Rule(
 )
 UNORDERED_ANNOTATION: Final = Rule(
     code="IMM005",
-    advice="promises no order; fix: use OrderedSet or OrderedCollection from standards_runtime.collections, or Container for membership only",
+    advice="promises no order; fix: use OrderedSet or OrderedCollection from std.collections, or Container for membership only",
 )
 UNNAMED_COLLECTION: Final = Rule(
-    code="IMM006", advice="has a name in standards_runtime.collections"
+    code="IMM006", advice="has a name in std.collections"
 )
 RAW_ELEMENT_ACCESS: Final = Rule(
     code="IMM007",

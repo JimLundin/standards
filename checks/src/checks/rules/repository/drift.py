@@ -2,12 +2,13 @@ from dataclasses import field
 from typing import final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
-from standards_runtime.results import Result
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
+from std.result import Result
+from std.schema import Malformed
 
 from checks.base.exceptions import Issue
-from checks.base.schema import Malformed, Records, Schema, decoded
+from checks.base.schema import Records, Schema, decoded
 lazy from checks.base.catalog import Catalog
 
 

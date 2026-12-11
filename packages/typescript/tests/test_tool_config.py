@@ -3,10 +3,8 @@ from re import search
 from typing import Final
 lazy from collections.abc import Mapping
 
-from checks.base.schema import EMPTY_MAPPING, Malformed
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Outcome
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err
 from standards_testkit.helpers import (
     decode_json,
     entry,
@@ -15,6 +13,9 @@ from standards_testkit.helpers import (
     load,
     ok,
 )
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err
+from std.schema import Malformed
 
 from standards_typescript.rules import tool_config
 from standards_typescript.rules.tool_config import (

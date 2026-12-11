@@ -6,17 +6,18 @@ from typing import Final, Literal, TypedDict, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import MANIFEST, Manifests, load_package_json
-from checks.base.schema import EMPTY_MAPPING, Malformed
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.sides import tests_of
 from checks.base.values import Outcome, listing, matches, normalized
-from standards_runtime.collections import (
+from std.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import Malformed
 lazy from checks.base.exceptions import Exceptions
 
 from standards_typescript.rules.catalog import (

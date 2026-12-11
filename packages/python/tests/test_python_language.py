@@ -7,7 +7,7 @@ from shutil import copytree
 from typing import Final, final
 
 import pytest
-from checks.base.schema import EMPTY_MAPPING, JsonValue
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Failed, Finding, Passed, Verdict
 from checks.cli import languages
 from checks.languages.shared import NO_UVX
@@ -21,8 +21,6 @@ from checks.plan.declaration import (
 from checks.plan.selection import credited
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
 from standards_testkit import shells, verdicts
 from standards_testkit.helpers import (
     NO_REPOSITORY,
@@ -34,6 +32,9 @@ from standards_testkit.helpers import (
 )
 from standards_testkit.shells import context, log
 from standards_testkit.worktrees import repository, write
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
+from std.schema import JsonValue
 lazy from checks.plan.declaration import Check
 
 from standards_python.languages.python import (
@@ -563,16 +564,13 @@ def test_the_python_rules_run_in_process_and_report_findings(
     assert ran(given, "structure") == Verdict(status=Passed())
 
 
-@pytest.mark.parametrize("name", FrozenList(("std", "standards-runtime")))
-def test_the_companion_skips_the_rules_that_point_to_it(
-    root: Path, name: str
-) -> None:
+def test_the_companion_skips_the_rules_that_point_to_it(root: Path) -> None:
     write(root, files=FrozenOrderedDict({"src/a.py": "x = {1}\n"}))
     assert isinstance(ran(context(root), "immutability").status, Failed)
     write(
         root,
         files=FrozenOrderedDict({
-            "pyproject.toml": f'[project]\nname = "{name}"\n'
+            "pyproject.toml": '[project]\nname = "std"\n'
         }),
     )
     assert ran(context(root), "immutability") == Verdict(status=Passed())

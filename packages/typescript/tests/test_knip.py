@@ -3,18 +3,12 @@ from re import search
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import (
-    EMPTY_MAPPING,
-    JSON_TABLE,
-    JsonValue,
-    Malformed,
-    Records,
-    Wanted,
-)
+from checks.base.schema import EMPTY_MAPPING, JSON_TABLE, Records, Wanted
 from checks.base.values import Finding, Outcome
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok
 from standards_testkit.helpers import as_json, decode_json, entry, excepted, ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err, Ok
+from std.schema import JsonValue, Malformed
 
 from standards_typescript.rules import knip
 from standards_typescript.rules.config_data import json_table

@@ -14,15 +14,15 @@ from checks.runtime import notes
 from checks.runtime.package import Package, Run
 from checks.runtime.process import SUBPROCESSES
 from checks.runtime.runner import Host, Remote, run, synced
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
-from standards_runtime.results import Ok, Result
-lazy from checks.base.schema import Malformed
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
+from std.result import Ok, Result
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.selection import Selection
 lazy from checks.plan.tools import Tool
 lazy from checks.runtime.package import Pinned, Project
+lazy from std.schema import Malformed
 
 from standards_testkit.fakes import (
     Told,

@@ -5,9 +5,9 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.markup import XmlElement
 from checks.base.values import Finding, Outcome
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok
 from standards_testkit.helpers import ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err, Ok
 
 from standards_python.rules.tool_output import (
     Location,

@@ -1,8 +1,8 @@
 from typing import Final, assert_never, final
 lazy from collections.abc import Container, Sequence
 
-from standards_runtime.collections import FrozenList
-from standards_runtime.records import record
+from std.collections import FrozenList
+from std.record import record
 
 
 @final

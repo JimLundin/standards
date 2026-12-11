@@ -6,7 +6,7 @@ from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping
 
 import pytest
-from checks.base.schema import EMPTY_MAPPING, JsonValue
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Failed, Reason, Skipped, Verdict
 from checks.cli import checked
 from checks.plan.declaration import Context, Finished, Invocation
@@ -15,14 +15,15 @@ from checks.plan.selection import Selection
 from checks.plan.tools import cache_parts
 from checks.runtime.cache import cache_root
 from checks.runtime.pins import read_pins
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
 from standards_testkit import shells
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.helpers import PINS, STANDARDS, decode_json, ok, pinned
 from standards_testkit.runner import appended
 from standards_testkit.shells import CALLS, calls
 from standards_testkit.worktrees import write
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
+from std.schema import JsonValue
 
 from standards_typescript.languages.typescript import (
     LOCK,

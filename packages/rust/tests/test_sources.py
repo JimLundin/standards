@@ -1,7 +1,7 @@
 import pytest
 from checks.base.comments import Attribute, Comment
 from checks.rules.repository.policy import is_source
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 from tree_sitter import Node, Parser, Point
 
 from standards_rust.rules import drift

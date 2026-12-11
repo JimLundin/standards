@@ -1,7 +1,7 @@
 from typing import Final
 
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, load
+from std.collections import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.values import Finding, Outcome

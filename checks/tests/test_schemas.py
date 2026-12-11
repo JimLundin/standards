@@ -1,14 +1,12 @@
 from typing import Final
 
 import pytest
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.results import Err, Ok
 from standards_testkit.declarations import declared_schemas
 from standards_testkit.helpers import entry, ok
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.decode import decode_json, optional
+from std.result import Err, Ok
+from std.schema import Malformed
 
 import checks.base
 import checks.plan
@@ -17,7 +15,6 @@ from checks.base.exceptions import EXCEPTION_DOCUMENT
 from checks.base.package_json import PACKAGE_MANIFEST
 from checks.base.schema import (
     JSON_TABLE,
-    Malformed,
     Refusal,
     Wanted,
     allows_untyped,
@@ -27,7 +24,6 @@ from checks.base.schema import (
     sought,
 )
 from checks.runtime import schemas
-from checks.runtime.decoder import decode_json, optional
 from checks.runtime.schemas import KINDS, decode
 from tests.texts import known, staged
 lazy from checks.base.schema import Records

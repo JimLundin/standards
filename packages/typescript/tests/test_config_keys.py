@@ -1,11 +1,11 @@
 from pathlib import Path
 from typing import Final
 
-from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.check_keys import changed_keys
 from standards_testkit.planned import config_keys
 from standards_testkit.shells import context
 from standards_testkit.worktrees import repository, tracked, write
+from std.collections import FrozenOrderedDict
 
 from standards_typescript.languages.typescript import LANGUAGE
 

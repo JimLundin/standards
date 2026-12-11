@@ -4,10 +4,11 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 import pytest
-from standards_runtime.collections import FrozenList
-from standards_runtime.results import Err
 from standards_testkit.fakes import Spy
 from standards_testkit.helpers import decode_json
+from std import decode
+from std.collections import FrozenList
+from std.result import Err
 
 from checks.base.values import Finding, Reason, Skipped
 from checks.plan.results import (
@@ -21,7 +22,6 @@ from checks.plan.results import (
     exit_code,
     run_status,
 )
-from checks.runtime import decoder
 from checks.runtime.stream import emit
 
 SKIPPED: Final = (
@@ -97,7 +97,7 @@ def test_a_finding_keeps_its_place_in_the_line() -> None:
 
 def test_a_field_the_record_does_not_declare_is_an_error() -> None:
     assert isinstance(
-        decoder.decode_json(
+        decode.decode_json(
             SKIPPED.replace("{", '{"extra":1,', 1), schema=CheckLine
         ),
         Err,
@@ -106,7 +106,7 @@ def test_a_field_the_record_does_not_declare_is_an_error() -> None:
 
 def test_the_record_field_marks_a_check_line() -> None:
     assert isinstance(
-        decoder.decode_json(
+        decode.decode_json(
             SKIPPED.replace('"record":"check"', '"record":"run"'),
             schema=CheckLine,
         ),
@@ -119,7 +119,7 @@ def test_a_check_that_ran_has_a_log_and_its_seconds() -> None:
     ran = replace(check("passed"), logged=logged)
     assert compact(decode_json(compact(ran), schema=CheckLine)) == compact(ran)
     assert isinstance(
-        decoder.decode_json(
+        decode.decode_json(
             SKIPPED.replace('"logged":null', '"logged":{"log":"/logs/a.log"}'),
             schema=CheckLine,
         ),

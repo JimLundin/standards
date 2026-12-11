@@ -3,15 +3,16 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.languages.shared import standard_run, standard_wanted
-from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.markup import decode_xml
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Ok, Result
 from standards_testkit.helpers import ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.decode import decode_json, decode_toml, optional
+from std.result import Ok, Result
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Malformed, Records
+lazy from checks.base.schema import Records
 lazy from checks.base.values import Outcome
 lazy from checks.rules.repository.policy import Policy
+lazy from std.schema import Malformed
 
 from standards_rust.languages import rust
 from standards_rust.rules import (

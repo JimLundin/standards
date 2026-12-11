@@ -6,13 +6,6 @@ lazy from collections.abc import Mapping, Sequence
 
 import pygit2
 import pytest
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-    OrderedSet,
-)
-from standards_runtime.results import Err, Ok
 from standards_testkit.check_keys import changed_keys
 from standards_testkit.helpers import (
     NO_REPOSITORY,
@@ -27,10 +20,17 @@ from standards_testkit.planned import facts
 from standards_testkit.shells import context, faked, log, printed
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, tracked, write
+from std.collections import (
+    FrozenList,
+    FrozenOrderedDict,
+    FrozenOrderedSet,
+    OrderedSet,
+)
+from std.result import Err, Ok
+from std.schema import Malformed
 
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import File, listed, project_ignored
-from checks.base.schema import Malformed
 from checks.base.values import Failed, Outcome, Passed, Reason, Skipped, Verdict
 from checks.languages.shared import (
     accepted,

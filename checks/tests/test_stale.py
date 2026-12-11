@@ -1,5 +1,5 @@
-from standards_runtime.collections import FrozenList
 from standards_testkit.helpers import dotted, entry, load
+from std.collections import FrozenList
 
 from checks.base import values
 from checks.base.items import UNNAMED

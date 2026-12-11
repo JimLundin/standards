@@ -57,7 +57,7 @@ valid:
             self.owner_value = owner.strip()
 invalid:
   - |
-    from standards_runtime.records import record
+    from std.record import record
 
     @record
     class Basket:

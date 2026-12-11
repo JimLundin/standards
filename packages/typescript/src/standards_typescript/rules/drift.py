@@ -4,14 +4,7 @@ from typing import Final, final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.items import UNNAMED
-from checks.base.schema import (
-    JsonValue,
-    Malformed,
-    Records,
-    Schema,
-    Wanted,
-    decoded,
-)
+from checks.base.schema import Records, Schema, Wanted, decoded
 from checks.base.values import Outcome, text
 from checks.rules.repository.drift import (
     Configuration,
@@ -23,13 +16,10 @@ from checks.rules.repository.drift import (
     recorded,
     refusal,
 )
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import JsonValue, Malformed
 lazy from checks.base.exceptions import Exceptions, Issue
 
 from standards_typescript.rules.catalog import TYPESCRIPT_RULES

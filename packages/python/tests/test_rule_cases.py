@@ -13,16 +13,12 @@ from checks.plan.command_checks import CHECKS_TOML
 from checks.rules.repository import markdown, policy, script_mode, workflows
 from checks.rules.repository.script_mode import Modes
 from checks.runtime import schemas
-from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.git import headed
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
 from standards_testkit.cases import ran
 from standards_testkit.helpers import LANGUAGES, STANDARDS, excepted, ok
 from standards_testkit.recorded import overlaid
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.decode import decode_json, decode_toml, optional
 lazy from standards_testkit.catalogued import Case
 
 from standards_python.languages import python, unused

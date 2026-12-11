@@ -7,12 +7,6 @@ from typing import Final
 lazy from collections.abc import Callable
 
 import pytest
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.results import Result
 from standards_testkit.fakes import Spy
 from standards_testkit.fixes import (
     assert_lines_name_the_fix,
@@ -21,9 +15,11 @@ from standards_testkit.fixes import (
 from standards_testkit.helpers import GIT, PINS, STANDARDS, decode_json, pinned
 from standards_testkit.runner import FakeLanguage, loadable
 from standards_testkit.shells import AT_PINS, cache_at, faked, printed, shell
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.result import Result
+from std.schema import Malformed
 
 from checks.base.git_index import GitFailure
-from checks.base.schema import Malformed
 from checks.base.values import Failed, Reason, Skipped, Verdict
 from checks.cli import every, loaded
 from checks.plan.declaration import (

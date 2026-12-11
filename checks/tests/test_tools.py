@@ -2,10 +2,10 @@ from collections.abc import Mapping
 from typing import Final
 
 import pytest
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.helpers import PINS, STANDARDS, ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err, Ok
 
 from checks.plan.tools import Tool, at_pin, cache_parts, mismatch
 from checks.runtime.decoder import decode_env

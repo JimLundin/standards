@@ -1,7 +1,7 @@
 lazy from collections.abc import Mapping
 
-from standards_runtime.collections import FrozenOrderedDict
-lazy from checks.base.schema import JsonValue
+from std.collections import FrozenOrderedDict
+lazy from std.schema import JsonValue
 
 
 def json_table(value: JsonValue) -> Mapping[str, JsonValue]:

@@ -3,8 +3,8 @@ lazy from collections.abc import Mapping
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import PINS
+from std.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.pins import PinName
 
 from standards_typescript.rules.tool_lock import (

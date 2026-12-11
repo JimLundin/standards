@@ -4,10 +4,10 @@ from re import Match
 from typing import Final, Protocol, assert_never, final
 lazy from collections.abc import Iterator
 
-from checks.base.schema import Malformed
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import Malformed
 
 DOCUMENTS: Final = 2
 RELATIVE_PATH: Final = 1

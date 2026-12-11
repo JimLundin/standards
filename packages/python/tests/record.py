@@ -6,9 +6,9 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 from checks.runtime.process import SUBPROCESSES
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.recorded import overlaid
 from standards_testkit.recordings import Recorder, check_run, record
+from std.collections import FrozenList, FrozenOrderedDict
 lazy from standards_testkit.catalogued import Case
 
 from tests.cases import CASES, EXAMPLE, RECORDED, SCANS

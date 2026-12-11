@@ -1,8 +1,8 @@
 import pytest
-from checks.runtime import decoder
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err
 from standards_testkit.helpers import decode_json
+from std import decode
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err
 
 from standards_typescript.rules.jsonc import json_source
 
@@ -39,6 +39,6 @@ def test_jsonc_keeps_non_json_number_literals_inside_strings() -> None:
     )),
 )
 def test_invalid_jsonc_or_wrong_value_type_fails(source: str) -> None:
-    found = decoder.decode_json(json_source(source), schema=list[int])
+    found = decode.decode_json(json_source(source), schema=list[int])
     assert isinstance(found, Err)
     assert found.error.message

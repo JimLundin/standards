@@ -5,10 +5,10 @@ lazy from pathlib import Path
 import checks.runtime.git
 import pytest
 from checks.runtime.process import SUBPROCESSES
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
 from standards_testkit.helpers import GIT
 from standards_testkit.shells import checked, real
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
 
 
 @final

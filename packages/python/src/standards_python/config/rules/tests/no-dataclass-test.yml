@@ -1,14 +1,14 @@
 id: no-dataclass
 valid:
   - |
-    from standards_runtime.records import record
+    from std.record import record
 
 
     @record
     class Point:
         across: int
   - |
-    from standards_runtime.records import error
+    from std.record import error
 
 
     @error

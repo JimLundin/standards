@@ -2,10 +2,10 @@ from pathlib import PurePath
 from typing import Final
 lazy from collections.abc import Sequence
 
-from checks.base.schema import Malformed
 from checks.base.values import Finding
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList, FrozenOrderedSet
+from std.result import Err, Ok, Result
+from std.schema import Malformed
 lazy from checks.base.schema import Records
 
 from standards_rust.rules.cargo import (

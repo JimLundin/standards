@@ -1,7 +1,7 @@
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 
 from checks.rules.repository.markdown import FIX, budgeted
 

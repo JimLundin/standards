@@ -2,15 +2,11 @@ from dataclasses import replace
 from typing import Final, NamedTuple
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.results import Ok
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import NO_REPOSITORY, PINS, load_command_checks
 from standards_testkit.keyed import NO_COMMAND_CHECKS, TRUE
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.result import Ok
 
 import checks.plan.keys
 from checks.base.git_index import Entry, Snapshot

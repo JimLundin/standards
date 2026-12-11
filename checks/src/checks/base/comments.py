@@ -1,8 +1,8 @@
 from dataclasses import field
 from typing import Literal, final
 
-from standards_runtime.collections import FrozenList
-from standards_runtime.records import record
+from std.collections import FrozenList
+from std.record import record
 
 type Kind = Literal["line", "block", "doc", "docstring"]
 

@@ -2,13 +2,15 @@ from json import dumps
 from typing import Final
 
 import pytest
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok, Result
 from standards_testkit.fixes import (
     assert_each_names_the_fix,
     assert_names_the_fix,
 )
 from standards_testkit.helpers import entry, load, ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.decode import decode_json
+from std.result import Err, Ok, Result
+from std.schema import Malformed, TomlValue
 
 import checks.base.exceptions
 from checks.base.catalog import Rule, catalog, validate
@@ -27,8 +29,6 @@ from checks.base.exceptions import (
     read_python_key,
 )
 from checks.base.items import UNNAMED
-from checks.base.schema import Malformed, TomlValue
-from checks.runtime.decoder import decode_json
 
 CATALOGS: Final = FrozenOrderedDict({"go": catalog("go", entries=())})
 

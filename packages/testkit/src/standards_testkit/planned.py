@@ -4,8 +4,8 @@ lazy from collections.abc import Mapping, Sequence
 from checks.plan import declaration
 from checks.plan.keys import Facts, keys
 from checks.runtime.keying import config_split
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Ok
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Ok
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Check
 lazy from checks.runtime.package import Package

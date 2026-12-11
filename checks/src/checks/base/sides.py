@@ -1,8 +1,8 @@
 from typing import Final, Literal, final
 lazy from collections.abc import Mapping
 
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
 
 from checks.base.values import any_match
 

@@ -5,11 +5,11 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import source
 from checks.base.values import normalized, posix
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Result
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err, Result
 lazy from checks.base.git_index import Entry, Snapshot
-lazy from checks.base.schema import Malformed
 lazy from checks.base.sides import Side
+lazy from std.schema import Malformed
 
 from standards_python.rules.catalog import PYTHON_CODE
 from standards_python.rules.pyproject import Pyproject, UvSource, load_pyproject

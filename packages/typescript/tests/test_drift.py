@@ -6,11 +6,11 @@ lazy from collections.abc import Mapping
 import pytest
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Outcome
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Ok
 from standards_testkit.drift import Drift, issues, refused
 from standards_testkit.helpers import entry, load, ok
 from standards_testkit.snapshots import Snapshots
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Ok
 lazy from checks.base.exceptions import Exceptions, Issue
 
 from standards_typescript.rules.config import OxlintConfig, OxlintInspection

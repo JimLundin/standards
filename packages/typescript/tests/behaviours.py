@@ -2,11 +2,12 @@ from json import dumps
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import EMPTY_MAPPING, JsonValue
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from checks.base.schema import EMPTY_MAPPING
 from standards_testkit.catalogued import Case
 from standards_testkit.helpers import decode_json, entry
 from standards_testkit.recordings import recorded
+from std.collections import FrozenList, FrozenOrderedDict
+from std.schema import JsonValue
 
 from standards_typescript.rules.knip import KnipFields
 from tests.cases import BASELINE, EXAMPLE, RECORDED

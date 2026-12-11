@@ -2,10 +2,11 @@ from dataclasses import field
 from typing import Final, Literal, assert_never, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from checks.base.schema import JsonValue, Malformed, Schema
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from checks.base.schema import Schema
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
+from std.result import Err, Ok, Result
+from std.schema import JsonValue, Malformed
 
 type RuleSetting = JsonValue
 type Severity = Literal["off", "allow", "warn", "error", "deny"]

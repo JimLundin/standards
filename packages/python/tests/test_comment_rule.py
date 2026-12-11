@@ -3,8 +3,8 @@ lazy from collections.abc import Mapping
 
 import pytest
 from checks.rules.repository.policy import Policy
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import entry, lines
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.drift import PYTHON
 from tests.texts import policy_run

@@ -5,12 +5,8 @@ from checks.base.exceptions import EXCEPTIONS, unused_by_name
 from checks.base.values import any_match
 from checks.plan import digests
 from checks.plan.command_checks import CHECKS_TOML, owned_by_command_checks
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.git_index import File
 lazy from checks.plan.command_checks import CommandChecks

@@ -20,7 +20,7 @@ from checks.base.package_json import (
     load_package_json,
 )
 from checks.base.pins import PinName, Pins
-from checks.base.schema import EMPTY_MAPPING, Malformed
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Failed, Outcome, Passed, Reason, Skipped, Verdict
 from checks.languages.judging import (
     applied,
@@ -54,17 +54,14 @@ from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
-from checks.runtime.decoder import decode_json, decode_toml, optional
 from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, captured, invoked, kept, removed
 from checks.runtime.runner import log_of
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.decode import decode_json, decode_toml, optional
+from std.record import record
+from std.result import Err, Ok, Result
+from std.schema import Malformed
 lazy from checks.base.git_index import File
 lazy from checks.plan.declaration import Context, Selected
 lazy from checks.runtime.schemas import Kinds

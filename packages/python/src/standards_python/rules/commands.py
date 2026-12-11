@@ -3,7 +3,7 @@ from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Sequence
 
-from standards_runtime.collections import FrozenList
+from std.collections import FrozenList
 lazy from checks.base.git_index import Entry
 lazy from checks.base.pins import Pins
 

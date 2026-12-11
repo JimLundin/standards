@@ -2,11 +2,11 @@ from dataclasses import field
 from typing import Final, assert_never, final
 lazy from collections.abc import Iterator, Sequence
 
-from checks.base.schema import Malformed
 from checks.base.values import Outcome, listing
-from standards_runtime.collections import FrozenList
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList
+from std.record import record
+from std.result import Err, Ok, Result
+from std.schema import Malformed
 
 from standards_rust.rules.cargo import (
     CargoPackage,

@@ -2,8 +2,8 @@ from dataclasses import replace
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
-from standards_runtime.collections import FrozenList
-from standards_runtime.records import record
+from std.collections import FrozenList
+from std.record import record
 
 from checks.base import values
 from checks.base.exceptions import (

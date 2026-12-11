@@ -5,8 +5,8 @@ import pytest
 from checks.base.exceptions import Issue
 from checks.base.schema import EMPTY_MAPPING, JSON_TABLE, Wanted
 from checks.runtime.schemas import KINDS
-from standards_runtime.collections import FrozenOrderedDict
-from standards_runtime.results import Ok
+from std.collections import FrozenOrderedDict
+from std.result import Ok
 lazy from checks.rules.repository.drift import Snapshot
 
 from standards_testkit.drift import Drift, issues, refused

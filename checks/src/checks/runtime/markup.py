@@ -3,11 +3,11 @@ lazy from collections.abc import Iterator, Mapping
 
 from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import ParseError, fromstring
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Err, Ok, Result
+from std.schema import Malformed
 
 from checks.base.markup import XmlElement
-from checks.base.schema import Malformed
 
 
 class Element(Protocol):

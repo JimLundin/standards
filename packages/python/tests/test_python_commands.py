@@ -2,8 +2,8 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.git_index import Entry
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import PINS, pinned
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_python.rules.commands import (
     IMPORTS,

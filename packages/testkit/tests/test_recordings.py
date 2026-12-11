@@ -4,7 +4,7 @@ from typing import Final
 import pytest
 from checks.base.schema import EMPTY_MAPPING
 from checks.plan.declaration import Finished, Invocation, Tools
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.catalogued import Case, Recorded
 from standards_testkit.fakes import Spy

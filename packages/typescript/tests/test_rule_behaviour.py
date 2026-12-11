@@ -2,8 +2,8 @@ from re import escape, search
 from typing import Final
 
 import pytest
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
 from standards_testkit.helpers import ok
+from std.collections import FrozenList, FrozenOrderedSet
 lazy from checks.base.values import Finding, Outcome
 
 from tests.behaviours import (

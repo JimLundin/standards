@@ -2,8 +2,7 @@ import re
 from re import DOTALL, Match, sub
 from typing import Final
 
-from checks.base.schema import JSON_STRING
-
+JSON_STRING: Final = r'"(?:\\.|[^"\\])*"'
 COMMENTS: Final = re.compile(
     rf"{JSON_STRING}|(?P<comment>//[^\r\n]*|/\*.*?\*/)", DOTALL
 )

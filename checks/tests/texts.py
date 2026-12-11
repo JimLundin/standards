@@ -1,13 +1,14 @@
 lazy from collections.abc import Mapping, Sequence
 
-from standards_runtime.results import Result
 from standards_testkit.helpers import ok
+from std.result import Result
+lazy from std.schema import Malformed
 
 from checks.base.schema import EMPTY_MAPPING
 from checks.rules.repository import workflows
 from checks.runtime import schemas
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.schema import Malformed, Records, Wanted
+lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.values import Outcome
 
 

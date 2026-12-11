@@ -17,11 +17,7 @@ from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.exceptions import RECORD_FORMAT, Issue
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.comments import Source
 
 ADVICE: Final = (

@@ -4,7 +4,7 @@ import pytest
 from checks.base.git_index import Entry, File, Snapshot
 from checks.base.schema import EMPTY_MAPPING
 from checks.plan.declaration import Check, Command, Context
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.check_keys import (
     ROOT,

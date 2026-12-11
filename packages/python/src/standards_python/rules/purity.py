@@ -24,13 +24,13 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from checks.base.imports import Source, imported, source
 from checks.base.items import UNNAMED
 from checks.base.values import within
-from standards_runtime.collections import (
+from std.collections import (
     FrozenList,
     FrozenOrderedDict,
     FrozenOrderedSet,
     OrderedSet,
 )
-from standards_runtime.records import record
+from std.record import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
 
@@ -83,7 +83,7 @@ PURE_MODULES: Final = FrozenOrderedSet((
     "math",
     "numbers",
     "operator",
-    "standards_runtime",
+    "std",
     "pydantic",
     "re",
     "shlex",

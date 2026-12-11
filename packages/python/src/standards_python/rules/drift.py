@@ -16,7 +16,7 @@ from ast import (
 from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
-from checks.base.schema import Malformed, Wanted
+from checks.base.schema import Wanted
 from checks.rules.repository.drift import (
     Configuration,
     Snapshot,
@@ -29,14 +29,11 @@ from checks.rules.repository.drift import (
     recorded,
     refusal,
 )
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.results import Err, Ok, Result
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.result import Err, Ok, Result
+from std.schema import Malformed
 lazy from checks.base.exceptions import Issue
-lazy from checks.base.schema import TomlValue
+lazy from std.schema import TomlValue
 
 from standards_python.rules.catalog import PYTHON_RULES
 from standards_python.rules.pyproject import (

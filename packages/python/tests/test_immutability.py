@@ -3,15 +3,15 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.fixes import assert_lines_name_the_fix
 from standards_testkit.helpers import entry, load
+from std.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.values import Outcome
 
 from standards_python.rules.immutability import run
 
 UNORDERED: Final = (
-    "promises no order; fix: use OrderedSet or OrderedCollection from standards_runtime.collections, or "
+    "promises no order; fix: use OrderedSet or OrderedCollection from std.collections, or "
     "Container for membership only"
 )
 HASHED: Final = "iterates in hash order, which changes per process; fix: use FrozenOrderedSet"
@@ -129,7 +129,7 @@ def test_unnamed_collections(
     source: str, spelled: str, wanted: str, column: int
 ) -> None:
     assert findings(source) == (
-        f"1:{column}: IMM006 `{spelled}` has a name in standards_runtime.collections; fix: use {wanted}",
+        f"1:{column}: IMM006 `{spelled}` has a name in std.collections; fix: use {wanted}",
     )
 
 
@@ -198,7 +198,7 @@ def test_a_call_in_an_annotation_is_reported_once() -> None:
     assert findings(
         "def f(x: Annotated[int, MappingProxyType()]) -> None: ...\n"
     ) == (
-        "1:25: IMM006 `MappingProxyType` has a name in standards_runtime.collections; fix: use FrozenOrderedDict[K, V]",
+        "1:25: IMM006 `MappingProxyType` has a name in std.collections; fix: use FrozenOrderedDict[K, V]",
     )
 
 

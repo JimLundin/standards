@@ -1,14 +1,14 @@
 id: record-tagged-union-discriminator
 valid:
   - |
-    from standards_runtime.records import record
+    from std.record import record
 
 
     @record
     class Circle:
         radius: float
   - |
-    from standards_runtime.records import record
+    from std.record import record
 
 
     @record
@@ -19,7 +19,7 @@ valid:
   - |
     from enum import StrEnum, auto
 
-    from standards_runtime.records import record
+    from std.record import record
 
 
     class ShipmentKind(StrEnum):
@@ -34,7 +34,7 @@ valid:
   - |
     from typing import Literal
 
-    from standards_runtime.records import record
+    from std.record import record
 
 
     @record
@@ -44,7 +44,7 @@ valid:
   - |
     from shipping import Carrier
 
-    from standards_runtime.records import record
+    from std.record import record
 
 
     @record
@@ -61,7 +61,7 @@ valid:
   - |
     import typing
 
-    from standards_runtime.records import record
+    from std.record import record
 
 
     @record
@@ -69,7 +69,7 @@ valid:
         when: typing.Literal["collect"]
         result: int | None
   - |
-    from standards_runtime.records import record
+    from std.record import record
 
 
     @record
@@ -81,7 +81,7 @@ valid:
     from typing import Literal
 
     from checks.base.schema import closed_record
-    from standards_runtime.records import record
+    from std.record import record
 
 
     @closed_record
@@ -91,7 +91,7 @@ valid:
         key: str | None
 invalid:
   - |
-    from standards_runtime.records import record
+    from std.record import record
 
 
     @record
@@ -100,7 +100,7 @@ invalid:
         radius: float | None = None
         side: None | float = None
   - |
-    from standards_runtime.records import record
+    from std.record import record
 
 
     @record
@@ -110,7 +110,7 @@ invalid:
         kind: str = "circle"
         side: float | None = None
   - |
-    from standards_runtime.records import record
+    from std.record import record
 
     from librarian.symbols import Position, SymbolKind
 
@@ -149,10 +149,10 @@ invalid:
     import typing
     from datetime import date
 
-    from standards_runtime import records
+    from std import record
 
 
-    @records.record
+    @record.record
     class Shipment:
         kind: typing.Literal["pending", "delivered"]
         delivered_on: date | None = None

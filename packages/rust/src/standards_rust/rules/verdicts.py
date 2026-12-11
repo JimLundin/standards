@@ -3,7 +3,7 @@ from typing import Final, assert_never
 lazy from collections.abc import Sequence
 
 from checks.base.values import Failed, Flaky, Passed, Reason, Skipped, Verdict
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.values import Finding
 
 from standards_rust.rules.layering import Layers

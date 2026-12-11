@@ -9,13 +9,6 @@ from checks.plan import command_checks
 from checks.plan.declaration import Check
 from checks.plan.digests import Context, digest, fingerprint, key
 from checks.plan.keys import Facts, keys
-from standards_runtime.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-)
-from standards_runtime.records import record
-from standards_runtime.results import Ok
 from standards_testkit.check_keys import (
     CHECKS_TEXT,
     FILES,
@@ -32,6 +25,9 @@ from standards_testkit.helpers import (
     pinned,
 )
 from standards_testkit.keyed import TRUE
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.record import record
+from std.result import Ok
 lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.sides import Language
 lazy from checks.plan import declaration

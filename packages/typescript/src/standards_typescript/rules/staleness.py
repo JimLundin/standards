@@ -4,12 +4,12 @@ lazy from collections.abc import Iterator, Sequence
 
 from checks.base.exceptions import UNUSED, ExceptionEntry, Exceptions, Issue
 from checks.base.items import UNNAMED
-from checks.base.schema import JsonValue, Malformed
 from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Outcome, normalized
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
-from standards_runtime.records import record
-from standards_runtime.results import Err, Ok, Result, collected
+from std.collections import FrozenList, FrozenOrderedSet
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import JsonValue, Malformed
 
 from standards_typescript.rules.catalog import (
     TYPESCRIPT_PURITY,

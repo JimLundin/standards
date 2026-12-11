@@ -4,7 +4,7 @@ from typing import Final
 from checks.base.catalog import RULE_FAMILY, Family, Rule, catalog
 from checks.base.exceptions import FLAKY
 from checks.base.sides import Files
-from standards_runtime.collections import FrozenList
+from std.collections import FrozenList
 
 from standards_rust.rules.syntax import ASSERT_COMPARISON
 

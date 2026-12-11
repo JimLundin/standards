@@ -1,7 +1,7 @@
 id: core-no-raise
 valid:
   - |
-    from standards_runtime.results import Err, Ok, Result
+    from std.result import Err, Ok, Result
 
 
     def compute(text: str) -> Result[int, str]:

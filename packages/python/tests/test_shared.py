@@ -6,11 +6,11 @@ import pytest
 from checks.base.values import Failed, Passed, Verdict
 from checks.languages.shared import policed, repository_checks
 from checks.plan.declaration import UnreadableError
-from standards_runtime.collections import FrozenOrderedDict
 from standards_testkit.helpers import STANDARDS, entry
 from standards_testkit.shells import context, log
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, write
+from std.collections import FrozenOrderedDict
 lazy from checks.plan.declaration import Check, Context
 
 from standards_python.languages import python
@@ -41,7 +41,7 @@ def exceptions(given: Context) -> Check:
 def test_exceptions_passes_a_project_that_keeps_the_policy(
     tmp_path: Path,
 ) -> None:
-    given = context(STANDARDS / "packages/runtime", logs=tmp_path)
+    given = context(STANDARDS / "packages/testkit", logs=tmp_path)
     check = exceptions(given)
     assert (check.name, check.scope) == ("exceptions", "project")
     assert (check.tools, check.version, check.paths) == ((), None, ())

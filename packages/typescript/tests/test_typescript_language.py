@@ -11,7 +11,7 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.schema import EMPTY_MAPPING, JsonValue
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Failed, Finding, Passed, Skipped, Verdict
 from checks.cli import languages
 from checks.plan.declaration import (
@@ -21,8 +21,6 @@ from checks.plan.declaration import (
     Invocation,
     Tools,
 )
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
 from standards_testkit import shells, verdicts
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.helpers import (
@@ -36,6 +34,9 @@ from standards_testkit.helpers import (
 from standards_testkit.runner import appended
 from standards_testkit.shells import CALLS, calls, context
 from standards_testkit.worktrees import repository, write
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
+from std.schema import JsonValue
 lazy from checks.plan.declaration import Check
 
 from standards_typescript.languages.typescript import (

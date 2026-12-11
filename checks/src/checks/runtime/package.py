@@ -2,14 +2,14 @@ from dataclasses import field
 from typing import Protocol, TypedDict, Unpack, final
 lazy from collections.abc import Callable, Iterable, Mapping
 
-from standards_runtime.collections import FrozenList, FrozenOrderedDict
-from standards_runtime.records import record
-lazy from standards_runtime.results import Result
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
+lazy from std.result import Result
+lazy from std.schema import Malformed
 
 lazy from checks.base.comments import Source
 lazy from checks.base.exceptions import Excepted, Issue
 lazy from checks.base.pins import Pins
-lazy from checks.base.schema import Malformed
 lazy from checks.base.sides import Files
 lazy from checks.plan.declaration import Check, Context, Tools
 lazy from checks.plan.selection import Selection
