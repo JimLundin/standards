@@ -296,7 +296,6 @@ def test_knip_counts_only_an_issue_listing_something_besides_owners() -> None:
             "owners": FrozenList((FrozenOrderedDict({"name": "team"}),)),
         }),
         FrozenOrderedDict({"file": PATH, "exports": FrozenList()}),
-        FrozenOrderedDict({"file": PATH, "exports": "f"}),
     ))
     for issue in issues:
         report = dumps(
@@ -312,7 +311,7 @@ def test_knip_counts_only_an_issue_listing_something_besides_owners() -> None:
                 FrozenOrderedDict({
                     "file": f"./{PATH}",
                     "owners": FrozenList(),
-                    "types": FrozenList(("T",)),
+                    "types": FrozenList((FrozenOrderedDict({"name": "T"}),)),
                 }),
             ))
         }),

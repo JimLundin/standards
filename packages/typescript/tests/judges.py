@@ -23,7 +23,6 @@ from standards_typescript.rules.config import OxlintInspection
 from standards_typescript.rules.drift import oxlint_validate
 from standards_typescript.rules.staleness import (
     Audit,
-    KnipReport,
     LintAudit,
     LintReport,
     LintRule,
@@ -60,7 +59,7 @@ def text(case: Case, name: str) -> str:
 def audit(case: Case, report: str, scope: str) -> Audit:
     return Audit(
         report=decode_json(text(case, report), schema=LintReport),
-        scope=text(case, scope),
+        scope=typescript.listed_paths(text(case, scope)),
     )
 
 
@@ -113,7 +112,7 @@ def knip_audit(case: Case, project: Project) -> Result[Outcome, Malformed]:
         return Ok(value=Outcome())
     return staleness.knip(
         FrozenList(
-            decode_json(text(case, name), schema=KnipReport)
+            typescript.decoded_knip(text(case, name))
             for name in ("knip-audit.json", "knip-tests-audit.json")
         ),
         exceptions=exceptions,
