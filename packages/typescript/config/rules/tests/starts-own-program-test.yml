@@ -1,0 +1,17 @@
+id: starts-own-program
+valid:
+  - 'const done = await execa("git", ["status"]);'
+  - 'const done = await execa("git", ["add", "src/index.ts"]);'
+  - 'const child = spawn("npm", ["view", "left-pad"]);'
+  - 'const found = rule(parse("./src/cli.ts"));'
+  - 'const done = execFileSync(process.execPath, ["--version"]);'
+invalid:
+  - 'const child = child_process.spawn(process.execPath, ["./bin/cli.js", "run"]);'
+  - 'const child = spawn("node", ["dist/cli.js"]);'
+  - 'const done = execFile("./bin/cli.js", ["run"], callback);'
+  - 'const done = execFileSync("node", [fileURLToPath(new URL("../dist/cli.js", import.meta.url))]);'
+  - 'const done = execSync("node bin/cli.js run");'
+  - 'const child = fork("./src/main.ts");'
+  - 'const done = await execa("./bin/cli.js", ["run"]);'
+  - 'const done = await execa("node", ["./dist/cli.js", "verify"]);'
+  - 'const done = await execaNode("src/cli.ts", ["run"]);'

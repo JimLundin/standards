@@ -1,0 +1,51 @@
+id: starts-own-program
+language: typescript
+severity: error
+message: "this test starts the whole program, which runs every check and costs seconds per run, to test what one function decides"
+note: "call the function under test, or run its case in process; only a test file declared in `[[e2e]]` in checks.toml starts the program, at most 8 times"
+metadata:
+  category: banned
+files:
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/tests/**"
+  - "tests/**"
+  - "**/test/**"
+  - "test/**"
+  - "**/__tests__/**"
+  - "__tests__/**"
+utils:
+  own-path:
+    any:
+      - kind: string
+      - kind: template_string
+    regex: "^[\"'`]((node|tsx)\\s+)?(\\.{1,2}/)*(bin|dist|src)/"
+  holds-own-path:
+    any:
+      - matches: own-path
+      - has:
+          stopBy: end
+          matches: own-path
+  node:
+    any:
+      - kind: string
+        regex: '^["''`](node|tsx)["''`]$'
+      - pattern: process.execPath
+  process-call:
+    kind: call_expression
+    has:
+      field: function
+      regex: "(^|\\.)(spawn|spawnSync|exec|execSync|execFile|execFileSync|fork|execa|execaSync|execaNode)$"
+rule:
+  matches: process-call
+  has:
+    field: arguments
+    has:
+      nthChild: 1
+      any:
+        - matches: holds-own-path
+        - all:
+            - matches: node
+            - precedes:
+                stopBy: end
+                matches: holds-own-path
