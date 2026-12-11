@@ -23,6 +23,10 @@ valid:
     class Listed(tuple):
         def __repr__(self):
             return f"Listed({super().__repr__()})"
+  - |
+    class Deferred:
+        def __await__(self):
+            return self._work().__await__()
 invalid:
   - |
     def read(value):
@@ -36,3 +40,10 @@ invalid:
   - |
     def read(value):
         return value.__class__
+  - |
+    def awaited(work):
+        return work().__await__()
+  - |
+    class Deferred:
+        def __await__(self):
+            return self._work().__iter__()
