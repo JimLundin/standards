@@ -618,10 +618,7 @@ def test_only_a_core_package_bans_the_calls_that_run_an_effect() -> None:
     )
     for ban in bans:
         rules = ban.get("rules")
-        assert rules.get("no-restricted-properties") == [
-            "error",
-            *banned,
-        ]
+        assert rules.get("no-restricted-properties") == ["error", *banned]
 
 
 def test_only_the_core_s_pattern_lets_type_imports_through() -> None:
