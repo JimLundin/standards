@@ -1,0 +1,46 @@
+id: starts-own-program
+language: python
+severity: error
+message: "this test starts the whole program, which runs every check and costs seconds per run, to test what one function decides"
+note: "call the rule's function, or run its case through the in-process case runner `standards_testkit.cases.ran`; only a test file declared in `[[e2e]]` in checks.toml starts the program, at most 8 times"
+metadata:
+  category: banned
+files:
+  - "**/tests/**"
+  - "tests/**"
+  - "**/test_*.py"
+  - "test_*.py"
+  - "**/*_test.py"
+  - "**/conftest.py"
+  - "conftest.py"
+utils:
+  module-run:
+    kind: call
+    all:
+      - has:
+          field: function
+          regex: "^(subprocess\\.)?(run|Popen|check_output)$"
+      - has:
+          field: arguments
+          stopBy: end
+          pattern: sys.executable
+      - has:
+          field: arguments
+          stopBy: end
+          kind: string
+          regex: "^[\"']-m[\"']$"
+  gate-call:
+    kind: call
+    has:
+      field: function
+      any:
+        - kind: identifier
+          regex: "^(gated|gate|run_part)$"
+        - kind: attribute
+          has:
+            field: attribute
+            regex: "^(gated|gate|run_part)$"
+rule:
+  any:
+    - matches: module-run
+    - matches: gate-call

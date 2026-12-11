@@ -42,3 +42,9 @@ name = "workflow-fixtures"
 command = ["uv", "run", "--frozen", "-q", "--all-packages", "--project", "checks", "python", "-m", "pytest", "-q", "checks/tests/test_workflow_fixtures.py"]
 tools = ["ACTIONLINT", "SHELLCHECK"]
 paths = ["checks/**", "packages/testkit/**", "packages/runtime/**", "**/pyproject.toml", "uv.lock", "tools.env"]
+
+[[e2e]]
+path = "checks/tests/test_workflow_fixtures.py"
+
+[[e2e]]
+path = "packages/typescript/tests/test_typescript_fixtures.py"

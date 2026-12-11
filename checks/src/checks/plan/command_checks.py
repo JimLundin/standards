@@ -32,7 +32,7 @@ COMMAND_CHECK_KEYS: Final = FrozenOrderedSet((
 NAME: Final = re.compile(r"[a-z][a-z0-9-]*")
 PIN: Final = re.compile(r"\$([A-Z][A-Z0-9_]*)")
 CHECK_TABLE: Final = "[[check]]"
-TABLES: Final = FrozenOrderedSet(("check", "part", "docs", "generated"))
+TABLES: Final = FrozenOrderedSet(("check", "part", "docs", "generated", "e2e"))
 COMMAND_CHECK_KEY_NAMES: Final = ", ".join(
     f"`{key}`" for key in COMMAND_CHECK_KEYS
 )
@@ -190,8 +190,13 @@ class CommandCheckFields(TypedDict, total=False, extra_items=TomlValue):
     packages: Recoverable[Sequence[str]]
 
 
+class EndToEndFields(TypedDict, total=False, extra_items=TomlValue):
+    path: Recoverable[str]
+
+
 class ChecksDocument(TypedDict, total=False, extra_items=TomlValue):
     check: Sequence[Recoverable[CommandCheckFields]]
+    e2e: Sequence[Recoverable[EndToEndFields]]
     generated: Recoverable[str]
 
 

@@ -1,0 +1,129 @@
+from dataclasses import replace
+from itertools import chain
+from typing import Final, final
+lazy from collections.abc import Iterator, Sequence
+
+from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.records import record
+from standards_runtime.results import Err, Result
+
+from checks.base.schema import Malformed
+from checks.plan.command_checks import (
+    CHECKS_TOML,
+    ChecksDocument,
+    EndToEndFields,
+    unknown_keys,
+    unknown_problem,
+)
+from checks.plan.parts import relative
+lazy from checks.base.ast_grep import Match
+
+E2E_RUNS: Final = 8
+STARTS_OWN_PROGRAM: Final = "starts-own-program"
+E2E_KEYS: Final = FrozenOrderedSet(("path",))
+
+
+@final
+@record
+class EndToEndSuite:
+    path: str
+
+
+@final
+@record
+class EndToEnd:
+    suites: FrozenList[EndToEndSuite]
+    problems: FrozenList[str]
+
+
+def suite_problems(
+    where: str, *, fields: EndToEndFields, files: FrozenOrderedSet[str]
+) -> Iterator[str]:
+    if unknown := unknown_keys(fields, known=E2E_KEYS):
+        yield unknown_problem(where, unknown=unknown, known="`path`")
+        return
+    path = fields.get("path")
+    if path is None or not relative(path) or path not in files:
+        yield (
+            f"{where} names no test file of the project in `path`; fix: set"
+            " `path` to one test file from the root, such as"
+            ' `path = "tests/test_cli.py"`, or remove the table'
+        )
+
+
+def load(
+    document: Result[ChecksDocument, Malformed] | None,
+    *,
+    files: FrozenOrderedSet[str],
+) -> EndToEnd:
+    if isinstance(document, Err):
+        problem = f"{CHECKS_TOML}: {document.error.message}; fix: correct the TOML there"
+        return EndToEnd(suites=FrozenList(), problems=FrozenList((problem,)))
+    data = document.value if document is not None else ChecksDocument()
+    entries = FrozenList(
+        entry or EndToEndFields() for entry in data.get("e2e", ())
+    )
+    checked = FrozenList(
+        (
+            fields,
+            FrozenList(
+                suite_problems(
+                    f"{CHECKS_TOML}: e2e {index + 1}",
+                    fields=fields,
+                    files=files,
+                )
+            ),
+        )
+        for index, fields in enumerate(entries)
+    )
+    return EndToEnd(
+        suites=FrozenList(
+            EndToEndSuite(path=str(fields.get("path")))
+            for fields, found in checked
+            if not found
+        ),
+        problems=FrozenList(chain.from_iterable(found for _, found in checked)),
+    )
+
+
+def within(loaded: EndToEnd, *, prefix: str) -> FrozenList[EndToEndSuite]:
+    return FrozenList(
+        EndToEndSuite(path=suite.path.removeprefix(prefix))
+        for suite in loaded.suites
+        if suite.path.startswith(prefix)
+    )
+
+
+def over_cap(run: Match, *, runs: int) -> Match:
+    return replace(
+        run,
+        message=(
+            f"this end-to-end suite starts the whole program {runs} times,"
+            f" past the cap of {E2E_RUNS} for an `[[e2e]]` suite; fix: test"
+            " the rules in process, through their functions or the case"
+            f" runner, and keep at most {E2E_RUNS} runs that test the wiring"
+        ),
+    )
+
+
+def started(
+    found: Sequence[Match], *, suites: Sequence[EndToEndSuite]
+) -> FrozenList[Match]:
+    declared = FrozenOrderedSet(suite.path for suite in suites)
+    runs = FrozenList(
+        match
+        for match in found
+        if match.rule == STARTS_OWN_PROGRAM and match.path in declared
+    )
+    by_path = FrozenList(
+        FrozenList(run for run in runs if run.path == path)
+        for path in FrozenOrderedSet(run.path for run in runs)
+    )
+    return FrozenList((
+        *(match for match in found if match not in runs),
+        *(
+            over_cap(suite[E2E_RUNS], runs=len(suite))
+            for suite in by_path
+            if len(suite) > E2E_RUNS
+        ),
+    ))
