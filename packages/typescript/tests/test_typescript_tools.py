@@ -139,12 +139,12 @@ def test_a_lock_off_the_pin_names_the_package_and_both_versions(
 
 
 def test_a_tool_missing_from_the_lock_is_locked_at_nothing() -> None:
-    lock = real_lock()
+    real = real_lock()
     lock = Lock(
-        declared=lock.declared,
+        declared=real.declared,
         resolved=FrozenOrderedDict({
             name: version
-            for name, version in lock.resolved.items()
+            for name, version in real.resolved.items()
             if name != "knip"
         }),
     )

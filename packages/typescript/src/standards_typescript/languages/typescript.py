@@ -493,18 +493,21 @@ def knip_group(item: KnipItem | Sequence[KnipItem]) -> FrozenList[KnipSymbol]:
     )
 
 
+def knip_groups(
+    kind: str, *, items: str | KnipIssues
+) -> FrozenList[FrozenList[KnipSymbol]]:
+    if isinstance(items, str) or kind == "owners":
+        return FrozenList()
+    return FrozenList(group for item in items if (group := knip_group(item)))
+
+
 def knip_row(row: KnipFile) -> KnipRow:
     return KnipRow(
         file=PurePosixPath(normalized(row.get("file"))),
         issues=FrozenOrderedDict(
             (kind, groups)
             for kind, items in row.items()
-            if not isinstance(items, str) and kind != "owners"
-            if (
-                groups := FrozenList(
-                    group for item in items if (group := knip_group(item))
-                )
-            )
+            if (groups := knip_groups(kind, items=items))
         ),
     )
 
