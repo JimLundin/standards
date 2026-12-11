@@ -370,6 +370,20 @@ CASES: Final = FrozenList((
     ),
     case("PUR001:os", "purity", EMPTY_MAPPING),
     case(
+        "PUR001:pydantic",
+        "purity",
+        FrozenOrderedDict({CORE: "import pydantic\n\n" + HEAD}),
+        Found(rule="PUR001:pydantic", path=CORE, line=1),
+    ),
+    case(
+        "PUR001:std.decode",
+        "purity",
+        FrozenOrderedDict({
+            CORE: "from std.decode import decode_json\n" + HEAD
+        }),
+        Found(rule="PUR001:std.decode", path=CORE, line=1),
+    ),
+    case(
         "STR001:tallied",
         "structure",
         FrozenOrderedDict({CORE: HEAD + WRAPPER}),

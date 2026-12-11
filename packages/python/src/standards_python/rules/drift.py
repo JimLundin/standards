@@ -39,15 +39,18 @@ from standards_python.rules.catalog import PYTHON_RULES
 from standards_python.rules.pyproject import (
     PYPROJECT,
     Basedpyright,
+    Ruff,
     RuffLint,
     TidyImports,
+    import_contracts,
+    import_linter,
     load_pyproject,
+    mutmut_cli_args,
+    mutmut_of,
+    pytest_addopts,
+    tools_of,
 )
-lazy from standards_python.rules.pyproject import (
-    ImportLinter,
-    PythonTools,
-    Ruff,
-)
+lazy from standards_python.rules.pyproject import ImportLinter, PythonTools
 
 WEAK: Final = FrozenOrderedSet((
     "off",
@@ -180,8 +183,8 @@ def hypothesis_profiles(text: str | None) -> FrozenOrderedDict[str, int]:
 
 def layered(data: ImportLinter) -> bool:
     return any(
-        contract.type == "layers" and contract.exhaustive
-        for contract in data.contracts
+        contract.get("type") == "layers" and contract.get("exhaustive", False)
+        for contract in import_contracts(data)
     )
 
 
@@ -289,8 +292,8 @@ def python_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
         value=FrozenList(
             pyproject_drift(
                 snapshot,
-                standard=standard.value.tool,
-                project=project.value.tool,
+                standard=tools_of(standard.value),
+                project=tools_of(project.value),
             )
         )
     )
@@ -300,37 +303,39 @@ def pyproject_drift(
     snapshot: Snapshot, *, standard: PythonTools, project: PythonTools
 ) -> Iterator[Issue]:
     path = "pyproject.toml"
-    if project.ruff:
-        yield from ruff_drift(standard.ruff, project=project.ruff)
-    if project.basedpyright:
+    if ruff := project.get("ruff"):
+        yield from ruff_drift(standard.get("ruff", Ruff()), project=ruff)
+    if basedpyright := project.get("basedpyright"):
         yield from basedpyright_drift(
-            standard.basedpyright or Basedpyright(),
-            project=project.basedpyright,
+            standard.get("basedpyright", Basedpyright()), project=basedpyright
         )
-    yield from unused_drift(snapshot, vulture=project.vulture)
+    yield from unused_drift(snapshot, vulture=project.get("vulture"))
     yield from missing(
         path,
         key="tool.pytest.addopts",
-        standard=standard.pytest.addopts,
-        project=project.pytest.addopts,
+        standard=pytest_addopts(standard),
+        project=pytest_addopts(project),
     )
-    mutmut = project.mutmut
+    mutmut = mutmut_of(project)
     yield from hidden_settings(
         path,
         prefix="tool.mutmut",
         settings=(
-            ("do_not_mutate", mutmut.do_not_mutate),
-            ("only_mutate", mutmut.only_mutate),
-            ("do_not_mutate_patterns", mutmut.do_not_mutate_patterns),
+            ("do_not_mutate", mutmut.get("do_not_mutate", ())),
+            ("only_mutate", mutmut.get("only_mutate", ())),
+            (
+                "do_not_mutate_patterns",
+                mutmut.get("do_not_mutate_patterns", ()),
+            ),
         ),
     )
     yield from missing(
         path,
         key="tool.mutmut.pytest_add_cli_args",
-        standard=standard.mutmut.pytest_add_cli_args,
-        project=mutmut.pytest_add_cli_args,
+        standard=mutmut_cli_args(mutmut_of(standard)),
+        project=mutmut_cli_args(mutmut),
     )
-    if layered(standard.importlinter) and not layered(project.importlinter):
+    if layered(import_linter(standard)) and not layered(import_linter(project)):
         yield drift(
             path,
             key="tool.importlinter.layers",

@@ -140,7 +140,8 @@ def test_only_core_files_are_checked() -> None:
         "from tokenize import COMMENT, TokenError, generate_tokens\n",
         "from app.core import other\nfrom . import sibling\nfrom .x import y\n",
         "import app.core.other\n",
-        "import pydantic\nfrom markdown_it import MarkdownIt\nimport tomli_w\n",
+        "from markdown_it import MarkdownIt\nimport tomli_w\n",
+        "from std.schema import Malformed\nfrom std import result, record\n",
         "import tree_sitter\nimport tree_sitter_rust, tree_sitter_typescript\n",
         "from xml.parsers import expat\nimport xml.parsers.expat\n",
         "from app import core\n",
@@ -171,6 +172,10 @@ def test_pure_imports(code: str) -> None:
         ("import xml.parsers\n", "xml.parsers"),
         ("import markdown_itx\n", "markdown_itx"),
         ("from random import choice\n", "random"),
+        ("import pydantic\n", "pydantic"),
+        ("from pydantic import BaseModel\n", "pydantic"),
+        ("from std.decode import decode_json\n", "std.decode"),
+        ("from std import decode\n", "std"),
     )),
 )
 def test_impure_imports(code: str, module: str) -> None:

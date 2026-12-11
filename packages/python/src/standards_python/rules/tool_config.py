@@ -19,7 +19,7 @@ from std.schema import Malformed
 lazy from checks.base.exceptions import ExceptionEntry, Exceptions
 
 from standards_python.rules.catalog import PYTHON_CODE, PYTHON_RULES
-from standards_python.rules.pyproject import Pyproject, load_pyproject
+from standards_python.rules.pyproject import Pyproject, load_pyproject, tools_of
 from standards_python.rules.source import concluded, stale_found
 from standards_python.rules.tool_output import RuffFinding
 
@@ -137,13 +137,14 @@ def basedpyright_config(
     loaded = load_pyproject(pyproject, path=path)
     if isinstance(loaded, Err):
         return loaded
-    config = loaded.value.tool.basedpyright
-    if config is None:
-        return Err(
-            error=Malformed(message=f"{path}: missing tool.basedpyright")
-        )
-    settings = FrozenOrderedDict({
-        **config,
-        "extraPaths": FrozenList(extra_paths),
-    })
-    return Ok(value=dumps(settings, default=dict))
+    match tools_of(loaded.value):
+        case {"basedpyright": config}:
+            settings = FrozenOrderedDict({
+                **config,
+                "extraPaths": FrozenList(extra_paths),
+            })
+            return Ok(value=dumps(settings, default=dict))
+        case _:
+            return Err(
+                error=Malformed(message=f"{path}: missing tool.basedpyright")
+            )

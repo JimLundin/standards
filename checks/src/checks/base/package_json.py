@@ -3,7 +3,7 @@ from typing import Final, TypedDict
 lazy from collections.abc import Sequence
 
 from std.result import Err, Ok, Result
-from std.schema import JsonValue, Malformed, Recoverable
+from std.schema import JsonValue, Malformed
 
 from checks.base.schema import Schema
 
@@ -19,13 +19,13 @@ class PackageStandards(TypedDict, total=False, extra_items=JsonValue):
 
 
 class PackageManifest(TypedDict, total=False, extra_items=JsonValue):
-    name: Recoverable[str]
-    standards: Recoverable[PackageStandards]
+    name: str | None
+    standards: PackageStandards | None
     version: str
     workspaces: Sequence[str] | WorkspacePackages
-    imports: Recoverable[Mapping[str, JsonValue]]
-    dependencies: Recoverable[Mapping[str, JsonValue]]
-    devDependencies: Recoverable[Mapping[str, JsonValue]]
+    imports: Mapping[str, JsonValue] | None
+    dependencies: Mapping[str, JsonValue] | None
+    devDependencies: Mapping[str, JsonValue] | None
 
 
 type Manifests = Mapping[str, Result[PackageManifest, Malformed]]

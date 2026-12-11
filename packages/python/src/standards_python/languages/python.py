@@ -131,7 +131,7 @@ from standards_python.rules.mutmut import (
     mutmut_outcome,
     passing_modules,
 )
-from standards_python.rules.pyproject import Pyproject
+from standards_python.rules.pyproject import Pyproject, project_name
 from standards_python.rules.reach import Located, located, reached
 from standards_python.rules.tool_config import (
     RuffRun,
@@ -970,7 +970,7 @@ def caller_entries(
     folders = dependency_folders(context, taken=taken)
     if isinstance(folders, Err):
         return folders
-    name = declared.value.project.name
+    name = project_name(declared.value)
     return Ok(
         value=FrozenList((
             *own_callers(taken, side=side),

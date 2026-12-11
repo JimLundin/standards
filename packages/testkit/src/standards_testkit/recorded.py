@@ -5,9 +5,10 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.pins import PinName
 from std.collections import FrozenList, FrozenOrderedDict
+from std.decode import closed_record
 from std.record import record
 from std.result import Err, Ok, Result, collected
-from std.schema import Malformed, closed_record
+from std.schema import Malformed
 lazy from checks.base.pins import Pins
 
 PROJECT: Final = "/project"

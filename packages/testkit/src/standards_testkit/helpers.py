@@ -6,14 +6,18 @@ from typing import Final, assert_never
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base import exceptions
-from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
+from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import GitFailure
 from checks.base.items import ItemName
-from checks.base.package_json import PackageManifest
 from checks.cli import files_of, languages
 from checks.plan import command_checks
-from checks.plan.command_checks import ChecksDocument, CommandChecks
+from checks.plan.command_checks import CommandChecks
 from checks.runtime.pins import read_pins
+from checks.runtime.schemas import (
+    ChecksDocument,
+    ExceptionDocument,
+    PackageManifest,
+)
 from std import decode
 from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Ok, Result

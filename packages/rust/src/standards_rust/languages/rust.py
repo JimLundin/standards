@@ -32,7 +32,7 @@ from checks.languages.shared import (
     volume,
     written_in,
 )
-from checks.plan.command_checks import CHECKS_TOML, ChecksDocument, load
+from checks.plan.command_checks import CHECKS_TOML, load
 from checks.plan.declaration import Check, Command, Rule
 from checks.plan.digests import fingerprint
 from checks.plan.tools import Tool
@@ -336,7 +336,7 @@ def project_files(context: Context) -> ProjectFiles | None:
         optional(
             decode_toml,
             text=read(context.project, path=CHECKS_TOML),
-            schema=ChecksDocument,
+            schema=schemas.ChecksDocument,
         ),
         language="rust",
         packages=FrozenList(package.name for package in packages),

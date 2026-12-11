@@ -10,7 +10,8 @@ from std.collections import FrozenList
 from std.decode import decode_toml, optional
 
 from checks.cli import commanded
-from checks.plan.parts import Part, PartDocument, Parts, load
+from checks.plan.parts import Part, Parts, load
+from checks.runtime.schemas import PartDocument
 from tests.test_language import KNOWN
 
 LANGUAGES: Final = ("python", "rust", "typescript")

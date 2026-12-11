@@ -30,7 +30,7 @@ required-version = ">=0.13"
 
 [tool.uv.sources]
 checks = { workspace = true }
-std = { git = "https://github.com/orchestra-dev/std.git", rev = "7bca551b3535ee6b529167dc3092f0097786ef4c" }
+std = { git = "https://github.com/orchestra-dev/std.git", rev = "c2430db1487dd774e7bcdb27ab3b7676d0777342" }
 standards-testkit = { workspace = true }
 
 [tool.importlinter]

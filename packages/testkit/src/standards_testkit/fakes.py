@@ -10,7 +10,7 @@ from std.collections import FrozenList, FrozenOrderedDict
 from std.record import record
 lazy from checks.base.git_index import Taken
 lazy from checks.plan.declaration import Environment
-lazy from checks.plan.results import CheckLine, RunResult
+lazy from checks.runtime.stream import CheckLine, RunResult
 
 ABSENT: Final = "no-such-program-of-checks"
 

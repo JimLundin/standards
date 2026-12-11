@@ -15,7 +15,6 @@ from std.schema import Malformed, TomlValue
 import checks.base.exceptions
 from checks.base.catalog import Rule, catalog, validate
 from checks.base.exceptions import (
-    ExceptionDocument,
     ExceptionEntry,
     Exceptions,
     Issue,
@@ -29,6 +28,7 @@ from checks.base.exceptions import (
     read_python_key,
 )
 from checks.base.items import UNNAMED
+from checks.runtime.schemas import ExceptionDocument
 
 CATALOGS: Final = FrozenOrderedDict({"go": catalog("go", entries=())})
 

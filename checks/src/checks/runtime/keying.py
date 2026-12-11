@@ -7,22 +7,18 @@ from std.decode import decode_toml, optional
 from std.record import record
 from std.result import Err, Ok, Result
 
-from checks.base.exceptions import EXCEPTIONS, ExceptionDocument
+from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import project_entries
 from checks.base.imports import Module, importable, scanned, source
 from checks.base.sides import side_of
 from checks.base.values import any_match
 from checks.plan import digests
-from checks.plan.command_checks import (
-    CHECKS_TOML,
-    ChecksDocument,
-    load,
-    nameable,
-)
+from checks.plan.command_checks import CHECKS_TOML, load, nameable
 from checks.plan.declaration import Context
 from checks.plan.keys import GENERATED, Facts, claimed, filed, keys, modules_of
 from checks.plan.selection import Project, chosen_checks
 from checks.runtime.git import worktree
+from checks.runtime.schemas import ChecksDocument, ExceptionDocument
 lazy from checks.base.git_index import Entry, File, GitFailure
 lazy from checks.base.sides import Languages
 lazy from checks.plan.declaration import Check

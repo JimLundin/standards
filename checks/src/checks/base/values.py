@@ -12,13 +12,11 @@ from std.collections import (
     OrderedSet,
 )
 from std.record import record
-from std.schema import closed_record
 
 DRIVE: Final = re.compile(r"[A-Za-z]:/")
 
 
 @final
-@closed_record
 @record
 class Finding:
     rule: str
@@ -28,7 +26,6 @@ class Finding:
 
 
 @final
-@closed_record
 @record
 class Reason:
     text: str

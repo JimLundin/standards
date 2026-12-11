@@ -1,12 +1,13 @@
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 lazy from collections.abc import Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict
-from std.result import Err, Result
+from std.result import Err, Ok, Result
 from std.schema import Malformed
 
-from checks.base.pins import Pins
+from checks.base.pins import PinName, Pins
 from checks.plan.declaration import Finished, Invocation
 from checks.plan.tools import Tool, mismatch, probe
 from checks.runtime.decoder import decode_env
@@ -28,13 +29,15 @@ RUNTIME: Final = FrozenList((
 
 
 def decode_pins(text: str) -> Result[Pins, Malformed]:
-    match decode_env(text, schema=Pins):
+    pins = decode_env(text, schema=Pins)
+    named = decode_env(text, schema=Mapping[PinName, str])
+    match named if isinstance(pins, Ok) else pins:
         case Err(error=Malformed(message=message)):
             fix = "pin each tool of the standards on its own NAME=version line"
             return Err(
                 error=Malformed(message=f"{PINS}: {message}; fix: {fix}")
             )
-        case pins:
+        case _:
             return pins
 
 

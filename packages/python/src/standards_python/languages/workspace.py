@@ -25,6 +25,7 @@ from standards_python.rules.dependencies import (
     dependency_roots,
     workspace_sourced,
 )
+from standards_python.rules.pyproject import project_name
 
 
 def workspace_members(
@@ -43,7 +44,7 @@ def workspace_members(
         return loaded
     return Ok(
         value=FrozenOrderedDict(
-            (declared.project.name, path) for path, declared in loaded.value
+            (project_name(declared), path) for path, declared in loaded.value
         )
     )
 

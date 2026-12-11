@@ -14,7 +14,7 @@ from checks.base.values import Failed, Finding, Passed, Reason, Skipped, Verdict
 from checks.plan.command_checks import CommandCheck, CommandChecks
 from checks.plan.declaration import Check, Command, Context, Probe, Sources
 from checks.plan.keys import Facts
-from checks.plan.results import CheckLine, Kind, Status, check_line
+from checks.plan.results import Kind, Status
 from checks.plan.selection import (
     Passes,
     Plan,
@@ -28,6 +28,7 @@ from checks.plan.selection import (
     run_scopes,
     unchanged,
 )
+from checks.runtime.stream import CheckLine, check_line
 lazy from checks.plan.selection import Stage
 
 MEMBERS: Final = FrozenList(("proto", "client", "app"))

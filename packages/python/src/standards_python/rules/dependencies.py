@@ -4,6 +4,7 @@ from typing import Final, Literal
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import source
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import normalized, posix
 from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Result
@@ -12,7 +13,14 @@ lazy from checks.base.sides import Side
 lazy from std.schema import Malformed
 
 from standards_python.rules.catalog import PYTHON_CODE
-from standards_python.rules.pyproject import Pyproject, UvSource, load_pyproject
+from standards_python.rules.pyproject import (
+    Pyproject,
+    Uv,
+    UvSource,
+    load_pyproject,
+    project_of,
+    tools_of,
+)
 
 type Use = Literal["runtime", "dev"]
 
@@ -32,11 +40,13 @@ def requirement(text: str) -> str:
 
 
 def entries(declared: UvSource | Sequence[UvSource]) -> Sequence[UvSource]:
-    return (declared,) if isinstance(declared, UvSource) else declared
+    return (declared,) if isinstance(declared, Mapping) else declared
 
 
 def sourced(pyproject: Pyproject) -> Iterator[tuple[str, UvSource]]:
-    for name, declared in pyproject.tool.uv.sources.items():
+    uv = tools_of(pyproject).get("uv", Uv())
+    sources = uv.get("sources", EMPTY_MAPPING)
+    for name, declared in sources.items():
         for entry in entries(declared):
             yield distribution(name), entry
 
@@ -55,35 +65,37 @@ def dependency_roots(
 
 
 def workspace_sourced(pyproject: Pyproject) -> bool:
-    return any(entry.workspace for _, entry in sourced(pyproject))
+    return any(entry.get("workspace") for _, entry in sourced(pyproject))
 
 
 def source_root(entry: UvSource, *, member: str | None) -> Iterator[str]:
-    if entry.path:
-        yield entry.path
-    elif entry.workspace and member is not None:
+    if path := entry.get("path"):
+        yield path
+    elif entry.get("workspace") and member is not None:
         yield member
 
 
 def path_sources(pyproject: Pyproject) -> FrozenList[tuple[str, str]]:
     return FrozenList(
-        (name, entry.path) for name, entry in sourced(pyproject) if entry.path
+        (name, path)
+        for name, entry in sourced(pyproject)
+        if (path := entry.get("path"))
     )
 
 
 def workspace_names(pyproject: Pyproject) -> FrozenList[str]:
     return FrozenList(
-        name for name, entry in sourced(pyproject) if entry.workspace
+        name for name, entry in sourced(pyproject) if entry.get("workspace")
     )
 
 
 def use_of(loaded: Pyproject, *, name: str) -> Use | None:
     wanted = distribution(name)
-    if wanted in map(requirement, loaded.project.dependencies):
+    if wanted in map(requirement, project_of(loaded).get("dependencies", ())):
         return "runtime"
     grouped = FrozenList(
         requirement(declared)
-        for group in loaded.dependency_groups.values()
+        for group in loaded.get("dependency-groups", EMPTY_MAPPING).values()
         for declared in group
         if isinstance(declared, str)
     )
@@ -97,9 +109,10 @@ def attribute_of(target: str) -> tuple[str, str]:
 
 
 def entry_points(pyproject: Pyproject) -> FrozenList[tuple[str, str]]:
+    groups = project_of(pyproject).get("entry-points", EMPTY_MAPPING)
     return FrozenList(
         (module, attribute)
-        for group in pyproject.project.entry_points.values()
+        for group in groups.values()
         for module, attribute in map(attribute_of, group.values())
         if attribute
     )

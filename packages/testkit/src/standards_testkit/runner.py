@@ -9,11 +9,11 @@ lazy from collections.abc import Callable, Mapping, Sequence
 import pygit2
 from checks.base.sides import Files
 from checks.plan.declaration import Check, Finished, Invocation, Step, Tools
-from checks.plan.results import CheckLine, RunResult
 from checks.runtime import notes
 from checks.runtime.package import Package, Run
 from checks.runtime.process import SUBPROCESSES
 from checks.runtime.runner import Host, Remote, run, synced
+from checks.runtime.stream import CheckLine, RunResult
 from std.collections import FrozenList, FrozenOrderedDict
 from std.record import record
 from std.result import Ok, Result

@@ -42,7 +42,7 @@ from checks.plan.command_checks import CHECKS_TOML
 from checks.plan.declaration import Check, Command
 from checks.plan.digests import digest, fingerprint, read_by_globs
 from checks.plan.end_to_end import started
-from checks.plan.parts import PartDocument, coverage, load
+from checks.plan.parts import coverage, load
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, stopped
 from checks.rules.docs import doc_links, glossary
@@ -52,7 +52,7 @@ from checks.rules.repository.script_mode import Modes
 from checks.runtime.git import scripts, shebangs, tracks_modes
 from checks.runtime.process import appended, captured
 from checks.runtime.runner import log_of
-from checks.runtime.schemas import KINDS, known, staged
+from checks.runtime.schemas import KINDS, PartDocument, known, staged
 lazy from checks.base.comments import Source
 lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.base.git_index import Entry, GitFailure, Snapshot

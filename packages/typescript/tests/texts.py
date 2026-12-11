@@ -17,7 +17,6 @@ from standards_typescript.languages import typescript
 from standards_typescript.rules import (
     layering,
     mutation,
-    reports,
     staleness,
     tool_config,
     tool_output,
@@ -25,7 +24,6 @@ from standards_typescript.rules import (
 from standards_typescript.rules.knip import KnipSetup, run, wanted
 from standards_typescript.rules.layering import Mapped
 from standards_typescript.rules.mutation import MutationRun
-from standards_typescript.rules.reports import VitestReport
 from standards_typescript.rules.staleness import (
     Audit,
     KnipReport,
@@ -99,9 +97,7 @@ def knip(text: str, status: int = 0) -> Result[Outcome, Malformed]:
 def vitest_report(
     text: str | None, root: str
 ) -> Result[FrozenList[Finding], Malformed]:
-    return reports.vitest_report(
-        optional(decode_json, text=text, schema=VitestReport), root=root
-    )
+    return typescript.vitest_findings(text, root=root)
 
 
 def layers_of(

@@ -30,6 +30,7 @@ lazy from checks.base.sides import Side
 from standards_python.rules.catalog import PYTHON_CODE
 from standards_python.rules.dependencies import entry_loaded
 from standards_python.rules.keyed import KeyedField, keyed
+from standards_python.rules.pyproject import Standards, tools_of
 from standards_python.rules.vulture import Swept, swept_outcome, vulture_paths
 lazy from standards_python.rules.pyproject import Pyproject
 
@@ -127,7 +128,8 @@ def exported(body: Sequence[stmt]) -> Iterator[str]:
 def loaded_names(
     declared: Pyproject, *, paths: Sequence[str], sources: Mapping[str, str]
 ) -> FrozenList[tuple[str, str]]:
-    interfaces = declared.tool.standards.interfaces
+    standards = tools_of(declared).get("standards", Standards())
+    interfaces = standards.get("interfaces", ())
     return FrozenList((
         *entry_loaded(declared, paths=paths),
         *(
