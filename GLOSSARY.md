@@ -1,7 +1,7 @@
 # Glossary
 
 **Core**:
-The pure layer of a project: packages that take and return only data and perform no effects.
+The pure layer of a project: packages that take and return data and run no effects. A core function may return an effect description, and the shell runs it.
 _Avoid_: domain, model, lib
 
 **Shell**:

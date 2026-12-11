@@ -52,12 +52,13 @@ class Scope:
         )
         return not holders or max(holders, key=len) == self.prefix
 
+    def contains(self, path: str) -> bool:
+        return path.startswith(self.prefix) and self.owns(path)
+
     @property
     def sources(self) -> FrozenList[str]:
         return FrozenList(
-            path
-            for path in filter(is_markdown, self.files)
-            if path.startswith(self.prefix) and self.owns(path)
+            filter(self.contains, filter(is_markdown, self.files))
         )
 
     def links(self, texts: Mapping[str, str]) -> FrozenList[tuple[str, Link]]:
@@ -105,7 +106,7 @@ def source_breaks(rule: RuleFuncInlineType) -> RuleFuncInlineType:
     return lambda state, silent: apply(state, silent=silent)
 
 
-def parse(source: str) -> FrozenList[Token]:
+def markdown() -> MarkdownIt:
     parser = MarkdownIt()
     for name, rule in (
         ("backticks", rules_inline.backtick),
@@ -114,7 +115,11 @@ def parse(source: str) -> FrozenList[Token]:
         ("html_inline", rules_inline.html_inline),
     ):
         parser.inline.ruler.at(name, source_breaks(rule))
-    return FrozenList(parser.parse(source))
+    return parser
+
+
+def parse(source: str) -> FrozenList[Token]:
+    return FrozenList(markdown().parse(source))
 
 
 def destinations(tokens: Sequence[Token]) -> FrozenList[str]:

@@ -84,7 +84,11 @@ def end_to_end_at(context: Context) -> EndToEnd:
     if isinstance(snapshot, Err):
         return EndToEnd(suites=FrozenList(), problems=FrozenList())
     taken = snapshot.value
-    text = read(taken.root, path=CHECKS_TOML)
+    text = (
+        None
+        if untracked(taken.root, name=CHECKS_TOML)
+        else read(taken.root, path=CHECKS_TOML)
+    )
     loaded = end_to_end.load(
         decode_toml(text, schema=ChecksDocument) if text is not None else None,
         files=FrozenOrderedSet(entry.path for entry in taken.worktree),

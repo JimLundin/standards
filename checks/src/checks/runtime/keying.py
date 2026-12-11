@@ -185,7 +185,11 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
     language = run.package.language
     keying = replace(context, snapshot=tracked_only(context.snapshot))
     packages = run.package.packages(keying)
-    declared_checks = read(run.project, name=CHECKS_TOML)
+    declared_checks = (
+        None
+        if untracked(run.project, name=CHECKS_TOML)
+        else read(run.project, name=CHECKS_TOML)
+    )
     command_checks = load(
         decode_toml(declared_checks, schema=ChecksDocument)
         if declared_checks is not None

@@ -141,6 +141,44 @@ def test_a_shared_glossary_checks_only_the_docs_its_part_owns() -> None:
     )
 
 
+def test_a_folder_glossary_without_a_gate_governs_its_documents() -> None:
+    files = ("GLOSSARY.md", "docs/GLOSSARY.md", "docs/a.md")
+    repository = FrozenOrderedDict({
+        "GLOSSARY.md": "## Shell\n",
+        "docs/GLOSSARY.md": GLOSSARY,
+        "docs/a.md": "# Factory",
+    })
+    root = scope_of(files, prefix="", parts=("",))
+    assert documents(root) == ("GLOSSARY.md", "docs/GLOSSARY.md", "docs/a.md")
+    assert run(root, texts=repository).lines == (
+        'docs/a.md:1: "Factory"; fix: use "Core"',
+        "Found 1 issues",
+    )
+
+
+def test_a_document_outside_every_part_is_checked_once() -> None:
+    files = ("GLOSSARY.md", "README.md", "one/a.md", "two/b.md")
+    repository = FrozenOrderedDict({
+        "GLOSSARY.md": GLOSSARY,
+        "README.md": "# Factory",
+        "one/a.md": "x",
+        "two/b.md": "x",
+    })
+    parts = ("one/", "two/")
+    assert FrozenList(
+        line
+        for prefix in ("", *parts)
+        for line in run(
+            scope_of(files, prefix=prefix, parts=parts), texts=repository
+        ).lines
+    ) == (
+        'README.md:1: "Factory"; fix: use "Core"',
+        "Found 1 issues",
+        "All checks passed",
+        "All checks passed",
+    )
+
+
 def test_malformed_svg_reports_its_location() -> None:
     outcome = checked(COMMAND, inputs(svg="<svg>\n<text>Factory</svg>"))
 
@@ -305,4 +343,70 @@ def test_only_the_text_an_autolink_opens_is_hidden() -> None:
         (3, "\x00"),
         (3, " or "),
         (3, "factory"),
+    )
+
+
+SVG_NAME: Final = "figure.svg"
+
+
+@pytest.mark.parametrize(
+    ("svg", "found"),
+    FrozenList((
+        (
+            (
+                '<svg><text>\n<tspan x="0" y="0">fac</tspan>'
+                '<tspan x="0" dy="1em">tory</tspan></text></svg>'
+            ),
+            ("All checks passed",),
+        ),
+        (
+            (
+                '<svg><text>\n<tspan x="0" y="0">a</tspan>'
+                '<tspan x="0" dy="1em">factory</tspan></text></svg>'
+            ),
+            ('figure.svg:2: "factory"; fix: use "Core"', "Found 1 issues"),
+        ),
+    )),
+)
+def test_separately_positioned_tspans_end_a_word(
+    svg: str, found: Sequence[str]
+) -> None:
+    assert flagged(svg, name=SVG_NAME) == found
+
+
+def test_svg_foreign_object_text_is_read() -> None:
+    svg = (
+        "<svg><foreignObject>\n"
+        '<p xmlns="http://www.w3.org/1999/xhtml">A factory.</p>\n'
+        "</foreignObject></svg>"
+    )
+    assert flagged(svg, name=SVG_NAME) == (
+        'figure.svg:2: "factory"; fix: use "Core"',
+        "Found 1 issues",
+    )
+
+
+def test_svg_style_inside_text_is_not_read() -> None:
+    svg = "<svg><text><style>.factory { fill: red }</style>A label</text></svg>"
+    assert flagged(svg, name=SVG_NAME) == ("All checks passed",)
+
+
+def test_markdown_html_blocks_are_read_without_their_markup() -> None:
+    markdown = (
+        '<div class="factory">\n'
+        "<script>factory()</script>\n"
+        "A <b>factory</b>.\n"
+        "</div>\n"
+    )
+    assert flagged(markdown) == (
+        'doc.md:3: "factory"; fix: use "Core"',
+        "Found 1 issues",
+    )
+
+
+def test_bare_urls_are_skipped_but_end_a_word() -> None:
+    markdown = "See https://example.com/factory and\nwww.example.com/factory.\n"
+    assert flagged(f"{markdown}A factory.") == (
+        'doc.md:3: "factory"; fix: use "Core"',
+        "Found 1 issues",
     )
