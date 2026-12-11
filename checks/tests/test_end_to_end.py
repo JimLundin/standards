@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final
 
 from standards_testkit.fixes import assert_lines_name_the_fix
@@ -42,7 +43,7 @@ def runs(count: int, *, path: str = SUITE) -> FrozenList[Match]:
     return FrozenList(run(path, line=line) for line in range(1, count + 1))
 
 
-SUITES: Final = FrozenList((EndToEndSuite(path=SUITE),))
+SUITES: Final = FrozenList((EndToEndSuite(path=PurePosixPath(SUITE)),))
 
 
 def test_a_suite_names_one_test_file_of_the_project() -> None:
@@ -75,8 +76,8 @@ def test_a_project_without_checks_toml_declares_no_suite() -> None:
 def test_a_part_sees_the_suites_in_its_folder_from_its_own_root() -> None:
     found = EndToEnd(
         suites=FrozenList((
-            EndToEndSuite(path="packages/web/tests/test_cli.py"),
-            EndToEndSuite(path="tests/test_root.py"),
+            EndToEndSuite(path=PurePosixPath("packages/web/tests/test_cli.py")),
+            EndToEndSuite(path=PurePosixPath("tests/test_root.py")),
         )),
         problems=FrozenList(),
     )

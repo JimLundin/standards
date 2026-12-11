@@ -1,4 +1,4 @@
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 lazy from collections.abc import Callable, Iterable
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -39,11 +39,12 @@ def read(root: str, *, path: str) -> str | None:
     return found.value
 
 
-def readable_texts(
-    root: str, *, paths: Iterable[str]
-) -> Result[FrozenOrderedDict[str, str], UnreadableError]:
+def readable_texts[P: (str, PurePosixPath)](
+    root: str, *, paths: Iterable[P]
+) -> Result[FrozenOrderedDict[P, str], UnreadableError]:
     found = FrozenOrderedDict(
-        (path, readable(root, path=path)) for path in FrozenOrderedSet(paths)
+        (path, readable(root, path=str(path)))
+        for path in FrozenOrderedSet(paths)
     )
     failed = next(
         (loaded for loaded in found.values() if isinstance(loaded, Err)), None
@@ -59,7 +60,9 @@ def readable_texts(
     )
 
 
-def texts(root: str, *, paths: Iterable[str]) -> FrozenOrderedDict[str, str]:
+def texts[P: (str, PurePosixPath)](
+    root: str, *, paths: Iterable[P]
+) -> FrozenOrderedDict[P, str]:
     found = readable_texts(root, paths=paths)
     if isinstance(found, Err):
         raise found.error

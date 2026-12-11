@@ -1,5 +1,6 @@
 from dataclasses import replace
 from itertools import chain
+from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
@@ -26,7 +27,7 @@ E2E_KEYS: Final = FrozenOrderedSet(("path",))
 @final
 @record
 class EndToEndSuite:
-    path: str
+    path: PurePosixPath
 
 
 @final
@@ -78,7 +79,7 @@ def load(
     )
     return EndToEnd(
         suites=FrozenList(
-            EndToEndSuite(path=str(fields.get("path")))
+            EndToEndSuite(path=PurePosixPath(str(fields.get("path"))))
             for fields, found in checked
             if not found
         ),
@@ -88,9 +89,9 @@ def load(
 
 def within(loaded: EndToEnd, *, prefix: str) -> FrozenList[EndToEndSuite]:
     return FrozenList(
-        EndToEndSuite(path=suite.path.removeprefix(prefix))
+        EndToEndSuite(path=suite.path.relative_to(prefix))
         for suite in loaded.suites
-        if suite.path.startswith(prefix)
+        if suite.path.is_relative_to(prefix)
     )
 
 
@@ -113,7 +114,8 @@ def started(
     runs = FrozenList(
         match
         for match in found
-        if match.rule == STARTS_OWN_PROGRAM and match.path in declared
+        if match.rule == STARTS_OWN_PROGRAM
+        and PurePosixPath(match.path) in declared
     )
     by_path = FrozenList(
         FrozenList(run for run in runs if run.path == path)

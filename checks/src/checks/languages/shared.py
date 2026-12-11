@@ -347,15 +347,14 @@ def scoped(context: Context, *, taken: Snapshot) -> Scope:
     return scope_of(
         FrozenList(entry.path for entry in taken.worktree),
         prefix=taken.prefix,
-        parts=FrozenList(
-            "" if path == "." else f"{path}/"
-            for path in parts_of(context, folder=taken.root)
-        ),
+        parts=parts_of(context, folder=taken.root),
     )
 
 
 def owned(scope: Scope, *, entries: Sequence[Entry]) -> FrozenList[Entry]:
-    return FrozenList(entry for entry in entries if scope.owns(entry.path))
+    return FrozenList(
+        entry for entry in entries if scope.owns(PurePosixPath(entry.path))
+    )
 
 
 def unworked(failure: GitFailure) -> Verdict:
@@ -372,7 +371,9 @@ def worktree_step(context: Context, *, step: Step) -> Step | Verdict:
             assert_never(context.snapshot)
 
 
-def link_texts(root: str, *, scope: Scope) -> FrozenOrderedDict[str, str]:
+def link_texts(
+    root: str, *, scope: Scope
+) -> FrozenOrderedDict[PurePosixPath, str]:
     sources = texts(root, paths=scope.sources)
     return sources | texts(
         root, paths=doc_links.targets(scope, sources=sources)
@@ -380,7 +381,7 @@ def link_texts(root: str, *, scope: Scope) -> FrozenOrderedDict[str, str]:
 
 
 def owned_key(
-    context: Context, *, reads: Callable[[Scope], Sequence[str]]
+    context: Context, *, reads: Callable[[Scope], Sequence[PurePosixPath]]
 ) -> str | None:
     snapshot = context.snapshot
     if isinstance(snapshot, Err):
@@ -390,7 +391,11 @@ def owned_key(
     paths = FrozenOrderedSet(reads(scope))
     return fingerprint(
         files(
-            FrozenList(entry for entry in taken.worktree if entry.path in paths)
+            FrozenList(
+                entry
+                for entry in taken.worktree
+                if PurePosixPath(entry.path) in paths
+            )
         )
     )
 
@@ -407,7 +412,7 @@ def links_key(context: Context) -> str | None:
     ))
 
 
-def markdown_files(scope: Scope) -> FrozenList[str]:
+def markdown_files(scope: Scope) -> FrozenList[PurePosixPath]:
     return scope.sources
 
 
@@ -420,7 +425,7 @@ def linked(root: str, *, scope: Scope) -> Outcome:
 def budgeted(root: str, *, scope: Scope) -> Outcome:
     return markdown.budgeted(
         FrozenOrderedDict(
-            (path.removeprefix(scope.prefix), text)
+            (str(path.relative_to(scope.prefix)), text)
             for path, text in texts(root, paths=scope.sources).items()
         )
     )

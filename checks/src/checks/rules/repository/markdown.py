@@ -50,7 +50,7 @@ def budgeted(texts: Mapping[str, str]) -> Outcome:
         FrozenList(
             Finding(rule=MARKDOWN, message=found, path=path)
             for path, text in texts.items()
-            if is_markdown(path)
+            if is_markdown(PurePosixPath(path))
             and (found := problem(path, text=text)) is not None
         )
     )

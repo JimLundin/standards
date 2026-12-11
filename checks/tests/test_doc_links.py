@@ -1,4 +1,5 @@
 from dataclasses import replace
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -21,16 +22,24 @@ FILES: Final = ("README.md", "docs/guide.md", "docs/image.png")
 GUIDE: Final = "# What's new?\n"
 
 
+def keyed(texts: Mapping[str, str]) -> FrozenOrderedDict[PurePosixPath, str]:
+    return FrozenOrderedDict(
+        (PurePosixPath(path), text) for path, text in texts.items()
+    )
+
+
 def checked(
     texts: Mapping[str, str], prefix: str = "", *, files: Sequence[str] = FILES
 ) -> Outcome:
-    return run(scope_of(files, prefix=prefix), texts=texts)
+    return run(scope_of(files, prefix=prefix), texts=keyed(texts))
 
 
 def read(texts: Mapping[str, str], prefix: str = "") -> FrozenList[str]:
     scope = scope_of(FILES, prefix=prefix)
     return FrozenList(
-        FrozenOrderedSet((*scope.sources, *targets(scope, sources=texts)))
+        FrozenOrderedSet(
+            map(str, (*scope.sources, *targets(scope, sources=keyed(texts))))
+        )
     )
 
 
