@@ -4,7 +4,7 @@ from functools import partial
 from glob import escape
 from hashlib import sha256
 from importlib.resources import files
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from posixpath import basename, relpath
 from sys import stdlib_module_names
 from typing import Final, Unpack, final
@@ -69,12 +69,6 @@ lazy from checks.runtime.schemas import Kinds
 
 from standards_python.languages import unused
 from standards_python.languages.lexing import reworded_keys
-from standards_python.languages.tool_reports import (
-    ruff_findings,
-    ruff_scanned,
-    ruff_violations,
-    type_findings,
-)
 from standards_python.languages.sourced import (
     PYPROJECT,
     SourceJudge,
@@ -83,6 +77,12 @@ from standards_python.languages.sourced import (
     pyproject_at,
     pyproject_loaded,
     sourced,
+)
+from standards_python.languages.tool_reports import (
+    ruff_findings,
+    ruff_scanned,
+    ruff_violations,
+    type_findings,
 )
 from standards_python.languages.workspace import (
     dependencies,
@@ -146,11 +146,7 @@ from standards_python.rules.tool_config import (
     ruff_config,
     ruff_stale,
 )
-from standards_python.rules.tool_output import (
-    failures,
-    lint_outcome,
-    reported,
-)
+from standards_python.rules.tool_output import failures, lint_outcome, reported
 from standards_python.rules.vulture import pairs_tests
 lazy from standards_python.rules.dependencies import Use
 
@@ -213,9 +209,11 @@ MUTANTS_RUN: Final = "mutants/checks-run"
 @final
 @record
 class Sides:
-    files: FrozenList[str]
     sources: FrozenList[str]
     tests: FrozenList[str]
+
+    def files(self) -> FrozenList[str]:
+        return FrozenList(sorted((*self.sources, *self.tests)))
 
     def has(self, side: Side | None) -> bool:
         return side is None or bool(
@@ -230,7 +228,6 @@ def sides_of(context: Context) -> Sides:
         if (side := PYTHON_CODE.side(entry.path))
     )
     return Sides(
-        files=FrozenList(path for _, path in found),
         sources=FrozenList(path for side, path in found if side == "sources"),
         tests=FrozenList(path for side, path in found if side == "tests"),
     )
@@ -776,8 +773,8 @@ def dependency_modules(
             taken.root,
             found=FrozenList(
                 Located(
-                    folder=folder,
-                    path=entry.path,
+                    folder=PurePosixPath(folder),
+                    path=PurePosixPath(entry.path),
                     text=read(taken.root, path=entry.path),
                 )
                 for folder in folders.value
@@ -797,7 +794,7 @@ def reach_inputs(
         return None
     taken = snapshot.value
     found = sides_of(context)
-    owned = FrozenList(own_modules(context, paths=found.files))
+    owned = FrozenList(own_modules(context, paths=found.files()))
     others = dependency_modules(context, taken=taken)
     if isinstance(others, Err):
         return None
@@ -1100,7 +1097,7 @@ def rule_check(check: str, *, row: Rule[SourceJudge], found: Sides) -> Check:
     return Check(
         name=check,
         scope=row.scope,
-        run=partial(checked, check=check, judge=row.judge, files=found.files),
+        run=partial(checked, check=check, judge=row.judge, files=found.files()),
         tools=row.tools,
         side=row.side,
         inputs=row.inputs,
@@ -1138,11 +1135,11 @@ def checks(context: Context) -> FrozenList[Check]:
     found = sides_of(context)
     return FrozenList((
         *(
-            rewriting(check, files=found.files)
+            rewriting(check, files=found.files())
             for check in repository_checks(
                 context,
                 policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
-                scan=partial(scanned, files=found.files),
+                scan=partial(scanned, files=found.files()),
                 rules=(*PYTHON_CODE.files, PYPROJECT),
                 reads=READS,
             )
@@ -1158,12 +1155,12 @@ def checks(context: Context) -> FrozenList[Check]:
         Check(
             name="lint",
             scope="project",
-            run=partial(linted, sources=found.files),
+            run=partial(linted, sources=found.files()),
             tools=FrozenList(("RUFF",)),
             config=PROFILE,
-            fix=partial(relinted, sources=found.files),
+            fix=partial(relinted, sources=found.files()),
         ),
-        types(context, files=found.files),
+        types(context, files=found.files()),
         *tests(context),
         *(
             rule_check(check, row=row, found=found)

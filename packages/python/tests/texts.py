@@ -15,7 +15,10 @@ lazy from checks.rules.repository.policy import Policy
 lazy from std.schema import Malformed
 
 from standards_python.languages import python
-from standards_python.languages.tool_reports import ruff_scanned, ruff_violations
+from standards_python.languages.tool_reports import (
+    ruff_scanned,
+    ruff_violations,
+)
 from standards_python.rules import banned, dependencies, purity, tool_config
 from standards_python.rules.items import sources_items
 from standards_python.rules.pyproject import Pyproject, load_pyproject

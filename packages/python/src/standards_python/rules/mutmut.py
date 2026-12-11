@@ -1,5 +1,6 @@
 from dataclasses import field
 from difflib import SequenceMatcher
+from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -133,7 +134,6 @@ def rewords(before: Sequence[Lexeme], *, after: Sequence[Lexeme]) -> bool:
 class MutmutResult:
     key: str
     status: str
-    file: str
     reworded: bool = False
 
     def text(self) -> str:
@@ -160,12 +160,10 @@ class MutmutRun:
 
 
 def module_results(
-    path: str, *, codes: Mapping[str, int | None], reworded: OrderedSet[str]
+    codes: Mapping[str, int | None], *, reworded: OrderedSet[str]
 ) -> FrozenList[MutmutResult]:
     return FrozenList(
-        MutmutResult(
-            key=key, status=status_of(code), file=path, reworded=key in reworded
-        )
+        MutmutResult(key=key, status=status_of(code), reworded=key in reworded)
         for key, code in codes.items()
     )
 
@@ -173,7 +171,7 @@ def module_results(
 @final
 @record
 class ModuleScore:
-    path: str
+    path: PurePosixPath
     tally: Tally
     missed: FrozenList[MutmutResult]
     excepted: bool = False
@@ -188,14 +186,14 @@ class ModuleScore:
 
     def line(self) -> str:
         excused = "; a mutation exception excuses it" if self.excepted else ""
-        return f"{self.path}: {self.tally.text()}{excused}"
+        return f"{self.path.as_posix()}: {self.tally.text()}{excused}"
 
 
 def module_score(
     results: Sequence[MutmutResult], *, path: str, excepted: bool
 ) -> ModuleScore:
     return ModuleScore(
-        path=path,
+        path=PurePosixPath(path),
         tally=tallied(
             FrozenList(fate for result in results if (fate := result.fate()))
         ),
@@ -233,7 +231,7 @@ def judge_mutmut(
     )
     scores = FrozenList(
         module_score(
-            module_results(path, codes=codes, reworded=ran.reworded),
+            module_results(codes, reworded=ran.reworded),
             path=path,
             excepted=exceptions.covers(MUTATION, path=path, item=UNNAMED),
         )
@@ -247,13 +245,13 @@ def judge_mutmut(
             or f"Unsupported syntax in {path} (" in ran.log
         ),
         *(
-            score.path
+            score.path.as_posix()
             for score in scores
             if any(result.incomplete() for result in score.missed)
         ),
     ))
     evidence = FrozenList(
-        Finding(path=score.path, rule=MUTATION, item=UNNAMED)
+        Finding(path=score.path.as_posix(), rule=MUTATION, item=UNNAMED)
         for score in scores
         if not score.tally.passes()
     )
@@ -275,20 +273,24 @@ def judge_mutmut(
     )
 
 
-def mutant_finding(result: MutmutResult) -> values.Finding:
+def mutant_finding(
+    result: MutmutResult, *, path: PurePosixPath
+) -> values.Finding:
     return values.Finding(
-        rule=MUTATION, message=result.text(), path=result.file
+        rule=MUTATION, message=result.text(), path=path.as_posix()
     )
 
 
 def mutmut_outcome(judged: MutmutJudgement) -> Outcome:
     missed = FrozenList(
-        result for score in judged.scores for result in score.missed
+        (result, score.path)
+        for score in judged.scores
+        for result in score.missed
     )
     return Outcome(
         lines=FrozenList((
             *(score.line() for score in judged.scores),
-            *(result.text() for result in missed),
+            *(result.text() for result, _ in missed),
             *(stale.finding.message for stale in judged.stale),
         )),
         status=int(
@@ -296,7 +298,7 @@ def mutmut_outcome(judged: MutmutJudgement) -> Outcome:
             or not all(score.passes() for score in judged.scores)
         ),
         findings=FrozenList((
-            *map(mutant_finding, missed),
+            *(mutant_finding(result, path=path) for result, path in missed),
             *(stale.finding for stale in judged.stale),
         )),
     )
@@ -307,7 +309,10 @@ def owners(
 ) -> FrozenList[tuple[values.Finding, FrozenList[str]]]:
     return FrozenList((
         *(
-            (mutant_finding(result), FrozenList((result.file,)))
+            (
+                mutant_finding(result, path=score.path),
+                FrozenList((score.path.as_posix(),)),
+            )
             for score in judged.scores
             for result in score.missed
         ),
@@ -342,7 +347,11 @@ def passing_modules(
     judged: MutmutJudgement, *, modules: Sequence[str]
 ) -> FrozenList[str]:
     failing = FrozenOrderedSet((
-        *(score.path for score in judged.scores if not score.passes()),
+        *(
+            score.path.as_posix()
+            for score in judged.scores
+            if not score.passes()
+        ),
         *(
             path
             for stale in judged.stale

@@ -70,7 +70,6 @@ class Definition:
 @final
 @record
 class Module:
-    path: str
     name: str
     imports: FrozenOrderedDict[str, str]
     definitions: FrozenList[Definition]
@@ -143,7 +142,6 @@ def parsed(path: str, *, text: str) -> Module:
     imports = imports_bound(tree.body, origin=origin)
     name = origin.module
     return Module(
-        path=path,
         name=name,
         imports=imports,
         definitions=FrozenList(definitions(tree.body, prefix=name, owner=None)),
@@ -368,15 +366,16 @@ def findings(module: Module, *, symbols: Container[str]) -> FrozenList[Finding]:
 
 
 def run(sources: Mapping[str, str], *, exceptions: Exceptions) -> Outcome:
-    modules = FrozenList(
-        parsed(path, text=text) for path, text in sources.items()
+    modules = FrozenOrderedDict(
+        (path, parsed(path, text=text)) for path, text in sources.items()
     )
     symbols = FrozenOrderedSet(
         definition.name
-        for module in modules
+        for module in modules.values()
         for definition in module.definitions
     )
     found = FrozenOrderedDict(
-        (module.path, findings(module, symbols=symbols)) for module in modules
+        (path, findings(module, symbols=symbols))
+        for path, module in modules.items()
     )
     return completed("structure", found=found, exceptions=exceptions)
