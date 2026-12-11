@@ -1,0 +1,1 @@
+python rule-cases config/rules/rules/dict-get-empty-string-default.yml
