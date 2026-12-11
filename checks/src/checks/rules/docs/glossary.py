@@ -37,6 +37,7 @@ BARE_URL: Final = re.compile(
     r"(?:\b[a-z][a-z\d+.-]*://|\bwww\.)\S+", IGNORECASE
 )
 AUTOLINK: Final = "autolink"
+CLOSING: Final = "/"
 
 
 @final
@@ -182,24 +183,24 @@ def markdown_part(token: Token, *, hidden: bool) -> str | None:
             return None
 
 
-def inside_unseen(inside: bool, token: Token) -> bool:
-    if token.type != "html_inline":
-        return inside
-    if tag := UNSEEN_HTML.match(token.content):
-        return not tag[1]
-    return inside
+def unseen_slash(previous: str, token: Token) -> str:
+    if token.type == "html_inline" and (
+        tag := UNSEEN_HTML.match(token.content)
+    ):
+        return tag[1]
+    return previous
 
 
 def markdown_parts(inline: Token, *, start: int) -> Iterator[tuple[int, str]]:
     children = inline.children or ()
-    unseen = accumulate(children, inside_unseen, initial=False)
+    slashes = accumulate(children, unseen_slash, initial=CLOSING)
     hidden = FrozenOrderedSet((
         *(
             index + 1
             for index, token in enumerate(children)
             if token.type == "link_open" and token.markup == AUTOLINK
         ),
-        *(index for index, inside in enumerate(unseen) if inside),
+        *(index for index, slash in enumerate(slashes) if slash != CLOSING),
     ))
     return (
         (start + sum(map(line_breaks, islice(children, index))), part)
