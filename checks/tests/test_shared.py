@@ -1212,6 +1212,27 @@ def test_mode_keys_on_what_it_flags_and_not_on_each_file(root: Path) -> None:
     assert read(context(root), check) == flagged
 
 
+def test_mode_keys_on_the_root_exceptions_only(root: Path) -> None:
+    write(
+        root,
+        files=FrozenOrderedDict({
+            "run.py": SCRIPT,
+            "exceptions.toml": "",
+            "app/exceptions.toml": "",
+        }),
+    )
+    tracked(root)
+    part = root / "app"
+    check = repository_check("mode", context(part))
+    before = read(context(part), check)
+    write(root, files=FrozenOrderedDict({"app/exceptions.toml": "# part\n"}))
+    tracked(root)
+    assert read(context(part), check) == before
+    write(root, files=FrozenOrderedDict({"exceptions.toml": "# root\n"}))
+    tracked(root)
+    assert read(context(part), check) != before
+
+
 def rule_tested(invocation: Invocation) -> Finished:
     _, *arguments = invocation.argv
     told = f"{' '.join(arguments)}\n".encode()
