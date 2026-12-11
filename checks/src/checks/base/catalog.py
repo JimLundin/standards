@@ -2,7 +2,7 @@ import re
 from dataclasses import field
 from pathlib import PurePosixPath
 from re import DOTALL, Pattern
-from typing import Final, Protocol, TypedDict, Unpack, final
+from typing import Final, Protocol, final
 lazy from collections.abc import Container, Sequence
 
 from std.collections import FrozenList, FrozenOrderedSet
@@ -71,16 +71,12 @@ RULE_FAMILY: Final = Family(
 type Entry = Rule | Family
 
 
-class Defined(TypedDict, closed=True):
-    defined: Container[RuleKey]
-
-
 class Known(Protocol):
     @staticmethod
-    def __call__(rule: str, /, **defined: Unpack[Defined]) -> bool: ...
+    def __call__(rule: str, /, *, defined: Container[RuleKey]) -> bool: ...
 
 
-def known_to_entries(_rule: str, **_: Unpack[Defined]) -> bool:
+def known_to_entries(_rule: str, **_: Container[RuleKey]) -> bool:
     return True
 
 
