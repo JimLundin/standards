@@ -34,7 +34,7 @@ from standards_testkit.fakes import (
     path_of,
 )
 from standards_testkit.helpers import NO_ENVIRONMENT, PINS, decode_json
-from standards_testkit.worktrees import held
+from standards_testkit.worktrees import held, track
 
 
 @final
@@ -75,6 +75,7 @@ class FakeLanguage:
 def write(path: Path, *, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     _ = path.write_text(text, encoding="utf-8")
+    track(path)
 
 
 def read(path: Path | str | None) -> str:
