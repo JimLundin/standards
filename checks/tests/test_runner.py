@@ -92,8 +92,8 @@ def test_a_run_writes_a_result_for_each_check_and_one_for_the_run(
     (passing,) = found.of("format")
     (failing,) = found.of("lint")
     assert found.statuses() == (
-        ("format", PurePosixPath("."), "passed"),
-        ("lint", PurePosixPath("."), "failed"),
+        ("format", PurePosixPath(), "passed"),
+        ("lint", PurePosixPath(), "failed"),
     )
     assert passing == CheckLine(
         language="python",
@@ -161,8 +161,8 @@ def test_a_file_changed_during_a_check_leaves_its_scope_unrecorded(
     (lint,) = found.of("lint")
     (formatted,) = found.of("format")
     assert found.statuses() == (
-        ("lint", PurePosixPath("."), "passed"),
-        ("format", PurePosixPath("."), "passed"),
+        ("lint", PurePosixPath(), "passed"),
+        ("format", PurePosixPath(), "passed"),
     )
     assert recorded(work) == FrozenOrderedDict({
         formatted.key: "python format ."
@@ -173,8 +173,8 @@ def test_a_file_changed_during_a_check_leaves_its_scope_unrecorded(
         selection=Selection(mode="verify"),
     )
     assert verified.statuses() == (
-        ("lint", PurePosixPath("."), "unproven"),
-        ("format", PurePosixPath("."), "recorded"),
+        ("lint", PurePosixPath(), "unproven"),
+        ("format", PurePosixPath(), "recorded"),
     )
     (unproven,) = verified.of("lint")
     assert unproven.key not in {lint.key, None}
@@ -263,8 +263,8 @@ def test_a_step_that_cannot_run_here_fails_when_it_names_a_fix(
     )
     in_ci = run_fake(work, fake=checks)
     assert in_ci.statuses() == (
-        ("mutation", PurePosixPath("."), "failed"),
-        ("unused", PurePosixPath("."), "skipped"),
+        ("mutation", PurePosixPath(), "failed"),
+        ("unused", PurePosixPath(), "skipped"),
     )
     assert FrozenList(told.logged for told in in_ci.checks) == (None, None)
     assert not recorded(work)
@@ -358,7 +358,7 @@ def test_only_the_chosen_checks_run(work: Path) -> None:
     found = run_fake(
         work, fake=checks, selection=Selection(checks=FrozenList(("lint",)))
     )
-    assert found.statuses() == (("lint", PurePosixPath("."), "passed"),)
+    assert found.statuses() == (("lint", PurePosixPath(), "passed"),)
 
 
 def test_an_unknown_check_ends_the_run_as_an_error_before_any_runs(
@@ -404,8 +404,8 @@ def test_a_fingerprint_lost_during_the_run_ends_it_as_an_error(
     )
     found = run_fake(work, fake=(lint, check("format")))
     assert found.statuses() == (
-        ("lint", PurePosixPath("."), "passed"),
-        ("format", PurePosixPath("."), "passed"),
+        ("lint", PurePosixPath(), "passed"),
+        ("format", PurePosixPath(), "passed"),
     )
     lint_result, format_result = found.checks
     assert lint_result.key is not None
@@ -427,7 +427,7 @@ def test_a_check_the_run_leaves_out_is_not_keyed(work: Path) -> None:
         fake=(check("lint"), mutation, unpicked),
         selection=Selection(checks=FrozenList(("lint",))),
     )
-    assert found.statuses() == (("lint", PurePosixPath("."), "passed"),)
+    assert found.statuses() == (("lint", PurePosixPath(), "passed"),)
     assert (found.status, found.run.errors) == (0, [])
     assert len(recorded(work)) == 1
 
@@ -439,15 +439,15 @@ def test_a_file_an_exception_names_is_read_by_both_sides(work: Path) -> None:
     unused = Check(name="unused", scope="project", run=PASS, side="sources")
     verify = Selection(mode="verify")
     assert run_fake(work, fake=(unused,)).statuses() == (
-        ("unused", PurePosixPath("."), "passed"),
+        ("unused", PurePosixPath(), "passed"),
     )
     write(work / "project/tests/test_other.py", text="other = 2\n")
     assert run_fake(work, fake=(unused,), selection=verify).statuses() == (
-        ("unused", PurePosixPath("."), "recorded"),
+        ("unused", PurePosixPath(), "recorded"),
     )
     write(work / "project/tests/test_core.py", text="helper = 2\n")
     assert run_fake(work, fake=(unused,), selection=verify).statuses() == (
-        ("unused", PurePosixPath("."), "unproven"),
+        ("unused", PurePosixPath(), "unproven"),
     )
 
 
@@ -629,7 +629,7 @@ def test_a_command_check_runs_its_arguments_with_the_pins_and_the_pinned_python_
     })
     again = run_fake(work, fake=(check("lint"),))
     assert again.statuses() == (
-        ("lint", PurePosixPath("."), "recorded"),
+        ("lint", PurePosixPath(), "recorded"),
         ("scrub", PurePosixPath("scrub"), "recorded"),
     )
     assert calls(work) == ("pass", "scrub")
@@ -671,7 +671,7 @@ def test_a_program_is_looked_for_on_its_path_or_in_its_folder(
     tools = Tools(run=begun.tools.run, locate=asking)
     assert run(replace(begun, tools=tools), host=host(work)) == 0
     assert told(work, status=0).statuses() == (
-        ("lint", PurePosixPath("."), "passed"),
+        ("lint", PurePosixPath(), "passed"),
         ("scrub", PurePosixPath("scrub"), "passed"),
         ("local", PurePosixPath("local"), "passed"),
     )
@@ -722,7 +722,7 @@ def test_recorded_passes_are_pushed_to_origin_at_the_end(work: Path) -> None:
     there = replace(started(work, fake=fake), project=str(cloned(work)))
     assert synced_run(there, kept=host(work)) == 0
     assert told(work, status=0).statuses() == (
-        ("lint", PurePosixPath("."), "recorded"),
+        ("lint", PurePosixPath(), "recorded"),
     )
 
 
@@ -889,14 +889,14 @@ def absent(_program: str, **_: Mapping[str, str]) -> None:
 def test_a_recorded_pass_needs_no_program_to_prove_it(work: Path) -> None:
     lint = FakeLanguage(declared=FrozenList((check("lint"),)))
     assert run_fake(work, fake=lint).statuses() == (
-        ("lint", PurePosixPath("."), "passed"),
+        ("lint", PurePosixPath(), "passed"),
     )
     assert calls(work) == ("pass",)
     begun = started(work, fake=lint)
     bare = replace(begun, tools=Tools(run=begun.tools.run, locate=absent))
     status = run(bare, host=host(work))
     assert told(work, status=status).statuses() == (
-        ("lint", PurePosixPath("."), "recorded"),
+        ("lint", PurePosixPath(), "recorded"),
     )
     assert status == 0
     assert not calls(work)
@@ -939,7 +939,7 @@ def test_a_staged_script_mode_change_invalidates_the_mode_pass(
     script = staged_script(project)
     verify = Selection(mode="verify")
     assert mode_run(work, project).statuses() == (
-        ("mode", PurePosixPath("."), "passed"),
+        ("mode", PurePosixPath(), "passed"),
     )
     assert mode_run(work, project, verify).status == 0
     _ = git(
