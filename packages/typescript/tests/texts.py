@@ -1,4 +1,5 @@
 from functools import partial
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -26,7 +27,6 @@ from standards_typescript.rules.layering import Mapped
 from standards_typescript.rules.mutation import MutationRun
 from standards_typescript.rules.staleness import (
     Audit,
-    KnipReport,
     LintAudit,
     LintReport,
     LintRule,
@@ -36,7 +36,6 @@ from standards_typescript.rules.tool_config import (
     StrykerConfig,
     StrykerFields,
 )
-from standards_typescript.rules.tool_output import KnipJson, OxlintReport
 
 KINDS: Final = typescript.KINDS
 
@@ -86,13 +85,11 @@ def oxlint_read(texts: Mapping[str, str]) -> OxlintRead:
 
 
 def oxlint(text: str, status: int) -> Result[Outcome, Malformed]:
-    return tool_output.oxlint(
-        decode_json(text, schema=OxlintReport), status=status
-    )
+    return tool_output.oxlint(typescript.decoded_oxlint(text), status=status)
 
 
 def knip(text: str, status: int = 0) -> Result[Outcome, Malformed]:
-    return tool_output.knip(decode_json(text, schema=KnipJson), status=status)
+    return tool_output.knip(typescript.decoded_knip(text), status=status)
 
 
 def vitest_report(
@@ -119,7 +116,10 @@ def knip_run(
 
 
 def audit(report: str, scope: str) -> Audit:
-    return Audit(report=decode_json(report, schema=LintReport), scope=scope)
+    return Audit(
+        report=decode_json(report, schema=LintReport),
+        scope=typescript.listed_paths(scope),
+    )
 
 
 def lint_audit(
@@ -141,7 +141,7 @@ def mutation_run(
         report=decode_json(report, schema=mutation.MutationReport),
         scope=decode_json(scope, schema=list[str]),
         cwd=cwd,
-        files=FrozenList(files),
+        files=FrozenList(map(PurePosixPath, files)),
     )
 
 
@@ -149,10 +149,7 @@ def stale_knip(
     reports: Sequence[str], exceptions: Exceptions
 ) -> Result[Outcome, Malformed]:
     return staleness.knip(
-        FrozenList(
-            decode_json(report, schema=KnipReport) for report in reports
-        ),
-        exceptions=exceptions,
+        FrozenList(map(typescript.decoded_knip, reports)), exceptions=exceptions
     )
 
 

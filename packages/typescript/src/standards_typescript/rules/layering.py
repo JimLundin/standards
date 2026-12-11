@@ -1,8 +1,9 @@
 import re
+from dataclasses import asdict
 from enum import StrEnum, auto
 from json import dumps
 from pathlib import PurePosixPath
-from typing import Final, Literal, TypedDict, assert_never, final
+from typing import Final, Literal, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import MANIFEST, Manifests, load_package_json
@@ -165,7 +166,7 @@ class Package:
 @final
 @record
 class Placement:
-    file: str
+    file: PurePosixPath
     package: Package
 
 
@@ -176,10 +177,12 @@ class Placed:
     unknown: FrozenOrderedSet[Unknown]
 
 
-class Mapped(TypedDict, closed=True):
+@final
+@record
+class Mapped:
     layer: Layer
     folder: str
-    path: str
+    path: PurePosixPath
 
 
 def named_layer(value: object) -> Layer | None:
@@ -250,7 +253,7 @@ def placed(
     return Ok(
         value=Placed(
             placements=FrozenList(
-                Placement(file=file, package=at)
+                Placement(file=PurePosixPath(file), package=at)
                 for file, at in located
                 if isinstance(at, Package)
             ),
@@ -320,7 +323,7 @@ def placed_listing(found: Placed, *, ui: bool) -> Outcome:
     if ui:
         return listing(
             FrozenList(
-                placement.file
+                placement.file.as_posix()
                 for placement in found.placements
                 if placement.package.layer == Layer.UI
             )
@@ -333,7 +336,7 @@ def placed_listing(found: Placed, *, ui: bool) -> Outcome:
         )
         for placement in found.placements
     )
-    return listing((dumps(items),))
+    return listing((dumps(FrozenList(map(asdict, items)), default=str),))
 
 
 def outer_files(
@@ -345,9 +348,9 @@ def outer_files(
         case _:
             return Ok(
                 value=FrozenList(
-                    item.get("path")
+                    item.path.as_posix()
                     for item in layer_map.value
-                    if item.get("layer") in OUTER_LAYERS
+                    if item.layer in OUTER_LAYERS
                 )
             )
 
@@ -667,12 +670,14 @@ def escapes(target: str) -> bool:
 def relative_imports(
     placement: Placement, *, packages: Sequence[Package], source: str | None
 ) -> FrozenList[str]:
-    directory = PurePosixPath(placement.file).parent
+    directory = placement.file.parent
     denied = denied_layers(placement.package.layer)
     return FrozenList(
         FrozenOrderedSet(
             name
-            for name in local_specifiers(placement.file, source=source)
+            for name in local_specifiers(
+                placement.file.as_posix(), source=source
+            )
             if not escapes(target := normalized(f"{directory}/{name}"))
             and target_layer(target, packages=packages) in denied
         )
@@ -688,7 +693,7 @@ def allowed_imports(
         found.group(1)
         for entry in exceptions.entries
         if (found := TYPESCRIPT_PURITY.fullmatch(entry.rule))
-        and matches(placement.file, glob=entry.path)
+        and matches(placement.file.as_posix(), glob=entry.path)
     )
 
 
@@ -715,10 +720,10 @@ def adjusted(
                 relative=relative_imports(
                     placement,
                     packages=packages,
-                    source=texts.get(placement.file),
+                    source=texts.get(placement.file.as_posix()),
                 ),
             ),
-            placement.file,
+            placement.file.as_posix(),
         )
         for placement in placements
     )

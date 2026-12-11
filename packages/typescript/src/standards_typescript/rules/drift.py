@@ -319,7 +319,7 @@ def stryker_drift(
         ),
         standard=standard.mutate,
     )
-    if project.fields.get("inPlace", False):
+    if project.fields.in_place:
         yield refusal(
             "stryker.config.json",
             problem=(
@@ -433,7 +433,7 @@ def dead_code_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
     knip = found_config.value
     refused = FrozenList(
         refusal(
-            knip.path,
+            knip.path.as_posix(),
             problem=(
                 f"{found.where} {found.problem} `{found.pattern}`,"
                 " which takes files out of the dead-code checks"

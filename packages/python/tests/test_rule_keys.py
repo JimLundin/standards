@@ -60,9 +60,7 @@ def rule_keys(edited: str = "") -> Mapping[str, str]:
         tests=FrozenOrderedSet(),
         always=(RUNNER,),
     )
-    found = Sides(
-        files=FrozenList(FILES), sources=FrozenList(FILES), tests=FrozenList()
-    )
+    found = Sides(sources=FrozenList(FILES), tests=FrozenList())
     declared = FrozenList(
         rule_check(check, row=row, found=found)
         for check, row in RULES.items()

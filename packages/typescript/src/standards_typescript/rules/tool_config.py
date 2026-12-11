@@ -1,6 +1,7 @@
 from dataclasses import field, replace
 from json import dumps
-from typing import Final, Literal, TypedDict, final
+from pathlib import PurePosixPath
+from typing import Final, Literal, final
 from urllib.parse import quote
 lazy from collections.abc import Mapping, Sequence
 
@@ -86,8 +87,11 @@ class OxlintSetup:
     config: str
     cwd: str
     standard: str = ""
-    files: FrozenList[str] = field(default_factory=FrozenList)
+    files: FrozenList[PurePosixPath] = field(default_factory=FrozenList)
     untyped: bool = False
+
+    def scripts(self) -> FrozenList[str]:
+        return FrozenList(file.as_posix() for file in self.files)
 
     def imports(self) -> str:
         config = dumps(file_url(absolute(self.config, cwd=self.cwd)))
@@ -99,7 +103,8 @@ class OxlintSetup:
 
 
 def oxlint_paths(setup: OxlintSetup) -> FrozenList[str]:
-    return FrozenList((*layering.manifests(setup.files), *setup.files))
+    scripts = setup.scripts()
+    return FrozenList((*layering.manifests(scripts), *scripts))
 
 
 def oxlint_inspected(setup: OxlintSetup, *, inspection: str) -> Outcome:
@@ -130,7 +135,7 @@ def oxlint_config(
         + ' reportUnusedDisableDirectives: "error" },\n'
     )
     applied = replace(exceptions, entries=FrozenList()) if audit else exceptions
-    found = layering.placed(setup.files, manifests=read.manifests)
+    found = layering.placed(setup.scripts(), manifests=read.manifests)
     if isinstance(found, Err):
         return found
     placed = found.value
@@ -168,10 +173,16 @@ def oxlint_config(
     return Ok(value=Outcome(lines=FrozenList(configs), writes=configs))
 
 
-class StrykerFields(TypedDict, total=False, extra_items=JsonValue):
-    mutate: Sequence[str]
-    vitest: Mapping[str, JsonValue]
-    inPlace: bool
+@final
+@record
+class StrykerFields:
+    mutate: Sequence[str] = ()
+    vitest: Mapping[str, JsonValue] = field(
+        default_factory=FrozenOrderedDict[str, JsonValue]
+    )
+    in_place: bool = field(
+        default=False, metadata=FrozenOrderedDict({"alias": "inPlace"})
+    )
 
 
 @final
@@ -203,9 +214,7 @@ def stryker_config_of(
 
 def fields_config(fields: StrykerFields) -> StrykerConfig:
     return StrykerConfig(
-        fields=fields,
-        mutate=FrozenList(fields.get("mutate", ())),
-        vitest=fields.get("vitest", EMPTY_MAPPING),
+        fields=fields, mutate=FrozenList(fields.mutate), vitest=fields.vitest
     )
 
 

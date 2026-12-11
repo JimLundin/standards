@@ -1,4 +1,4 @@
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -388,7 +388,7 @@ CASES: Final = FrozenList((
         "IMM005",
         "immutability",
         FrozenOrderedDict({CORE: HEAD + UNORDERED_PARAMETER}),
-        Found(rule="IMM005", path=CORE, line=20),
+        Found(rule="IMM005", path=PurePosixPath(CORE), line=20),
     ),
     case(
         "IMM005",
@@ -399,7 +399,7 @@ CASES: Final = FrozenList((
         "IMM005",
         "immutability",
         FrozenOrderedDict({TEST_MODULE: HEAD + UNORDERED_PARAMETER}),
-        Found(rule="IMM005", path=TEST_MODULE, line=20),
+        Found(rule="IMM005", path=PurePosixPath(TEST_MODULE), line=20),
         record="unordered-test-module",
     ),
     case(
@@ -412,14 +412,14 @@ CASES: Final = FrozenList((
         "PUR001:os",
         "purity",
         FrozenOrderedDict({CORE: EFFECT_IMPORT + HEAD}),
-        Found(rule="PUR001:os", path=CORE, line=1),
+        Found(rule="PUR001:os", path=PurePosixPath(CORE), line=1),
     ),
     case("PUR001:os", "purity", EMPTY_MAPPING),
     case(
         "PUR001:pydantic",
         "purity",
         FrozenOrderedDict({CORE: "import pydantic\n\n" + HEAD}),
-        Found(rule="PUR001:pydantic", path=CORE, line=1),
+        Found(rule="PUR001:pydantic", path=PurePosixPath(CORE), line=1),
     ),
     case(
         "PUR001:std.decode",
@@ -427,13 +427,13 @@ CASES: Final = FrozenList((
         FrozenOrderedDict({
             CORE: "from std.decode import decode_json\n" + HEAD
         }),
-        Found(rule="PUR001:std.decode", path=CORE, line=1),
+        Found(rule="PUR001:std.decode", path=PurePosixPath(CORE), line=1),
     ),
     case(
         "STR001:tallied",
         "structure",
         FrozenOrderedDict({CORE: HEAD + WRAPPER}),
-        Found(rule="STR001:tallied", path=CORE, line=20),
+        Found(rule="STR001:tallied", path=PurePosixPath(CORE), line=20),
     ),
     case(
         "STR001:tallied",
@@ -444,7 +444,7 @@ CASES: Final = FrozenList((
         "for-range-len",
         "rules",
         FrozenOrderedDict({CORE: HEAD + RANGE_LEN}),
-        Found(rule="for-range-len", path=CORE, line=22),
+        Found(rule="for-range-len", path=PurePosixPath(CORE), line=22),
         record="range-len",
     ),
     case(
@@ -457,7 +457,7 @@ CASES: Final = FrozenList((
         "setup-from-helpers",
         "rules",
         FrozenOrderedDict({TEST_CORE: HOOKED_TEST}),
-        Found(rule="setup-from-helpers", path=TEST_CORE, line=6),
+        Found(rule="setup-from-helpers", path=PurePosixPath(TEST_CORE), line=6),
         record="setup-hook",
     ),
     case(
@@ -470,7 +470,7 @@ CASES: Final = FrozenList((
         "clock-read",
         "rules",
         FrozenOrderedDict({CORE: CLOCK}),
-        Found(rule="clock-read", path=CORE, line=6),
+        Found(rule="clock-read", path=PurePosixPath(CORE), line=6),
         record="clock-read",
     ),
     case(
@@ -483,7 +483,7 @@ CASES: Final = FrozenList((
         "guarded-vendor-calls",
         "guarded-vendor-calls",
         FrozenOrderedDict({SHELL: VENDOR_CALL}),
-        Found(rule="guarded-vendor-calls", path=SHELL, line=9),
+        Found(rule="guarded-vendor-calls", path=PurePosixPath(SHELL), line=9),
     ),
     case(
         "guarded-vendor-calls",
@@ -494,7 +494,7 @@ CASES: Final = FrozenList((
         "unused",
         "unused",
         FrozenOrderedDict({CORE: HEAD + UNCALLED}),
-        Found(rule="unused", path=CORE, line=20),
+        Found(rule="unused", path=PurePosixPath(CORE), line=20),
     ),
     case(
         "unused",
@@ -517,7 +517,7 @@ CASES: Final = FrozenList((
             PYPROJECT: interfaces("tally.core"),
             CORE: HEAD + UNCALLED + UNCALLED_PRIVATE,
         }),
-        Found(rule="unused", path=CORE, line=25),
+        Found(rule="unused", path=PurePosixPath(CORE), line=25),
         record="private-in-interface",
     ),
     case(
@@ -527,14 +527,14 @@ CASES: Final = FrozenList((
             PYPROJECT: interfaces("tally.shell"),
             CORE: HEAD + UNCALLED,
         }),
-        Found(rule="unused", path=CORE, line=20),
+        Found(rule="unused", path=PurePosixPath(CORE), line=20),
         record="undeclared-interface",
     ),
     case(
         "F401",
         "lint",
         FrozenOrderedDict({CORE: UNUSED_IMPORT + HEAD}),
-        Found(rule="F401", path=CORE, line=1),
+        Found(rule="F401", path=PurePosixPath(CORE), line=1),
         record="unused-import",
     ),
     case("F401", "lint", EMPTY_MAPPING, record="no-unused-import"),
@@ -542,7 +542,7 @@ CASES: Final = FrozenList((
         "F401",
         "lint",
         FrozenOrderedDict({TEST_MODULE: UNUSED_IMPORT + HEAD}),
-        Found(rule="F401", path=TEST_MODULE, line=1),
+        Found(rule="F401", path=PurePosixPath(TEST_MODULE), line=1),
         record="unused-import-test-module",
     ),
     case(
@@ -555,21 +555,21 @@ CASES: Final = FrozenList((
         "TID251",
         "lint",
         FrozenOrderedDict({CORE: CAST_IMPORT + HEAD + CAST}),
-        Found(rule="TID251", path=CORE, line=1),
+        Found(rule="TID251", path=PurePosixPath(CORE), line=1),
         record="cast",
     ),
     case(
         "TID251",
         "lint",
         FrozenOrderedDict({CORE: ESCAPE_IMPORT + HEAD + ESCAPE}),
-        Found(rule="TID251", path=CORE, line=1),
+        Found(rule="TID251", path=PurePosixPath(CORE), line=1),
         record="no-type-check",
     ),
     case(
         "TID251",
         "lint",
         FrozenOrderedDict({CORE: TYPE_CHECKING_BLOCK}),
-        Found(rule="TID251", path=CORE, line=1),
+        Found(rule="TID251", path=PurePosixPath(CORE), line=1),
         record="type-checking",
     ),
     case(
@@ -582,7 +582,7 @@ CASES: Final = FrozenList((
         "PLR0915",
         "lint",
         FrozenOrderedDict({CORE: HEAD + stepped(21)}),
-        Found(rule="PLR0915", path=CORE, line=19),
+        Found(rule="PLR0915", path=PurePosixPath(CORE), line=19),
         record="21-statements",
     ),
     case(
@@ -595,14 +595,14 @@ CASES: Final = FrozenList((
         "comment",
         "exceptions",
         FrozenOrderedDict({CORE: COMMENTED + HEAD}),
-        Found(rule="comment", path=CORE, line=1),
+        Found(rule="comment", path=PurePosixPath(CORE), line=1),
     ),
     case("comment", "exceptions", EMPTY_MAPPING),
     case(
         "record-format",
         "exceptions",
         FrozenOrderedDict({CORE: DELIMITED_READ + HEAD + SPLIT_READ}),
-        Found(rule="record-format", path=CORE, line=23),
+        Found(rule="record-format", path=PurePosixPath(CORE), line=23),
     ),
     case(
         "record-format",
@@ -613,42 +613,42 @@ CASES: Final = FrozenList((
         "mode",
         "mode",
         FrozenOrderedDict({SCRIPT: SHEBANG}),
-        Found(rule="mode", path=SCRIPT),
+        Found(rule="mode", path=PurePosixPath(SCRIPT)),
     ),
     case("mode", "mode", EMPTY_MAPPING),
     case(
         "shell-script",
         "mode",
         FrozenOrderedDict({SHELL_FILE: ECHO}),
-        Found(rule="shell-script", path=SHELL_FILE),
+        Found(rule="shell-script", path=PurePosixPath(SHELL_FILE)),
     ),
     case("shell-script", "mode", EMPTY_MAPPING),
     case(
         "yaml-config",
         "mode",
         FrozenOrderedDict({YAML_FILE: SETTING}),
-        Found(rule="yaml-config", path=YAML_FILE),
+        Found(rule="yaml-config", path=PurePosixPath(YAML_FILE)),
     ),
     case("yaml-config", "mode", FrozenOrderedDict({WORKFLOW: ONE_COMMAND})),
     case(
         "parts",
         "parts",
         FrozenOrderedDict({PARTS: SOURCES_PART}),
-        *(Found(rule="parts", path=path) for path in TESTS),
+        *(Found(rule="parts", path=PurePosixPath(path)) for path in TESTS),
     ),
     case("parts", "parts", FrozenOrderedDict({PARTS: PROJECT_PART})),
     case(
         "markdown",
         "markdown",
         FrozenOrderedDict({RESEARCH: FINDINGS}),
-        Found(rule="markdown", path=RESEARCH),
+        Found(rule="markdown", path=PurePosixPath(RESEARCH)),
     ),
     case("markdown", "markdown", FrozenOrderedDict({"README.md": FINDINGS})),
     case(
         "workflows/run",
         "workflows",
         FrozenOrderedDict({WORKFLOW: TWO_COMMANDS}),
-        Found(rule="workflows/run", path=WORKFLOW),
+        Found(rule="workflows/run", path=PurePosixPath(WORKFLOW)),
         record="two-commands",
     ),
     case(
@@ -661,7 +661,7 @@ CASES: Final = FrozenList((
         ADDOPTS,
         "exceptions",
         FrozenOrderedDict({PYPROJECT: without_profile()}),
-        Found(rule=ADDOPTS, path=PYPROJECT),
+        Found(rule=ADDOPTS, path=PurePosixPath(PYPROJECT)),
     ),
     case(ADDOPTS, "exceptions", EMPTY_MAPPING),
 ))

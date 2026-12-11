@@ -7,7 +7,7 @@ from standards_testkit.helpers import decode_json
 from std.collections import FrozenList
 
 from standards_python.languages.python import STANDARD
-from standards_python.rules.tool_output import RuffFinding
+from standards_python.languages.tool_reports import RuffFinding
 
 UNITTEST: Final = """\
 import unittest

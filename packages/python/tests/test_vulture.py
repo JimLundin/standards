@@ -1,5 +1,6 @@
 from dataclasses import replace
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -28,7 +29,9 @@ from standards_python.rules.vulture import (
 def swept(
     texts: Mapping[str, str], report: str, side: Side, *paths: str
 ) -> Outcome:
-    ran = Swept(side=side, paths=FrozenList(paths), report=report)
+    ran = Swept(
+        side=side, paths=FrozenList(map(PurePosixPath, paths)), report=report
+    )
     return filter_vulture(ran, texts=texts, exceptions=excepted(texts))
 
 
@@ -458,7 +461,7 @@ def test_a_sweep_fails_on_findings_or_a_pairing_without_the_other_side(
 ) -> None:
     ran = Swept(
         side="sources",
-        paths=FrozenList(MIXED),
+        paths=FrozenList(map(PurePosixPath, MIXED)),
         report=report,
         other=FrozenList(other) if other is not None else None,
     )
@@ -506,7 +509,7 @@ UNUSED_METHOD: Final = "unused method 'f' (60% confidence)"
             FrozenOrderedDict({"a/b.py": SOURCE}),
             Finding(
                 line="",
-                file="a/b.py",
+                file=PurePosixPath("a/b.py"),
                 kind="method",
                 item=dotted("A.f"),
                 number=2,
@@ -518,7 +521,7 @@ UNUSED_METHOD: Final = "unused method 'f' (60% confidence)"
             EMPTY_MAPPING,
             Finding(
                 line="",
-                file="a.py",
+                file=PurePosixPath("a.py"),
                 kind="method",
                 item=dotted("f"),
                 number=2,
@@ -530,7 +533,7 @@ UNUSED_METHOD: Final = "unused method 'f' (60% confidence)"
             EMPTY_MAPPING,
             Finding(
                 line="",
-                file="a.py",
+                file=PurePosixPath("a.py"),
                 kind="method",
                 item=dotted("f"),
                 number=None,
@@ -542,7 +545,7 @@ UNUSED_METHOD: Final = "unused method 'f' (60% confidence)"
             EMPTY_MAPPING,
             Finding(
                 line="",
-                file="a.py",
+                file=PurePosixPath("a.py"),
                 kind="",
                 item=dotted("f"),
                 number=2,
@@ -554,7 +557,7 @@ UNUSED_METHOD: Final = "unused method 'f' (60% confidence)"
             EMPTY_MAPPING,
             Finding(
                 line="",
-                file="a.py",
+                file=PurePosixPath("a.py"),
                 kind="function",
                 item=dotted("f"),
                 number=2,
@@ -571,7 +574,10 @@ def test_a_vulture_line_parses_into_a_finding(
 
 def test_pytest_runs_no_variable() -> None:
     finding = Finding(
-        line="", file="tests/test_a.py", kind="variable", item=dotted("test_x")
+        line="",
+        file=PurePosixPath("tests/test_a.py"),
+        kind="variable",
+        item=dotted("test_x"),
     )
     assert run_by_pytest(finding) is False
 
@@ -591,7 +597,10 @@ def test_a_finding_on_the_other_side_keeps_a_broad_exception_live() -> None:
         "exceptions.toml": entry("**/*.py", rule="unused"),
         "tests/test_a.py": "def helper():\n    pass\n",
     })
-    paths = FrozenList(("src/a.py", "tests/test_a.py"))
+    paths = FrozenList((
+        PurePosixPath("src/a.py"),
+        PurePosixPath("tests/test_a.py"),
+    ))
     found = "tests/test_a.py:1: unused function 'helper' (60% confidence)"
     ran = Swept(
         side="sources", paths=paths, report="", other=FrozenList((found,))

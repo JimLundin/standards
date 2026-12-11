@@ -1,4 +1,5 @@
 from dataclasses import field, replace
+from pathlib import PurePosixPath
 from typing import Literal, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -61,7 +62,7 @@ class MutationRun:
     layer_maps: FrozenList[Result[Sequence[Mapped], Malformed]] = field(
         default_factory=FrozenList
     )
-    files: FrozenList[str] = field(default_factory=FrozenList)
+    files: FrozenList[PurePosixPath] = field(default_factory=FrozenList)
 
 
 def mutation(
@@ -78,11 +79,11 @@ def mutation(
         return layer_maps
     files = report.value.files
     checked = mutation_scope(scope.value, cwd=ran.cwd)
-    candidates = ran.files + FrozenList(
-        item.get("path")
+    candidates = FrozenList(file.as_posix() for file in ran.files) + FrozenList(
+        item.path.as_posix()
         for layer_map in layer_maps.value
         for item in layer_map
-        if item.get("layer") == Layer.CORE
+        if item.layer == Layer.CORE
     )
     unchecked = FrozenList(
         path for path in candidates if path not in checked

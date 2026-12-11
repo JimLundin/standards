@@ -1,9 +1,8 @@
 from json import dumps
 from pathlib import PurePosixPath
-from typing import Literal, NotRequired, TypedDict, final
+from typing import final
 lazy from collections.abc import Mapping, Sequence
 
-from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Outcome, absolute, listing, normalized
 from std.collections import (
     FrozenList,
@@ -16,29 +15,26 @@ from std.result import Err, Ok, Result
 from std.schema import JsonValue, Malformed
 
 
-class CompilerOptions(TypedDict, extra_items=JsonValue):
-    typeRoots: Sequence[str]
+@final
+@record
+class Merged:
+    extends: tuple[str, str]
+    document: Mapping[str, JsonValue]
 
 
-class MergedConfig(TypedDict, extra_items=JsonValue):
-    extends: Sequence[str]
-    compilerOptions: CompilerOptions
+@final
+@record
+class FileRules:
+    files: FrozenList[PurePosixPath]
+    document: Mapping[str, JsonValue]
 
 
-class Rule(TypedDict, extra_items=JsonValue):
-    name: str
-    options: NotRequired[JsonValue]
-
-
-class FileRules(TypedDict, extra_items=JsonValue):
-    file_paths: Sequence[str]
-    rules: Sequence[Rule]
-
-
-class HeadlessPayload(TypedDict, extra_items=JsonValue):
-    version: Literal[2]
-    configs: Sequence[FileRules]
-    source_overrides: Mapping[str, str] | None
+@final
+@record
+class Headless:
+    configs: FrozenList[FileRules]
+    source_overrides: Mapping[str, str]
+    document: Mapping[str, JsonValue]
 
 
 def merged(
@@ -56,18 +52,14 @@ def encoded(document: Mapping[str, object]) -> str:
     return dumps(document, default=dict)
 
 
-class ResolvedConfig(TypedDict, extra_items=JsonValue):
-    files: NotRequired[Sequence[str]]
-
-
 @final
 @record
 class Overlay:
-    merged_path: str
-    merged: Result[MergedConfig, Malformed]
+    merged_path: PurePosixPath
+    merged: Result[Merged, Malformed]
     original: str
     included: str
-    resolved: Result[ResolvedConfig, Malformed]
+    resolved: Result[FrozenList[PurePosixPath], Malformed]
     cwd: str
 
 
@@ -84,10 +76,13 @@ class Launch:
 @record
 class Scope:
     rules: FileRules
-    files: FrozenList[str]
+    files: FrozenList[PurePosixPath]
 
     def document(self) -> FrozenOrderedDict[str, object]:
-        return FrozenOrderedDict({**self.rules, "file_paths": self.files})
+        return FrozenOrderedDict({
+            **self.rules.document,
+            "file_paths": FrozenList(file.as_posix() for file in self.files),
+        })
 
 
 def scoped(
@@ -95,8 +90,9 @@ def scoped(
 ) -> FrozenList[Scope]:
     files = FrozenList(
         file
-        for file in rules.get("file_paths")
-        if (normalized(absolute(file, cwd=cwd)) in root_files) == root
+        for file in rules.files
+        if (normalized(absolute(file.as_posix(), cwd=cwd)) in root_files)
+        == root
     )
     return (
         FrozenList((Scope(rules=rules, files=files),))
@@ -106,9 +102,9 @@ def scoped(
 
 
 def partition(
-    payload: HeadlessPayload, *, root_files: OrderedSet[str], cwd: str
+    payload: Headless, *, root_files: OrderedSet[str], cwd: str
 ) -> tuple[FrozenList[Scope], FrozenList[Scope]]:
-    configs = payload.get("configs")
+    configs = payload.configs
     return (
         FrozenList(
             found
@@ -136,7 +132,7 @@ def overrides_for_root(
 ) -> FrozenOrderedDict[str, str]:
     directory = PurePosixPath(project_config).parent
     linted = FrozenOrderedSet(
-        normalized(absolute(path, cwd=directory.as_posix()))
+        normalized(absolute(path.as_posix(), cwd=directory.as_posix()))
         for scope in program
         for path in scope.files
     )
@@ -164,11 +160,13 @@ def declared_roots(given: Overlay) -> Result[FrozenList[str], Malformed]:
     config = given.resolved
     if isinstance(config, Err):
         return config
-    directory = PurePosixPath(normalized(given.merged_path)).parent.as_posix()
+    directory = PurePosixPath(
+        normalized(given.merged_path.as_posix())
+    ).parent.as_posix()
     return Ok(
         value=FrozenList(
-            normalized(absolute(file, cwd=directory))
-            for file in config.value.get("files", ())
+            normalized(absolute(file.as_posix(), cwd=directory))
+            for file in config.value
         )
     )
 
@@ -180,7 +178,7 @@ def documents(
 
 
 def scoped_payloads(
-    payload: HeadlessPayload,
+    payload: Headless,
     *,
     overrides: Mapping[str, str],
     config: Mapping[str, object],
@@ -194,7 +192,7 @@ def scoped_payloads(
     others: FrozenList[FrozenOrderedDict[str, object]] = FrozenList(
         (
             FrozenOrderedDict({
-                **payload,
+                **payload.document,
                 "configs": documents(other),
                 "source_overrides": overrides,
             }),
@@ -208,7 +206,7 @@ def scoped_payloads(
     if isinstance(files, Err):
         return files
     scoped: FrozenOrderedDict[str, object] = FrozenOrderedDict({
-        **payload,
+        **payload.document,
         "configs": documents(root),
         "source_overrides": FrozenOrderedDict({
             **overrides,
@@ -224,13 +222,13 @@ def scoped_payloads(
 
 
 def overlay(
-    given: Overlay, *, headless: Result[HeadlessPayload, Malformed]
+    given: Overlay, *, headless: Result[Headless, Malformed]
 ) -> Result[Outcome, Malformed]:
     merged = given.merged
     if isinstance(merged, Err):
         return merged
-    config = merged.value
-    extended_config, standard_config = config.get("extends")
+    config = merged.value.document
+    extended_config, standard_config = merged.value.extends
     project_config = normalized(extended_config)
     if isinstance(headless, Err):
         return headless
@@ -244,7 +242,7 @@ def overlay(
         "extends": (original_in_project_directory, standard_config),
     })
     overrides = FrozenOrderedDict({
-        **(payload.get("source_overrides") or EMPTY_MAPPING),
+        **payload.source_overrides,
         project_config: encoded(merged_config),
         original_in_project_directory: given.original,
     })

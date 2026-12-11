@@ -1,15 +1,17 @@
 import re
-from typing import Final, TypedDict, final
+from dataclasses import field
+from pathlib import PurePosixPath
+from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from checks.base.exceptions import UNUSED, ExceptionEntry, Exceptions, Issue
 from checks.base.items import UNNAMED
 from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Outcome, normalized
-from std.collections import FrozenList, FrozenOrderedSet
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 from std.result import Err, Ok, Result, collected
-from std.schema import JsonValue, Malformed
+from std.schema import Malformed
 
 from standards_typescript.rules.catalog import (
     TYPESCRIPT_PURITY,
@@ -22,6 +24,7 @@ from standards_typescript.rules.layering import (
     LAYER_LINT_RULES,
     within,
 )
+from standards_typescript.rules.tool_output import KnipRow
 
 RULE: Final = re.compile(r"([^()]+)\(([^()]+)\)")
 IMPORT: Final = re.compile(r"(?: from )?'([^']+)' (?:import is|is) restricted")
@@ -82,7 +85,7 @@ def purity_findings(
 @record
 class Audit:
     report: Result[LintReport, Malformed]
-    scope: str
+    scope: FrozenOrderedSet[PurePosixPath]
 
 
 def lint_report(
@@ -92,11 +95,8 @@ def lint_report(
     if isinstance(report, Err):
         return report
     diagnostics = report.value.diagnostics
-    checked = FrozenOrderedSet(
-        normalized(path) for path in audit.scope.splitlines()
-    )
     unchecked = FrozenList(
-        path for path in files if path not in checked
+        path for path in files if PurePosixPath(path) not in audit.scope
     ) + FrozenList(
         normalized(item.filename) for item in diagnostics if not item.code
     )
@@ -106,7 +106,7 @@ def lint_report(
 @final
 @record
 class LintRule:
-    scope: str
+    plugin: str = field(metadata=FrozenOrderedDict({"alias": "scope"}))
     value: str
     type_aware: bool
 
@@ -129,7 +129,7 @@ def lint_entries(
     if isinstance(rules, Err):
         return rules
     skipped = FrozenOrderedSet(
-        f"lint/{rule.scope}/{rule.value}"
+        f"lint/{rule.plugin}/{rule.value}"
         for rule in rules.value
         if rule.type_aware
     )
@@ -208,31 +208,19 @@ def globs(family: str, *, exceptions: Exceptions) -> FrozenList[str]:
     )
 
 
-class KnipIssue(TypedDict, extra_items=JsonValue):
-    file: str
-
-
-@final
-@record
-class KnipReport:
-    issues: Sequence[KnipIssue]
-
-
 def knip(
-    reports: Sequence[Result[KnipReport, Malformed]], *, exceptions: Exceptions
+    reports: Sequence[Result[Sequence[KnipRow], Malformed]],
+    *,
+    exceptions: Exceptions,
 ) -> Result[Outcome, Malformed]:
     checked = collected(reports)
     if isinstance(checked, Err):
         return checked
     found = FrozenList(
-        Finding(path=normalized(item.get("file")), rule=UNUSED, item=UNNAMED)
+        Finding(path=row.file.as_posix(), rule=UNUSED, item=UNNAMED)
         for report in checked.value
-        for item in report.issues
-        if any(
-            value
-            for key, value in item.items()
-            if key != "owners" and isinstance(value, list | tuple)
-        )
+        for row in report
+        if row.issues
     )
     return Ok(
         value=result(

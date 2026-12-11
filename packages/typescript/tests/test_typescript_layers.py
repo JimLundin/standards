@@ -1,4 +1,5 @@
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final, TypedDict
 lazy from collections.abc import Mapping, Sequence
 
@@ -185,7 +186,9 @@ class UiOverride(TypedDict, extra_items=JsonValue):
 
 def configured(texts: Mapping[str, str], *files: str) -> Outcome:
     setup = OxlintSetup(
-        config="/std/oxlint.config.ts", cwd="/work", files=FrozenList(files)
+        config="/std/oxlint.config.ts",
+        cwd="/work",
+        files=FrozenList(map(PurePosixPath, files)),
     )
     return ok(
         oxlint_config(
@@ -253,7 +256,7 @@ def test_oxlint_config_reads_the_sources_and_their_manifests() -> None:
     setup = OxlintSetup(
         config="/std/oxlint.config.ts",
         cwd="/work",
-        files=FrozenList(("p/x.ts",)),
+        files=FrozenList((PurePosixPath("p/x.ts"),)),
     )
     assert oxlint_paths(setup) == ("p/package.json", "package.json", "p/x.ts")
 

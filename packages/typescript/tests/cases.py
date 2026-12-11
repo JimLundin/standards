@@ -1,4 +1,4 @@
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -220,7 +220,7 @@ CASES: Final = FrozenList((
         "lint",
         FrozenOrderedDict({MASKED: BITWISE}),
         "bitwise",
-        Found(rule="eslint(no-bitwise)", path=MASKED, line=1),
+        Found(rule="eslint(no-bitwise)", path=PurePosixPath(MASKED), line=1),
     ),
     case(
         "lint/eslint/no-bitwise",
@@ -233,7 +233,11 @@ CASES: Final = FrozenList((
         "lint",
         FrozenOrderedDict({REACTED: REACT_IMPORT}),
         "react",
-        Found(rule="eslint(no-restricted-imports)", path=REACTED, line=1),
+        Found(
+            rule="eslint(no-restricted-imports)",
+            path=PurePosixPath(REACTED),
+            line=1,
+        ),
     ),
     case(
         "purity:react",
@@ -246,7 +250,7 @@ CASES: Final = FrozenList((
         "rules",
         FrozenOrderedDict({BANNER: UNTYPED_BANNER}),
         "schema-any",
-        Found(rule="schema-any", path=BANNER, line=3),
+        Found(rule="schema-any", path=PurePosixPath(BANNER), line=3),
     ),
     case(
         "schema-any",
@@ -259,7 +263,7 @@ CASES: Final = FrozenList((
         "rules",
         FrozenOrderedDict({STATE: THROWN}),
         "throw",
-        Found(rule="throw", path=STATE, line=2),
+        Found(rule="throw", path=PurePosixPath(STATE), line=2),
     ),
     case("throw", "rules", FrozenOrderedDict({STATE: FAILED}), "failed"),
     case(
@@ -267,7 +271,7 @@ CASES: Final = FrozenList((
         "rules",
         FrozenOrderedDict({STATE: TRIED}),
         "try-catch",
-        Found(rule="try-catch", path=STATE, line=2),
+        Found(rule="try-catch", path=PurePosixPath(STATE), line=2),
     ),
     case("try-catch", "rules", FrozenOrderedDict({STATE: CAUGHT}), "caught"),
     case(
@@ -275,7 +279,9 @@ CASES: Final = FrozenList((
         "rules",
         FrozenOrderedDict({WORDS_TEST: HOOKED_TEST}),
         "setup-hook",
-        Found(rule="setup-from-helpers", path=WORDS_TEST, line=4),
+        Found(
+            rule="setup-from-helpers", path=PurePosixPath(WORDS_TEST), line=4
+        ),
     ),
     case(
         "setup-from-helpers",
@@ -288,7 +294,7 @@ CASES: Final = FrozenList((
         "rules",
         FrozenOrderedDict({STATE: COUNTER}),
         "module-binding",
-        Found(rule="module-binding", path=STATE, line=1),
+        Found(rule="module-binding", path=PurePosixPath(STATE), line=1),
     ),
     case(
         "module-binding",
@@ -301,7 +307,7 @@ CASES: Final = FrozenList((
         "rules",
         FrozenOrderedDict({STATE: NAMES}),
         "module-collection",
-        Found(rule="module-collection", path=STATE, line=1),
+        Found(rule="module-collection", path=PurePosixPath(STATE), line=1),
     ),
     case(
         "module-collection",
@@ -314,7 +320,7 @@ CASES: Final = FrozenList((
         "rules",
         FrozenOrderedDict({STATE: LISTED}),
         "readonly-types",
-        Found(rule="readonly-types", path=STATE, line=1),
+        Found(rule="readonly-types", path=PurePosixPath(STATE), line=1),
     ),
     case(
         "readonly-types",
@@ -327,7 +333,7 @@ CASES: Final = FrozenList((
         "rules",
         FrozenOrderedDict({STATE: COUNTED}),
         "readonly-members",
-        Found(rule="readonly-members", path=STATE, line=2),
+        Found(rule="readonly-members", path=PurePosixPath(STATE), line=2),
     ),
     case(
         "readonly-members",
@@ -340,7 +346,7 @@ CASES: Final = FrozenList((
         "rules",
         FrozenOrderedDict({STATE: PLAIN}),
         "plain-class",
-        Found(rule="plain-class", path=STATE, line=1),
+        Found(rule="plain-class", path=PurePosixPath(STATE), line=1),
     ),
     case(
         "plain-class",
@@ -353,7 +359,7 @@ CASES: Final = FrozenList((
         "rules",
         FrozenOrderedDict({STATE: PARSED}),
         "json-parse",
-        Found(rule="json-parse", path=STATE, line=1),
+        Found(rule="json-parse", path=PurePosixPath(STATE), line=1),
     ),
     case(
         "json-parse",
@@ -366,7 +372,7 @@ CASES: Final = FrozenList((
         "rules",
         FrozenOrderedDict({STATE: RESPONDED}),
         "response-json",
-        Found(rule="response-json", path=STATE, line=1),
+        Found(rule="response-json", path=PurePosixPath(STATE), line=1),
     ),
     case(
         "response-json",
@@ -379,7 +385,7 @@ CASES: Final = FrozenList((
         "rules",
         FrozenOrderedDict({STATE: HOOKED}),
         "react-effect-hook",
-        Found(rule="react-effect-hook", path=STATE, line=3),
+        Found(rule="react-effect-hook", path=PurePosixPath(STATE), line=3),
     ),
     case(
         "react-effect-hook",
@@ -392,7 +398,7 @@ CASES: Final = FrozenList((
         "rules",
         FrozenOrderedDict({STATE: LOADED}),
         "untyped-parser",
-        Found(rule="untyped-parser", path=STATE, line=1),
+        Found(rule="untyped-parser", path=PurePosixPath(STATE), line=1),
     ),
     case(
         "untyped-parser",
@@ -405,7 +411,7 @@ CASES: Final = FrozenList((
         "unused",
         FrozenOrderedDict({CASING: LOWER}),
         "lower",
-        Found(rule="knip/files", path=CASING),
+        Found(rule="knip/files", path=PurePosixPath(CASING)),
     ),
     case(
         "unused",

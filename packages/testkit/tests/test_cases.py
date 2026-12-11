@@ -1,4 +1,5 @@
 import re
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
@@ -36,7 +37,9 @@ RULES: Final = catalog("python", entries=(SHELL, STRUCTURE, OTHER))
 FAILING: Final = Case(
     rule="shell",
     check="shell",
-    findings=FrozenList((Found(rule="shell", path="a.py", line=1),)),
+    findings=FrozenList((
+        Found(rule="shell", path=PurePosixPath("a.py"), line=1),
+    )),
 )
 PASSING: Final = Case(rule="shell", check="shell")
 
@@ -177,7 +180,7 @@ def test_running_a_case_judges_its_project_and_keeps_its_findings() -> None:
     assert found == Ran(
         statuses=FrozenList(("failed",)),
         findings=FrozenList((
-            Found(rule="shell", path="src/a.py", line=1),
+            Found(rule="shell", path=PurePosixPath("src/a.py"), line=1),
             Found(rule="shell"),
         )),
     )

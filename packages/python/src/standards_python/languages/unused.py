@@ -12,7 +12,7 @@ from ast import (
     stmt,
     walk,
 )
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from pkgutil import get_data
 from re import IGNORECASE
 from typing import Final, final
@@ -41,7 +41,7 @@ NOQA: Final = re.compile(r"# noqa", IGNORECASE)
 @final
 @record
 class Unused:
-    path: str
+    path: PurePosixPath
     line: int
     name: str
     message: str
@@ -108,7 +108,7 @@ def stores_private(node: Name) -> bool:
 def private_variables(path: str, *, text: str) -> FrozenList[Unused]:
     return FrozenList(
         Unused(
-            path=path,
+            path=PurePosixPath(path),
             line=node.lineno,
             name=node.id,
             message=f"unused variable '{node.id}'",
@@ -127,8 +127,8 @@ def kept(
     fields: Container[KeyedField],
 ) -> bool:
     return (
-        item.path in reported
-        and (item.path, item.name) not in entered
+        item.path.as_posix() in reported
+        and (item.path.as_posix(), item.name) not in entered
         and KeyedField(path=item.path, line=item.line, name=item.name)
         not in fields
     )
@@ -181,7 +181,7 @@ def unused_code(
     )
     scanned = FrozenList(
         Unused(
-            path=path,
+            path=PurePosixPath(path),
             line=item.first_lineno,
             name=item.name,
             message=item.message,
@@ -199,7 +199,7 @@ def unused_code(
     return FrozenList(
         sorted(
             FrozenOrderedSet((*scanned, *hidden)),
-            key=lambda item: (item.path.lower(), item.line),
+            key=lambda item: (item.path.as_posix().lower(), item.line),
         )
     )
 
@@ -283,7 +283,12 @@ def swept(
     )
     report = "".join(f"{line}\n" for line in found)
     return swept_outcome(
-        Swept(side=side, paths=FrozenList(paths), report=report, other=other),
+        Swept(
+            side=side,
+            paths=FrozenList(map(PurePosixPath, paths)),
+            report=report,
+            other=other,
+        ),
         texts=read_from(
             sources, paths=vulture_paths(paths, exceptions=excepted)
         ),

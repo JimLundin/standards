@@ -7,29 +7,15 @@ from standards_testkit.helpers import PINS
 from std.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.pins import PinName
 
-from standards_typescript.rules.tool_lock import (
-    LOCKED,
-    LockedPackage,
-    ToolsLock,
-    lock_mismatch,
-)
+from standards_typescript.rules.tool_lock import LOCKED, Lock, lock_mismatch
 
 PINNED: Final = FrozenOrderedDict(
     (package, PINS.version(name)) for package, name in LOCKED.items()
 )
 
 
-def lock_at(
-    declared: Mapping[str, str], resolved: Mapping[str, str]
-) -> ToolsLock:
-    root = FrozenOrderedDict({"": LockedPackage(dependencies=declared)})
-    return ToolsLock(
-        packages=root
-        | FrozenOrderedDict({
-            f"node_modules/{package}": LockedPackage(version=version)
-            for package, version in resolved.items()
-        })
-    )
+def lock_at(declared: Mapping[str, str], resolved: Mapping[str, str]) -> Lock:
+    return Lock(declared=declared, resolved=resolved)
 
 
 def without(package: str) -> Mapping[str, str]:
@@ -80,14 +66,8 @@ def test_a_tool_neither_declared_nor_resolved_is_locked_at_nothing() -> None:
     )
 
 
-def test_a_lock_without_a_root_or_its_dependencies_declares_nothing() -> None:
+def test_a_lock_that_declares_nothing_locks_the_first_tool_at_nothing() -> None:
     (first, name), *_ = LOCKED.items()
     pin = PINS.version(name)
     expected = f"locks {first} at nothing and {pin}, not {name}={pin}"
-    resolved = lock_at(EMPTY_MAPPING, PINNED).get("packages")
-    rootless = FrozenOrderedDict(
-        (path, package) for path, package in resolved.items() if path
-    )
-    assert lock_mismatch(ToolsLock(packages=rootless), pins=PINS) == expected
-    bare = rootless | FrozenOrderedDict({"": LockedPackage(version="1.0.0")})
-    assert lock_mismatch(ToolsLock(packages=bare), pins=PINS) == expected
+    assert lock_mismatch(lock_at(EMPTY_MAPPING, PINNED), pins=PINS) == expected

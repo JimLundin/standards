@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Sequence
 
@@ -81,32 +82,32 @@ def test_python_project_without_sections_reports_what_it_needs() -> None:
     )
     assert found == issues(
         Drift(
-            "pyproject.toml",
+            PurePosixPath("pyproject.toml"),
             "tool.pytest.addopts:--a",
             "tool.pytest.addopts lacks `--a`; fix: add `--a` to tool.pytest.addopts",
         ),
         Drift(
-            "pyproject.toml",
+            PurePosixPath("pyproject.toml"),
             "tool.pytest.addopts:--b",
             "tool.pytest.addopts lacks `--b`; fix: add `--b` to tool.pytest.addopts",
         ),
         Drift(
-            "pyproject.toml",
+            PurePosixPath("pyproject.toml"),
             "tool.mutmut.pytest_add_cli_args:--m",
             "tool.mutmut.pytest_add_cli_args lacks `--m`; fix: add `--m` to tool.mutmut.pytest_add_cli_args",
         ),
         Drift(
-            "pyproject.toml",
+            PurePosixPath("pyproject.toml"),
             "tool.importlinter.layers",
             "tool.importlinter lacks an exhaustive layers contract; fix: add a `layers` contract with `exhaustive = true`",
         ),
         Drift(
-            "tests/conftest.py",
+            PurePosixPath("tests/conftest.py"),
             "hypothesis.fast",
             "hypothesis `fast` runs fewer than 10 cases; fix: set its max_examples to at least 10",
         ),
         Drift(
-            "tests/conftest.py",
+            PurePosixPath("tests/conftest.py"),
             "hypothesis.full",
             "hypothesis `full` runs fewer than 1000 cases; fix: set its max_examples to at least 1000",
         ),
@@ -166,7 +167,7 @@ def test_python_project_that_weakens_every_check() -> None:
     found = drifted(snapshot(project, PYTHON_STANDARDS))
     lint = "tool.ruff.lint"
     pyright = "tool.basedpyright"
-    path = "pyproject.toml"
+    path = PurePosixPath("pyproject.toml")
     assert found == issues(
         Drift(
             path,
@@ -269,7 +270,7 @@ def test_python_project_that_weakens_every_check() -> None:
             "tool.importlinter lacks an exhaustive layers contract; fix: add a `layers` contract with `exhaustive = true`",
         ),
         Drift(
-            "pkg/tests/conftest.py",
+            PurePosixPath("pkg/tests/conftest.py"),
             "hypothesis.fast",
             "hypothesis `fast` runs fewer than 10 cases; fix: set its max_examples to at least 10",
         ),
@@ -351,7 +352,7 @@ def test_hypothesis_profiles() -> None:
             '[tool.ruff]\nline-length = 100\n[tool.ruff.lint.per-file-ignores]\n"t/**" = ["S101"]\n',
             (
                 Drift(
-                    "pyproject.toml",
+                    PurePosixPath("pyproject.toml"),
                     "tool.ruff.lint.per-file-ignores.t/**:S101",
                     "tool.ruff.lint.per-file-ignores.t/** adds `S101`; fix: remove `S101` from tool.ruff.lint.per-file-ignores.t/**",
                 ),
@@ -404,12 +405,12 @@ def test_ruff_lists_one_side_leaves_out_are_empty() -> None:
     })
     assert drifted(snapshot(project, standards)) == issues(
         Drift(
-            "pyproject.toml",
+            PurePosixPath("pyproject.toml"),
             "tool.ruff.lint.select:E",
             "tool.ruff.lint.select lacks `E`; fix: add `E` to tool.ruff.lint.select",
         ),
         Drift(
-            "pyproject.toml",
+            PurePosixPath("pyproject.toml"),
             "tool.ruff.lint.ignore:D",
             "tool.ruff.lint.ignore adds `D`; fix: remove `D` from tool.ruff.lint.ignore",
         ),
@@ -478,7 +479,7 @@ def test_a_max_statements_above_the_profile_is_drift() -> None:
     key = "tool.ruff.lint.pylint.max-statements"
     assert pylint_drift("max-statements = 21\n") == issues(
         Drift(
-            "pyproject.toml",
+            PurePosixPath("pyproject.toml"),
             key,
             f"{key} is above 20; fix: set it to at most 20",
         )

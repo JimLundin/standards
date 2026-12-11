@@ -1,17 +1,9 @@
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import field, replace
 from fnmatch import fnmatchcase
 from json import dumps
 from pathlib import PurePosixPath
-from typing import (
-    Final,
-    Literal,
-    NotRequired,
-    Protocol,
-    TypedDict,
-    assert_never,
-    final,
-)
+from typing import Final, Literal, Protocol, assert_never, final
 lazy from collections.abc import Iterator
 
 from checks.base.exceptions import (
@@ -80,28 +72,29 @@ class Refusal:
     fix: str
 
 
-class WorkspaceFields(TypedDict, total=False, extra_items=JsonValue):
-    entry: str | Sequence[str]
+@final
+@record
+class WorkspaceFields:
+    entry: str | Sequence[str] = ()
 
 
-KnipFields: Final = TypedDict(
-    "KnipFields",
-    {
-        "$schema": str,
-        "entry": str | Sequence[str],
-        "workspaces": Mapping[str, WorkspaceFields],
-        "ignore": str | Sequence[str],
-        "ignoreFiles": str | Sequence[str],
-    },
-    total=False,
-    extra_items=JsonValue,
-)
+@final
+@record
+class KnipFields:
+    entry: str | Sequence[str] = ()
+    workspaces: Mapping[str, WorkspaceFields] = field(
+        default_factory=FrozenOrderedDict[str, WorkspaceFields]
+    )
+    ignore: str | Sequence[str] = ()
+    ignore_files: str | Sequence[str] = field(
+        default=(), metadata=FrozenOrderedDict({"alias": "ignoreFiles"})
+    )
 
 
 @final
 @record
 class Config:
-    path: str
+    path: PurePosixPath
     table: Mapping[str, JsonValue]
     fields: KnipFields
 
@@ -156,7 +149,7 @@ def config_of(
         case None:
             return Ok(
                 value=Config(
-                    path=next(iter(CONFIGS)),
+                    path=PurePosixPath(next(iter(CONFIGS))),
                     table=FrozenOrderedDict[str, JsonValue](),
                     fields=KnipFields(),
                 )
@@ -179,7 +172,11 @@ def config_at(
     )
     if isinstance(fields, Err):
         return fields
-    return Ok(value=Config(path=path, table=raw.value, fields=fields.value))
+    return Ok(
+        value=Config(
+            path=PurePosixPath(path), table=raw.value, fields=fields.value
+        )
+    )
 
 
 def patterns(value: str | Sequence[str]) -> FrozenList[str]:
@@ -359,7 +356,7 @@ def ignored(
     return FrozenOrderedDict({
         **config.table,
         "ignore": FrozenList((
-            *patterns(config.fields.get("ignore", ())),
+            *patterns(config.fields.ignore),
             *excepted(exceptions),
         )),
     })
@@ -415,8 +412,8 @@ def listed(manifest: PackageManifest) -> FrozenList[str]:
 def declared_entries(
     config: KnipFields, *, manifest: PackageManifest
 ) -> Mapping[str, JsonValue]:
-    workspaces = config.get("workspaces", EMPTY_MAPPING)
-    root = workspaces.get(ROOT, EMPTY_MAPPING)
+    workspaces = config.workspaces
+    root = workspaces.get(ROOT, WorkspaceFields())
     return FrozenOrderedDict({
         **{
             pattern: FrozenOrderedDict({ENTRY: FrozenList()})
@@ -424,15 +421,12 @@ def declared_entries(
         },
         **{
             name: FrozenOrderedDict({
-                ENTRY: FrozenList((*patterns(workspace.get("entry", ())),))
+                ENTRY: FrozenList((*patterns(workspace.entry),))
             })
             for name, workspace in workspaces.items()
         },
         ROOT: FrozenOrderedDict({
-            ENTRY: FrozenList((
-                *patterns(config.get("entry", ())),
-                *patterns(root.get("entry", ())),
-            ))
+            ENTRY: FrozenList((*patterns(config.entry), *patterns(root.entry)))
         }),
     })
 
@@ -462,7 +456,7 @@ def production_config(
             ),
             "includeEntryExports": True,
             "ignoreFiles": FrozenList((
-                *patterns(config.fields.get("ignoreFiles", ())),
+                *patterns(config.fields.ignore_files),
                 *tests_of(TYPESCRIPT_CODE),
             )),
         })
@@ -551,10 +545,12 @@ def run(
     )
 
 
-class KnipHint(TypedDict, extra_items=JsonValue):
+@final
+@record
+class KnipHint:
     type: str
     identifier: str
-    workspace: NotRequired[str]
+    workspace: str | None = None
 
 
 @final
@@ -568,12 +564,12 @@ class IgnoredHint:
 def ignored_hints(hints: Sequence[KnipHint]) -> FrozenList[IgnoredHint]:
     return FrozenList(
         IgnoredHint(
-            name=hint.get("identifier"),
-            workspace=hint.get("workspace") or ROOT,
+            name=hint.identifier,
+            workspace=hint.workspace or ROOT,
             listed_in=listed_in,
         )
         for hint in hints
-        if (listed_in := IGNORED.get(hint.get("type"))) is not None
+        if (listed_in := IGNORED.get(hint.type)) is not None
     )
 
 

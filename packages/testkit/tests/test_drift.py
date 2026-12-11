@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Iterator
 
@@ -54,7 +55,9 @@ def test_a_drifted_snapshot_may_list_more_files_and_resolve_some() -> None:
 
 
 def test_a_drift_issue_names_its_key_and_the_exception_it_allows() -> None:
-    assert issues(Drift("a.toml", "tool.x", "x is off; fix: turn it on")) == (
+    assert issues(
+        Drift(PurePosixPath("a.toml"), "tool.x", "x is off; fix: turn it on")
+    ) == (
         Issue(
             path="a.toml",
             message=(
@@ -74,6 +77,6 @@ def test_a_refusal_is_the_issue_it_names() -> None:
 
 def test_drift_issues_must_name_the_fix() -> None:
     with pytest.raises(AssertionError):
-        _ = issues(Drift("a.toml", "tool.x", "x is off"))
+        _ = issues(Drift(PurePosixPath("a.toml"), "tool.x", "x is off"))
     with pytest.raises(AssertionError):
         _ = refused(("a.py", "no"))

@@ -180,16 +180,14 @@ def test_a_recorded_repository_rule_scores_above_the_threshold() -> None:
     FrozenList(("not checked", "check was interrupted by user", "skipped")),
 )
 def test_an_unfinished_mutant_is_incomplete(status: str) -> None:
-    assert MutmutResult(key=KEY, status=status, file="app/core.py").incomplete()
+    assert MutmutResult(key=KEY, status=status).incomplete()
 
 
 @pytest.mark.parametrize(
     "status", FrozenList(("survived", "no tests", "timeout"))
 )
 def test_a_finished_mutant_is_complete(status: str) -> None:
-    assert not MutmutResult(
-        key=KEY, status=status, file="app/core.py"
-    ).incomplete()
+    assert not MutmutResult(key=KEY, status=status).incomplete()
 
 
 @pytest.mark.parametrize(
@@ -205,18 +203,12 @@ def test_a_finished_mutant_is_complete(status: str) -> None:
     )),
 )
 def test_a_mutant_counts_by_its_status(status: str, fate: str | None) -> None:
-    assert MutmutResult(key=KEY, status=status, file="a.py").fate() == fate
-    assert (
-        MutmutResult(key=KEY, status=status, file="a.py", reworded=True).fate()
-        is None
-    )
+    assert MutmutResult(key=KEY, status=status).fate() == fate
+    assert MutmutResult(key=KEY, status=status, reworded=True).fate() is None
 
 
 def test_a_mutant_reads_as_its_key_and_status() -> None:
-    assert (
-        MutmutResult(key=KEY, status="survived", file="a.py").text()
-        == f"{KEY}: survived"
-    )
+    assert MutmutResult(key=KEY, status="survived").text() == f"{KEY}: survived"
 
 
 @pytest.mark.parametrize(
@@ -235,18 +227,13 @@ def test_an_exit_code_names_its_status(code: int | None, status: str) -> None:
     assert status_of(code) == status
 
 
-def test_a_mutant_belongs_to_the_file_its_metadata_names() -> None:
+def test_a_module_result_names_each_mutant_status_and_rewording() -> None:
     codes = FrozenOrderedDict({KEY: 0, "app.core.x_g__mutmut_1": 1})
     reworded_key = FrozenOrderedSet(("app.core.x_g__mutmut_1",))
-    assert module_results(
-        "lib/app/core.py", codes=codes, reworded=reworded_key
-    ) == (
-        MutmutResult(key=KEY, status="survived", file="lib/app/core.py"),
+    assert module_results(codes, reworded=reworded_key) == (
+        MutmutResult(key=KEY, status="survived"),
         MutmutResult(
-            key="app.core.x_g__mutmut_1",
-            status="killed",
-            file="lib/app/core.py",
-            reworded=True,
+            key="app.core.x_g__mutmut_1", status="killed", reworded=True
         ),
     )
 

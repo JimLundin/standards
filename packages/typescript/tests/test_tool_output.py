@@ -4,15 +4,20 @@ from checks.base.values import Finding, Outcome
 from standards_testkit.helpers import decode_json, ok
 from std.collections import FrozenList
 
+from standards_typescript.languages.typescript import (
+    KnipFile,
+    KnipItem,
+    OxlintItem,
+    OxlintReport,
+    knip_group,
+    knip_row,
+    oxlint_diagnostics,
+)
 from standards_typescript.rules.tool_output import (
     KNIP_KINDS,
-    KnipRow,
-    KnipSymbol,
     OxlintDiagnostic,
     compiled,
     knip_findings,
-    knip_symbol,
-    named,
     oxlint_finding,
     oxlint_line,
     unformatted,
@@ -41,11 +46,13 @@ ROW: Final = """{
 
 
 def diagnostic(text: str) -> OxlintDiagnostic:
-    return decode_json(text, schema=OxlintDiagnostic)
+    item = decode_json(text, schema=OxlintItem)
+    (found,) = oxlint_diagnostics(OxlintReport(diagnostics=(item,)))
+    return found
 
 
-def symbol(text: str) -> KnipSymbol:
-    return decode_json(text, schema=KnipSymbol)
+def symbol(text: str) -> KnipItem:
+    return decode_json(text, schema=KnipItem)
 
 
 def test_unformatted_names_each_path_oxfmt_lists() -> None:
@@ -111,17 +118,18 @@ def test_an_oxlint_report_keeps_its_status() -> None:
 
 
 def test_knip_symbols_are_named_with_their_namespace() -> None:
-    first = symbol('{"name": "a"}')
-    second = symbol('{"name": "b", "line": 2}')
-    assert named(first) == "a"
-    assert named(symbol('{"name": "a", "namespace": "ns"}')) == "ns.a"
-    assert named(symbol('{"name": "a", "namespace": ""}')) == "a"
-    assert knip_symbol(first) == (first,)
-    assert knip_symbol((first, second)) == (first, second)
+    (first,) = knip_group(symbol('{"name": "a"}'))
+    (spaced,) = knip_group(symbol('{"name": "a", "namespace": "ns"}'))
+    (blank,) = knip_group(symbol('{"name": "a", "namespace": ""}'))
+    assert first.named() == "a"
+    assert spaced.named() == "ns.a"
+    assert blank.named() == "a"
+    pair = (symbol('{"name": "a"}'), symbol('{"name": "b", "line": 2}'))
+    assert len(knip_group(pair)) == 2
 
 
 def test_knip_findings_name_each_kind_of_a_row() -> None:
-    row = decode_json(ROW, schema=KnipRow)
+    row = knip_row(decode_json(ROW, schema=KnipFile))
     assert knip_findings(row) == (
         Finding(
             rule="knip/exports",

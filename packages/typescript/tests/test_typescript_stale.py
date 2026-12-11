@@ -1,4 +1,5 @@
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -296,7 +297,6 @@ def test_knip_counts_only_an_issue_listing_something_besides_owners() -> None:
             "owners": FrozenList((FrozenOrderedDict({"name": "team"}),)),
         }),
         FrozenOrderedDict({"file": PATH, "exports": FrozenList()}),
-        FrozenOrderedDict({"file": PATH, "exports": "f"}),
     ))
     for issue in issues:
         report = dumps(
@@ -312,7 +312,7 @@ def test_knip_counts_only_an_issue_listing_something_besides_owners() -> None:
                 FrozenOrderedDict({
                     "file": f"./{PATH}",
                     "owners": FrozenList(),
-                    "types": FrozenList(("T",)),
+                    "types": FrozenList((FrozenOrderedDict({"name": "T"}),)),
                 }),
             ))
         }),
@@ -416,7 +416,7 @@ def test_an_unaudited_file_leaves_a_standard_exception_unjudged() -> None:
 
 
 def mapped(layer: Layer, path: str) -> Mapped:
-    return Mapped(layer=layer, folder=".", path=path)
+    return Mapped(layer=layer, folder=".", path=PurePosixPath(path))
 
 
 def test_only_unmutated_core_files_leave_mutation_exceptions_unjudged() -> None:

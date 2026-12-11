@@ -9,7 +9,6 @@ from standards_testkit.recordings import recorded
 from std.collections import FrozenList, FrozenOrderedDict
 from std.schema import JsonValue
 
-from standards_typescript.rules.knip import KnipFields
 from tests.cases import BASELINE, EXAMPLE, RECORDED
 
 DEPENDENCIES: Final = FrozenList(("dependencies", "devDependencies"))
@@ -953,7 +952,7 @@ BEHAVIOURS: Final = FrozenOrderedDict((
             **CLI,
             "knip.json": dumps(
                 FrozenOrderedDict({
-                    **decode_json(KNIP, schema=KnipFields),
+                    **decode_json(KNIP, schema=dict[str, JsonValue]),
                     "entry": FrozenList(("src/cli.ts!",)),
                 }),
                 default=dict,
