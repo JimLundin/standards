@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -18,8 +19,8 @@ CONFTEST: Final = "conftest.py"
 @final
 @record
 class Located:
-    folder: str
-    path: str
+    folder: PurePosixPath
+    path: PurePosixPath
     text: str | None
 
 
@@ -27,15 +28,11 @@ def conftest(path: str) -> bool:
     return path == CONFTEST or path.endswith(f"/{CONFTEST}")
 
 
-def within(folder: str, *, path: str) -> str:
-    return path.removeprefix(f"{folder}/")
-
-
 def located(root: str, *, found: Sequence[Located]) -> FrozenList[Module]:
     return FrozenList(
         Module(
-            path=f"{root}/{item.path}",
-            origin=source(within(item.folder, path=item.path)),
+            path=f"{root}/{item.path.as_posix()}",
+            origin=source(item.path.relative_to(item.folder).as_posix()),
             text=item.text,
         )
         for item in found

@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -198,9 +199,21 @@ def test_a_dependency_file_is_named_inside_its_folder() -> None:
     found = located(
         "/work",
         found=FrozenList((
-            Located(folder="kit", path="kit/src/kit/a.py", text="A = 1\n"),
-            Located(folder=".", path="src/top/b.py", text="B = 1\n"),
-            Located(folder="kit", path="kit/src/kit/gone.py", text=None),
+            Located(
+                folder=PurePosixPath("kit"),
+                path=PurePosixPath("kit/src/kit/a.py"),
+                text="A = 1\n",
+            ),
+            Located(
+                folder=PurePosixPath(),
+                path=PurePosixPath("src/top/b.py"),
+                text="B = 1\n",
+            ),
+            Located(
+                folder=PurePosixPath("kit"),
+                path=PurePosixPath("kit/src/kit/gone.py"),
+                text=None,
+            ),
         )),
     )
     assert FrozenList((m.path, m.origin.module) for m in found) == (

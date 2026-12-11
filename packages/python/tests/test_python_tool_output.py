@@ -9,21 +9,25 @@ from standards_testkit.helpers import ok
 from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Ok
 
-from standards_python.rules.tool_output import (
+from standards_python.languages.tool_reports import (
     Location,
     Position,
     RuffFinding,
     Span,
+    line_of,
+    ruff_findings,
+    ruff_violation,
+    type_findings,
+)
+from standards_python.rules.tool_output import (
     failed_case,
     failures,
     finding_line,
     junit_cases,
-    line_of,
     lint_outcome,
     reported,
     ruff_finding,
 )
-from tests.texts import ruff_findings, type_findings
 
 ROOT: Final = "/work"
 FOUND: Final = Finding(
@@ -48,28 +52,32 @@ def element(tag: str, *children: XmlElement, **attributes: str) -> XmlElement:
 
 def test_a_ruff_finding_names_its_code_path_and_row() -> None:
     found = ruff_finding(
-        ROOT,
-        found=RuffFinding(
-            code="E501",
-            name="line-too-long",
-            message="line too long",
-            filename="/work/a.py",
-            location=Location(row=3),
-        ),
+        ruff_violation(
+            ROOT,
+            found=RuffFinding(
+                code="E501",
+                name="line-too-long",
+                message="line too long",
+                filename="/work/a.py",
+                location=Location(row=3),
+            ),
+        )
     )
     assert found == FOUND
 
 
 def test_a_ruff_finding_without_a_code_or_location_is_a_syntax_error() -> None:
     found = ruff_finding(
-        ROOT,
-        found=RuffFinding(
-            code=None,
-            name=None,
-            message="bad",
-            filename="src/b.py",
-            location=None,
-        ),
+        ruff_violation(
+            ROOT,
+            found=RuffFinding(
+                code=None,
+                name=None,
+                message="bad",
+                filename="src/b.py",
+                location=None,
+            ),
+        )
     )
     assert found == Finding(
         rule="invalid-syntax", message="bad", path="src/b.py", line=None
@@ -89,9 +97,9 @@ def test_ruff_findings_decode_the_json_report() -> None:
         )),
         default=dict,
     )
-    assert ruff_findings(report, ROOT) == Ok(value=(FOUND,))
-    assert ruff_findings("[]", ROOT) == Ok(value=())
-    assert isinstance(ruff_findings("{}", ROOT), Err)
+    assert ruff_findings(report, root=ROOT) == Ok(value=(FOUND,))
+    assert ruff_findings("[]", root=ROOT) == Ok(value=())
+    assert isinstance(ruff_findings("{}", root=ROOT), Err)
 
 
 def test_a_finding_line_names_its_place_rule_and_message() -> None:
@@ -156,7 +164,7 @@ def test_type_findings_keep_errors_and_warnings_with_their_rule() -> None:
         }),
         default=dict,
     )
-    assert ok(type_findings(report, ROOT)) == (
+    assert ok(type_findings(report, root=ROOT)) == (
         Finding(
             rule="reportArgumentType",
             message="wrong type",
@@ -171,7 +179,7 @@ def test_type_findings_keep_errors_and_warnings_with_their_rule() -> None:
     "report", FrozenList(("[]", "{}", '{"generalDiagnostics": {}}'))
 )
 def test_type_findings_refuse_a_report_of_another_shape(report: str) -> None:
-    assert isinstance(type_findings(report, ROOT), Err)
+    assert isinstance(type_findings(report, root=ROOT), Err)
 
 
 FAILED: Final = element("failure", message="assert 1 == 2")
