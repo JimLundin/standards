@@ -13,7 +13,6 @@ from checks.plan.parts import Part
 from checks.plan.results import RunResult
 from checks.plan.selection import Selection
 from checks.runtime.decoder import decode_json
-from checks.runtime.process import SUBPROCESSES
 from checks.runtime.shell import Shell
 from standards_runtime import records
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
@@ -62,9 +61,9 @@ class Recorder:
     laid: Callable[[Case], Mapping[str, str]]
     folder: Path
     outputs: Mapping[str, Sequence[PinName]]
+    tools: Tools
     prepare: Callable[[Path], None] = unprepared
     writers: Mapping[str, str] = FrozenOrderedDict()
-    tools: Tools = SUBPROCESSES
 
 
 def decoded(text: str) -> Recording:

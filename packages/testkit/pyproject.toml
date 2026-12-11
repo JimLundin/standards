@@ -32,7 +32,7 @@ type = "layers"
 containers = ["standards_testkit"]
 layers = [
     "recordings",
-    "cases | declarations | shells | planned | runner | snapshots",
+    "cases | declarations | end_to_end | shells | planned | runner | snapshots",
     "keyed | check_keys",
     "helpers | worktrees",
     "catalogued : contexts : drift : fakes : fixes : recorded : verdicts",

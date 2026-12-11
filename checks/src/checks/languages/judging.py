@@ -11,7 +11,10 @@ from standards_runtime.results import Err, Ok, Result
 from checks.base.exceptions import EXCEPTIONS, ExceptionDocument, load
 from checks.base.schema import Malformed
 from checks.base.values import Outcome, Verdict
+from checks.plan import end_to_end
+from checks.plan.command_checks import CHECKS_TOML, ChecksDocument
 from checks.plan.declaration import UnreadableError
+from checks.plan.end_to_end import EndToEnd
 from checks.plan.verdicts import verdict_of
 from checks.runtime.decoder import decode_toml, optional
 from checks.runtime.runner import log_of
@@ -72,6 +75,25 @@ def exceptions_at(root: str) -> Exceptions:
             text=read(root, path=EXCEPTIONS),
             schema=ExceptionDocument,
         )
+    )
+
+
+def end_to_end_at(context: Context) -> EndToEnd:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
+        return EndToEnd(suites=FrozenList(), problems=FrozenList())
+    taken = snapshot.value
+    loaded = end_to_end.load(
+        optional(
+            decode_toml,
+            text=read(taken.root, path=CHECKS_TOML),
+            schema=ChecksDocument,
+        ),
+        files=FrozenOrderedSet(entry.path for entry in taken.worktree),
+    )
+    return EndToEnd(
+        suites=end_to_end.within(loaded, prefix=taken.prefix),
+        problems=loaded.problems,
     )
 
 

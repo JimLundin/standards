@@ -4,6 +4,7 @@ lazy from pathlib import Path
 import pytest
 from checks.base.ast_grep import Match, item_name
 from checks.base.items import UNNAMED
+from checks.runtime.process import SUBPROCESSES
 from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_testkit.helpers import dotted, entry
 from standards_testkit.shells import reported_findings
@@ -37,7 +38,11 @@ def test_a_decorator_s_finding_is_named_by_the_function_it_decorates(
     rules = ("list-map-filter",)
     assert (
         reported_findings(
-            "python", root=tmp_path / "project", files=files, rules=rules
+            "python",
+            root=tmp_path / "project",
+            files=files,
+            rules=rules,
+            tools=SUBPROCESSES,
         )
         == ()
     )

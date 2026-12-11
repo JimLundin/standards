@@ -4,7 +4,8 @@ lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 from standards_runtime.collections import FrozenOrderedDict
-from standards_testkit.helpers import entry, git_environment, run_part
+from standards_testkit.end_to_end import run_part
+from standards_testkit.helpers import entry, git_environment
 from standards_testkit.worktrees import write
 
 from checks.runtime.git import git

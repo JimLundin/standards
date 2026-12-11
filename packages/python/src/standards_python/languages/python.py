@@ -21,9 +21,11 @@ from checks.base.values import (
     Reason,
     Skipped,
     Verdict,
+    summarized,
 )
 from checks.languages import shared
 from checks.languages.judging import (
+    end_to_end_at,
     exceptions_at,
     read,
     ruled,
@@ -47,6 +49,7 @@ from checks.languages.shared import (
 )
 from checks.plan.declaration import Check, Command, Rule
 from checks.plan.digests import digest, fingerprint
+from checks.plan.end_to_end import started
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited, stopped
 from checks.runtime import schemas
 from checks.runtime.decoder import decode_json, decode_toml, validate
@@ -918,9 +921,12 @@ def banned_judged(
     )
     if isinstance(matched, Err):
         return matched
+    suites = end_to_end_at(context)
+    if suites.problems:
+        return Ok(value=summarized(suites.problems))
     return Ok(
         value=banned.run(
-            matched.value,
+            started(matched.value, suites=suites.suites),
             sources=sources,
             exceptions=declared.value,
             standard=STANDARD_MODULES,

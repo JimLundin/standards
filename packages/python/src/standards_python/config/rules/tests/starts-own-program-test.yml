@@ -1,0 +1,55 @@
+id: starts-own-program
+valid:
+  - |
+    def ran(
+        case: Case,
+        *,
+        project: Mapping[str, str],
+        judge: Callable[[Case, Mapping[str, str]], Outcome],
+    ) -> Ran:
+        return reported(judge(case, project))
+  - |
+    def test_the_rule_finds_what_the_case_expects(case: Case) -> None:
+        found = ran(case, project=overlaid(EXAMPLE, files=case.files), judge=judged)
+        assert found == case.expected
+  - |
+    def test_status(project: Path) -> None:
+        done = subprocess.run(["git", "status"], cwd=project, check=False)
+        assert done.returncode == 0
+  - |
+    def test_script(project: Path) -> None:
+        done = subprocess.run([sys.executable, "tools/scrub.py"], cwd=project)
+        assert done.returncode == 0
+invalid:
+  - |
+    def ran(case: Case, example: Path, project: Path, gate: Gate) -> Ran:
+        lay(example, case, project)
+        done = gate(project, "commit", f"--checks={case.unit}")
+        return Ran(done.outcome(case.unit))
+  - |
+    class Fixtures:
+        def check(self, project: Path, *checks: str) -> Checked:
+            return checked(self.run_part(project, *checks))
+  - |
+    def run_part(self, project: Path, *checks: str) -> PartRun:
+        return run_part(
+            "typescript",
+            *checks,
+            project=project,
+            environment=self.environment,
+        )
+  - |
+    def test_the_gate_passes(project: Path) -> None:
+        done = gated(project, "commit")
+        assert done.status == 0
+  - |
+    def test_the_cli_runs(project: Path) -> None:
+        done = subprocess.run([sys.executable, "-m", "checks", "run"], cwd=project)
+        assert done.returncode == 0
+  - |
+    def test_the_cli_streams(project: Path) -> None:
+        with Popen([sys.executable, "-I", "-m", "checks", "verify"]) as running:
+            assert running.wait() == 0
+  - |
+    def test_the_cli_prints(project: Path) -> None:
+        assert subprocess.check_output((sys.executable, '-m', "checks"))

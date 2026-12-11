@@ -1,9 +1,12 @@
+import os
 import sys
+from os import defpath
 from pathlib import Path
 from typing import Final, Unpack
 lazy from collections.abc import Callable, Container, Mapping
 
 from checks.base.exceptions import EXCEPTIONS
+from checks.base.values import Verdict
 from checks.cli import languages
 from checks.plan.declaration import NO_TOOLS, Context, Finished, Locate, Tools
 from checks.runtime.git import worktree
@@ -18,8 +21,10 @@ from standards_testkit.helpers import (
     NO_ENVIRONMENT,
     PINS,
     STANDARDS,
-    run_part,
+    git_environment,
+    ok,
 )
+from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import held, tracked_project
 
 CALLS: Final = "calls"
@@ -104,17 +109,39 @@ def calls(project: Path) -> FrozenList[str]:
     return recorded(project, name=CALLS)
 
 
+def real(project: Path, *, tools: Tools) -> Context:
+    logs = project.parent / "logs"
+    logs.mkdir(exist_ok=True)
+    return context(
+        project,
+        logs=logs,
+        tools=tools,
+        environment=FrozenOrderedDict({
+            **os.environ,
+            **git_environment(os.environ.get("PATH", defpath)),
+        }),
+    )
+
+
+def checked(language: str, *, check: str, given: Context) -> Verdict:
+    (load,) = (found for name, found in languages().items() if name == language)
+    package = ok(load())
+    (found,) = (step for step in package.checks(given) if step.name == check)
+    return ran(found, given=given)
+
+
 def reported_findings(
     language: str,
     *,
     root: Path,
     files: Mapping[str, str],
     rules: Container[str],
+    tools: Tools,
 ) -> FrozenList[str]:
     project = tracked_project(root, files=files)
-    (result,) = run_part(language, "rules", project=project).checks
+    verdict = checked(language, check="rules", given=real(project, tools=tools))
     return FrozenList(
         f"{found.path}:{found.line}: {found.rule}"
-        for found in result.findings
+        for found in verdict.findings
         if found.rule in rules or found.path == EXCEPTIONS
     )
