@@ -1,13 +1,13 @@
 from functools import partial
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
+lazy from pathlib import PurePosixPath
 
 from checks.base import ast_grep
 from checks.languages.shared import standard_run, standard_wanted
 from checks.runtime import schemas
 from standards_testkit.helpers import ok
 from std.collections import FrozenList, FrozenOrderedDict
-from std.decode import decode_toml
 from std.result import Result
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Outcome
@@ -15,6 +15,7 @@ lazy from checks.rules.repository.policy import Policy
 lazy from std.schema import Malformed
 
 from standards_python.languages import python
+from standards_python.languages.payloads import decode_pyproject
 from standards_python.languages.tool_reports import (
     ruff_scanned,
     ruff_violations,
@@ -28,7 +29,7 @@ known: Final = partial(schemas.known, DECODERS)
 
 
 def pyproject(text: str | None) -> Result[Pyproject, Malformed] | None:
-    return decode_toml(text, schema=Pyproject) if text is not None else None
+    return decode_pyproject(text) if text is not None else None
 
 
 def loaded(text: str | None) -> Pyproject:
@@ -73,7 +74,7 @@ def workspace_sourced(text: str | None) -> bool:
     return dependencies.workspace_sourced(loaded(text))
 
 
-def path_sources(text: str | None) -> FrozenList[tuple[str, str]]:
+def path_sources(text: str | None) -> FrozenList[tuple[str, PurePosixPath]]:
     return dependencies.path_sources(loaded(text))
 
 
@@ -109,9 +110,7 @@ def basedpyright_config(
     path: str, text: str, extra_paths: Sequence[str]
 ) -> Result[str, Malformed]:
     return tool_config.basedpyright_config(
-        path,
-        pyproject=decode_toml(text, schema=Pyproject),
-        extra_paths=extra_paths,
+        path, pyproject=decode_pyproject(text), extra_paths=extra_paths
     )
 
 

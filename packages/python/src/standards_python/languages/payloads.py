@@ -1,0 +1,274 @@
+from collections.abc import Mapping, Sequence
+from pathlib import PurePosixPath
+from typing import Final, TypedDict
+
+from checks.base.schema import EMPTY_MAPPING
+from checks.runtime import schemas
+from std.collections import FrozenList, FrozenOrderedDict
+from std.schema import JsonValue, TomlValue
+lazy from checks.runtime.schemas import Decode
+
+from standards_python.rules.pyproject import (
+    Basedpyright,
+    Ignores,
+    ImportContract,
+    ImportLinter,
+    Mutmut,
+    Pyproject,
+    PythonTools,
+    Ruff,
+    RuffLint,
+    UvSource,
+)
+
+TidyImportsTable: Final = TypedDict(
+    "TidyImportsTable", {"banned-api": Mapping[str, TomlValue]}, total=False
+)
+RuffLintTable: Final = TypedDict(
+    "RuffLintTable",
+    {
+        "select": Sequence[str],
+        "ignore": Sequence[str],
+        "per-file-ignores": Mapping[str, Sequence[str]],
+        "flake8-tidy-imports": TidyImportsTable,
+        "pylint": Mapping[str, TomlValue],
+        "extend-ignore": Sequence[str],
+        "extend-per-file-ignores": Mapping[str, Sequence[str]],
+        "exclude": Sequence[str],
+    },
+    total=False,
+)
+RuffTable: Final = TypedDict(
+    "RuffTable",
+    {
+        "lint": RuffLintTable,
+        "exclude": Sequence[str],
+        "extend-exclude": Sequence[str],
+        "preview": bool,
+    },
+    total=False,
+    extra_items=TomlValue,
+)
+
+
+class BasedpyrightTable(TypedDict, total=False, extra_items=JsonValue):
+    typeCheckingMode: str
+    exclude: Sequence[str]
+    ignore: Sequence[str]
+
+
+class PytestTable(TypedDict, total=False, extra_items=TomlValue):
+    addopts: Sequence[str]
+
+
+class MutmutTable(TypedDict, total=False, extra_items=TomlValue):
+    do_not_mutate: Sequence[str]
+    only_mutate: Sequence[str]
+    do_not_mutate_patterns: Sequence[str]
+    pytest_add_cli_args: Sequence[str]
+
+
+class ImportContractTable(TypedDict, total=False, extra_items=TomlValue):
+    type: str
+    exhaustive: bool
+    containers: Sequence[str]
+    layers: Sequence[str]
+
+
+class ImportLinterTable(TypedDict, total=False, extra_items=TomlValue):
+    root_package: str
+    root_packages: Sequence[str]
+    contracts: Sequence[ImportContractTable]
+
+
+class UvSourceTable(TypedDict, total=False, extra_items=TomlValue):
+    path: str
+    workspace: bool
+
+
+class UvTable(TypedDict, total=False, extra_items=TomlValue):
+    sources: Mapping[str, UvSourceTable | Sequence[UvSourceTable]]
+
+
+class StandardsTable(TypedDict, total=False, extra_items=TomlValue):
+    interfaces: Sequence[str]
+
+
+class ToolTables(TypedDict, total=False, extra_items=TomlValue):
+    standards: StandardsTable
+    ruff: RuffTable
+    basedpyright: BasedpyrightTable
+    pytest: PytestTable
+    mutmut: MutmutTable
+    importlinter: ImportLinterTable
+    vulture: Mapping[str, TomlValue]
+    uv: UvTable
+
+
+ProjectTable: Final = TypedDict(
+    "ProjectTable",
+    {
+        "name": str,
+        "dependencies": Sequence[str],
+        "entry-points": Mapping[str, Mapping[str, str]],
+    },
+    total=False,
+    extra_items=TomlValue,
+)
+PyprojectDocument: Final = TypedDict(
+    "PyprojectDocument",
+    {
+        "project": ProjectTable,
+        "dependency-groups": Mapping[str, Sequence[str | Mapping[str, str]]],
+        "tool": ToolTables,
+    },
+    total=False,
+    extra_items=TomlValue,
+)
+
+
+def ignores(table: Mapping[str, Sequence[str]] | None) -> Ignores:
+    return FrozenOrderedDict(
+        (glob, FrozenList(rules))
+        for glob, rules in (table or EMPTY_MAPPING).items()
+    )
+
+
+def ruff_lint(table: RuffLintTable) -> RuffLint:
+    tidy = table.get("flake8-tidy-imports", TidyImportsTable())
+    return RuffLint(
+        select=FrozenList(table.get("select", ())),
+        ignore=FrozenList(table.get("ignore", ())),
+        per_file_ignores=ignores(table.get("per-file-ignores")),
+        banned_apis=FrozenList(tidy.get("banned-api", ())),
+        pylint_limits=FrozenOrderedDict(
+            (name, value)
+            for name, value in table.get("pylint", EMPTY_MAPPING).items()
+            if isinstance(value, int)
+        ),
+        extend_ignore=FrozenList(table.get("extend-ignore", ())),
+        extend_per_file_ignores=ignores(table.get("extend-per-file-ignores")),
+        exclude=FrozenList(table.get("exclude", ())),
+    )
+
+
+def ruff(table: RuffTable) -> Ruff:
+    return Ruff(
+        lint=ruff_lint(table.get("lint", RuffLintTable())),
+        exclude=FrozenList(table.get("exclude", ())),
+        extend_exclude=FrozenList(table.get("extend-exclude", ())),
+        preview=table.get("preview", False),
+    )
+
+
+def basedpyright(table: BasedpyrightTable) -> Basedpyright:
+    return Basedpyright(
+        type_checking_mode=table.get("typeCheckingMode"),
+        exclude=FrozenList(table.get("exclude", ())),
+        ignore=FrozenList(table.get("ignore", ())),
+        settings=FrozenOrderedDict(table),
+    )
+
+
+def addopts(table: PytestTable) -> FrozenList[str]:
+    return FrozenList(table.get("addopts", ()))
+
+
+def mutmut(table: MutmutTable) -> Mutmut:
+    return Mutmut(
+        do_not_mutate=FrozenList(table.get("do_not_mutate", ())),
+        only_mutate=FrozenList(table.get("only_mutate", ())),
+        do_not_mutate_patterns=FrozenList(
+            table.get("do_not_mutate_patterns", ())
+        ),
+        pytest_add_cli_args=FrozenList(table.get("pytest_add_cli_args", ())),
+    )
+
+
+def import_contract(table: ImportContractTable) -> ImportContract:
+    return ImportContract(
+        kind=table.get("type"),
+        exhaustive=table.get("exhaustive", False),
+        containers=FrozenList(table.get("containers", ())),
+        layers=FrozenList(table.get("layers", ())),
+    )
+
+
+def import_linter(table: ImportLinterTable) -> ImportLinter:
+    return ImportLinter(
+        root_package=table.get("root_package", ""),
+        root_packages=FrozenList(table.get("root_packages", ())),
+        contracts=FrozenList(map(import_contract, table.get("contracts", ()))),
+    )
+
+
+def uv_source(name: str, *, table: UvSourceTable) -> UvSource:
+    path = table.get("path")
+    return UvSource(
+        name=name,
+        path=PurePosixPath(path) if path else None,
+        workspace=table.get("workspace", False),
+    )
+
+
+def uv_sources(table: UvTable) -> FrozenList[UvSource]:
+    return FrozenList(
+        uv_source(name, table=entry)
+        for name, declared in table.get("sources", EMPTY_MAPPING).items()
+        for entry in (
+            (declared,) if isinstance(declared, Mapping) else declared
+        )
+    )
+
+
+def python_tools(tables: ToolTables) -> PythonTools:
+    found_ruff = tables.get("ruff")
+    found_basedpyright = tables.get("basedpyright")
+    standards = tables.get("standards", StandardsTable())
+    return PythonTools(
+        interfaces=FrozenList(standards.get("interfaces", ())),
+        ruff=ruff(found_ruff) if found_ruff else None,
+        basedpyright=(
+            basedpyright(found_basedpyright)
+            if found_basedpyright is not None
+            else None
+        ),
+        pytest_addopts=addopts(tables.get("pytest", PytestTable())),
+        mutmut=mutmut(tables.get("mutmut", MutmutTable())),
+        import_linter=import_linter(
+            tables.get("importlinter", ImportLinterTable())
+        ),
+        vulture="vulture" in tables,
+        uv_sources=uv_sources(tables.get("uv", UvTable())),
+    )
+
+
+def pyproject(document: PyprojectDocument) -> Pyproject:
+    project = document.get("project", ProjectTable())
+    return Pyproject(
+        name=project.get("name", ""),
+        dependencies=FrozenList(project.get("dependencies", ())),
+        dependency_groups=FrozenOrderedDict(
+            (
+                group,
+                FrozenList(
+                    entry for entry in entries if isinstance(entry, str)
+                ),
+            )
+            for group, entries in document.get(
+                "dependency-groups", EMPTY_MAPPING
+            ).items()
+        ),
+        entry_points=FrozenOrderedDict(
+            (group, FrozenOrderedDict(points))
+            for group, points in project.get(
+                "entry-points", EMPTY_MAPPING
+            ).items()
+        ),
+        tools=python_tools(document.get("tool", ToolTables())),
+    )
+
+
+decode_pyproject: Final[Decode[Pyproject]] = schemas.payload(
+    "toml", payload=PyprojectDocument, into=pyproject
+)

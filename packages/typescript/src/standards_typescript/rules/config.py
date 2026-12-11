@@ -2,6 +2,7 @@ from dataclasses import field
 from typing import Final, Literal, assert_never, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
+from checks.base.globs import Glob, InvalidGlob
 from checks.base.schema import Schema
 from std.collections import FrozenList, FrozenOrderedDict
 from std.record import record
@@ -40,7 +41,7 @@ def oxlint_rank(severity: Severity) -> int:
 @final
 @record
 class OxlintOverride:
-    files: Sequence[str] = ()
+    files: Sequence[Glob | InvalidGlob] = ()
     rules: Mapping[str, RuleSetting] = field(
         default_factory=FrozenOrderedDict[str, RuleSetting]
     )
@@ -59,17 +60,13 @@ class OxlintConfig:
     options: Mapping[str, JsonValue] = field(
         default_factory=FrozenOrderedDict[str, JsonValue]
     )
-    ignore_patterns: Sequence[str] = field(
-        default=(), metadata=FrozenOrderedDict({"alias": "ignorePatterns"})
-    )
+    ignore_patterns: Sequence[str] = ()
 
 
 @final
 @record
 class OxlintInspection:
-    extends_standard: bool = field(
-        metadata=FrozenOrderedDict({"alias": "extendsStandard"})
-    )
+    extends_standard: bool
     project: Sequence[OxlintConfig] = ()
     standard: Sequence[OxlintConfig] = ()
 
@@ -165,6 +162,5 @@ def oxlint_config_of(
 @record
 class TsConfig:
     compiler_options: Mapping[str, JsonValue] = field(
-        default_factory=FrozenOrderedDict[str, JsonValue],
-        metadata=FrozenOrderedDict({"alias": "compilerOptions"}),
+        default_factory=FrozenOrderedDict[str, JsonValue]
     )
