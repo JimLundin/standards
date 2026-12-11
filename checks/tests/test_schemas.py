@@ -9,12 +9,16 @@ from std.schema import Malformed
 import checks.base
 import checks.plan
 import checks.rules.repository
-from checks.base.exceptions import EXCEPTION_DOCUMENT
+from checks.base.exceptions import (
+    EXCEPTION_DOCUMENT,
+    ExceptionsFile,
+    ExceptionTable,
+)
 from checks.base.package_json import PACKAGE_MANIFEST
 from checks.base.schema import JSON_TABLE, Wanted, decoded, recorded, sought
 from checks.runtime import schemas
 from checks.runtime.schemas import DECODERS, decode
-from tests.texts import known, staged
+from tests.texts import glob, known, staged
 lazy from checks.base.schema import Records
 
 CORE: Final = (checks.base, checks.plan, checks.rules.repository)
@@ -44,17 +48,8 @@ def test_a_schema_is_decoded_from_the_form_it_declares() -> None:
             schema=EXCEPTION_DOCUMENT, text=entry("a.py", rule="comment")
         ),
     )
-    assert document == Ok(
-        value=FrozenOrderedDict({
-            "exception": [
-                FrozenOrderedDict({
-                    "path": "a.py",
-                    "rule": "comment",
-                    "reason": "r",
-                })
-            ]
-        })
-    )
+    table = ExceptionTable(path=glob("a.py"), rule="comment", reason="r")
+    assert document == Ok(value=ExceptionsFile(tables=FrozenList((table,))))
     assert decode(
         DECODERS, wanted=Wanted(schema=EXCEPTION_DOCUMENT, text="[[exception]")
     ) == Err(error=Malformed(message="Invalid TOML at line 1, column 12"))

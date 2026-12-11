@@ -1,13 +1,13 @@
 from collections import Counter
 from dataclasses import field, replace
 from pathlib import PurePosixPath
-from typing import Final, NotRequired, TypedDict, final
+from typing import Final, final
 lazy from collections.abc import Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 from std.result import Err, Ok, Result, collected
-from std.schema import JsonValue, Malformed
+from std.schema import Malformed
 
 from checks.base import values
 from checks.base.items import UNNAMED, FindingItem, item_at
@@ -29,45 +29,6 @@ class Position:
 class Span:
     start: Position
     end: Position
-
-
-@final
-@record
-class Captured:
-    text: str
-
-
-@final
-@record
-class Metadata:
-    min_file_count: int = 0
-
-
-class ItemBindings(TypedDict, extra_items=JsonValue):
-    NAME: Captured
-
-
-@final
-@record
-class ItemVariables:
-    single: ItemBindings
-
-
-class ItemRecord(TypedDict, extra_items=JsonValue):
-    file: str
-    range: Span
-    metaVariables: ItemVariables
-
-
-class AstGrepRecord(TypedDict, extra_items=JsonValue):
-    file: str
-    range: Span
-    ruleId: str
-    message: str
-    note: NotRequired[str | None]
-    severity: NotRequired[str]
-    replacement: NotRequired[str]
-    metadata: NotRequired[Metadata]
 
 
 @final
@@ -99,8 +60,8 @@ class Scanned:
     items: str = ""
 
 
-AST_GREP_RECORD: Final[Schema[AstGrepRecord]] = Schema(name="AstGrepRecord")
-ITEM_RECORD: Final[Schema[ItemRecord]] = Schema(name="ItemRecord")
+AST_GREP_RECORD: Final[Schema[Match]] = Schema(name="AstGrepRecord")
+ITEM_RECORD: Final[Schema[Item]] = Schema(name="ItemRecord")
 ITEM: Final = "item"
 WITHOUT_ITEMS: Final = FrozenList((f"--off={ITEM}",))
 ONLY_ITEMS: Final = FrozenList(("--filter", f"^{ITEM}$"))
@@ -177,16 +138,24 @@ def fixed(message: str, *, note: str | None) -> str:
     return f"{message}; fix: {note}" if note else message
 
 
-def parse_match(record: AstGrepRecord) -> Match:
-    start = one_based(record.get("range").start)
+def parse_match(
+    *,
+    file: str,
+    span: Span,
+    rule: str,
+    message: str,
+    note: str | None,
+    min_file_count: int,
+) -> Match:
+    start = one_based(span.start)
     return Match(
-        path=posix(record.get("file")),
+        path=posix(file),
         line=start.line,
         column=start.column,
-        rule=record.get("ruleId"),
-        message=fixed(record.get("message"), note=record.get("note")),
+        rule=rule,
+        message=fixed(message, note=note),
         item=UNNAMED,
-        min_file_count=record.get("metadata", Metadata()).min_file_count,
+        min_file_count=min_file_count,
     )
 
 
@@ -211,12 +180,11 @@ def ordered(position: Position) -> tuple[int, int]:
     return (position.line, position.column)
 
 
-def parse_item(record: ItemRecord) -> Item:
-    span = record.get("range")
+def parse_item(*, file: str, span: Span, name: str) -> Item:
     return Item(
-        path=posix(record.get("file")),
+        path=posix(file),
         span=Span(start=one_based(span.start), end=one_based(span.end)),
-        name=record.get("metaVariables").single.get("NAME").text,
+        name=name,
     )
 
 
@@ -234,9 +202,7 @@ def items_of(
             for number, line in numbered(report)
         )
     )
-    if isinstance(found, Err):
-        return found
-    return Ok(value=FrozenList(map(parse_item, found.value)))
+    return found
 
 
 def item_name(match: Match, *, items: Sequence[Item]) -> FindingItem:
@@ -283,9 +249,7 @@ def parsed(
             for number, line in numbered(report)
         )
     )
-    if isinstance(found, Err):
-        return found
-    return Ok(value=FrozenList(map(parse_match, found.value)))
+    return found
 
 
 def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:

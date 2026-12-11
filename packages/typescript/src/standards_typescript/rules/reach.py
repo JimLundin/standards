@@ -3,7 +3,6 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import PackageManifest, load_package_json
-from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import normalized, reach
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
@@ -64,7 +63,7 @@ def project_of(
             packages=FrozenOrderedDict(
                 (name, folder_of(path))
                 for path, manifest in declared.items()
-                if (name := manifest.get("name"))
+                if (name := manifest.name)
             ),
         )
     )
@@ -115,9 +114,7 @@ def mapped(
 ) -> FrozenList[str] | None:
     path = manifest(folder)
     declared = project.manifests.get(path, PackageManifest())
-    found = subpath(
-        declared.get("imports") or EMPTY_MAPPING, specifier=specifier
-    )
+    found = subpath(declared.imports, specifier=specifier)
     return (
         present(project, target=str(PurePosixPath(folder, found)))
         if found is not None

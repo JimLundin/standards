@@ -15,20 +15,19 @@ from std.schema import Malformed, TomlValue
 import checks.base.exceptions
 from checks.base.catalog import Rule, catalog, validate
 from checks.base.exceptions import (
+    AstGrepRule,
     ExceptionEntry,
     Exceptions,
     Issue,
     PythonExceptionKey,
-    RuleDefinition,
     RuleKey,
-    RuleMatcher,
     StructureKey,
     defines_rule,
     python_finding_key,
     read_python_key,
 )
 from checks.base.items import UNNAMED
-from checks.runtime.schemas import ExceptionDocument
+from checks.runtime.payloads import ExceptionDocument, exception_table
 from tests.texts import glob
 
 CATALOGS: Final = FrozenOrderedDict({"go": catalog("go", entries=())})
@@ -96,7 +95,8 @@ def parse_entry(index: int, fields: TomlValue) -> Result[ExceptionEntry, Issue]:
         )
     )
     return checks.base.exceptions.parse_entry(
-        index, entry=next(iter(document.get("exception", ())), None)
+        index,
+        entry=exception_table(next(iter(document.get("exception", ())), None)),
     )
 
 
@@ -577,12 +577,10 @@ def test_a_pattern_name_over_one_manifest_is_refused_with_the_fix() -> None:
 
 def test_a_rule_definition_defines_only_the_rule_it_names() -> None:
     assert defines_rule(
-        Ok(value=RuleDefinition(id="tidy", rule=RuleMatcher())),
-        key=RuleKey(rule_id="tidy"),
+        Ok(value=AstGrepRule(id="tidy")), key=RuleKey(rule_id="tidy")
     )
     assert not defines_rule(
-        Ok(value=RuleDefinition(id="other", rule=RuleMatcher())),
-        key=RuleKey(rule_id="tidy"),
+        Ok(value=AstGrepRule(id="other")), key=RuleKey(rule_id="tidy")
     )
     assert not defines_rule(
         Err(error=Malformed(message="bad")), key=RuleKey(rule_id="tidy")

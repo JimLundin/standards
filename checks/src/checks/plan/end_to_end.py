@@ -11,12 +11,11 @@ from std.schema import Malformed
 
 from checks.plan.command_checks import (
     CHECKS_TOML,
-    ChecksDocument,
-    EndToEndFields,
+    ChecksFile,
+    EndToEndTable,
     unknown_keys,
     unknown_problem,
 )
-from checks.plan.parts import relative
 lazy from checks.base.ast_grep import Match
 
 E2E_RUNS: Final = 8
@@ -38,13 +37,13 @@ class EndToEnd:
 
 
 def suite_problems(
-    where: str, *, fields: EndToEndFields, files: OrderedSet[str]
+    where: str, *, fields: EndToEndTable, files: OrderedSet[str]
 ) -> Iterator[str]:
-    if unknown := unknown_keys(fields, known=E2E_KEYS):
+    if unknown := unknown_keys(fields.unknown, known=E2E_KEYS):
         yield unknown_problem(where, unknown=unknown, known="`path`")
         return
-    path = fields.get("path")
-    if path is None or not relative(path) or path not in files:
+    path = fields.path
+    if path is None or str(path) not in files:
         yield (
             f"{where} names no test file of the project in `path`; fix: set"
             " `path` to one test file from the root, such as"
@@ -53,17 +52,13 @@ def suite_problems(
 
 
 def load(
-    document: Result[ChecksDocument, Malformed] | None,
-    *,
-    files: OrderedSet[str],
+    document: Result[ChecksFile, Malformed] | None, *, files: OrderedSet[str]
 ) -> EndToEnd:
     if isinstance(document, Err):
         problem = f"{CHECKS_TOML}: {document.error.message}; fix: correct the TOML there"
         return EndToEnd(suites=FrozenList(), problems=FrozenList((problem,)))
-    data = document.value if document is not None else ChecksDocument()
-    entries = FrozenList(
-        entry or EndToEndFields() for entry in data.get("e2e", ())
-    )
+    data = document.value if document is not None else ChecksFile()
+    entries = FrozenList(entry or EndToEndTable() for entry in data.e2e)
     checked = FrozenList(
         (
             fields,
@@ -79,9 +74,9 @@ def load(
     )
     return EndToEnd(
         suites=FrozenList(
-            EndToEndSuite(path=PurePosixPath(str(fields.get("path"))))
+            EndToEndSuite(path=fields.path)
             for fields, found in checked
-            if not found
+            if not found and fields.path is not None
         ),
         problems=FrozenList(chain.from_iterable(found for _, found in checked)),
     )

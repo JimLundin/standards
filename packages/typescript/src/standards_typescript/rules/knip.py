@@ -401,13 +401,9 @@ def tests_config(
 
 
 def listed(manifest: PackageManifest) -> FrozenList[str]:
-    value = manifest.get("workspaces", ())
-    packages = (
-        value.get("packages", ()) if isinstance(value, Mapping) else value
-    )
     return FrozenList(
         pattern.removeprefix("./")
-        for pattern in packages
+        for pattern in manifest.workspaces
         if not pattern.startswith("!")
     )
 

@@ -2,7 +2,6 @@ from pathlib import Path, PurePosixPath
 lazy from collections.abc import Callable, Iterable
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_toml
 from std.result import Err, Ok, Result
 from std.schema import Malformed
 
@@ -15,7 +14,7 @@ from checks.plan.end_to_end import EndToEnd
 from checks.plan.verdicts import verdict_of
 from checks.runtime.git import untracked
 from checks.runtime.runner import log_of
-from checks.runtime.schemas import ChecksDocument, ExceptionDocument
+from checks.runtime.schemas import decode_checks, decode_exceptions
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.plan.declaration import Context
 
@@ -75,11 +74,7 @@ def exceptions_at(root: str) -> Exceptions:
         if untracked(root, name=EXCEPTIONS)
         else read(root, path=EXCEPTIONS)
     )
-    return load(
-        decode_toml(text, schema=ExceptionDocument)
-        if text is not None
-        else None
-    )
+    return load(decode_exceptions(text) if text is not None else None)
 
 
 def end_to_end_at(context: Context) -> EndToEnd:
@@ -93,7 +88,7 @@ def end_to_end_at(context: Context) -> EndToEnd:
         else read(taken.root, path=CHECKS_TOML)
     )
     loaded = end_to_end.load(
-        decode_toml(text, schema=ChecksDocument) if text is not None else None,
+        decode_checks(text) if text is not None else None,
         files=FrozenOrderedSet(entry.path for entry in taken.worktree),
     )
     return EndToEnd(

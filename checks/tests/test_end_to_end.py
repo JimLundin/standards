@@ -3,7 +3,6 @@ from typing import Final
 
 from standards_testkit.fixes import assert_lines_name_the_fix
 from std.collections import FrozenList, FrozenOrderedSet
-from std.decode import decode_toml
 
 from checks.base.ast_grep import Match
 from checks.base.items import UNNAMED
@@ -16,14 +15,14 @@ from checks.plan.end_to_end import (
     started,
     within,
 )
-from checks.runtime.schemas import ChecksDocument
+from checks.runtime.schemas import decode_checks
 
 SUITE: Final = "tests/test_cli.py"
 FILES: Final = FrozenOrderedSet((SUITE, "tests/test_rules.py"))
 
 
 def loaded(text: str) -> EndToEnd:
-    found = load(decode_toml(text, schema=ChecksDocument), files=FILES)
+    found = load(decode_checks(text), files=FILES)
     assert_lines_name_the_fix(found.problems)
     return found
 

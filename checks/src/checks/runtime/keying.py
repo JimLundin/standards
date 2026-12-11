@@ -4,7 +4,6 @@ from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_toml
 from std.record import record
 from std.result import Err, Ok, Result
 
@@ -19,7 +18,7 @@ from checks.plan.declaration import Context
 from checks.plan.keys import GENERATED, Facts, claimed, filed, keys, modules_of
 from checks.plan.selection import Project, chosen_checks
 from checks.runtime.git import untracked, worktree
-from checks.runtime.schemas import ChecksDocument, ExceptionDocument
+from checks.runtime.schemas import decode_checks, decode_exceptions
 lazy from checks.base.git_index import Entry, File, GitFailure
 lazy from checks.base.sides import Languages
 lazy from checks.plan.declaration import Check
@@ -191,9 +190,7 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
         else read(run.project, name=CHECKS_TOML)
     )
     command_checks = load(
-        decode_toml(declared_checks, schema=ChecksDocument)
-        if declared_checks is not None
-        else None,
+        decode_checks(declared_checks) if declared_checks is not None else None,
         language=language,
         packages=nameable(
             FrozenList(packages), named=run.package.command_check_packages
@@ -235,7 +232,7 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
         toolchain=declared.toolchain,
         generated=generated,
         packages=packages,
-        exceptions=decode_toml(exceptions, schema=ExceptionDocument)
+        exceptions=decode_exceptions(exceptions)
         if exceptions is not None
         else None,
         code=standards.code,

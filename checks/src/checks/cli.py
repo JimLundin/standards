@@ -11,7 +11,6 @@ from typing import Final, Literal, Protocol, final
 lazy from collections.abc import Mapping, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict
-from std.decode import decode_toml
 from std.result import Err, Ok, Result
 from std.schema import Malformed
 
@@ -34,7 +33,7 @@ from checks.runtime.pins import (
 )
 from checks.runtime.process import SUBPROCESSES
 from checks.runtime.runner import Host, Remote, run, synced
-from checks.runtime.schemas import PartDocument
+from checks.runtime.schemas import decode_parts
 from checks.runtime.shell import Shell
 lazy from checks.base.pins import Pins
 lazy from checks.base.sides import Files
@@ -248,7 +247,7 @@ def read_parts(shell: Shell) -> Parts | None:
     path = Path(shell.folder, CHECKS_TOML)
     text = path.read_text(encoding="utf-8") if path.is_file() else None
     found = checks.plan.parts.load(
-        decode_toml(text, schema=PartDocument) if text is not None else None,
+        decode_parts(text) if text is not None else None,
         languages=FrozenList(shell.languages),
     )
     if found.problems:

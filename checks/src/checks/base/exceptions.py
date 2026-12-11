@@ -7,7 +7,7 @@ lazy from collections.abc import Mapping, Sequence
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 from std.result import Err, Ok, Result, collected
-from std.schema import JsonValue, Malformed, TomlValue
+from std.schema import Malformed
 
 from checks.base.globs import Glob, InvalidGlob, parse_glob
 from checks.base.items import listed
@@ -255,18 +255,46 @@ def unlisted() -> Result[FrozenList[str], Issue]:
     return Ok(value=FrozenList())
 
 
-def trimmed_field(value: str | None) -> str:
-    return (value or "").strip()
+@final
+@record
+class ExceptionTable:
+    path: Glob | InvalidGlob | None = None
+    rule: str | None = None
+    reason: str | None = None
+    names: FrozenList[str] | None = None
+    binaries: FrozenList[str] | None = None
+    dependencies: FrozenList[str] | None = None
+    unknown: FrozenList[str] = field(default_factory=FrozenList)
+
+
+@final
+@record
+class ExceptionsFile:
+    tables: FrozenList[ExceptionTable | None] = field(
+        default_factory=FrozenList
+    )
+    unknown: FrozenList[str] = field(default_factory=FrozenList)
+
+
+def trimmed(value: str | None) -> str | None:
+    return (value or "").strip() or None
+
+
+def table_path(value: str | None) -> Glob | InvalidGlob | None:
+    text = trimmed(value)
+    return parse_glob(text) if text is not None else None
+
+
+def known_field(key: str) -> bool:
+    return key in FIELDS or key in LISTS
 
 
 def parse_entry(
-    index: int, *, entry: ExceptionFields | None
+    index: int, *, entry: ExceptionTable | None
 ) -> Result[ExceptionEntry, Issue]:
-    fields = entry or ExceptionFields()
+    table = entry or ExceptionTable()
     where = f"exception {index + 1}"
-    if unknown := sorted(
-        key for key in fields if key not in FIELDS and key not in LISTS
-    ):
+    if unknown := sorted(table.unknown):
         keys = ", ".join(unknown)
         return Err(
             error=Issue(
@@ -278,10 +306,8 @@ def parse_entry(
                 ),
             )
         )
-    path = trimmed_field(fields.get("path"))
-    rule = trimmed_field(fields.get("rule"))
-    reason = trimmed_field(fields.get("reason"))
-    if not (path and rule and reason):
+    path, rule, reason = table.path, table.rule, table.reason
+    if path is None or rule is None or reason is None:
         return Err(
             error=Issue(
                 path=EXCEPTIONS,
@@ -291,24 +317,21 @@ def parse_entry(
                 ),
             )
         )
-    glob = parse_glob(path)
-    if isinstance(glob, InvalidGlob):
-        return Err(error=invalid_path(where, glob=glob))
+    if isinstance(path, InvalidGlob):
+        return Err(error=invalid_path(where, glob=path))
     names = (
-        parse_names(where, names=fields.get("names"))
-        if NAMES in fields
+        parse_names(where, names=table.names)
+        if table.names is not None
         else unlisted()
     )
     binaries = (
-        parse_manifest_names(where, key=BINARIES, values=fields.get("binaries"))
-        if BINARIES in fields
+        parse_manifest_names(where, key=BINARIES, values=table.binaries)
+        if table.binaries is not None
         else unlisted()
     )
     dependencies = (
-        parse_manifest_names(
-            where, key=DEPENDENCIES, values=fields.get("dependencies")
-        )
-        if DEPENDENCIES in fields
+        parse_manifest_names(where, key=DEPENDENCIES, values=table.dependencies)
+        if table.dependencies is not None
         else unlisted()
     )
     found = collected((names, binaries, dependencies))
@@ -317,7 +340,7 @@ def parse_entry(
     named, binary, dependency = found.value
     return Ok(
         value=ExceptionEntry(
-            path=glob,
+            path=path,
             rule=rule,
             reason=reason,
             names=named,
@@ -327,35 +350,22 @@ def parse_entry(
     )
 
 
-class ExceptionFields(TypedDict, total=False, extra_items=TomlValue):
-    path: str | None
-    rule: str | None
-    reason: str | None
-    names: Sequence[str] | None
-    binaries: Sequence[str] | None
-    dependencies: Sequence[str] | None
-
-
-class ExceptionDocument(TypedDict, total=False, extra_items=TomlValue):
-    exception: Sequence[ExceptionFields | None]
-
-
-EXCEPTION_DOCUMENT: Final[Schema[ExceptionDocument]] = Schema(
+EXCEPTION_DOCUMENT: Final[Schema[ExceptionsFile]] = Schema(
     name="ExceptionDocument"
 )
 
 
-def load(document: Result[ExceptionDocument, Malformed] | None) -> Exceptions:
+def load(document: Result[ExceptionsFile, Malformed] | None) -> Exceptions:
     if isinstance(document, Err):
         problem = Issue(
             path=EXCEPTIONS,
             message=f"invalid TOML: {document.error.message}; fix: correct the TOML where the error points",
         )
         return Exceptions(entries=FrozenList(), problems=FrozenList((problem,)))
-    data = document.value if document is not None else ExceptionDocument()
+    data = document.value if document is not None else ExceptionsFile()
     results = FrozenList(
         parse_entry(index, entry=entry)
-        for index, entry in enumerate(data.get("exception", ()))
+        for index, entry in enumerate(data.tables)
     )
     entries = FrozenList(
         result.value for result in results if isinstance(result, Ok)
@@ -365,8 +375,7 @@ def load(document: Result[ExceptionDocument, Malformed] | None) -> Exceptions:
     )
     unknown = FrozenList(
         Issue(path=EXCEPTIONS, message=f"unknown table `{key}`; fix: remove it")
-        for key in data
-        if key != "exception"
+        for key in data.unknown
     )
     return Exceptions(
         entries=entries, problems=problems + unknown + repeated(entries)
@@ -426,18 +435,13 @@ def rule_files(
     )
 
 
-class RuleMatcher(TypedDict, total=False, extra_items=JsonValue):
-    kind: str
-    any: Sequence[RuleMatcher]
-    all: Sequence[RuleMatcher]
-
-
-class RuleDefinition(TypedDict, extra_items=JsonValue):
+@final
+@record
+class AstGrepRule:
     id: str
-    rule: RuleMatcher
 
 
-RULE_DEFINITION: Final[Schema[RuleDefinition]] = Schema(name="RuleDefinition")
+RULE_DEFINITION: Final[Schema[AstGrepRule]] = Schema(name="RuleDefinition")
 
 
 def rule_wanted(
@@ -451,11 +455,9 @@ def rule_wanted(
 
 
 def defines_rule(
-    definition: Result[RuleDefinition, Malformed], *, key: RuleKey
+    definition: Result[AstGrepRule, Malformed], *, key: RuleKey
 ) -> bool:
-    return (
-        isinstance(definition, Ok) and definition.value.get("id") == key.rule_id
-    )
+    return isinstance(definition, Ok) and definition.value.id == key.rule_id
 
 
 def rule_definitions(

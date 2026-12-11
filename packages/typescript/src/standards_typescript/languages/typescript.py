@@ -20,7 +20,6 @@ from checks.base.package_json import (
     load_package_json,
 )
 from checks.base.pins import PinName, Pins
-from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import (
     Failed,
     Finding,
@@ -68,7 +67,7 @@ from checks.runtime.runner import log_of
 from pydantic import ConfigDict, with_config
 from pydantic.alias_generators import to_camel
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_json, decode_toml
+from std.decode import decode_json
 from std.record import record
 from std.result import Err, Ok, Result
 from std.schema import Malformed
@@ -190,12 +189,7 @@ DECODERS: Final[Decoders] = schemas.DECODERS | FrozenOrderedDict((
             "json", payload=OxlintConfig, into=schemas.unchanged
         ),
     ),
-    schemas.declared(
-        PACKAGE_MANIFEST,
-        decode=schemas.payload(
-            "json", payload=schemas.PackageManifest, into=schemas.unchanged
-        ),
-    ),
+    schemas.declared(PACKAGE_MANIFEST, decode=schemas.decode_package),
     schemas.declared(
         STRYKER_FIELDS,
         decode=schemas.payload(
@@ -367,17 +361,12 @@ def project_tools(project: str) -> Result[FrozenList[Tool], UnreadableError]:
     if isinstance(text, Err):
         return text
     loaded = load_package_json(
-        decode_json(text.value, schema=schemas.PackageManifest)
-        if text.value is not None
-        else None
+        schemas.decode_package(text.value) if text.value is not None else None
     )
     if isinstance(loaded, Err):
         return Ok(value=FrozenList())
     found = loaded.value
-    declared = FrozenOrderedSet((
-        *(found.get("dependencies") or EMPTY_MAPPING),
-        *(found.get("devDependencies") or EMPTY_MAPPING),
-    ))
+    declared = FrozenOrderedSet((*found.dependencies, *found.dev_dependencies))
     return Ok(
         value=FrozenList(
             tool
@@ -543,8 +532,7 @@ def decoded_manifests(
     found: Mapping[str, str],
 ) -> FrozenOrderedDict[str, Result[PackageManifest, Malformed]]:
     return FrozenOrderedDict(
-        (path, decode_json(text, schema=schemas.PackageManifest))
-        for path, text in found.items()
+        (path, schemas.decode_package(text)) for path, text in found.items()
     )
 
 
@@ -568,9 +556,7 @@ def manifests(
     if isinstance(text, Err):
         return text
     manifest = (
-        decode_json(text.value, schema=schemas.PackageManifest)
-        if text.value is not None
-        else None
+        schemas.decode_package(text.value) if text.value is not None else None
     )
     members = format_scopes.member_manifests(listing, manifest=manifest)
     found = readable_texts(
@@ -1923,11 +1909,7 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 
 def generated_inputs(context: Context) -> str | None:
     text = read(context.project, path=CHECKS_TOML)
-    match (
-        decode_toml(text, schema=schemas.ChecksDocument)
-        if text is not None
-        else None
-    ):
+    match schemas.decode_checks(text) if text is not None else None:
         case Ok(value={"generated": str() as given}) if given:
             return generated_key(context.project, given=given)
         case _:

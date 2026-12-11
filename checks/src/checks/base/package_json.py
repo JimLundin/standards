@@ -1,7 +1,9 @@
-from collections.abc import Mapping
-from typing import Final, TypedDict
-lazy from collections.abc import Sequence
+from dataclasses import field
+from typing import Final, final
+lazy from collections.abc import Mapping
 
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
 from std.result import Err, Ok, Result
 from std.schema import JsonValue, Malformed
 
@@ -10,22 +12,21 @@ from checks.base.schema import Schema
 MANIFEST: Final = "package.json"
 
 
-class WorkspacePackages(TypedDict, total=False, extra_items=JsonValue):
-    packages: Sequence[str]
-
-
-class PackageStandards(TypedDict, total=False, extra_items=JsonValue):
-    layer: JsonValue
-
-
-class PackageManifest(TypedDict, total=False, extra_items=JsonValue):
-    name: str | None
-    standards: PackageStandards | None
-    version: str
-    workspaces: Sequence[str] | WorkspacePackages
-    imports: Mapping[str, JsonValue] | None
-    dependencies: Mapping[str, JsonValue] | None
-    devDependencies: Mapping[str, JsonValue] | None
+@final
+@record
+class PackageManifest:
+    name: str | None = None
+    layer: JsonValue = None
+    workspaces: FrozenList[str] = field(default_factory=FrozenList)
+    imports: FrozenOrderedDict[str, JsonValue] = field(
+        default_factory=FrozenOrderedDict
+    )
+    dependencies: FrozenOrderedDict[str, JsonValue] = field(
+        default_factory=FrozenOrderedDict
+    )
+    dev_dependencies: FrozenOrderedDict[str, JsonValue] = field(
+        default_factory=FrozenOrderedDict
+    )
 
 
 type Manifests = Mapping[str, Result[PackageManifest, Malformed]]

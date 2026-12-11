@@ -7,7 +7,6 @@ from typing import Final, Protocol, Unpack, assert_never, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_toml
 from std.record import record
 from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
@@ -51,7 +50,7 @@ from checks.rules.repository.script_mode import Modes
 from checks.runtime.git import scripts, shebangs, tracks_modes
 from checks.runtime.process import appended, captured
 from checks.runtime.runner import log_of
-from checks.runtime.schemas import DECODERS, PartDocument, known, staged
+from checks.runtime.schemas import DECODERS, decode_parts, known, staged
 lazy from checks.base.comments import Source
 lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.base.git_index import Entry, GitFailure, Snapshot
@@ -350,7 +349,7 @@ def sha256(data: bytes) -> str:
 def parts_of(context: Context, *, folder: str) -> FrozenList[str]:
     text = read(folder, path=CHECKS_TOML)
     loaded = load(
-        decode_toml(text, schema=PartDocument) if text is not None else None,
+        decode_parts(text) if text is not None else None,
         languages=FrozenList(context.languages),
     )
     return FrozenList(part.path for part in loaded.entries)
@@ -594,9 +593,7 @@ def declared_coverage(
     languages: Sequence[Language],
 ) -> Outcome:
     loaded = load(
-        decode_toml(declared, schema=PartDocument)
-        if declared is not None
-        else None,
+        decode_parts(declared) if declared is not None else None,
         languages=languages,
     )
     return coverage(loaded, paths=paths, exceptions=excepted)

@@ -17,7 +17,7 @@ from checks.plan import digests
 from checks.plan.command_checks import line
 from checks.plan.declaration import Command, UnreadableError
 from checks.plan.selection import COMMAND_CHECK
-lazy from checks.base.exceptions import ExceptionDocument
+lazy from checks.base.exceptions import ExceptionsFile
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.globs import Glob
 lazy from checks.base.sides import Languages, Side
@@ -39,7 +39,7 @@ class Facts:
     toolchain: str
     generated: str
     packages: FrozenOrderedDict[str, str]
-    exceptions: Result[ExceptionDocument, Malformed] | None
+    exceptions: Result[ExceptionsFile, Malformed] | None
     code: digests.Code = field(default_factory=digests.Code)
     language_modules: FrozenList[str] = field(default_factory=FrozenList)
     claimed: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet)

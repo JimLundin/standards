@@ -399,9 +399,7 @@ def project_files(context: Context) -> ProjectFiles | None:
     packages = workspace(metadata.value)
     text = read(context.project, path=CHECKS_TOML)
     loaded = load(
-        decode_toml(text, schema=schemas.ChecksDocument)
-        if text is not None
-        else None,
+        schemas.decode_checks(text) if text is not None else None,
         language="rust",
         packages=FrozenList(package.name for package in packages),
     )
