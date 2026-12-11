@@ -1,4 +1,5 @@
 from dataclasses import field
+from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -15,7 +16,7 @@ NO_FILES: Final[FrozenOrderedDict[str, str]] = FrozenOrderedDict()
 @record
 class Found:
     rule: str
-    path: str | None = None
+    path: PurePosixPath | None = None
     line: int | None = None
 
 
@@ -107,7 +108,13 @@ def reported(outcome: Outcome) -> Ran:
     return Ran(
         statuses=FrozenList(("failed" if outcome.status else "passed",)),
         findings=FrozenList(
-            Found(rule=finding.rule, path=finding.path, line=finding.line)
+            Found(
+                rule=finding.rule,
+                path=PurePosixPath(finding.path)
+                if finding.path is not None
+                else None,
+                line=finding.line,
+            )
             for finding in outcome.findings
         ),
     )
