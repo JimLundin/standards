@@ -1,0 +1,48 @@
+id: setup-from-helpers
+valid:
+  - |
+    def test_counts_words():
+        assert counts(sample()) == {"a": 1}
+  - |
+    @cache
+    def sample():
+        return parse(SAMPLE)
+  - |
+    @pytest.fixture
+    def sample():
+        return parse(SAMPLE)
+  - |
+    @pytest.fixture(autouse=False)
+    def sample():
+        return parse(SAMPLE)
+invalid:
+  - |
+    @pytest.fixture(autouse=True)
+    def reset():
+        clear()
+  - |
+    def setup_module():
+        build()
+  - |
+    def teardown_module():
+        clear()
+  - |
+    def setup_function():
+        build()
+  - |
+    class TestCounts:
+        def setup_method(self):
+            self.sample = parse(SAMPLE)
+  - |
+    class CountsTest(TestCase):
+        def setUp(self):
+            self.sample = parse(SAMPLE)
+  - |
+    class CountsTest(TestCase):
+        @classmethod
+        def setUpClass(cls):
+            cls.sample = parse(SAMPLE)
+  - |
+    class CountsTest(TestCase):
+        def tearDown(self):
+            clear()

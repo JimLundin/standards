@@ -1,4 +1,4 @@
-import { beforeAll, inject } from "vitest";
+import { inject } from "vitest";
 import { configureGlobal } from "effect/Arbitrary";
 
 declare module "vitest" {
@@ -7,6 +7,4 @@ declare module "vitest" {
   }
 }
 
-beforeAll(() => {
-  configureGlobal({ check: inject("arbitrary") });
-});
+configureGlobal({ check: inject("arbitrary") });

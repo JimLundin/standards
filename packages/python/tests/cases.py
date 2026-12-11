@@ -263,6 +263,37 @@ settings.register_profile(
 )
 """
 PROFILE: Final = "--hypothesis-profile=fast"
+TEST_CORE: Final = "tests/test_core.py"
+HOOKED_TEST: Final = """\
+import pytest
+
+from tally.core import counts
+
+
+@pytest.fixture(autouse=True)
+def sample() -> None:
+    _ = counts("a b a")
+
+
+def test_counts_each_word() -> None:
+    assert counts("a b a")["a"] == 2
+"""
+HELPED_TEST: Final = """\
+from functools import cache
+
+from std.collections import FrozenOrderedDict
+
+from tally.core import counts
+
+
+@cache
+def sample() -> FrozenOrderedDict[str, int]:
+    return counts("a b a")
+
+
+def test_counts_each_word() -> None:
+    assert sample()["a"] == 2
+"""
 ADDOPTS: Final = f"drift:tool.pytest.addopts:{PROFILE}"
 CAST_IMPORT: Final = """\
 from typing import cast
@@ -406,6 +437,19 @@ CASES: Final = FrozenList((
         "rules",
         FrozenOrderedDict({CORE: HEAD + ENUMERATED}),
         record="enumerated",
+    ),
+    case(
+        "setup-from-helpers",
+        "rules",
+        FrozenOrderedDict({TEST_CORE: HOOKED_TEST}),
+        Found(rule="setup-from-helpers", path=TEST_CORE, line=6),
+        record="setup-hook",
+    ),
+    case(
+        "setup-from-helpers",
+        "rules",
+        FrozenOrderedDict({TEST_CORE: HELPED_TEST}),
+        record="setup-helper",
     ),
     case(
         "clock-read",
