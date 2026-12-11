@@ -170,6 +170,10 @@ def basedpyright(table: BasedpyrightTable) -> Basedpyright:
     )
 
 
+def addopts(table: PytestTable) -> FrozenList[str]:
+    return FrozenList(table.get("addopts", ()))
+
+
 def mutmut(table: MutmutTable) -> Mutmut:
     return Mutmut(
         do_not_mutate=FrozenList(table.get("do_not_mutate", ())),
@@ -229,9 +233,7 @@ def python_tools(tables: ToolTables) -> PythonTools:
             if found_basedpyright is not None
             else None
         ),
-        pytest_addopts=FrozenList(
-            tables.get("pytest", PytestTable()).get("addopts", ())
-        ),
+        pytest_addopts=addopts(tables.get("pytest", PytestTable())),
         mutmut=mutmut(tables.get("mutmut", MutmutTable())),
         import_linter=import_linter(
             tables.get("importlinter", ImportLinterTable())
