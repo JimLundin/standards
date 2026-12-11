@@ -1,6 +1,7 @@
 from json import dumps
 from pathlib import PurePosixPath
 from typing import Final, Literal, final
+lazy from collections.abc import Iterator
 
 from checks.base.exceptions import FLAKY
 from checks.base.globs import Glob, InvalidGlob
@@ -209,13 +210,17 @@ def declares_lints(manifest: CargoManifest) -> bool:
     )
 
 
+def lint_flags(section: Lints, *, prefix: str) -> Iterator[str]:
+    for name, setting in section.items():
+        flag = FLAGS.get(setting.level)
+        if flag is None:
+            continue
+        yield from (flag, f"{prefix}{name}")
+
+
 def fragment_lints(fragment: CargoManifest) -> FrozenList[str]:
     lints = fragment.lints if fragment.lints is not None else NO_LINTS
-    sections = (("", lints.rust), ("clippy::", lints.clippy))
-    return FrozenList(
-        word
-        for prefix, section in sections
-        for name, setting in section.items()
-        if (flag := FLAGS.get(setting.level)) is not None
-        for word in (flag, f"{prefix}{name}")
-    )
+    return FrozenList((
+        *lint_flags(lints.rust, prefix=""),
+        *lint_flags(lints.clippy, prefix="clippy::"),
+    ))

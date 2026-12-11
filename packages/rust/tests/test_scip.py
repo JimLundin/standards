@@ -76,7 +76,7 @@ FIXED: Final = tagged(9, 1) + b"\xff" * 8 + tagged(9, 5) + b"\xff" * 4
         (
             sized(1, b"metadata") + sized(2, sized(2, b"")),
             Document(
-                path=PurePosixPath(""),
+                path=PurePosixPath(),
                 occurrences=FrozenList((
                     Occurrence(line=0, column=0, symbol="", roles=0),
                 )),

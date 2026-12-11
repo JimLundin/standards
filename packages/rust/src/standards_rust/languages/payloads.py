@@ -199,7 +199,9 @@ ManifestDocument: Final = TypedDict(
 def lint_setting(lint: Lint) -> LintSetting:
     if isinstance(lint, str):
         return LintSetting(level=lint)
-    return LintSetting(level=lint["level"], priority=lint.get("priority", 0))
+    return LintSetting(
+        level=lint.get("level"), priority=lint.get("priority", 0)
+    )
 
 
 def lint_section(
@@ -210,9 +212,7 @@ def lint_section(
     )
 
 
-def lints_table(fields: LintsFields | None) -> CargoLints | None:
-    if fields is None:
-        return None
+def lints_table(fields: LintsFields) -> CargoLints:
     return CargoLints(
         rust=lint_section(fields.get("rust", EMPTY_MAPPING)),
         clippy=lint_section(fields.get("clippy", EMPTY_MAPPING)),
@@ -277,17 +277,16 @@ def package_table(fields: PackageFields) -> CargoPackageTable:
 
 
 def cargo_workspace(fields: WorkspaceFields) -> CargoWorkspace:
+    shared = fields.get("package", SharedPackageFields())
     return CargoWorkspace(
-        lints=lints_table(fields.get("lints")),
+        lints=lints_table(lints)
+        if (lints := fields.get("lints")) is not None
+        else None,
         members=FrozenList(fields.get("members", ())),
         dependencies=dependency_table(
             fields.get("dependencies", EMPTY_MAPPING)
         ),
-        publish=publish(
-            value=fields.get("package", SharedPackageFields()).get(
-                "publish", True
-            )
-        ),
+        publish=publish(value=shared.get("publish", True)),
     )
 
 
@@ -320,7 +319,9 @@ def cargo_manifest(document: ManifestDocument) -> CargoManifest:
     package = document.get("package")
     library = document.get("lib")
     return CargoManifest(
-        lints=lints_table(document.get("lints")),
+        lints=lints_table(lints)
+        if (lints := document.get("lints")) is not None
+        else None,
         workspace=cargo_workspace(workspace) if workspace is not None else None,
         package=package_table(package) if package is not None else None,
         lib=cargo_target(library) if library is not None else None,
@@ -342,7 +343,8 @@ class CargoConfigDocument(TypedDict, total=False, extra_items=TomlValue):
 
 
 def cargo_config(document: CargoConfigDocument) -> CargoConfig:
-    setting = document.get("env", EnvFields()).get("PROPTEST_CASES")
+    env = document.get("env", EnvFields())
+    setting = env.get("PROPTEST_CASES")
     return CargoConfig(
         proptest_cases=setting.get("value")
         if isinstance(setting, Mapping)
@@ -496,7 +498,7 @@ class RustdocItem:
     span: RustdocSpan | None = None
 
 
-class RustdocPayload(TypedDict):
+class RustdocPayload(TypedDict, extra_items=JsonValue):
     index: Mapping[str, RustdocItem]
     paths: Mapping[str, RustdocPath]
 
@@ -658,9 +660,7 @@ class PublicPayload:
     index: Mapping[str, PublicEntryPayload]
 
 
-def impl_block(fields: ImplFields | None) -> ImplBlock | None:
-    if fields is None:
-        return None
+def impl_block(fields: ImplFields) -> ImplBlock:
     return ImplBlock(target=fields.get("for"), items=fields.get("items", ()))
 
 
@@ -673,7 +673,7 @@ def public_entry(payload: PublicEntryPayload) -> PublicEntry:
             union=inner.union,
             enum=inner.enum,
             trait=inner.trait,
-            impl=impl_block(inner.impl),
+            impl=impl_block(inner.impl) if inner.impl is not None else None,
             function=inner.function,
             constant=inner.constant,
             static=inner.static,
@@ -731,7 +731,7 @@ def nextest_list(listing: NextestListing) -> NextestList:
     )
 
 
-class MutantPayload(TypedDict):
+class MutantPayload(TypedDict, extra_items=JsonValue):
     file: str
     name: str
     package: str

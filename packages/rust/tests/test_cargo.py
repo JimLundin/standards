@@ -100,7 +100,7 @@ def test_a_root_package_and_an_outside_member() -> None:
     })
     packages = workspace(read_metadata(dumps(metadata, default=dict)))
     assert packages == (
-        Package(name="root", path=PurePosixPath("")),
+        Package(name="root", path=PurePosixPath()),
         Package(name="far", path=PurePosixPath("/elsewhere/far")),
     )
     root, far = packages

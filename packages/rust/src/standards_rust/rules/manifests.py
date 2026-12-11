@@ -88,9 +88,10 @@ def discovered(
     files: OrderedSet[PurePosixPath], *, base: PurePosixPath
 ) -> Iterator[tuple[str, PurePosixPath]]:
     for path in sorted(files):
-        if path != base and path.is_relative_to(base):
-            name, *rest = path.relative_to(base).parts
-            yield (name if rest else name.removesuffix(".rs")), path
+        if path == base or not path.is_relative_to(base):
+            continue
+        name, *rest = path.relative_to(base).parts
+        yield (name if rest else name.removesuffix(".rs")), path
 
 
 def kinds(target: CargoTarget, *, default: str) -> FrozenList[str]:
@@ -113,7 +114,9 @@ def library(name: str, *, member: Member) -> Iterator[Target]:
     table = member.manifest.lib or (CargoTarget() if found else None)
     if table is not None:
         yield Target(
-            name=name.replace("-", "_") if table.name is None else table.name,
+            name=table.name
+            if table.name is not None
+            else name.replace("-", "_"),
             path=table.path or LIBRARY,
             kinds=kinds(table, default="lib"),
         )
@@ -166,7 +169,7 @@ def declared(
 
 def build_script(member: Member) -> Iterator[Target]:
     build = package_of(member.manifest).build
-    given = BUILD in member.files if build is None else build
+    given = build if build is not None else BUILD in member.files
     if script := BUILD if given is True else given:
         yield Target(
             name="build-script-build",
@@ -233,9 +236,10 @@ def published(
 
 
 def standards_of(package: CargoPackageTable) -> PackageMetadata | None:
-    if package.standards is None:
-        return None
-    return PackageMetadata(standards=package.standards)
+    standards = package.standards
+    return (
+        PackageMetadata(standards=standards) if standards is not None else None
+    )
 
 
 def package_payload(
