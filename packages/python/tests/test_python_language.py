@@ -350,10 +350,8 @@ def test_format_checks_with_the_standard_config_and_the_exceptions(
     standard = f"{HOME}/{PYTHON_STANDARD}"
     ruff = f"-q ruff@{PINS.RUFF}"
     excepted = "lint.extend-per-file-ignores"
-    assert call.startswith(
-        f"{ruff} format --config {standard}"
-        f" --config {RUFF_EXCLUDED} --config {excepted}"
-    )
+    configs = f"--config {standard} --config {RUFF_EXCLUDED}"
+    assert call.startswith(f"{ruff} format {configs} --config {excepted}")
     assert call.endswith(" --check .")
     assert ran(faked(root, Fake(status=1)), "format") == Verdict(
         status=Failed()
