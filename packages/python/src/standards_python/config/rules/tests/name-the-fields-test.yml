@@ -27,6 +27,23 @@ valid:
   - |
     def with_tag(tags: tuple[str, ...]) -> tuple[str, ...]:
         return (*tags, "reviewed", "kept")
+  - |
+    def together[A, B, C](a: A, b: B, c: C) -> tuple[A, B, C]:
+        return (a, b, c)
+  - |
+    def together[A, B, C](a: A, b: B, c: C) -> tuple[A, B, C]:
+        return a, b, c
+  - |
+    def bounded[A: int, B: (str, bytes), C](a: A, b: B, c: C) -> tuple[A, B, C]:
+        return (a, b, c)
+  - |
+    class Trio[A, B, C]:
+        def held(self) -> tuple[A, B, C]:
+            return (self.first, self.second, self.third)
+  - |
+    class Trio[A, B]:
+        def held[C](self, c: C) -> tuple[A, B, C]:
+            return (self.first, self.second, c)
 invalid:
   - |
     def field_of(raw: str) -> tuple[str, str, str]:
@@ -51,3 +68,29 @@ invalid:
 
     def field_of(raw: str) -> Tuple[str, str, str]:
         return raw
+  - |
+    def together[A, B, C](a: A, b: B, c: C) -> tuple[A, int, C]:
+        return a
+  - |
+    def together[A, C](a: A, c: C) -> tuple[A, B, C]:
+        return a
+  - |
+    class Trio[A, B, C]:
+        pass
+
+    def held() -> tuple[A, B, C]:
+        return held()
+  - |
+    def together[A, B, C](a: A, b: B, c: C) -> tuple[A, int, C]:
+        return (a, 1, c)
+  - |
+    def together[A, B, C](a: A, b: B, c: C) -> tuple[A, B, C]:
+        def inner():
+            return a, b, c
+        return inner()
+  - |
+    def generic[A](a: A) -> A:
+        return a, a, a
+  - |
+    def generic[A](a: A) -> tuple[A, ...]:
+        return a, a, a
