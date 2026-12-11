@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Sequence
 lazy from pathlib import Path
@@ -70,10 +71,10 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
     )
     found = run_fake(work, fake=fake)
     assert found.statuses() == (
-        ("test", "proto", "passed"),
-        ("test", "client", "failed"),
-        ("test", "home", "failed"),
-        ("test", "app", "passed"),
+        ("test", PurePosixPath("proto"), "passed"),
+        ("test", PurePosixPath("client"), "failed"),
+        ("test", PurePosixPath("home"), "failed"),
+        ("test", PurePosixPath("app"), "passed"),
     )
     proto, client, _, app = found.checks
     assert not proto.findings
