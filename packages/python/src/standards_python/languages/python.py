@@ -56,10 +56,10 @@ from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, invoked, removed
 from checks.runtime.runner import log_of
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_json, decode_toml, validate
+from std.decode import decode_json, decode_toml
 from std.record import record
 from std.result import Err, Ok, Result, collected
-from std.schema import JsonValue, Malformed
+from std.schema import Malformed
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.sides import Side
 lazy from checks.plan.declaration import Context, Selected
@@ -69,6 +69,12 @@ lazy from checks.runtime.schemas import Kinds
 
 from standards_python.languages import unused
 from standards_python.languages.lexing import reworded_keys
+from standards_python.languages.tool_reports import (
+    ruff_findings,
+    ruff_scanned,
+    ruff_violations,
+    type_findings,
+)
 from standards_python.languages.sourced import (
     PYPROJECT,
     SourceJudge,
@@ -141,14 +147,9 @@ from standards_python.rules.tool_config import (
     ruff_stale,
 )
 from standards_python.rules.tool_output import (
-    Diagnostic,
-    RuffFinding,
-    diagnostics_of,
     failures,
     lint_outcome,
     reported,
-    ruff_findings,
-    type_findings,
 )
 from standards_python.rules.vulture import pairs_tests
 lazy from standards_python.rules.dependencies import Use
@@ -362,12 +363,13 @@ def stale_ruff(
     if status > 1:
         return FAILED
     ran = RuffRun(
-        files=logged_text(context, name="ruff-files"),
-        report=decode_json(
-            logged_text(context, name="ruff-findings.json"),
-            schema=list[RuffFinding],
+        scanned=ruff_scanned(
+            logged_text(context, name="ruff-files"), root=context.project
         ),
-        cwd=context.project,
+        report=ruff_violations(
+            logged_text(context, name="ruff-findings.json"),
+            root=context.project,
+        ),
     )
     stale = ruff_stale(
         ran, tracked=sources, exceptions=exceptions_at(context.project)
@@ -418,10 +420,7 @@ def lint_judged(
     status: int,
 ) -> Outcome | Verdict:
     found = ruff_findings(
-        decode_json(
-            logged_text(context, name="ruff.json"), schema=list[RuffFinding]
-        ),
-        root=context.project,
+        logged_text(context, name="ruff.json"), root=context.project
     )
     if isinstance(found, Err):
         return undecoded(context, check="lint", error=found.error)
@@ -501,16 +500,8 @@ def types_config(context: Context) -> str | None:
 
 
 def type_report(context: Context) -> Result[FrozenList[Finding], Malformed]:
-    report = decode_json(
-        logged_text(context, name="basedpyright.json"),
-        schema=Mapping[str, JsonValue],
-    )
-    diagnostics = diagnostics_of(report)
-    if isinstance(diagnostics, Err):
-        return diagnostics
     return type_findings(
-        validate(diagnostics.value, schema=list[Diagnostic]),
-        root=context.project,
+        logged_text(context, name="basedpyright.json"), root=context.project
     )
 
 

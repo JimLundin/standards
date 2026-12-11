@@ -1,12 +1,13 @@
 from functools import reduce
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Sequence
 
 from checks.base.items import UNNAMED
 from checks.base.sides import DATA_FOLDERS, tests_of
 from checks.base.stale import Finding
-from checks.base.values import Outcome, relative
+from checks.base.values import Outcome
 from std.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -21,7 +22,7 @@ lazy from checks.base.exceptions import ExceptionEntry, Exceptions
 from standards_python.rules.catalog import PYTHON_CODE, PYTHON_RULES
 from standards_python.rules.pyproject import Pyproject, load_pyproject, tools_of
 from standards_python.rules.source import concluded, stale_found
-from standards_python.rules.tool_output import RuffFinding
+from standards_python.rules.tool_output import RuffViolation
 
 TEST_IGNORES: Final = FrozenList((
     "assert",
@@ -73,9 +74,8 @@ def ruff_config(
 @final
 @record
 class RuffRun:
-    files: str
-    report: Result[Sequence[RuffFinding], Malformed]
-    cwd: str
+    scanned: FrozenList[PurePosixPath]
+    report: Result[FrozenList[RuffViolation], Malformed]
 
 
 def selects(rule: str, *, name: str | None, code: str) -> bool:
@@ -89,13 +89,11 @@ def ruff_stale(
     if isinstance(report, Err):
         return report
     found = report.value
-    scanned = FrozenOrderedSet(
-        relative(path, cwd=ran.cwd) for path in ran.files.splitlines()
-    )
+    scanned = FrozenOrderedSet(path.as_posix() for path in ran.scanned)
     invalid = FrozenOrderedSet(
-        relative(item.get("filename"), cwd=ran.cwd)
+        item.path.as_posix()
         for item in found
-        if item.get("code") in {None, "invalid-syntax"}
+        if item.code in {None, "invalid-syntax"}
     )
     checked = FrozenList(path for path in scanned if path not in invalid)
     unchecked = FrozenList(
@@ -107,15 +105,11 @@ def ruff_stale(
         if PYTHON_RULES.kind(entry.rule) == "ruff"
     )
     evidence = FrozenList(
-        Finding(
-            path=relative(item.get("filename"), cwd=ran.cwd),
-            rule=rule,
-            item=UNNAMED,
-        )
+        Finding(path=item.path.as_posix(), rule=rule, item=UNNAMED)
         for item in found
-        if (code := item.get("code"))
+        if (code := item.code)
         for rule in selectors
-        if selects(rule, name=item.get("name"), code=code)
+        if selects(rule, name=item.name, code=code)
     )
     stale = stale_found(
         "ruff",
