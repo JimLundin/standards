@@ -344,3 +344,69 @@ def test_only_the_text_an_autolink_opens_is_hidden() -> None:
         (3, " or "),
         (3, "factory"),
     )
+
+
+SVG_NAME: Final = "figure.svg"
+
+
+@pytest.mark.parametrize(
+    ("svg", "found"),
+    FrozenList((
+        (
+            (
+                '<svg><text>\n<tspan x="0" y="0">fac</tspan>'
+                '<tspan x="0" dy="1em">tory</tspan></text></svg>'
+            ),
+            ("All checks passed",),
+        ),
+        (
+            (
+                '<svg><text>\n<tspan x="0" y="0">a</tspan>'
+                '<tspan x="0" dy="1em">factory</tspan></text></svg>'
+            ),
+            ('figure.svg:2: "factory"; fix: use "Core"', "Found 1 issues"),
+        ),
+    )),
+)
+def test_separately_positioned_tspans_end_a_word(
+    svg: str, found: Sequence[str]
+) -> None:
+    assert flagged(svg, name=SVG_NAME) == found
+
+
+def test_svg_foreign_object_text_is_read() -> None:
+    svg = (
+        "<svg><foreignObject>\n"
+        '<p xmlns="http://www.w3.org/1999/xhtml">A factory.</p>\n'
+        "</foreignObject></svg>"
+    )
+    assert flagged(svg, name=SVG_NAME) == (
+        'figure.svg:2: "factory"; fix: use "Core"',
+        "Found 1 issues",
+    )
+
+
+def test_svg_style_inside_text_is_not_read() -> None:
+    svg = "<svg><text><style>.factory { fill: red }</style>A label</text></svg>"
+    assert flagged(svg, name=SVG_NAME) == ("All checks passed",)
+
+
+def test_markdown_html_blocks_are_read_without_their_markup() -> None:
+    markdown = (
+        '<div class="factory">\n'
+        "<script>factory()</script>\n"
+        "A <b>factory</b>.\n"
+        "</div>\n"
+    )
+    assert flagged(markdown) == (
+        'doc.md:3: "factory"; fix: use "Core"',
+        "Found 1 issues",
+    )
+
+
+def test_bare_urls_are_skipped_but_end_a_word() -> None:
+    markdown = "See https://example.com/factory and\nwww.example.com/factory.\n"
+    assert flagged(f"{markdown}A factory.") == (
+        'doc.md:3: "factory"; fix: use "Core"',
+        "Found 1 issues",
+    )
