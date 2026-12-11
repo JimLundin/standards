@@ -24,7 +24,7 @@ from standards_typescript.rules.tsgolint import Overlay, overlay
 
 def merged() -> MergedConfig:
     return MergedConfig(
-        extends=FrozenList(("/p/./tsconfig.json", "/s/base.json")),
+        extends=("/p/./tsconfig.json", "/s/base.json"),
         compilerOptions=CompilerOptions(
             typeRoots=FrozenList(("/p/node_modules/@types",))
         ),
