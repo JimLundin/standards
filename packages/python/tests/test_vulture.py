@@ -186,7 +186,9 @@ def helper():
 """
 
 
-@pytest.mark.parametrize("path", ["tools/plugin.py", "src/app/plugin.py"])
+@pytest.mark.parametrize(
+    "path", FrozenList(("tools/plugin.py", "src/app/plugin.py"))
+)
 def test_filter_vulture_drops_a_pytest_hook_in_a_plugin_pytest_never_collects(
     path: str,
 ) -> None:
