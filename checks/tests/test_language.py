@@ -14,8 +14,8 @@ from standards_testkit.fixes import (
 )
 from standards_testkit.helpers import GIT, PINS, STANDARDS, decode_json, pinned
 from standards_testkit.runner import FakeLanguage, loadable
-from standards_testkit.worktrees import tracked
 from standards_testkit.shells import AT_PINS, cache_at, faked, printed, shell
+from standards_testkit.worktrees import tracked
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.result import Result
 from std.schema import Malformed

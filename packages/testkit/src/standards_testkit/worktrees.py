@@ -15,8 +15,6 @@ def track(path: Path) -> None:
     if not found:
         return
     repo = pygit2.Repository(found)
-    if repo.workdir is None:
-        return
     index = repo.index
     index.add(
         path.resolve().relative_to(Path(repo.workdir).resolve()).as_posix()
