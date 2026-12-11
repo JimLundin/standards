@@ -2,7 +2,7 @@ id: no-reflection
 language: python
 severity: error
 message: "reading a dunder attribute asks the object about its own machinery rather than its declared fields"
-note: "read a declared field, call the operation the dunder stands for, or keep the name in a field of its own"
+note: "read a declared field, call the operation the dunder stands for, or keep the name in a field of its own; `__await__` may hand over another awaitable's `__await__`, since `await` has no synchronous form"
 metadata:
   category: banned
 rule:
@@ -13,6 +13,13 @@ rule:
     not:
       regex: "^__(init|dict|setattr|delattr|name|qualname|module|file|path)__$"
   not:
-    has:
-      field: object
-      pattern: super()
+    any:
+      - has:
+          field: object
+          pattern: super()
+      - all:
+          - has: { field: attribute, regex: "^__await__$" }
+          - inside:
+              kind: function_definition
+              has: { field: name, regex: "^__await__$" }
+              stopBy: end
