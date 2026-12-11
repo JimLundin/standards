@@ -39,3 +39,9 @@ def test_a_file_of_no_language_has_neither_language_nor_side() -> None:
 def test_a_file_belongs_to_the_language_whose_globs_hold_it() -> None:
     assert language_of("src/a.ts", languages=LANGUAGES) == "markup"
     assert language_of("pkg/a.py", languages=LANGUAGES) == "script"
+
+
+def test_a_file_under_tests_data_is_data_of_no_language_or_side() -> None:
+    for path in ("tests/data/repos/pkg/mod.py", "pkg/tests/data/a.ts"):
+        assert language_of(path, languages=LANGUAGES) is None, path
+        assert side_of(path, languages=LANGUAGES) is None, path

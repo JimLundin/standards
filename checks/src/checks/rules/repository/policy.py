@@ -27,6 +27,7 @@ from checks.base.exceptions import (
 from checks.base.git_index import project_ignored
 from checks.base.items import UNNAMED
 from checks.base.schema import Records, Wanted, recorded, sought
+from checks.base.sides import is_data
 from checks.base.stale import Finding, issue_line, stale_exceptions
 from checks.base.values import Outcome, matches, summarized
 from checks.rules.repository.drift import Configuration, Snapshot
@@ -38,7 +39,8 @@ DEBUG_TAG: Final = re.compile(r"\[DEBUG-[^\s\[\]]{4}\]")
 
 
 def is_source(configuration: Configuration, *, file: str) -> bool:
-    return file.endswith(FrozenList(configuration.extensions))
+    extensions = FrozenList(configuration.extensions)
+    return file.endswith(extensions) and not is_data(file)
 
 
 def project_paths(

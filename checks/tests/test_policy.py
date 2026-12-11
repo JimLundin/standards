@@ -197,6 +197,10 @@ def test_a_source_is_a_file_with_a_reader_s_extension() -> None:
     assert not is_source(FAKE, file="a.go")
 
 
+def test_a_file_under_tests_data_is_no_source() -> None:
+    assert not is_source(FAKE, file="tests/data/repos/a.src")
+
+
 def test_paths_list_the_project_then_the_shared_resolved_and_definition_files() -> (
     None
 ):

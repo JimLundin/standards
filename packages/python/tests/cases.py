@@ -9,6 +9,8 @@ from std.collections import FrozenList, FrozenOrderedDict
 
 CORE: Final = "src/tally/core.py"
 SHELL: Final = "src/tally/shell.py"
+TEST_MODULE: Final = "tests/repos/pkg/mod.py"
+RECORDED_MODULE: Final = "tests/data/repos/pkg/mod.py"
 HEAD: Final = """\
 from std.collections import FrozenList, FrozenOrderedDict
 
@@ -363,6 +365,19 @@ CASES: Final = FrozenList((
         FrozenOrderedDict({CORE: HEAD + ORDERED_PARAMETER}),
     ),
     case(
+        "IMM005",
+        "immutability",
+        FrozenOrderedDict({TEST_MODULE: HEAD + UNORDERED_PARAMETER}),
+        Found(rule="IMM005", path=TEST_MODULE, line=20),
+        record="unordered-test-module",
+    ),
+    case(
+        "IMM005",
+        "immutability",
+        FrozenOrderedDict({RECORDED_MODULE: HEAD + UNORDERED_PARAMETER}),
+        record="unordered-recorded-module",
+    ),
+    case(
         "PUR001:os",
         "purity",
         FrozenOrderedDict({CORE: EFFECT_IMPORT + HEAD}),
@@ -479,6 +494,19 @@ CASES: Final = FrozenList((
         record="unused-import",
     ),
     case("F401", "lint", EMPTY_MAPPING, record="no-unused-import"),
+    case(
+        "F401",
+        "lint",
+        FrozenOrderedDict({TEST_MODULE: UNUSED_IMPORT + HEAD}),
+        Found(rule="F401", path=TEST_MODULE, line=1),
+        record="unused-import-test-module",
+    ),
+    case(
+        "F401",
+        "lint",
+        FrozenOrderedDict({RECORDED_MODULE: UNUSED_IMPORT + HEAD}),
+        record="unused-import-recorded-module",
+    ),
     case(
         "TID251",
         "lint",
