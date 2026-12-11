@@ -127,9 +127,9 @@ def run_by_pytest(finding: Finding) -> bool:
 
 
 def pytest_hook(finding: Finding, *, segments: Sequence[str]) -> bool:
-    match segments:
-        case (name,):
-            return finding.kind == "function" and name.startswith(HOOK_PREFIX)
+    match finding.kind, segments:
+        case ("function", (name,)) | ("method", (_, name)):
+            return name.startswith(HOOK_PREFIX)
         case _:
             return False
 
