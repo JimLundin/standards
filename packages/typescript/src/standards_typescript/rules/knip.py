@@ -17,6 +17,7 @@ from checks.base.exceptions import (
     rule_covers,
     unused_by_name,
 )
+from checks.base.globs import Glob, InvalidGlob
 from checks.base.package_json import (
     MANIFEST,
     PACKAGE_MANIFEST,
@@ -75,20 +76,18 @@ class Refusal:
 @final
 @record
 class WorkspaceFields:
-    entry: str | Sequence[str] = ()
+    entry: FrozenList[str] = FrozenList()
 
 
 @final
 @record
 class KnipFields:
-    entry: str | Sequence[str] = ()
+    entry: FrozenList[str] = FrozenList()
     workspaces: Mapping[str, WorkspaceFields] = field(
         default_factory=FrozenOrderedDict[str, WorkspaceFields]
     )
-    ignore: str | Sequence[str] = ()
-    ignore_files: str | Sequence[str] = field(
-        default=(), metadata=FrozenOrderedDict({"alias": "ignoreFiles"})
-    )
+    ignore: FrozenList[str] = FrozenList()
+    ignore_files: FrozenList[Glob | InvalidGlob] = FrozenList()
 
 
 @final
@@ -355,10 +354,7 @@ def ignored(
 ) -> Mapping[str, JsonValue]:
     return FrozenOrderedDict({
         **config.table,
-        "ignore": FrozenList((
-            *patterns(config.fields.ignore),
-            *excepted(exceptions),
-        )),
+        "ignore": FrozenList((*config.fields.ignore, *excepted(exceptions))),
     })
 
 
@@ -416,14 +412,10 @@ def declared_entries(
             for pattern in listed(manifest)
         },
         **{
-            name: FrozenOrderedDict({
-                ENTRY: FrozenList((*patterns(workspace.entry),))
-            })
+            name: FrozenOrderedDict({ENTRY: workspace.entry})
             for name, workspace in workspaces.items()
         },
-        ROOT: FrozenOrderedDict({
-            ENTRY: FrozenList((*patterns(config.entry), *patterns(root.entry)))
-        }),
+        ROOT: FrozenOrderedDict({ENTRY: config.entry + root.entry}),
     })
 
 
@@ -452,7 +444,11 @@ def production_config(
             ),
             "includeEntryExports": True,
             "ignoreFiles": FrozenList((
-                *patterns(config.fields.ignore_files),
+                *(
+                    str(glob)
+                    for glob in config.fields.ignore_files
+                    if isinstance(glob, Glob)
+                ),
                 *tests_of(TYPESCRIPT_CODE),
             )),
         })

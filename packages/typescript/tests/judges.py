@@ -17,16 +17,10 @@ from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
 lazy from standards_testkit.catalogued import Case, Recorded
 
-from standards_typescript.languages import typescript
+from standards_typescript.languages import payloads, typescript
 from standards_typescript.rules import knip, staleness, tool_output
-from standards_typescript.rules.config import OxlintInspection
 from standards_typescript.rules.drift import oxlint_validate
-from standards_typescript.rules.staleness import (
-    Audit,
-    LintAudit,
-    LintReport,
-    LintRule,
-)
+from standards_typescript.rules.staleness import Audit, LintAudit, LintReport
 from tests import texts
 from tests.cases import SCANS
 
@@ -76,7 +70,7 @@ def lint_audit(case: Case, project: Project) -> Result[Outcome, Malformed]:
         )
         if imported
         else None,
-        untyped_rules=decode_json(rules.output, schema=list[LintRule])
+        untyped_rules=payloads.decode_lint_rules(rules.output)
         if rules
         else None,
     )
@@ -171,7 +165,7 @@ def shared_text(case: Case, project: Project, path: str) -> str | None:
 
 
 def validated(case: Case, project: Project) -> Outcome:
-    inspection = decode_json(text(case, INSPECTION), schema=OxlintInspection)
+    inspection = payloads.decode_inspection(text(case, INSPECTION))
     found = oxlint_validate(inspection, exceptions=excepted(project))
     if isinstance(found, Err):
         return Outcome(

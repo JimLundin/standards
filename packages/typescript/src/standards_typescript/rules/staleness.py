@@ -1,5 +1,4 @@
 import re
-from dataclasses import field
 from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
@@ -8,7 +7,7 @@ from checks.base.exceptions import UNUSED, ExceptionEntry, Exceptions, Issue
 from checks.base.items import UNNAMED
 from checks.base.stale import Finding, reported, stale_exceptions
 from checks.base.values import Outcome, normalized
-from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.collections import FrozenList, FrozenOrderedSet
 from std.record import record
 from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
@@ -106,7 +105,7 @@ def lint_report(
 @final
 @record
 class LintRule:
-    plugin: str = field(metadata=FrozenOrderedDict({"alias": "scope"}))
+    plugin: str
     value: str
     type_aware: bool
 

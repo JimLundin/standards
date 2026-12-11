@@ -1,6 +1,7 @@
 from typing import Final
 
 import pytest
+from checks.base.globs import parse_glob
 from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Ok
 from std.schema import JsonValue, Malformed
@@ -61,8 +62,8 @@ CONFIG: Final = OxlintConfig(
     categories=rules(correctness="error", style=0),
     rules=rules(eqeqeq=FrozenList(("deny", "smart"))),
     overrides=(
-        OxlintOverride(files=("a.ts",), rules=rules(semi="warn")),
-        OxlintOverride(files=("b.ts",), rules=rules(quotes=1)),
+        OxlintOverride(files=(parse_glob("a.ts"),), rules=rules(semi="warn")),
+        OxlintOverride(files=(parse_glob("b.ts"),), rules=rules(quotes=1)),
     ),
 )
 
