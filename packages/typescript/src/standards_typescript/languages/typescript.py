@@ -459,7 +459,9 @@ def oxlint_diagnostics(report: OxlintReport) -> FrozenList[OxlintDiagnostic]:
     )
 
 
-def decoded_oxlint(text: str) -> Result[FrozenList[OxlintDiagnostic], Malformed]:
+def decoded_oxlint(
+    text: str,
+) -> Result[FrozenList[OxlintDiagnostic], Malformed]:
     return decode_json(text, schema=OxlintReport) >> oxlint_diagnostics
 
 
@@ -1609,7 +1611,9 @@ def knip_audited(knip_run: KnipRun) -> Outcome | Verdict:
         judge=lambda: staleness.knip(
             FrozenList(
                 decoded_knip(
-                    read_or_empty(root, path=Path(context.logs, name).as_posix())
+                    read_or_empty(
+                        root, path=Path(context.logs, name).as_posix()
+                    )
                 )
                 for name in KNIP_AUDITS
             ),

@@ -149,8 +149,7 @@ def stale_knip(
     reports: Sequence[str], exceptions: Exceptions
 ) -> Result[Outcome, Malformed]:
     return staleness.knip(
-        FrozenList(map(typescript.decoded_knip, reports)),
-        exceptions=exceptions,
+        FrozenList(map(typescript.decoded_knip, reports)), exceptions=exceptions
     )
 
 

@@ -1,6 +1,6 @@
 from json import dumps
-from re import search
 from pathlib import PurePosixPath
+from re import search
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 

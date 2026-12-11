@@ -1,13 +1,13 @@
 import re
-from re import Match
 from pathlib import PurePosixPath
+from re import Match
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.values import Finding, Outcome, normalized
 from std.collections import FrozenList, FrozenOrderedDict
-from std.result import Err, Ok, Result
 from std.record import record
+from std.result import Err, Ok, Result
 from std.schema import Malformed
 
 COMPILED: Final = re.compile(
@@ -156,7 +156,9 @@ def knip(
         value=Outcome(
             status=status,
             findings=FrozenList(
-                finding for row in report.value for finding in knip_findings(row)
+                finding
+                for row in report.value
+                for finding in knip_findings(row)
             ),
         )
     )

@@ -3,13 +3,7 @@ from dataclasses import field, replace
 from fnmatch import fnmatchcase
 from json import dumps
 from pathlib import PurePosixPath
-from typing import (
-    Final,
-    Literal,
-    Protocol,
-    assert_never,
-    final,
-)
+from typing import Final, Literal, Protocol, assert_never, final
 lazy from collections.abc import Iterator
 
 from checks.base.exceptions import (
@@ -432,10 +426,7 @@ def declared_entries(
             for name, workspace in workspaces.items()
         },
         ROOT: FrozenOrderedDict({
-            ENTRY: FrozenList((
-                *patterns(config.entry),
-                *patterns(root.entry),
-            ))
+            ENTRY: FrozenList((*patterns(config.entry), *patterns(root.entry)))
         }),
     })
 

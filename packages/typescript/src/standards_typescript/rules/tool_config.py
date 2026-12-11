@@ -214,9 +214,7 @@ def stryker_config_of(
 
 def fields_config(fields: StrykerFields) -> StrykerConfig:
     return StrykerConfig(
-        fields=fields,
-        mutate=FrozenList(fields.mutate),
-        vitest=fields.vitest,
+        fields=fields, mutate=FrozenList(fields.mutate), vitest=fields.vitest
     )
 
 

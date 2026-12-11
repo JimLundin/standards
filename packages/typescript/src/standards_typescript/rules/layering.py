@@ -675,7 +675,9 @@ def relative_imports(
     return FrozenList(
         FrozenOrderedSet(
             name
-            for name in local_specifiers(placement.file.as_posix(), source=source)
+            for name in local_specifiers(
+                placement.file.as_posix(), source=source
+            )
             if not escapes(target := normalized(f"{directory}/{name}"))
             and target_layer(target, packages=packages) in denied
         )
