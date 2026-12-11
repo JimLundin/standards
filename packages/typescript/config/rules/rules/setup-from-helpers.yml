@@ -1,0 +1,11 @@
+id: setup-from-helpers
+language: typescript
+severity: error
+message: "`beforeAll`, `beforeEach`, `afterAll` and `afterEach` run a test's setup out of sight of the test that depends on it"
+note: "call the shared setup from the test as a helper function; build an expensive result that no test mutates once, in a module-level constant or a cached helper"
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: identifier
+    regex: "^(before|after)(All|Each)$"

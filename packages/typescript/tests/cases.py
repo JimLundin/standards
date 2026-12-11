@@ -85,6 +85,32 @@ export class Failed extends Data.TaggedError("Failed")<{
 export const failed = (reason: string): Effect.Effect<never, Failed> =>
 \tEffect.fail(new Failed({ reason }));
 """
+WORDS_TEST: Final = "packages/core/src/words.test.ts"
+HOOKED_TEST: Final = """\
+import { beforeEach, describe, expect, it } from "@effect/vitest";
+
+describe("counted", () => {
+\tbeforeEach(() => {
+\t\texpect.hasAssertions();
+\t});
+
+\tit("counts words", () => {
+\t\texpect("a b".split(" ")).toHaveLength(2);
+\t});
+});
+"""
+HELPED_TEST: Final = """\
+import { describe, expect, it } from "@effect/vitest";
+
+const words = (): ReadonlyArray<string> => "a b".split(" ");
+
+describe("counted", () => {
+\tit("counts words", () => {
+\t\texpect.hasAssertions();
+\t\texpect(words()).toHaveLength(2);
+\t});
+});
+"""
 TRIED: Final = """\
 export const tried = (run: () => string, fallback: string): string => {
 \ttry {
@@ -244,6 +270,19 @@ CASES: Final = FrozenList((
         Found(rule="try-catch", path=STATE, line=2),
     ),
     case("try-catch", "rules", FrozenOrderedDict({STATE: CAUGHT}), "caught"),
+    case(
+        "setup-from-helpers",
+        "rules",
+        FrozenOrderedDict({WORDS_TEST: HOOKED_TEST}),
+        "setup-hook",
+        Found(rule="setup-from-helpers", path=WORDS_TEST, line=4),
+    ),
+    case(
+        "setup-from-helpers",
+        "rules",
+        FrozenOrderedDict({WORDS_TEST: HELPED_TEST}),
+        "setup-helper",
+    ),
     case(
         "module-binding",
         "rules",

@@ -32,29 +32,26 @@ const off = {
     "It requires async where oxc/no-async-await forbids it, including in Effect.tryPromise adapters.",
   "unicorn/no-array-method-this-argument":
     "Effect's data-first combinators, such as Effect.map(self, f), look to it like a callback with a thisArg.",
-  "vitest/no-hooks": "Contradicts vitest/require-hook.",
+  "vitest/no-hooks":
+    "The setup-from-helpers rule rejects hooks and names the helper to call instead; this rule's help says to inline the setup in each test.",
   "vitest/no-importing-vitest-globals":
     "The standard imports it from @effect/vitest, and vitest's globals are off.",
   "vitest/prefer-to-be-falsy": strictMatchers,
   "vitest/prefer-to-be-truthy": strictMatchers,
   "vitest/require-hook":
-    "Outside test files a top-level call is an entry point, such as NodeRuntime.runMain; test files turn it on.",
+    "It moves top-level setup into hooks; a test calls its shared setup as a helper instead.",
   "vitest/require-test-timeout":
     "Vitest's testTimeout bounds every test; a test sets its own only to need another.",
-  "vitest/require-top-level-describe":
-    "A setup file's hooks run around every test file, outside any describe.",
 } as const satisfies Record<string, string>;
 
 type Off = keyof typeof off;
 
 const scoped = [
-  { files: tests, off: ["no-magic-numbers"], on: ["vitest/require-hook"] },
-  { files: ["**/*.config.{ts,tsx,mts,js,mjs}"], off: ["import/no-default-export"], on: [] },
-  { files: ["**/vitest.setup.ts"], off: ["vitest/require-top-level-describe"], on: [] },
+  { files: tests, off: ["no-magic-numbers"] },
+  { files: ["**/*.config.{ts,tsx,mts,js,mjs}"], off: ["import/no-default-export"] },
 ] as const satisfies ReadonlyArray<{
   readonly files: ReadonlyArray<string>;
   readonly off: ReadonlyArray<Off>;
-  readonly on: ReadonlyArray<Off>;
 }>;
 
 const isScoped = (rule: string): boolean =>
@@ -158,12 +155,9 @@ export default defineConfig({
   },
   extends: [cloudflare],
   options: { respectEslintDisableDirectives: false, typeAware: true },
-  overrides: scoped.map(({ files, off: scopedOff, on }) => ({
+  overrides: scoped.map(({ files, off: scopedOff }) => ({
     files: [...files],
-    rules: {
-      ...Object.fromEntries(scopedOff.map((rule) => [rule, "off" as const])),
-      ...Object.fromEntries(on.map((rule) => [rule, "error" as const])),
-    },
+    rules: Object.fromEntries(scopedOff.map((rule) => [rule, "off" as const])),
   })),
   plugins: [
     "typescript",
