@@ -4,7 +4,7 @@ from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_toml, optional
+from std.decode import decode_toml
 from std.record import record
 from std.result import Err, Ok, Result
 
@@ -185,14 +185,15 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
     language = run.package.language
     keying = replace(context, snapshot=tracked_only(context.snapshot))
     packages = run.package.packages(keying)
+    declared_checks = (
+        None
+        if untracked(run.project, name=CHECKS_TOML)
+        else read(run.project, name=CHECKS_TOML)
+    )
     command_checks = load(
-        optional(
-            decode_toml,
-            text=None
-            if untracked(run.project, name=CHECKS_TOML)
-            else read(run.project, name=CHECKS_TOML),
-            schema=ChecksDocument,
-        ),
+        decode_toml(declared_checks, schema=ChecksDocument)
+        if declared_checks is not None
+        else None,
         language=language,
         packages=nameable(
             FrozenList(packages), named=run.package.command_check_packages
@@ -223,19 +224,20 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
             unkeyed=found_standards.error,
         )
     standards = found_standards.value
+    exceptions = (
+        None
+        if untracked(run.project, name=EXCEPTIONS)
+        else read(run.project, name=EXCEPTIONS)
+    )
     facts = Facts(
         language=language,
         standards=standards.files,
         toolchain=declared.toolchain,
         generated=generated,
         packages=packages,
-        exceptions=optional(
-            decode_toml,
-            text=None
-            if untracked(run.project, name=EXCEPTIONS)
-            else read(run.project, name=EXCEPTIONS),
-            schema=ExceptionDocument,
-        ),
+        exceptions=decode_toml(exceptions, schema=ExceptionDocument)
+        if exceptions is not None
+        else None,
         code=standards.code,
         language_modules=FrozenList(package_modules(run.package)),
         claimed=claimed(keying),

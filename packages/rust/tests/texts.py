@@ -6,7 +6,7 @@ from checks.languages.shared import standard_run, standard_wanted
 from checks.runtime.markup import decode_xml
 from standards_testkit.helpers import ok
 from std.collections import FrozenList, FrozenOrderedDict
-from std.decode import decode_json, decode_toml, optional
+from std.decode import decode_json, decode_toml
 from std.result import Ok, Result
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records
@@ -49,7 +49,9 @@ staged: Final = rust.staged
 
 
 def metadata(text: str | None) -> Result[MetadataPayload, Malformed] | None:
-    return optional(decode_json, text=text, schema=MetadataPayload)
+    return (
+        decode_json(text, schema=MetadataPayload) if text is not None else None
+    )
 
 
 def read_metadata(text: str | None) -> CargoMetadata:
@@ -139,8 +141,12 @@ def mutants_run(
 ) -> MutantsRun:
     return MutantsRun(
         mutants=decode_json(mutants, schema=Sequence[Mutant]),
-        outcomes=optional(decode_json, text=outcomes, schema=MutationReport),
-        eligible=optional(decode_json, text=eligible, schema=Sequence[Mutant]),
+        outcomes=decode_json(outcomes, schema=MutationReport)
+        if outcomes is not None
+        else None,
+        eligible=decode_json(eligible, schema=Sequence[Mutant])
+        if eligible is not None
+        else None,
     )
 
 

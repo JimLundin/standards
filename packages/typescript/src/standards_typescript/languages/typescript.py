@@ -68,7 +68,7 @@ from checks.runtime.runner import log_of
 from pydantic import ConfigDict, with_config
 from pydantic.alias_generators import to_camel
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_json, decode_toml, optional
+from std.decode import decode_json, decode_toml
 from std.record import record
 from std.result import Err, Ok, Result
 from std.schema import Malformed
@@ -162,7 +162,7 @@ class StrykerReport:
 def vitest_findings(
     text: str | None, *, root: str
 ) -> Result[FrozenList[Finding], Malformed]:
-    match optional(decode_json, text=text, schema=VitestReport):
+    match decode_json(text, schema=VitestReport) if text is not None else None:
         case None:
             return Ok(value=FrozenList())
         case Ok(value=report):
@@ -337,7 +337,9 @@ def project_tools(project: str) -> Result[FrozenList[Tool], UnreadableError]:
     if isinstance(text, Err):
         return text
     loaded = load_package_json(
-        optional(decode_json, text=text.value, schema=schemas.PackageManifest)
+        decode_json(text.value, schema=schemas.PackageManifest)
+        if text.value is not None
+        else None
     )
     if isinstance(loaded, Err):
         return Ok(value=FrozenList())
@@ -535,8 +537,10 @@ def manifests(
     text = readable(context.project, path=package_json.MANIFEST)
     if isinstance(text, Err):
         return text
-    manifest = optional(
-        decode_json, text=text.value, schema=schemas.PackageManifest
+    manifest = (
+        decode_json(text.value, schema=schemas.PackageManifest)
+        if text.value is not None
+        else None
     )
     members = format_scopes.member_manifests(listing, manifest=manifest)
     found = readable_texts(
@@ -1146,14 +1150,13 @@ def stale_lint(
     context: Context, *, paths: AuditPaths, scripts: Sequence[str]
 ) -> Result[Outcome, Malformed]:
     root = context.project
+    rules = read(root, path=paths.rules) if paths.rules else None
     audit = LintAudit(
         main=audit_of(root, paths=paths.main),
         imports=audit_of(root, paths=paths.imports) if paths.imports else None,
-        untyped_rules=optional(
-            decode_json,
-            text=read(root, path=paths.rules) if paths.rules else None,
-            schema=list[LintRule],
-        ),
+        untyped_rules=decode_json(rules, schema=list[LintRule])
+        if rules is not None
+        else None,
     )
     return staleness.lint(audit, files=scripts, exceptions=exceptions_at(root))
 
@@ -1764,12 +1767,9 @@ def mutated(
 def mutate_globs(
     context: Context, *, config: str
 ) -> Result[FrozenList[str], Malformed]:
+    text = read(context.project, path=config)
     found = stryker_config_of(
-        optional(
-            decode_json,
-            text=read(context.project, path=config),
-            schema=StrykerFields,
-        ),
+        decode_json(text, schema=StrykerFields) if text is not None else None,
         path=config,
     )
     if isinstance(found, Err):
@@ -1892,10 +1892,11 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 
 
 def generated_inputs(context: Context) -> str | None:
-    match optional(
-        decode_toml,
-        text=read(context.project, path=CHECKS_TOML),
-        schema=schemas.ChecksDocument,
+    text = read(context.project, path=CHECKS_TOML)
+    match (
+        decode_toml(text, schema=schemas.ChecksDocument)
+        if text is not None
+        else None
     ):
         case Ok(value={"generated": str() as given}) if given:
             return generated_key(context.project, given=given)

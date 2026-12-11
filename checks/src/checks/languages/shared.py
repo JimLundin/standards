@@ -7,7 +7,7 @@ from typing import Final, Protocol, Unpack, assert_never, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_toml, optional
+from std.decode import decode_toml
 from std.record import record
 from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
@@ -335,12 +335,9 @@ def sha256(data: bytes) -> str:
 
 
 def parts_of(context: Context, *, folder: str) -> FrozenList[str]:
+    text = read(folder, path=CHECKS_TOML)
     loaded = load(
-        optional(
-            decode_toml,
-            text=read(folder, path=CHECKS_TOML),
-            schema=PartDocument,
-        ),
+        decode_toml(text, schema=PartDocument) if text is not None else None,
         languages=FrozenList(context.languages),
     )
     return FrozenList(part.path for part in loaded.entries)
@@ -579,7 +576,9 @@ def declared_coverage(
     languages: Sequence[Language],
 ) -> Outcome:
     loaded = load(
-        optional(decode_toml, text=declared, schema=PartDocument),
+        decode_toml(declared, schema=PartDocument)
+        if declared is not None
+        else None,
         languages=languages,
     )
     return coverage(loaded, paths=paths, exceptions=excepted)
