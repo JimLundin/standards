@@ -173,6 +173,52 @@ def test_filter_vulture_reads_the_modules_pytest_collects() -> None:
     assert vulture_paths(paths, exceptions=load(None)) == ("tests/test_a.py",)
 
 
+PLUGIN: Final = """\
+import pytest
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line("markers", "slow")
+
+
+def helper():
+    pass
+"""
+
+
+@pytest.mark.parametrize("path", ("tools/plugin.py", "src/app/plugin.py"))
+def test_filter_vulture_drops_a_pytest_hook_in_a_plugin_pytest_never_collects(
+    path: str,
+) -> None:
+    stdin = (
+        f"{path}:4: unused function 'pytest_configure' (60% confidence)\n"
+        f"{path}:8: unused function 'helper' (60% confidence)\n"
+    )
+    assert lines(
+        swept(FrozenOrderedDict({path: PLUGIN}), stdin, "sources", path)
+    ) == (f"{path}:8: unused function 'helper' (60% confidence)",)
+
+
+NESTED_HOOK: Final = """\
+def outer():
+    def pytest_configure(config):
+        pass
+"""
+
+
+def test_filter_vulture_keeps_a_hook_name_nested_in_a_function() -> None:
+    path = "tools/plugin.py"
+    found = f"{path}:2: unused function 'pytest_configure' (60% confidence)"
+    assert lines(
+        swept(
+            FrozenOrderedDict({path: NESTED_HOOK}),
+            f"{found}\n",
+            "sources",
+            path,
+        )
+    ) == (found,)
+
+
 ORDERED: Final = "src/ordered/_ordered.py"
 ORDERED_SOURCE: Final = """\
 class OrderedMapping:

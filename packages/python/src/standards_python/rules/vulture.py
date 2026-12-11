@@ -42,6 +42,7 @@ FUNCTION_HOOKS: Final = FrozenOrderedSet((
     "setup_function",
     "teardown_function",
 ))
+HOOK_PREFIX: Final = "pytest_"
 METHOD_HOOKS: Final = FrozenOrderedSet((
     "setup_class",
     "teardown_class",
@@ -116,11 +117,21 @@ def finding_of(line: str, *, texts: Mapping[str, str]) -> Finding:
 def run_by_pytest(finding: Finding) -> bool:
     match finding.item:
         case ItemName(segments=segments):
-            return collected_by_pytest(finding, segments=segments)
+            return pytest_hook(
+                finding, segments=segments
+            ) or collected_by_pytest(finding, segments=segments)
         case Unnamed():
             return False
         case _:
             assert_never(finding.item)
+
+
+def pytest_hook(finding: Finding, *, segments: Sequence[str]) -> bool:
+    match segments:
+        case (name,):
+            return finding.kind == "function" and name.startswith(HOOK_PREFIX)
+        case _:
+            return False
 
 
 def collected_by_pytest(finding: Finding, *, segments: Sequence[str]) -> bool:
