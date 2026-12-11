@@ -563,13 +563,16 @@ def test_the_python_rules_run_in_process_and_report_findings(
     assert ran(given, "structure") == Verdict(status=Passed())
 
 
-def test_the_companion_skips_the_rules_that_point_to_it(root: Path) -> None:
+@pytest.mark.parametrize("name", FrozenList(("std", "standards-runtime")))
+def test_the_companion_skips_the_rules_that_point_to_it(
+    root: Path, name: str
+) -> None:
     write(root, files=FrozenOrderedDict({"src/a.py": "x = {1}\n"}))
     assert isinstance(ran(context(root), "immutability").status, Failed)
     write(
         root,
         files=FrozenOrderedDict({
-            "pyproject.toml": '[project]\nname = "standards-runtime"\n'
+            "pyproject.toml": f'[project]\nname = "{name}"\n'
         }),
     )
     assert ran(context(root), "immutability") == Verdict(status=Passed())

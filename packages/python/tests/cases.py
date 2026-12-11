@@ -78,6 +78,12 @@ UNCALLED: Final = """
 def longest(text: str) -> str:
     return max(words(text), key=len)
 """
+UNCALLED_PRIVATE: Final = """
+
+
+def _shortest(text: str) -> str:
+    return min(words(text), key=len)
+"""
 CALLED: Final = """\
 import sys
 
@@ -305,6 +311,11 @@ EXAMPLE: Final = FrozenOrderedDict({
 })
 
 
+def interfaces(*modules: str) -> str:
+    listed = ", ".join(f'"{module}"' for module in modules)
+    return f"{TALLY}\n[tool.standards]\ninterfaces = [{listed}]\n"
+
+
 def without_profile() -> str:
     return TALLY.replace(f'"{PROFILE}", ', "")
 
@@ -407,6 +418,35 @@ CASES: Final = FrozenList((
         "unused",
         "unused",
         FrozenOrderedDict({CORE: HEAD + UNCALLED, SHELL: CALLED}),
+    ),
+    case(
+        "unused",
+        "unused",
+        FrozenOrderedDict({
+            PYPROJECT: interfaces("tally.core"),
+            CORE: HEAD + UNCALLED,
+        }),
+        record="declared-interface",
+    ),
+    case(
+        "unused",
+        "unused",
+        FrozenOrderedDict({
+            PYPROJECT: interfaces("tally.core"),
+            CORE: HEAD + UNCALLED + UNCALLED_PRIVATE,
+        }),
+        Found(rule="unused", path=CORE, line=25),
+        record="private-in-interface",
+    ),
+    case(
+        "unused",
+        "unused",
+        FrozenOrderedDict({
+            PYPROJECT: interfaces("tally.shell"),
+            CORE: HEAD + UNCALLED,
+        }),
+        Found(rule="unused", path=CORE, line=20),
+        record="undeclared-interface",
     ),
     case(
         "F401",

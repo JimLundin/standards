@@ -35,7 +35,6 @@ from standards_python.rules import (
     vendor_calls,
 )
 from standards_python.rules.catalog import PYTHON_CODE
-from standards_python.rules.dependencies import entry_loaded
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 from standards_python.rules.tool_output import (
     RuffFinding,
@@ -134,7 +133,9 @@ def swept(_: Case, project: Project) -> Outcome:
     reach = unused.Reach(
         callers=FrozenList(),
         tests=python_files(project, "sources") if paired else None,
-        loaded=entry_loaded(declared(project), paths=paths),
+        loaded=unused.loaded_names(
+            declared(project), paths=paths, sources=project
+        ),
     )
     return unused.swept(
         "sources", paths=paths, reach=reach, sources=project, excepted=found
