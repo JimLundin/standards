@@ -545,7 +545,7 @@ def test_an_uncovered_file_and_a_stale_exception_fail_mutation(
     )
 
 
-def test_an_untracked_file_fails_before_and_after_commit_without_a_recorded_pass(
+def test_an_untracked_file_leaves_the_key_and_fails_once_committed(
     fixtures: Fixtures,
 ) -> None:
     project = fixtures.project(COMPLIANT, NO_FILES)
@@ -559,17 +559,17 @@ def test_an_untracked_file_fails_before_and_after_commit_without_a_recorded_pass
         newline="\n",
     )
     untracked = fixtures.run(project, *flags)
+    assert untracked.status == 0, untracked.failing()
     _ = git(project, "add", "-A")
     _ = git(project, "commit", "-qm", "Commit the broken file")
     committed = fixtures.run(project, *flags)
 
-    for run in (untracked, committed):
-        assert run.status == 1
-        for check in ("format", "lint"):
-            verdict = run.checks.get(check)
-            assert verdict is not None
-            assert verdict.outcome == "FAIL"
-            assert broken in verdict.findings
+    assert committed.status == 1
+    for check in ("format", "lint"):
+        verdict = committed.checks.get(check)
+        assert verdict is not None
+        assert verdict.outcome == "FAIL"
+        assert broken in verdict.findings
 
 
 INSTRUMENTED: Final = "stryNS_9fa48"
