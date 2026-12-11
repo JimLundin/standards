@@ -210,7 +210,7 @@ def lint_section(
     )
 
 
-def cargo_lints(fields: LintsFields | None) -> CargoLints | None:
+def lints_table(fields: LintsFields | None) -> CargoLints | None:
     if fields is None:
         return None
     return CargoLints(
@@ -278,7 +278,7 @@ def package_table(fields: PackageFields) -> CargoPackageTable:
 
 def cargo_workspace(fields: WorkspaceFields) -> CargoWorkspace:
     return CargoWorkspace(
-        lints=cargo_lints(fields.get("lints")),
+        lints=lints_table(fields.get("lints")),
         members=FrozenList(fields.get("members", ())),
         dependencies=dependency_table(
             fields.get("dependencies", EMPTY_MAPPING)
@@ -320,7 +320,7 @@ def cargo_manifest(document: ManifestDocument) -> CargoManifest:
     package = document.get("package")
     library = document.get("lib")
     return CargoManifest(
-        lints=cargo_lints(document.get("lints")),
+        lints=lints_table(document.get("lints")),
         workspace=cargo_workspace(workspace) if workspace is not None else None,
         package=package_table(package) if package is not None else None,
         lib=cargo_target(library) if library is not None else None,
