@@ -170,7 +170,7 @@ class Fake:
 
     def mutated(self, cwd: Path) -> Finished:
         if self.mutants is not None:
-            _ = copytree(self.mutants, cwd / "mutants")
+            _ = copytree(self.mutants, cwd / "mutants", dirs_exist_ok=True)
         if self.meta is not None:
             path, text = self.meta
             write(
@@ -1011,6 +1011,44 @@ def test_mutation_is_skipped_without_fork_and_fails_when_mutmut_fails(
     assert ran(faked(root, nothing), "mutation") == Verdict(status=Passed())
     missing = faked(root, Fake(missing=MISSING))
     assert ran(missing, "mutation") == NO_UV
+
+
+def test_mutation_runs_each_module_apart_in_the_mutants_of_its_run(
+    root: Path, tmp_path: Path
+) -> None:
+    write(
+        root,
+        files=FrozenOrderedDict({
+            "uv.lock": "",
+            "src/a.py": "",
+            "src/b.py": "",
+            "mutants/old": "",
+        }),
+    )
+    given = faked(root, Fake())
+    found = named(given, "mutation")
+    assert found.separate
+    _ = verdicts.ran(found, given=given, selected=("src/a.py",))
+    assert not (root / "mutants/old").exists()
+    write(root, files=FrozenOrderedDict({"mutants/kept": ""}))
+    _ = verdicts.ran(found, given=given, selected=("src/b.py",))
+    assert (root / "mutants/kept").exists()
+    later = context(
+        root,
+        logs=tmp_path / "later",
+        tools=shells.faked(partial(Fake().run, root)),
+    )
+    (tmp_path / "later").mkdir()
+    _ = verdicts.ran(found, given=later, selected=("src/a.py",))
+    assert not (root / "mutants/kept").exists()
+
+
+def test_mutation_judges_each_module_by_its_own_mutmut_run(root: Path) -> None:
+    write(root, files=FrozenOrderedDict({"uv.lock": "", "src/a.py": ""}))
+    nothing = Fake(mutmut_status=1, says=NOTHING_MATCHES.decode())
+    assert ran(faked(root, nothing), "mutation") == Verdict(status=Passed())
+    failing = Fake(mutmut_status=1)
+    assert ran(faked(root, failing), "mutation") == Verdict(status=Failed())
 
 
 LIBRARY: Final = "def helper():\n    return 1\n\n\ndef stale():\n    return 2\n"
