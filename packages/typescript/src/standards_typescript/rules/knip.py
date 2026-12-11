@@ -34,7 +34,6 @@ from checks.base.package_json import (
 from checks.base.schema import (
     EMPTY_MAPPING,
     JSON_TABLE,
-    JSONC_TABLE,
     JsonValue,
     Malformed,
     Records,
@@ -57,6 +56,7 @@ from standards_runtime.results import Err, Ok, Result
 
 from standards_typescript.rules.catalog import TYPESCRIPT_CODE
 from standards_typescript.rules.config_data import json_table
+from standards_typescript.rules.jsonc import json_source
 
 CONFIGS: Final = FrozenList(("knip.json", "knip.jsonc"))
 FILES: Final = FrozenList((*CONFIGS, MANIFEST))
@@ -114,19 +114,15 @@ class Config:
 KNIP_FIELDS: Final[Schema[KnipFields]] = Schema(name="KnipFields", form="data")
 
 
-def written_as(path: str) -> Schema[Mapping[str, JsonValue]]:
-    return JSONC_TABLE if path.endswith(".jsonc") else JSON_TABLE
-
-
 def config_wanted(
     texts: Mapping[str, str], *, records: Records
 ) -> FrozenList[Wanted]:
     match configured_text(texts):
         case None:
             return FrozenList()
-        case path, source:
+        case _, source:
             return table_wanted(
-                Wanted(schema=written_as(path), text=source), records=records
+                Wanted(schema=JSON_TABLE, text=source), records=records
             )
 
 
@@ -150,7 +146,7 @@ def wanted(texts: Mapping[str, str], *, records: Records) -> FrozenList[Wanted]:
 def configured_text(texts: Mapping[str, str]) -> tuple[str, str] | None:
     return next(
         (
-            (path, source)
+            (path, json_source(source) if path.endswith(".jsonc") else source)
             for path in CONFIGS
             if (source := texts.get(path)) is not None
         ),
@@ -177,7 +173,7 @@ def config_of(
 def config_at(
     path: str, *, source: str, records: Records
 ) -> Result[Config, Malformed]:
-    raw = decoded(records, schema=written_as(path), source=source, origin=path)
+    raw = decoded(records, schema=JSON_TABLE, source=source, origin=path)
     if isinstance(raw, Err):
         return raw
     fields = decoded(

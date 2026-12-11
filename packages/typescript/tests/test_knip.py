@@ -6,7 +6,6 @@ lazy from collections.abc import Mapping, Sequence
 from checks.base.schema import (
     EMPTY_MAPPING,
     JSON_TABLE,
-    JSONC_TABLE,
     JsonValue,
     Malformed,
     Records,
@@ -353,10 +352,10 @@ def test_the_config_s_fields_are_wanted_only_once_its_table_is_read() -> None:
         FrozenOrderedDict({"knip.json": "{}"}),
         records=FrozenOrderedDict({table: Ok(value=EMPTY_MAPPING)}),
     ) == (table, Wanted(schema=knip.KNIP_FIELDS, text="{}"))
-    jsonc = Wanted(schema=JSONC_TABLE, text="{}")
     assert knip.config_wanted(
-        FrozenOrderedDict({"knip.jsonc": "{}"}), records=FrozenOrderedDict()
-    ) == (jsonc,)
+        FrozenOrderedDict({"knip.jsonc": "{} // empty"}),
+        records=FrozenOrderedDict(),
+    ) == (Wanted(schema=JSON_TABLE, text="{}         "),)
 
 
 def test_a_project_without_a_knip_config_has_an_empty_knip_json() -> None:

@@ -2,12 +2,13 @@ import re
 from re import DOTALL, Match, sub
 from typing import Final
 
-STRING: Final = r'"(?:\\.|[^"\\])*"'
+from checks.base.schema import JSON_STRING
+
 COMMENTS: Final = re.compile(
-    rf"{STRING}|(?P<comment>//[^\r\n]*|/\*.*?\*/)", DOTALL
+    rf"{JSON_STRING}|(?P<comment>//[^\r\n]*|/\*.*?\*/)", DOTALL
 )
 TRAILING: Final = re.compile(
-    rf"(?P<value>{STRING}|[\w}}\]])(?P<space>\s*),(?=\s*[}}\]])|{STRING}",
+    rf"(?P<value>{JSON_STRING}|[\w}}\]])(?P<space>\s*),(?=\s*[}}\]])|{JSON_STRING}",
     DOTALL,
 )
 

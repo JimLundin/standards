@@ -11,8 +11,8 @@ from standards_runtime.collections import FrozenList, FrozenOrderedDict
 from standards_runtime.results import Err, Ok, Result
 lazy import yaml
 
-from checks.base.jsonc import STRING, json_source
 from checks.base.schema import (
+    JSON_STRING,
     JsonValue,
     Malformed,
     Refusal,
@@ -20,7 +20,9 @@ from checks.base.schema import (
     refusal_message,
 )
 
-NON_JSON_NUMBER: Final = re.compile(rf"{STRING}|(?P<number>NaN|-?Infinity)")
+NON_JSON_NUMBER: Final = re.compile(
+    rf"{JSON_STRING}|(?P<number>NaN|-?Infinity)"
+)
 BOOL: Final = "tag:yaml.org,2002:bool"
 CORE_BOOL: Final = re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$")
 ENV_LINE: Final = re.compile(r"^([A-Z_]+)=(.*)$", MULTILINE)
@@ -177,10 +179,6 @@ def decode_yaml[T](text: str, *, schema: type[T]) -> Result[T, Malformed]:
     except yaml.YAMLError:
         return Err(error=Malformed(message="Invalid YAML"))
     return validate(contents, schema=schema)
-
-
-def decode_jsonc[T](text: str, *, schema: type[T]) -> Result[T, Malformed]:
-    return decode_json(json_source(text), schema=schema)
 
 
 def decode_data[T](text: str, *, schema: type[T]) -> Result[T, Malformed]:

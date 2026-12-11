@@ -101,10 +101,6 @@ def as_json(value: Mapping[str, object]) -> Mapping[str, JsonValue]:
     return decode_json(dumps(value, default=dict), schema=dict[str, JsonValue])
 
 
-def decode_jsonc[T](text: str, *, schema: type[T]) -> T:
-    return ok(decoder.decode_jsonc(text, schema=schema))
-
-
 def decode_toml[T](text: str, *, schema: type[T]) -> T:
     return ok(decoder.decode_toml(text, schema=schema))
 
