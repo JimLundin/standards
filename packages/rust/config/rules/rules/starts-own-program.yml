@@ -1,0 +1,29 @@
+id: starts-own-program
+language: rust
+severity: error
+message: "this test starts the crate's whole binary, which costs a process per run, to test what one function decides"
+note: "call the function under test from the test; only a test file declared in `[[e2e]]` in checks.toml starts the binary, at most 8 times"
+utils:
+  test-file:
+    inside:
+      stopBy: end
+      kind: source_file
+      has:
+        stopBy: end
+        kind: attribute_item
+        regex: '^#\[(test|tokio::test(\(.*\))?|cfg\(\s*test\s*\))\]$'
+rule:
+  kind: call_expression
+  all:
+    - any:
+        - all:
+            - has: { field: function, regex: '^(\w+::)*Command::new$' }
+            - has:
+                field: arguments
+                has:
+                  kind: macro_invocation
+                  regex: '^env!\(\s*"CARGO_BIN_EXE_'
+        - has: { field: function, regex: '^(\w+::)*Command::cargo_bin$' }
+    - any:
+        - matches: in-test
+        - matches: test-file

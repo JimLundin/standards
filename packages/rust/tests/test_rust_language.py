@@ -26,6 +26,7 @@ from checks.plan.declaration import (
     Invocation,
     UnreadableError,
 )
+from checks.plan.end_to_end import E2E_RUNS
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.process import SUBPROCESSES, run
 from standards_runtime.collections import (
@@ -1594,6 +1595,61 @@ def test_the_core_rules_report_async_in_a_core_file_only(root: Path) -> None:
         ("core/src/lib.rs", 4),
         ("core/src/lib.rs", 4),
     )
+
+
+END_TO_END: Final = "app/tests/cli.rs"
+UNDECLARED: Final = "app/tests/rules.rs"
+BINARY_RUN: Final = '#[test]\nfn run() {\n    let _ = Command::new(env!("CARGO_BIN_EXE_app"));\n}\n'
+
+
+def binary_runs(
+    root: Path, *, count: int
+) -> FrozenOrderedDict[str, FrozenList[int | None]]:
+    write(
+        root,
+        files=FrozenOrderedDict({
+            END_TO_END: BINARY_RUN * count,
+            UNDECLARED: BINARY_RUN * count,
+            "checks.toml": f'[[e2e]]\npath = "{END_TO_END}"\n',
+        }),
+    )
+    found = FrozenList(
+        found
+        for found in ran(real(root), "rules").findings
+        if found.rule == "starts-own-program"
+    )
+    return FrozenOrderedDict({
+        path: FrozenList(run.line for run in found if run.path == path)
+        for path in (END_TO_END, UNDECLARED)
+    })
+
+
+def test_a_declared_end_to_end_suite_starts_the_binary_up_to_the_cap(
+    root: Path,
+) -> None:
+    assert binary_runs(root, count=E2E_RUNS) == FrozenOrderedDict({
+        END_TO_END: FrozenList(),
+        UNDECLARED: FrozenList(3 + 4 * index for index in range(E2E_RUNS)),
+    })
+
+
+def test_a_declared_end_to_end_suite_past_the_cap_is_reported_once(
+    root: Path,
+) -> None:
+    found = binary_runs(root, count=E2E_RUNS + 1)
+    assert found.get(END_TO_END) == (3 + 4 * E2E_RUNS,)
+
+
+def test_rules_fails_naming_an_end_to_end_suite_that_is_no_file(
+    cargo: Cargo,
+) -> None:
+    write(
+        cargo.root,
+        files=FrozenOrderedDict({"checks.toml": '[[e2e]]\npath = "gone.rs"\n'}),
+    )
+    assert cargo.ran("rules") == Verdict(status=Failed())
+    assert cargo.log("rules").startswith("checks.toml: e2e 1 names no test")
+    assert cargo.called("uvx") == ()
 
 
 def rules_key(given: Context) -> str | None:

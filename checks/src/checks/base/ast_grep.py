@@ -344,7 +344,14 @@ def run(
     matched = named(scanned.report, items=scanned.items, records=records)
     if isinstance(matched, Err):
         return matched
-    found = matched.value
+    return Ok(
+        value=judged(matched.value, scanned=scanned, exceptions=exceptions)
+    )
+
+
+def judged(
+    found: Sequence[Match], *, scanned: Scanned, exceptions: Exceptions
+) -> Outcome:
     stale = stale_exceptions(
         FrozenList(
             entry
@@ -357,20 +364,18 @@ def run(
             for match in found
         ),
     )
-    return Ok(
-        value=reported(
-            FrozenList(
-                values.Finding(
-                    rule=match.rule,
-                    message=match.message,
-                    path=match.path,
-                    line=match.line,
-                )
-                for match in found
-                if not exceptions.covers(
-                    match.rule, path=match.path, item=match.item
-                )
-            ),
-            stale=stale,
-        )
+    return reported(
+        FrozenList(
+            values.Finding(
+                rule=match.rule,
+                message=match.message,
+                path=match.path,
+                line=match.line,
+            )
+            for match in found
+            if not exceptions.covers(
+                match.rule, path=match.path, item=match.item
+            )
+        ),
+        stale=stale,
     )

@@ -125,7 +125,7 @@ def test_the_core_lists_the_repository_checks_after_the_policy(
         scope="project",
         run=unscanned,
         tools=FrozenList(("AST_GREP",)),
-        paths=FrozenList(("exceptions.toml",)),
+        paths=FrozenList(("exceptions.toml", "checks.toml")),
     )
     assert all(check.scope == "project" for check in declared)
 
