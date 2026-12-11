@@ -3,7 +3,7 @@ from fnmatch import fnmatchcase
 from typing import final
 lazy from collections.abc import Sequence
 
-from std.collections import FrozenList
+from std.collections import FrozenList, FrozenOrderedSet
 from std.record import record
 from std.result import Ok, Result
 
@@ -67,6 +67,20 @@ def project(taken: Snapshot) -> FrozenList[Entry]:
         for entry in taken.worktree
         if entry.path.startswith(taken.prefix)
     )
+
+
+def tracked(taken: Snapshot) -> Snapshot:
+    paths = FrozenOrderedSet(entry.path for entry in taken.index)
+    return replace(
+        taken,
+        worktree=FrozenList(
+            entry for entry in taken.worktree if entry.path in paths
+        ),
+    )
+
+
+def tracked_only(taken: Taken) -> Taken:
+    return Ok(value=tracked(taken.value)) if isinstance(taken, Ok) else taken
 
 
 def project_entries(taken: Taken) -> FrozenList[Entry]:

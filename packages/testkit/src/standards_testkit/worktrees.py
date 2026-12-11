@@ -1,5 +1,5 @@
+from pathlib import Path
 lazy from collections.abc import Mapping
-lazy from pathlib import Path
 
 import pygit2
 
@@ -8,6 +8,20 @@ def write(folder: Path, *, files: Mapping[str, str]) -> None:
     for path, text in files.items():
         (folder / path).parent.mkdir(parents=True, exist_ok=True)
         _ = (folder / path).write_text(text, encoding="utf-8", newline="\n")
+
+
+def track(path: Path) -> None:
+    found = pygit2.discover_repository(str(path.parent))
+    if not found:
+        return
+    repo = pygit2.Repository(found)
+    if repo.workdir is None:
+        return
+    index = repo.index
+    index.add(
+        path.resolve().relative_to(Path(repo.workdir).resolve()).as_posix()
+    )
+    index.write()
 
 
 def tracked(root: Path) -> None:

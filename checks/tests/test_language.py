@@ -14,6 +14,7 @@ from standards_testkit.fixes import (
 )
 from standards_testkit.helpers import GIT, PINS, STANDARDS, decode_json, pinned
 from standards_testkit.runner import FakeLanguage, loadable
+from standards_testkit.worktrees import tracked
 from standards_testkit.shells import AT_PINS, cache_at, faked, printed, shell
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.result import Result
@@ -246,6 +247,7 @@ def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
     _ = (project / "checks.toml").write_text(
         part.format("a") + part.format("b"), encoding="utf-8"
     )
+    tracked(project)
     known = declared(
         Check(
             name="lint",
