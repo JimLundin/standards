@@ -154,7 +154,7 @@ def file_findings(
 ) -> Iterator[Finding]:
     tree = parse(text, filename=path)
     names = vendor_names(tree, known=known)
-    for call in unguarded_calls(tree, guarded=False):
+    for call in unguarded_calls(tree, guarded=True):
         if module := names.get(top_of(dotted(call.func) or "")):
             yield unguarded(call, module=module)
 

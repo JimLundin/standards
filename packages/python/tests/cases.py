@@ -231,10 +231,19 @@ def main() -> None:
 """
 VENDOR_GUARDED: Final = """\
 import sys
+from typing import Final
 
 import yaml
+from pydantic import ConfigDict, Field, with_config
 
 from tally.core import report
+
+CLOSED: Final = ConfigDict(extra="forbid")
+
+
+@with_config(CLOSED)
+class Wire:
+    name: str = Field(alias="Name")
 
 
 def main() -> None:

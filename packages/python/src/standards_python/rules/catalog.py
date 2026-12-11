@@ -61,7 +61,10 @@ PYTHON_RULES: Final = catalog(
         Rule(kind=UNUSED, statement="No code is unused outside tests."),
         Rule(
             kind=GUARDED_VENDOR_CALLS,
-            statement="The shell calls a vendor inside a handler that concludes.",
+            statement=(
+                "A shell function calls a vendor inside a handler that"
+                " concludes."
+            ),
         ),
         RULE_FAMILY,
         Family(
