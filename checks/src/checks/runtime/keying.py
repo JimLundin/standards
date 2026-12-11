@@ -18,7 +18,7 @@ from checks.plan.command_checks import CHECKS_TOML, load, nameable
 from checks.plan.declaration import Context
 from checks.plan.keys import GENERATED, Facts, claimed, filed, keys, modules_of
 from checks.plan.selection import Project, chosen_checks
-from checks.runtime.git import worktree
+from checks.runtime.git import untracked, worktree
 from checks.runtime.schemas import ChecksDocument, ExceptionDocument
 lazy from checks.base.git_index import Entry, File, GitFailure
 lazy from checks.base.sides import Languages
@@ -229,7 +229,9 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
         packages=packages,
         exceptions=optional(
             decode_toml,
-            text=read(run.project, name=EXCEPTIONS),
+            text=None
+            if untracked(run.project, name=EXCEPTIONS)
+            else read(run.project, name=EXCEPTIONS),
             schema=ExceptionDocument,
         ),
         code=standards.code,

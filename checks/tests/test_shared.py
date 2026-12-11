@@ -269,6 +269,7 @@ def test_workflows_passes_a_finding_the_project_excepts(uvx: Path) -> None:
             )
         }),
     )
+    tracked(uvx)
     given = linting(uvx, UNQUOTED, 1)
     assert ran(workflow(given), given=given) == Verdict(status=Passed())
 
@@ -540,6 +541,7 @@ def test_mode_passes_a_script_the_repository_excepts(root: Path) -> None:
             "exceptions.toml": entry("run.py", rule="mode")
         }),
     )
+    tracked(root)
     excepted = context(root / "part")
     assert ran(check, given=excepted) == Verdict(status=Passed())
     assert log(excepted, check="mode") == PASSED
@@ -554,6 +556,7 @@ def test_mode_passes_a_script_the_repository_excepts(root: Path) -> None:
 def test_mode_reports_exceptions_that_are_not_utf8(root: Path) -> None:
     write(root, files=FrozenOrderedDict({"run.py": SCRIPT, "part/app.py": ""}))
     _ = (root / "exceptions.toml").write_bytes(b"# \xe9\n")
+    tracked(root)
     given = context(root / "part")
     with pytest.raises(
         UnreadableError, match=r"^exceptions\.toml is not UTF-8: "
@@ -778,6 +781,7 @@ def test_workflows_checks_the_steps_of_an_action_without_actionlint(
             "exceptions.toml": entry(ACTION, rule="workflows/run")
         }),
     )
+    tracked(uvx)
     excepted = linting(uvx)
     assert ran(workflow(excepted), given=excepted) == Verdict(status=Passed())
 
@@ -886,6 +890,7 @@ def test_parts_fails_on_a_part_it_cannot_read(root: Path) -> None:
     assert "has no known language" in problem
     write(root, files=FrozenOrderedDict({"checks.toml": PARTS}))
     _ = (root / "exceptions.toml").write_bytes(b"\xff")
+    tracked(root)
     (root.parent / "broken").mkdir()
     broken = context(root, logs=root.parent / "broken")
     with pytest.raises(

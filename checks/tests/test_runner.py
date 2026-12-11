@@ -537,6 +537,21 @@ def test_an_untracked_file_in_the_project_leaves_the_key(work: Path) -> None:
     assert keys_at(work, home=home) == keys
 
 
+def test_an_untracked_exception_leaves_the_key(work: Path) -> None:
+    write(work / "project/shared.py", text="def kept() -> None: ...\n")
+    tests_lint = Check(name="lint", scope="project", run=PASS, side="tests")
+    fake = FakeLanguage(declared=FrozenList((tests_lint,)))
+    status = synced_run(started(work, fake=fake), kept=host(work))
+    (before,) = told(work, status=status).checks
+    unstaged(
+        work / "project/exceptions.toml",
+        text=f'{entry("shared.py", rule="unused")}names = ["kept"]\n',
+    )
+    status = synced_run(started(work, fake=fake), kept=host(work))
+    (after,) = told(work, status=status).checks
+    assert after.key == before.key
+
+
 def test_a_key_holds_the_modules_the_runner_reaches_and_its_own_package(
     work: Path,
 ) -> None:
@@ -932,6 +947,21 @@ def test_a_staged_script_mode_change_invalidates_the_mode_pass(
         "launch now",
         directory=str(project),
     )
+    assert mode_run(work, project).status == 0
+
+
+def test_an_untracked_exception_excuses_no_staged_finding(work: Path) -> None:
+    project = work / "project"
+    script = staged_script(project)
+    _ = git(
+        GIT, "update-index", "--chmod=-x", "launch now", directory=str(project)
+    )
+    script.chmod(0o644)
+    unstaged(project / "exceptions.toml", text=entry("launch now", rule="mode"))
+    failed = mode_run(work, project)
+    assert failed.status == 1
+    assert "git update-index --chmod=+x -- 'launch now'" in mode_log(failed)
+    _ = git(GIT, "add", "--", "exceptions.toml", directory=str(project))
     assert mode_run(work, project).status == 0
 
 

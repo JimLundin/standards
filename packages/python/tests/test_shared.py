@@ -9,7 +9,7 @@ from checks.plan.declaration import UnreadableError
 from standards_testkit.helpers import STANDARDS, entry
 from standards_testkit.shells import context, log
 from standards_testkit.verdicts import ran
-from standards_testkit.worktrees import repository, write
+from standards_testkit.worktrees import repository, track, write
 from std.collections import FrozenOrderedDict
 lazy from checks.plan.declaration import Check, Context
 
@@ -59,6 +59,7 @@ def test_exceptions_reads_the_sources_and_the_exceptions_of_the_project(
             "exceptions.toml": entry("gone.py", rule="comment"),
         }),
     )
+    track(root / "exceptions.toml")
     given = context(root)
     assert isinstance(ran(exceptions(given), given=given).status, Failed)
     found = log(given, check="exceptions")

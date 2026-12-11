@@ -13,6 +13,7 @@ from checks.plan.command_checks import CHECKS_TOML
 from checks.plan.declaration import UnreadableError
 from checks.plan.end_to_end import EndToEnd
 from checks.plan.verdicts import verdict_of
+from checks.runtime.git import untracked
 from checks.runtime.runner import log_of
 from checks.runtime.schemas import ChecksDocument, ExceptionDocument
 lazy from checks.base.exceptions import Exceptions
@@ -69,7 +70,9 @@ def exceptions_at(root: str) -> Exceptions:
     return load(
         optional(
             decode_toml,
-            text=read(root, path=EXCEPTIONS),
+            text=None
+            if untracked(root, name=EXCEPTIONS)
+            else read(root, path=EXCEPTIONS),
             schema=ExceptionDocument,
         )
     )
