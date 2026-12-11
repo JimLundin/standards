@@ -159,10 +159,17 @@ def unsuppressed(text: str) -> str:
     return NOQA.sub("#-noqa", text)
 
 
-def scanned_all(scan: Vulture, *, sources: Mapping[str, str]) -> None:
-    for index, (path, text) in enumerate(sources.items()):
-        scan.scan(unsuppressed(text), filename=neutral_path(index, path=path))
+def scanned_all(sources: Mapping[str, str]) -> Vulture | None:
+    try:
+        scan = Vulture()
+        for index, (path, text) in enumerate(sources.items()):
+            scan.scan(
+                unsuppressed(text), filename=neutral_path(index, path=path)
+            )
+    except RecursionError:
+        return None
     whitelisted(scan)
+    return None if scan.exit_code else scan
 
 
 def unused_code(
@@ -221,11 +228,10 @@ def findings(
     callers: Sequence[str] = (),
     loaded: Sequence[tuple[str, str]] = (),
 ) -> FrozenList[str] | None:
-    scan = Vulture()
     checked = sided(paths, side=side)
     scanned = read_from(sources, paths=(*checked, *callers))
-    scanned_all(scan, sources=scanned)
-    if scan.exit_code:
+    scan = scanned_all(scanned)
+    if scan is None:
         return None
     reported = FrozenOrderedSet(map(normalized, checked))
     fields = keyed(scanned)

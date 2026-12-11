@@ -28,3 +28,7 @@ def test_a_test_function_is_unused_however_its_file_is_named() -> None:
     assert found(TESTS, "def test_one():\n    pass\n") == (
         f"{TESTS}:1: unused function 'test_one' (60% confidence)",
     )
+
+
+def test_a_source_too_deep_to_walk_is_not_judged() -> None:
+    assert found(CORE, "x = 1" + " + 1" * 100_000 + "\n") is None

@@ -24,11 +24,23 @@ def schema_names(text: str) -> FrozenList[str]:
     )
 
 
-def declared_schema_names(*packages: ModuleType) -> FrozenList[str]:
+def modules_of(package: ModuleType) -> FrozenList[Path]:
     return FrozenList(
-        name
-        for package in packages
+        path
         for folder in package.__path__
         for path in sorted(Path(folder).glob("*.py"))
+    )
+
+
+def package_schema_names(package: ModuleType) -> FrozenList[str]:
+    return FrozenList(
+        name
+        for path in modules_of(package)
         for name in schema_names(path.read_text(encoding="utf-8"))
+    )
+
+
+def declared_schema_names(*packages: ModuleType) -> FrozenList[str]:
+    return FrozenList(
+        name for package in packages for name in package_schema_names(package)
     )
