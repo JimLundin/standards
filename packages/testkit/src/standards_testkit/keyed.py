@@ -45,9 +45,7 @@ def context(
         project="/work",
         standards="/standards",
         pins=PINS,
-        snapshot=Ok(
-            value=snapshot(files, prefix=prefix, outside_blob=outside_blob)
-        ),
+        snapshot=Ok(snapshot(files, prefix=prefix, outside_blob=outside_blob)),
         logs="/logs",
         languages=LANGUAGES,
     )

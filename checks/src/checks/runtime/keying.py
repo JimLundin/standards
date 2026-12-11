@@ -147,7 +147,7 @@ def standards_of(
     inside = project_entries(context.snapshot)
     fingerprint, config = config_split(owned.files, globs=run.package.config)
     return Ok(
-        value=Standards(
+        Standards(
             fingerprint=fingerprint,
             code=digests.code(
                 standard_modules(run.home, found=owned.modules),

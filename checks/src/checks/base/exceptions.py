@@ -210,9 +210,9 @@ def parse_names(
 ) -> Result[FrozenList[str], Issue]:
     texts = FrozenList(item.strip() for item in names or ())
     if texts and all(map(item_path, texts)):
-        return Ok(value=texts)
+        return Ok(texts)
     return Err(
-        error=Issue(
+        Issue(
             path=EXCEPTIONS,
             message=(
                 f"{where} needs `names` as a list of dotted item paths such as"
@@ -228,9 +228,9 @@ def parse_manifest_names(
 ) -> Result[FrozenList[str], Issue]:
     texts = FrozenList(item.strip() for item in values or ())
     if texts and all(texts):
-        return Ok(value=texts)
+        return Ok(texts)
     return Err(
-        error=Issue(
+        Issue(
             path=EXCEPTIONS,
             message=(
                 f"{where} needs `{key}` as a list of the package.json's {key}"
@@ -252,7 +252,7 @@ def invalid_path(where: str, *, glob: InvalidGlob) -> Issue:
 
 
 def unlisted() -> Result[FrozenList[str], Issue]:
-    return Ok(value=FrozenList())
+    return Ok(FrozenList())
 
 
 @final
@@ -296,7 +296,7 @@ def required(
         case ExceptionTable(unknown=unknown) if unknown:
             keys = ", ".join(sorted(unknown))
             return Err(
-                error=Issue(
+                Issue(
                     path=EXCEPTIONS,
                     message=(
                         f"{where} has unknown keys: {keys}; fix: remove them,"
@@ -308,14 +308,14 @@ def required(
         case ExceptionTable(
             path=Glob() as path, rule=str() as rule, reason=str() as reason
         ):
-            return Ok(value=ExceptionEntry(path=path, rule=rule, reason=reason))
+            return Ok(ExceptionEntry(path=path, rule=rule, reason=reason))
         case ExceptionTable(
             path=InvalidGlob() as glob, rule=str(), reason=str()
         ):
-            return Err(error=invalid_path(where, glob=glob))
+            return Err(invalid_path(where, glob=glob))
         case _:
             return Err(
-                error=Issue(
+                Issue(
                     path=EXCEPTIONS,
                     message=(
                         f"{where} needs a path, a rule and a reason; fix: give"
@@ -353,7 +353,7 @@ def parse_entry(
         return found
     named, binary, dependency = found.value
     return Ok(
-        value=replace(
+        replace(
             bare.value, names=named, binaries=binary, dependencies=dependency
         )
     )

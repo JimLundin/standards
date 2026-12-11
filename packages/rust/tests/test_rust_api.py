@@ -371,13 +371,10 @@ def test_only_types_outside_function_pointers_are_decoded() -> None:
             })
         })
     })
-    assert FrozenList(effects(inside)) == (Ok(value=FunctionPointer()),)
+    assert FrozenList(effects(inside)) == (Ok(FunctionPointer()),)
     assert FrozenList(
         effects([FrozenOrderedDict({"dyn_trait": traits}), inside])
-    ) == (
-        Ok(value=TraitObject(traits=FrozenList())),
-        Ok(value=FunctionPointer()),
-    )
+    ) == (Ok(TraitObject(traits=FrozenList())), Ok(FunctionPointer()))
 
 
 def test_impls() -> None:

@@ -149,7 +149,7 @@ def test_a_job_or_action_without_steps_checks_only_its_defaults() -> None:
 
 def test_a_composite_action_without_steps_keeps_its_runner() -> None:
     action = decode_yaml("runs:\n  using: composite\n", schema=StepFile)
-    assert action == Ok(value=StepFile(runs=Runs(using="composite")))
+    assert action == Ok(StepFile(runs=Runs(using="composite")))
     assert not findings(
         "action.yml", file=StepFile(runs=Runs(using="composite"))
     )

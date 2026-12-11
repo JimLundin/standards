@@ -271,7 +271,7 @@ def test_a_name_knip_finds_no_use_for_is_stale_in_its_list() -> None:
         )
         + listed("package.json", binaries='["pnpm"]')
     })
-    outcome = ok(knip.stale(Ok(value=HINTS), exceptions=excepted(texts)))
+    outcome = ok(knip.stale(Ok(HINTS), exceptions=excepted(texts)))
     assert outcome.lines == (
         (
             "exceptions.toml (packages/web/package.json): unused name `cargo`"
@@ -307,8 +307,7 @@ def test_a_name_knip_finds_no_use_for_is_stale_in_its_list() -> None:
         path="exceptions.toml",
     )
     assert (
-        ok(knip.stale(Ok(value=HINTS[:1]), exceptions=excepted(texts)))
-        == Outcome()
+        ok(knip.stale(Ok(HINTS[:1]), exceptions=excepted(texts))) == Outcome()
     )
 
 
@@ -338,14 +337,14 @@ def test_the_config_s_fields_are_wanted_only_once_its_table_is_read() -> None:
         FrozenOrderedDict({"knip.json": "{}"}), records=FrozenOrderedDict()
     ) == (table,)
     malformed: Records = FrozenOrderedDict({
-        table: Err(error=Malformed(message="bad"))
+        table: Err(Malformed(message="bad"))
     })
     assert knip.config_wanted(
         FrozenOrderedDict({"knip.json": "{}"}), records=malformed
     ) == (table,)
     assert knip.config_wanted(
         FrozenOrderedDict({"knip.json": "{}"}),
-        records=FrozenOrderedDict({table: Ok(value=EMPTY_MAPPING)}),
+        records=FrozenOrderedDict({table: Ok(EMPTY_MAPPING)}),
     ) == (table, Wanted(schema=knip.KNIP_FIELDS, text="{}"))
     assert knip.config_wanted(
         FrozenOrderedDict({"knip.jsonc": "{} // empty"}),
@@ -489,9 +488,7 @@ def test_a_name_knip_ignores_outside_the_exceptions_names_its_workspace() -> (
     None
 ):
     hints = FrozenList(hint("pnpm", "apps/site", key) for key in knip.IGNORED)
-    outcome = ok(
-        knip.stale(Ok(value=hints), exceptions=excepted(EMPTY_MAPPING))
-    )
+    outcome = ok(knip.stale(Ok(hints), exceptions=excepted(EMPTY_MAPPING)))
     assert outcome.lines == (
         (
             "exceptions.toml (apps/site): unused name `pnpm` matches no"

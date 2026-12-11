@@ -152,13 +152,13 @@ UNCOUNTED: Final = Malformed(
 def proptest_cases(config: CargoConfig) -> Result[int | None, Malformed]:
     match config.proptest_cases:
         case None:
-            return Ok(value=None)
+            return Ok(None)
         case int() as cases if cases >= 0:
-            return Ok(value=cases)
+            return Ok(cases)
         case str() as cases if cases.isdecimal():
-            return Ok(value=int(cases))
+            return Ok(int(cases))
         case _:
-            return Err(error=UNCOUNTED)
+            return Err(UNCOUNTED)
 
 
 def nextest_retries(config: NextestConfig) -> bool:

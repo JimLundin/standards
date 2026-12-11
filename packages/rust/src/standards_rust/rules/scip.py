@@ -84,12 +84,12 @@ def varint(data: bytes, *, start: int) -> Parsed[tuple[int, int]]:
         offset + 1 for offset, byte in enumerate(window) if byte < CONTINUED
     )
     if not (end := next(ends, 0)):
-        return Err(error=VARINT_END)
+        return Err(VARINT_END)
     payload = enumerate(window[:end])
     value = sum(
         (byte & PAYLOAD_BITS) << (7 * offset) for offset, byte in payload
     )
-    return Ok(value=(value, start + end))
+    return Ok((value, start + end))
 
 
 def sized(data: bytes, *, at: int, wire: int) -> Parsed[tuple[int, int]]:
@@ -98,12 +98,12 @@ def sized(data: bytes, *, at: int, wire: int) -> Parsed[tuple[int, int]]:
     match WIDTHS.get(wire):
         case None:
             return Err(
-                error=Malformed(
+                Malformed(
                     message=f"the SCIP index has an unknown wire type {wire}"
                 )
             )
         case width:
-            return Ok(value=(width, at))
+            return Ok((width, at))
 
 
 def payload(
@@ -114,7 +114,7 @@ def payload(
         if isinstance(step, Err):
             return step
         value, end = step.value
-        return Ok(value=(Field(number=number, wire=wire, value=value), end))
+        return Ok((Field(number=number, wire=wire, value=value), end))
     step = sized(data, at=at, wire=wire)
     if isinstance(step, Err):
         return step
@@ -126,9 +126,9 @@ def spanned(
 ) -> Parsed[tuple[Field, int]]:
     size, at = step
     if at + size > len(data):
-        return Err(error=FIELD_END)
+        return Err(FIELD_END)
     found = Field(number=number, wire=wire, data=data[at : at + size])
-    return Ok(value=(found, at + size))
+    return Ok((found, at + size))
 
 
 def field_at(data: bytes, *, start: int) -> Parsed[tuple[Field, int]]:
@@ -145,8 +145,8 @@ def steps[T](data: bytes, *, read: Reader[T]) -> Iterator[Parsed[T]]:
         if at >= len(data):
             return
         match step := read(data, start=at):
-            case Ok(value=(found, at)):
-                yield Ok(value=found)
+            case Ok((found, at)):
+                yield Ok(found)
             case Err():
                 yield step
                 return
@@ -160,7 +160,7 @@ def fields(data: bytes) -> Parsed[FrozenList[Field]]:
 
 def positions(found: Field) -> Parsed[FrozenList[int]]:
     if found.wire == VARINT:
-        return Ok(value=FrozenList((found.value,)))
+        return Ok(FrozenList((found.value,)))
     return collected(steps(found.data, read=varint))
 
 
@@ -178,7 +178,7 @@ def occurrence(data: bytes) -> Parsed[Occurrence]:
         0,
     )
     return Ok(
-        value=Occurrence(
+        Occurrence(
             line=line,
             column=column,
             symbol=next(
@@ -211,9 +211,7 @@ def document(data: bytes) -> Parsed[Document]:
         ),
         "",
     )
-    return Ok(
-        value=Document(path=PurePosixPath(path), occurrences=occurrences.value)
-    )
+    return Ok(Document(path=PurePosixPath(path), occurrences=occurrences.value))
 
 
 def index(data: bytes) -> Parsed[FrozenList[Document]]:

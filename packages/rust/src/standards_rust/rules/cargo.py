@@ -160,9 +160,9 @@ def metadata_of(
         case Err():
             return document
         case None:
-            return Ok(value=metadata_from(MetadataPayload()))
+            return Ok(metadata_from(MetadataPayload()))
         case _:
-            return Ok(value=metadata_from(document.value))
+            return Ok(metadata_from(document.value))
 
 
 def metadata_from(payload: MetadataPayload) -> CargoMetadata:

@@ -248,13 +248,13 @@ def package_payload(
     package = package_of(member.manifest)
     if package.name is None:
         return Err(
-            error=Malformed(
+            Malformed(
                 message=f"{member.folder}/{MANIFEST} names no package; fix: set package.name"
             )
         )
     name = package.name
     return Ok(
-        value=PackagePayload(
+        PackagePayload(
             name=name,
             manifest_path=PurePosixPath(member.folder) / MANIFEST,
             targets=FrozenList(targets(name, member=member)),
@@ -283,7 +283,7 @@ def metadata(
     if isinstance(packages, Err):
         return packages
     return Ok(
-        value=MetadataPayload(
+        MetadataPayload(
             workspace_root=root,
             target_directory=normalized(absolute(target or "target", cwd=root)),
             packages=packages.value,

@@ -616,12 +616,12 @@ def test_accepted_passes_a_clean_outcome_and_tells_a_failed_one(
     clean = Outcome(
         lines=FrozenList(("ok",)), writes=FrozenOrderedDict({"o.txt": "x"})
     )
-    assert accepted(given, check="lint", judge=lambda: Ok(value=clean)) == clean
+    assert accepted(given, check="lint", judge=lambda: Ok(clean)) == clean
     assert (tmp_path / "o.txt").read_text(encoding="utf-8") == "x"
     assert accepted(
         given,
         check="lint",
-        judge=lambda: Ok(value=Outcome(lines=FrozenList(("bad",)), status=1)),
+        judge=lambda: Ok(Outcome(lines=FrozenList(("bad",)), status=1)),
     ) == Verdict(status=Failed())
     assert log(given, check="lint") == "bad\n"
 
@@ -637,9 +637,7 @@ def test_a_malformed_record_fails_the_check_with_its_message(
         logs=str(tmp_path),
     )
     assert accepted(
-        given,
-        check="lint",
-        judge=lambda: Err(error=Malformed(message="a.json: bad")),
+        given, check="lint", judge=lambda: Err(Malformed(message="a.json: bad"))
     ) == Verdict(status=Failed())
     assert log(given, check="lint") == "lint: a.json: bad\n"
 

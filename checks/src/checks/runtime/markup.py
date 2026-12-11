@@ -34,8 +34,8 @@ def decode_xml(text: str) -> Result[XmlElement, Malformed]:
     except ParseError as error:
         line, column = error.position
         message = f"Invalid XML at line {line}, column {column + 1}"
-        return Err(error=Malformed(message=message))
+        return Err(Malformed(message=message))
     except DefusedXmlException as error:
         message = f"Refused XML: {error}"
-        return Err(error=Malformed(message=message))
-    return Ok(value=xml_element(root))
+        return Err(Malformed(message=message))
+    return Ok(xml_element(root))

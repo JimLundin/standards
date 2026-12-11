@@ -72,16 +72,14 @@ def test_nextest_retries_anywhere_in_the_config(
 def test_proptest_cases_accept_any_non_negative_count(
     text: str | None, expected: int | None
 ) -> None:
-    assert proptest_cases(text) == Ok(value=expected)
+    assert proptest_cases(text) == Ok(expected)
 
 
 @pytest.mark.parametrize("value", FrozenList(("-1", '"-1"', '"many"')))
 def test_proptest_cases_reject_anything_else(value: str) -> None:
     found = proptest_cases(f"[env]\nPROPTEST_CASES = {value}\n")
     assert found == Err(
-        error=Malformed(
-            message="env.PROPTEST_CASES must be a non-negative integer"
-        )
+        Malformed(message="env.PROPTEST_CASES must be a non-negative integer")
     )
 
 

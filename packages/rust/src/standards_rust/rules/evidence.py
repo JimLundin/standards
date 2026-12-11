@@ -147,7 +147,7 @@ def flaky_run(
     exceptions: Exceptions,
 ) -> Result[Outcome, Malformed]:
     listed = collected(
-        listing if isinstance(listing, Err) else Ok(value=(glob, listing.value))
+        listing if isinstance(listing, Err) else Ok((glob, listing.value))
         for glob, listing in listings.items()
     )
     if isinstance(listed, Err):
@@ -175,7 +175,7 @@ def flaky_run(
             if entry.rule == FLAKY and str(entry.path) in stale
         )
     )
-    return Ok(value=summarized(FrozenList(map(issue_line, issues))))
+    return Ok(summarized(FrozenList(map(issue_line, issues))))
 
 
 @final
@@ -296,20 +296,20 @@ def mutation_run(
     report = (
         ran.outcomes
         if ran.outcomes is not None
-        else Ok(value=MutationReport(outcomes=FrozenList()))
+        else Ok(MutationReport(outcomes=FrozenList()))
     )
     if isinstance(report, Err):
         return report
     trials = mutation_trials(discovered, report=report.value)
     if trials is None:
         return Ok(
-            value=summarized(
+            summarized(
                 FrozenList((
                     "cargo-mutants did not report a complete mutation run; fix: review the tool log",
                 ))
             )
         )
-    eligible = ran.eligible if ran.eligible is not None else Ok(value=())
+    eligible = ran.eligible if ran.eligible is not None else Ok(())
     if isinstance(eligible, Err):
         return eligible
     omitted = FrozenOrderedSet(eligible.value) - FrozenOrderedSet(discovered)
@@ -361,7 +361,7 @@ def mutation_run(
         ))
     )
     return Ok(
-        value=replace(
+        replace(
             outcome,
             lines=FrozenList((
                 *(

@@ -36,7 +36,7 @@ def unreadable_project(root: Path) -> Path:
 def test_the_pin_check_names_a_package_json_not_in_utf8(tmp_path: Path) -> None:
     project = unreadable_project(tmp_path)
     assert tools("/s", project=str(project)) == Err(
-        error=Malformed(message=UNREADABLE)
+        Malformed(message=UNREADABLE)
     )
     loaded = languages().get("typescript")
     assert loaded is not None

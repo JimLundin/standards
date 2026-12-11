@@ -68,7 +68,7 @@ def run(
     libraries = FrozenList(package.name for package in core_packages(packages))
     coreless = () if libraries else coreless_issues(root, packages=packages)
     issues = layer_issues(root, packages=packages)
-    return Ok(value=judged(libraries, issues=(*issues, *coreless)))
+    return Ok(judged(libraries, issues=(*issues, *coreless)))
 
 
 @final
@@ -82,11 +82,11 @@ def layered(document: Result[MetadataPayload, Malformed] | None) -> Layers:
     if document is None:
         return Layers(problem=UNLISTED)
     match checked := run(document):
-        case Ok(value=outcome) if outcome.status:
+        case Ok(outcome) if outcome.status:
             return Layers(problem="\n".join(outcome.lines) or UNLISTED)
-        case Ok(value=outcome):
+        case Ok(outcome):
             return Layers(libraries=FrozenList(outcome.lines))
-        case Err(error=refused):
+        case Err(refused):
             return Layers(problem=f"core-libraries: {refused.message}")
         case _:
             assert_never(checked)

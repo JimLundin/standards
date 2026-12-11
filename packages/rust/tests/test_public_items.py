@@ -137,9 +137,9 @@ def test_members_are_listed_under_their_owner() -> None:
 def test_read_public_names_an_unread_format() -> None:
     records: Records = FrozenOrderedDict({
         Wanted(schema=RUSTDOC_ENVELOPE, text="doc.json"): Ok(
-            value=RustdocEnvelope(format_version=1)
+            RustdocEnvelope(format_version=1)
         )
     })
     assert read_public("doc.json", records=records) == Ok(
-        value=UnreadDocument(version=1)
+        UnreadDocument(version=1)
     )

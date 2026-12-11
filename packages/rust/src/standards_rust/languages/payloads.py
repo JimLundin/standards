@@ -535,7 +535,7 @@ def effects(node: JsonValue) -> Iterator[Result[Effect, Malformed]]:
         case {"dyn_trait": payload}:
             yield validate(payload, schema=ObjectPayload) >> trait_object
         case {"function_pointer": _}:
-            yield Ok(value=FunctionPointer())
+            yield Ok(FunctionPointer())
         case fields:
             if "trait_bound" in fields:
                 bound = fields.get("trait_bound")
@@ -575,24 +575,22 @@ def documented_item(
         return found
     span = item.span or RustdocSpan()
     line = next(iter(span.begin), None)
-    return Ok(
-        value=(
-            ItemId(text=key),
-            DocumentedItem(
-                crate_id=item.crate_id,
-                implementation=implementation(item.inner.impl),
-                item=Item(
-                    name=item.name or "impl",
-                    path=PurePosixPath(span.filename),
-                    line=line
-                    if isinstance(line, int) and not isinstance(line, bool)
-                    else 0,
-                    async_function=item.inner.function.header.is_async,
-                    effects=found.value,
-                ),
+    return Ok((
+        ItemId(text=key),
+        DocumentedItem(
+            crate_id=item.crate_id,
+            implementation=implementation(item.inner.impl),
+            item=Item(
+                name=item.name or "impl",
+                path=PurePosixPath(span.filename),
+                line=line
+                if isinstance(line, int) and not isinstance(line, bool)
+                else 0,
+                async_function=item.inner.function.header.is_async,
+                effects=found.value,
             ),
-        )
-    )
+        ),
+    ))
 
 
 def item_path(entry: RustdocPath) -> RustPath:
@@ -613,7 +611,7 @@ def rustdoc_document(
     if isinstance(items, Err):
         return items
     return Ok(
-        value=RustdocDocument(
+        RustdocDocument(
             index=FrozenOrderedDict(items.value),
             paths=FrozenOrderedDict(
                 (ItemId(text=identifier), path)

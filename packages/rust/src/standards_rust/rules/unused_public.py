@@ -510,12 +510,12 @@ def rooted_libraries(
 ) -> Result[FrozenList[Library], Malformed]:
     if unrooted := FrozenList(name for name, _ in found if name not in roots):
         return Err(
-            error=Malformed(
+            Malformed(
                 message=f"cargo metadata gives no source root for {', '.join(unrooted)}"
             )
         )
     return Ok(
-        value=FrozenList(
+        FrozenList(
             Library(package=name, root=root, items=items)
             for name, items in found
             if (root := roots.get(name)) is not None

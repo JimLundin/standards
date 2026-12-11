@@ -88,7 +88,7 @@ def test_a_vendor_call_inside_a_handled_try_passes(body: str) -> None:
         'import vendor\nif __name__ == "__main__":\n    vendor.main()\n',
         "import json\ndef read(text):\n    return json.loads(text)\n",
         "from app.core import parsed\ndef read(text):\n    return parsed(text)\n",
-        "from app_runtime import Ok\ndef read(text):\n    return Ok(value=text)\n",
+        "from app_runtime import Ok\ndef read(text):\n    return Ok(text)\n",
         "from .core import parsed\ndef read(text):\n    return parsed(text)\n",
     )),
 )

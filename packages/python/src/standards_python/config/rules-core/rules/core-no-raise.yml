@@ -2,7 +2,7 @@ id: core-no-raise
 language: python
 severity: error
 message: the core raises, so a caller can't see from the signature that the function fails
-note: return `Err(error=...)` from `std.result` and declare a `Result` return type
+note: return `Err(...)` from `std.result` and declare a `Result` return type
 metadata:
   category: banned
 rule:

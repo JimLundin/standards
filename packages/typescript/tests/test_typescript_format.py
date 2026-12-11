@@ -38,7 +38,7 @@ FILES: Final = tracked(*PATHS)
 
 
 def workspaces(declared: Sequence[str]) -> Result[PackageManifest, Malformed]:
-    return Ok(value=PackageManifest(workspaces=FrozenList(declared)))
+    return Ok(PackageManifest(workspaces=FrozenList(declared)))
 
 
 @pytest.mark.parametrize(
@@ -86,8 +86,8 @@ def test_an_executable_file_keeps_the_members() -> None:
     "manifest",
     FrozenList((
         None,
-        Err(error=Malformed(message="bad")),
-        Ok(value=PackageManifest()),
+        Err(Malformed(message="bad")),
+        Ok(PackageManifest()),
         workspaces(FrozenList()),
         workspaces(FrozenList(("packages/**",))),
         workspaces(FrozenList(("packages/*", "packages/a*"))),

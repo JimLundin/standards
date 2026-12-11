@@ -2,7 +2,7 @@ id: the-handler-concludes
 language: python
 severity: error
 message: "this handler doesn't end every path in `return` or `raise`, so the code below runs after a failure it can't see"
-note: "end the handler in straight-line code that returns a value, such as `Err(error=...)` from `std.result`, or raises; when it needs a branch, call a function and return its result"
+note: "end the handler in straight-line code that returns a value, such as `Err(...)` from `std.result`, or raises; when it needs a branch, call a function and return its result"
 metadata:
   category: banned
 utils:

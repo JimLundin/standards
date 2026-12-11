@@ -50,12 +50,10 @@ def repository(directory: str) -> Result[Repository, GitFailure]:
     try:
         found = pygit2.discover_repository(directory)
         if not found:
-            return Err(
-                error=GitFailure(message=f"no Git repository at {directory}")
-            )
-        return Ok(value=pygit2.Repository(found))
+            return Err(GitFailure(message=f"no Git repository at {directory}"))
+        return Ok(pygit2.Repository(found))
     except pygit2.GitError as failure:
-        return Err(error=GitFailure(message=str(failure)))
+        return Err(GitFailure(message=str(failure)))
 
 
 def resolved(directory: str, *, revision: str) -> str | None:
@@ -277,12 +275,12 @@ def untracked_repositories(repo: Repository) -> FrozenList[str]:
 
 def commit_of(folder: Path) -> Result[pygit2.Oid, GitFailure]:
     if not (folder / ".git").exists():
-        return Err(error=GitFailure(message=f"no Git repository at {folder}"))
+        return Err(GitFailure(message=f"no Git repository at {folder}"))
     try:
         inner = pygit2.Repository(str(folder), RepositoryOpenFlag.NO_SEARCH)
     except (pygit2.GitError, OSError) as failure:
-        return Err(error=GitFailure(message=str(failure)))
-    return Ok(value=inner.revparse_single("HEAD").id)
+        return Err(GitFailure(message=str(failure)))
+    return Ok(inner.revparse_single("HEAD").id)
 
 
 def gitlink(
@@ -292,9 +290,9 @@ def gitlink(
     if isinstance(commit, Err):
         return commit
     try:
-        return Ok(value=pygit2.IndexEntry(path, commit.value, FileMode.COMMIT))
+        return Ok(pygit2.IndexEntry(path, commit.value, FileMode.COMMIT))
     except pygit2.GitError as failure:
-        return Err(error=GitFailure(message=str(failure)))
+        return Err(GitFailure(message=str(failure)))
 
 
 def add_folder(repo: Repository, *, index: pygit2.Index, path: str) -> None:
@@ -363,7 +361,7 @@ def snapshot(directory: str) -> Result[Snapshot, GitFailure]:
         return found
     repo = found.value
     if repo.is_bare:
-        return Err(error=GitFailure(message=f"{repo.path} has no worktree"))
+        return Err(GitFailure(message=f"{repo.path} has no worktree"))
     root = Path(repo.workdir).as_posix()
     prefix = prefix_of(root, directory=directory)
     index = repo.index
@@ -372,7 +370,7 @@ def snapshot(directory: str) -> Result[Snapshot, GitFailure]:
     worktree = entries(index)
     whole = str(index.write_tree())
     return Ok(
-        value=Snapshot(
+        Snapshot(
             root=root,
             prefix=prefix,
             tree=tree_of(repo, whole=whole, worktree=worktree, prefix=prefix),
@@ -387,7 +385,7 @@ def worktree(directory: str) -> Result[Snapshot, GitFailure]:
     try:
         return snapshot(directory)
     except (KeyError, pygit2.GitError) as failure:
-        return Err(error=GitFailure(message=str(failure)))
+        return Err(GitFailure(message=str(failure)))
 
 
 def headed(blobs: Iterable[tuple[str, bytes]]) -> FrozenOrderedDict[str, str]:
@@ -406,7 +404,7 @@ def shebangs(
     if isinstance(repo, Err):
         return repo
     return Ok(
-        value=headed(
+        headed(
             (listed.path, blob.data)
             for listed in among
             for blob in (repo.value.get(listed.blob),)
@@ -421,7 +419,7 @@ def scripts(
     found = shebangs(root, among=among)
     if isinstance(found, Err):
         return found
-    return Ok(value=FrozenOrderedSet(found.value))
+    return Ok(FrozenOrderedSet(found.value))
 
 
 def untracked(folder: str, *, name: str) -> bool:

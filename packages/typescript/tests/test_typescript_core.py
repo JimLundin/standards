@@ -171,6 +171,6 @@ def test_project_entries_are_empty_without_a_snapshot() -> None:
         ignored=FrozenList(),
     )
     assert project_entries(NO_REPOSITORY) == ()
-    assert project_entries(Ok(value=taken)) == (
+    assert project_entries(Ok(taken)) == (
         Entry(path="a.ts", mode="100644", blob="a" * 40),
     )
