@@ -1,3 +1,4 @@
+from asyncio import sleep, to_thread
 from dataclasses import asdict, replace
 from fnmatch import fnmatchcase
 from functools import partial
@@ -8,7 +9,7 @@ from os.path import realpath
 from pathlib import Path, PurePosixPath
 from sys import executable
 from tempfile import mkdtemp
-from typing import Final, Literal, Unpack, assert_never, final
+from typing import Final, Literal, Never, Unpack, assert_never, final
 lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from checks.base import package_json
@@ -56,21 +57,29 @@ from checks.languages.shared import (
     volume,
 )
 from checks.plan.command_checks import CHECKS_TOML
-from checks.plan.declaration import Check, UnreadableError
+from checks.plan.declaration import (
+    Check,
+    Finished,
+    Invocation,
+    Tools,
+    UnreadableError,
+)
 from checks.plan.digests import digest, fingerprint
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
 from checks.runtime.package import Package, Readers
-from checks.runtime.process import appended, captured, invoked, kept, removed
+from checks.runtime.process import appended, captured, kept, removed
 from checks.runtime.runner import log_of
 from pydantic import ConfigDict, with_config
 from pydantic.alias_generators import to_camel
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.decode import decode_json, decode_toml
+from std.effect import Effect, Steps, do, effect
 from std.record import record
 from std.result import Err, Ok, Result
+from std.runtime import run
 from std.schema import Malformed
 lazy from checks.base.git_index import File
 lazy from checks.plan.declaration import Context, Selected
@@ -955,7 +964,52 @@ def layer_map(
     return layers
 
 
-def compiler_scope(oxlint: OxlintRun) -> FrozenList[str] | Verdict:
+@effect
+async def finished(
+    tools: Tools, *, invocation: Invocation
+) -> Result[Finished, Never]:
+    return Ok(value=await to_thread(tools.run, invocation))
+
+
+def settled[T](found: Result[T, Verdict]) -> Effect[T, Verdict]:
+    return Effect(partial(sleep, 0, found))
+
+
+def written(done: Finished, *, output: Path, log: str) -> int:
+    kept(str(output), text=done.stdout, mode="wb")
+    kept(log, text=done.stderr)
+    return done.status
+
+
+def reporting(
+    oxlint: OxlintRun, *, output: Path, argv: Sequence[str]
+) -> Effect[int, Never]:
+    context = oxlint.context
+    invocation = Invocation(
+        argv=FrozenList(argv),
+        cwd=context.project,
+        env=context.environment,
+        output=str(output),
+    )
+    log = log_of(context, name=oxlint.check)
+    return finished(context.tools, invocation=invocation) >> partial(
+        written, output=output, log=log
+    )
+
+
+def compiled(
+    status: int, *, oxlint: OxlintRun, output: Path
+) -> Result[int, Verdict]:
+    if status == NOT_STARTED:
+        return Err(error=NO_NODE)
+    stopped = failing(
+        oxlint.context, check=oxlint.check, output=output, failed=status != 0
+    )
+    return Err(error=stopped) if stopped is not None else Ok(value=status)
+
+
+@do
+def compiler_scope(oxlint: OxlintRun) -> Steps[FrozenList[str], Verdict]:
     context = oxlint.context
     compiler = (*effect_tsgo(context, tools=oxlint.tools), "--pretty", "false")
     scope = FrozenOrderedDict({
@@ -963,14 +1017,9 @@ def compiler_scope(oxlint: OxlintRun) -> FrozenList[str] | Verdict:
         "--showConfig": Path(context.logs, "compiler-resolved.json"),
     })
     for flag, output in scope.items():
-        status = reported(oxlint, output=output, argv=(*compiler, flag))
-        if status == NOT_STARTED:
-            return NO_NODE
-        stopped = failing(
-            context, check=oxlint.check, output=output, failed=status != 0
-        )
-        if stopped is not None:
-            return stopped
+        _ = yield from reporting(
+            oxlint, output=output, argv=(*compiler, flag)
+        ) >> partial(compiled, oxlint=oxlint, output=output)
     return FrozenList(path.as_posix() for path in scope.values())
 
 
@@ -983,16 +1032,13 @@ def launcher_of(context: Context, *, launch: Launch, program: str) -> str:
     return launcher.as_posix()
 
 
-def type_aware(
-    oxlint: OxlintRun, *, tsgolint: str
-) -> FrozenOrderedDict[str, str] | Verdict:
-    context = oxlint.context
-    if not Path(context.project, COMPILER).is_file():
-        return FrozenOrderedDict({TSGOLINT_PATH: tsgolint})
+def launcher_located(context: Context) -> Result[str, Verdict]:
     scripts = FrozenOrderedDict({"PATH": str(Path(executable).parent)})
     launcher = context.tools.locate(TSGOLINT, environment=scripts)
-    if launcher is None:
-        return Verdict(
+    if launcher is not None:
+        return Ok(value=launcher)
+    return Err(
+        error=Verdict(
             status=Skipped(
                 reason=Reason(
                     text=f"{TSGOLINT} not installed",
@@ -1000,10 +1046,18 @@ def type_aware(
                 )
             )
         )
-    scope = compiler_scope(oxlint)
-    if isinstance(scope, Verdict):
-        return scope
-    included, resolved = scope
+    )
+
+
+@do
+def type_aware(
+    oxlint: OxlintRun, *, tsgolint: str
+) -> Steps[FrozenOrderedDict[str, str], Verdict]:
+    context = oxlint.context
+    if not Path(context.project, COMPILER).is_file():
+        return FrozenOrderedDict({TSGOLINT_PATH: tsgolint})
+    launcher = yield from settled(launcher_located(context))
+    included, resolved = yield from compiler_scope(oxlint)
     launch = Launch(
         binary=tsgolint,
         merged=compiler_config(context).as_posix(),
@@ -1015,23 +1069,32 @@ def type_aware(
     })
 
 
-def tsgolint_binary(oxlint: OxlintRun) -> str | Verdict:
-    output = Path(oxlint.context.logs, "tsgolint.path")
-    argv = ("node", "-p", RESOLVE_TSGOLINT)
-    done = invoked(oxlint.context, argv=argv, cwd=str(oxlint.tools))
-    kept(str(output), text=done.stdout, mode="wb")
-    kept(log_of(oxlint.context, name=oxlint.check), text=done.stderr)
-    if done.status == NOT_STARTED:
-        return NO_NODE
-    if done.status:
-        return Verdict(
-            status=Failed(
-                reason=Reason(
-                    text=f"tsgolint is not installed in {oxlint.tools}"
-                )
-            )
+def binary_found(
+    status: int, *, oxlint: OxlintRun, output: Path
+) -> Result[str, Verdict]:
+    missing = Verdict(
+        status=Failed(
+            reason=Reason(text=f"tsgolint is not installed in {oxlint.tools}")
         )
-    return output.read_text(encoding="utf-8").strip()
+    )
+    if status:
+        return Err(error=NO_NODE if status == NOT_STARTED else missing)
+    return Ok(value=output.read_text(encoding="utf-8").strip())
+
+
+def tsgolint_binary(oxlint: OxlintRun) -> Effect[str, Verdict]:
+    output = Path(oxlint.context.logs, "tsgolint.path")
+    invocation = Invocation(
+        argv=FrozenList(("node", "-p", RESOLVE_TSGOLINT)),
+        cwd=str(oxlint.tools),
+        env=oxlint.context.environment,
+    )
+    log = log_of(oxlint.context, name=oxlint.check)
+    return (
+        finished(oxlint.context.tools, invocation=invocation)
+        >> partial(written, output=output, log=log)
+        >> partial(binary_found, oxlint=oxlint, output=output)
+    )
 
 
 def configured_oxlint(
@@ -1247,11 +1310,16 @@ def audited(
     )
 
 
-def lint_run(oxlint: OxlintRun, *, scripts: Sequence[str]) -> Verdict:
+def stopped_at[T](found: T | Verdict) -> Result[T, Verdict]:
+    return Err(error=found) if isinstance(found, Verdict) else Ok(value=found)
+
+
+@do
+def lint_steps(
+    oxlint: OxlintRun, *, scripts: Sequence[str]
+) -> Steps[Verdict, Verdict]:
     context = oxlint.context
-    tsgolint = tsgolint_binary(oxlint)
-    if isinstance(tsgolint, Verdict):
-        return tsgolint
+    tsgolint = yield from tsgolint_binary(oxlint)
     typed = Path(context.project, COMPILER).is_file()
     folder = Path(context.project) if project_oxlint(context) else oxlint.run
     setup = OxlintSetup(
@@ -1261,13 +1329,10 @@ def lint_run(oxlint: OxlintRun, *, scripts: Sequence[str]) -> Verdict:
         files=FrozenList(scripts),
         untyped=not typed,
     )
-    configs = lint_configs(context, setup=setup)
-    if isinstance(configs, Verdict):
-        return configs
-    env = type_aware(oxlint, tsgolint=tsgolint)
-    if isinstance(env, Verdict):
-        return env
+    configs = yield from settled(stopped_at(lint_configs(context, setup=setup)))
+    env = yield from type_aware(oxlint, tsgolint=tsgolint)
     main, *imports = configs
+
     parts = (
         oxlint_report(
             oxlint,
@@ -1296,6 +1361,14 @@ def lint_run(oxlint: OxlintRun, *, scripts: Sequence[str]) -> Verdict:
         audited(oxlint, setup=setup, scripts=scripts, env=env),
     )
     return combined(context, check="lint", parts=parts)
+
+
+def lint_run(oxlint: OxlintRun, *, scripts: Sequence[str]) -> Verdict:
+    match run(lint_steps(oxlint, scripts=scripts)):
+        case Ok(value=verdict):
+            return verdict
+        case failed:
+            return failed.error
 
 
 def combined(
