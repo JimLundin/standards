@@ -3,7 +3,6 @@ from typing import Final
 from standards_testkit.declarations import declared_schemas
 from standards_testkit.helpers import entry, ok
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_json, optional
 from std.result import Err, Ok
 from std.schema import Malformed
 
@@ -100,8 +99,6 @@ def test_staging_decodes_until_nothing_new_is_wanted() -> None:
 
 
 def test_a_text_that_was_not_read_is_not_decoded() -> None:
-    assert optional(decode_json, text=None, schema=dict[str, int]) is None
-    assert optional(decode_json, text=TABLE, schema=dict[str, int]) == A_IS_ONE
     assert sought(JSON_TABLE, None, TABLE) == (
         Wanted(schema=JSON_TABLE, text=TABLE),
     )

@@ -2,7 +2,7 @@ from pathlib import Path
 lazy from collections.abc import Callable, Iterable
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_toml, optional
+from std.decode import decode_toml
 from std.result import Err, Ok, Result
 from std.schema import Malformed
 
@@ -67,14 +67,15 @@ def texts(root: str, *, paths: Iterable[str]) -> FrozenOrderedDict[str, str]:
 
 
 def exceptions_at(root: str) -> Exceptions:
+    text = (
+        None
+        if untracked(root, name=EXCEPTIONS)
+        else read(root, path=EXCEPTIONS)
+    )
     return load(
-        optional(
-            decode_toml,
-            text=None
-            if untracked(root, name=EXCEPTIONS)
-            else read(root, path=EXCEPTIONS),
-            schema=ExceptionDocument,
-        )
+        decode_toml(text, schema=ExceptionDocument)
+        if text is not None
+        else None
     )
 
 
@@ -83,14 +84,13 @@ def end_to_end_at(context: Context) -> EndToEnd:
     if isinstance(snapshot, Err):
         return EndToEnd(suites=FrozenList(), problems=FrozenList())
     taken = snapshot.value
+    text = (
+        None
+        if untracked(taken.root, name=CHECKS_TOML)
+        else read(taken.root, path=CHECKS_TOML)
+    )
     loaded = end_to_end.load(
-        optional(
-            decode_toml,
-            text=None
-            if untracked(taken.root, name=CHECKS_TOML)
-            else read(taken.root, path=CHECKS_TOML),
-            schema=ChecksDocument,
-        ),
+        decode_toml(text, schema=ChecksDocument) if text is not None else None,
         files=FrozenOrderedSet(entry.path for entry in taken.worktree),
     )
     return EndToEnd(

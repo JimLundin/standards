@@ -5,7 +5,7 @@ lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import Exceptions
 from checks.languages.judging import exceptions_at, read, ruled, texts
-from std.decode import decode_toml, optional
+from std.decode import decode_toml
 from std.result import Err, Ok, Result
 lazy from checks.base.values import Outcome, Verdict
 lazy from checks.plan.declaration import Context, Selected
@@ -38,9 +38,8 @@ type Manifest = Result[Pyproject, Malformed] | None
 
 
 def pyproject_at(root: str) -> Manifest:
-    return optional(
-        decode_toml, text=read(root, path=PYPROJECT), schema=Pyproject
-    )
+    text = read(root, path=PYPROJECT)
+    return decode_toml(text, schema=Pyproject) if text is not None else None
 
 
 def pyproject_loaded(root: str) -> Result[Pyproject, Malformed]:

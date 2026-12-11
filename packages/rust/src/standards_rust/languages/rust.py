@@ -44,7 +44,7 @@ from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, captured, invoked
 from checks.runtime.runner import log_of
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_json, decode_toml, optional
+from std.decode import decode_json, decode_toml
 from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
 lazy from checks.base.exceptions import Exceptions
@@ -332,12 +332,11 @@ def project_files(context: Context) -> ProjectFiles | None:
     if isinstance(metadata, Err):
         return None
     packages = workspace(metadata.value)
+    text = read(context.project, path=CHECKS_TOML)
     loaded = load(
-        optional(
-            decode_toml,
-            text=read(context.project, path=CHECKS_TOML),
-            schema=schemas.ChecksDocument,
-        ),
+        decode_toml(text, schema=schemas.ChecksDocument)
+        if text is not None
+        else None,
         language="rust",
         packages=FrozenList(package.name for package in packages),
     )
@@ -911,22 +910,20 @@ def mutation_outcome(
     context: Context, *, report: Path, eligible: Path
 ) -> Result[Outcome, Malformed]:
     root = context.project
+    outcomes = read(root, path=(report / "outcomes.json").as_posix())
+    listed = read(root, path=eligible.as_posix())
     return mutation_run(
         MutantsRun(
             mutants=decode_json(
                 read(root, path=(report / "mutants.json").as_posix()) or "",
                 schema=Sequence[Mutant],
             ),
-            outcomes=optional(
-                decode_json,
-                text=read(root, path=(report / "outcomes.json").as_posix()),
-                schema=MutationReport,
-            ),
-            eligible=optional(
-                decode_json,
-                text=read(root, path=eligible.as_posix()),
-                schema=Sequence[Mutant],
-            ),
+            outcomes=decode_json(outcomes, schema=MutationReport)
+            if outcomes is not None
+            else None,
+            eligible=decode_json(listed, schema=Sequence[Mutant])
+            if listed is not None
+            else None,
         ),
         exceptions=exceptions_at(root),
     )
