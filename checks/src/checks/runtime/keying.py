@@ -56,7 +56,7 @@ def read(folder: str, *, name: str) -> str | None:
 @final
 @record
 class Standards:
-    files: str
+    fingerprint: str
     code: digests.Code
     config: FrozenList[File]
 
@@ -146,10 +146,10 @@ def standards_of(
         files=filed(project_entries(found)),
     )
     inside = project_entries(context.snapshot)
-    files, config = config_split(owned.files, globs=run.package.config)
+    fingerprint, config = config_split(owned.files, globs=run.package.config)
     return Ok(
         value=Standards(
-            files=files,
+            fingerprint=fingerprint,
             code=digests.code(
                 standard_modules(run.home, found=owned.modules),
                 project=project_modules(run.project, entries=inside),
@@ -231,7 +231,7 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
     )
     facts = Facts(
         language=language,
-        standards=standards.files,
+        standards=standards.fingerprint,
         toolchain=declared.toolchain,
         generated=generated,
         packages=packages,

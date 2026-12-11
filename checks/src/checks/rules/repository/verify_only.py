@@ -1,4 +1,5 @@
 import re
+from pathlib import PurePosixPath
 from re import Pattern
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
@@ -107,19 +108,19 @@ def skipped(path: str, *, job: str, title: str) -> str:
 @record
 class StepFinding:
     rule: str
-    path: str
+    path: PurePosixPath
     line: str
 
 
 def findings(files: Mapping[str, StepFile]) -> FrozenList[StepFinding]:
     return FrozenList((
         *(
-            StepFinding(rule=RULE, path=path, line=found)
+            StepFinding(rule=RULE, path=PurePosixPath(path), line=found)
             for path, file in files.items()
             for found in ran(path, file=file)
         ),
         *(
-            StepFinding(rule=SKIPPED, path=path, line=found)
+            StepFinding(rule=SKIPPED, path=PurePosixPath(path), line=found)
             for path, file in files.items()
             for found in placeholders(path, file=file)
         ),

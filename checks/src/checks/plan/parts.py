@@ -174,7 +174,7 @@ def coverage(
     return part_coverage.checked(
         paths,
         parts=FrozenList(
-            Covering(language=part.language, path=part.path)
+            Covering(language=part.language, path=PurePosixPath(part.path))
             for part in loaded.entries
             if not part.checks
         ),
