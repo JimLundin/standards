@@ -84,6 +84,7 @@ from std.schema import JsonValue, Malformed
 lazy from checks.base.git_index import File
 lazy from checks.runtime.schemas import Decoders
 
+from standards_typescript.languages import payloads
 from standards_typescript.rules import (
     format_scopes,
     generated,
@@ -98,13 +99,7 @@ from standards_typescript.rules import (
     tool_output,
 )
 from standards_typescript.rules.catalog import TYPESCRIPT_CODE
-from standards_typescript.rules.config import (
-    OXLINT_INSPECTION,
-    OXLINT_SETTINGS,
-    OxlintConfig,
-    OxlintInspection,
-    TsConfig,
-)
+from standards_typescript.rules.config import OXLINT_INSPECTION, OXLINT_SETTINGS
 from standards_typescript.rules.drift import (
     CONFIG,
     TSCONFIG,
@@ -117,26 +112,15 @@ from standards_typescript.rules.format_scopes import (
     Formatting,
     workspace_format,
 )
-from standards_typescript.rules.knip import (
-    KNIP_FIELDS,
-    KnipFields,
-    KnipHint,
-    KnipMode,
-)
+from standards_typescript.rules.knip import KNIP_FIELDS, KnipHint, KnipMode
 from standards_typescript.rules.layering import Mapped
 from standards_typescript.rules.policy import parse
 from standards_typescript.rules.reports import StrykerFile, VitestFile
-from standards_typescript.rules.staleness import (
-    Audit,
-    LintAudit,
-    LintReport,
-    LintRule,
-)
+from standards_typescript.rules.staleness import Audit, LintAudit, LintReport
 from standards_typescript.rules.tool_config import (
     STRYKER_FIELDS,
     OxlintRead,
     OxlintSetup,
-    StrykerFields,
     StrykerSetup,
     oxlint_config,
     oxlint_inspected,
@@ -184,25 +168,12 @@ def vitest_findings(
 
 
 DECODERS: Final[Decoders] = schemas.DECODERS | FrozenOrderedDict((
-    schemas.declared(
-        KNIP_FIELDS, decode=schemas.unconverted("data", payload=KnipFields)
-    ),
-    schemas.declared(
-        OXLINT_INSPECTION,
-        decode=schemas.unconverted("json", payload=OxlintInspection),
-    ),
-    schemas.declared(
-        OXLINT_SETTINGS,
-        decode=schemas.unconverted("json", payload=OxlintConfig),
-    ),
+    schemas.declared(KNIP_FIELDS, decode=payloads.decode_knip),
+    schemas.declared(OXLINT_INSPECTION, decode=payloads.decode_inspection),
+    schemas.declared(OXLINT_SETTINGS, decode=payloads.decode_oxlint),
     schemas.declared(PACKAGE_MANIFEST, decode=schemas.decode_package),
-    schemas.declared(
-        STRYKER_FIELDS,
-        decode=schemas.unconverted("json", payload=StrykerFields),
-    ),
-    schemas.declared(
-        TSCONFIG, decode=schemas.unconverted("json", payload=TsConfig)
-    ),
+    schemas.declared(STRYKER_FIELDS, decode=payloads.decode_stryker),
+    schemas.declared(TSCONFIG, decode=payloads.decode_tsconfig),
 ))
 STANDARD_POLICY: Final = Standard(
     configuration=TYPESCRIPT,
@@ -945,9 +916,8 @@ def rejected(context: Context, *, inspection: Path) -> Verdict:
         context,
         check="exceptions",
         judge=lambda: oxlint_validate(
-            decode_json(
-                read_or_empty(context.project, path=inspection.as_posix()),
-                schema=OxlintInspection,
+            payloads.decode_inspection(
+                read_or_empty(context.project, path=inspection.as_posix())
             ),
             exceptions=exceptions_at(context.project),
         ),
@@ -1299,7 +1269,7 @@ def stale_lint(
     audit = LintAudit(
         main=audit_of(root, paths=paths.main),
         imports=audit_of(root, paths=paths.imports) if paths.imports else None,
-        untyped_rules=decode_json(rules, schema=list[LintRule])
+        untyped_rules=payloads.decode_lint_rules(rules)
         if rules is not None
         else None,
     )
@@ -1912,8 +1882,7 @@ def mutate_globs(
 ) -> Result[FrozenList[str], Malformed]:
     text = read(context.project, path=config)
     found = stryker_config_of(
-        decode_json(text, schema=StrykerFields) if text is not None else None,
-        path=config,
+        payloads.decode_stryker(text) if text is not None else None, path=config
     )
     if isinstance(found, Err):
         return found

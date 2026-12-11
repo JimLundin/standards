@@ -385,6 +385,21 @@ def test_an_override_turning_off_a_rule_the_standard_warns_on() -> None:
     )
 
 
+def test_a_malformed_override_glob_is_refused() -> None:
+    project = FrozenOrderedDict({
+        "overrides": FrozenList((
+            FrozenOrderedDict({
+                "files": FrozenList(("./src/**",)),
+                "rules": EMPTY_MAPPING,
+            }),
+        ))
+    })
+    assert resolved_drift(EMPTY_MAPPING, project) == refused((
+        OXLINT_CONFIG.as_posix(),
+        "overrides[0].files has `./src/**`, which has an empty, `.` or `..` segment; fix: write it as a relative glob",
+    ))
+
+
 def test_the_standard_s_own_ignore_patterns_are_no_drift() -> None:
     config = FrozenOrderedDict({"ignorePatterns": FrozenList(("dist/**",))})
     assert resolved_drift(config, config) == ()

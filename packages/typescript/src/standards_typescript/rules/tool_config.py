@@ -180,9 +180,7 @@ class StrykerFields:
     vitest: Mapping[str, JsonValue] = field(
         default_factory=FrozenOrderedDict[str, JsonValue]
     )
-    in_place: bool = field(
-        default=False, metadata=FrozenOrderedDict({"alias": "inPlace"})
-    )
+    in_place: bool = False
 
 
 @final
