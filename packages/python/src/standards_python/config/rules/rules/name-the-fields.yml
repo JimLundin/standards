@@ -2,20 +2,54 @@ id: name-the-fields
 language: python
 severity: error
 message: "three or more values travel as a tuple, so each one is known only by its position"
-note: "name the fields in a `@record` or a `NamedTuple`, and return that"
+note: "name the fields in a `@record` or a `NamedTuple`, and return that; a tuple whose every element is a type parameter of the enclosing function or class may stay"
 metadata:
   category: banned
+utils:
+  long-tuple:
+    kind: generic_type
+    all:
+      - has: { nthChild: 1, regex: "^(tuple|Tuple)$" }
+      - has:
+          kind: type_parameter
+          has: { nthChild: 3 }
+          not: { has: { kind: type, has: { kind: ellipsis } } }
+  declared-type-parameter:
+    kind: type
+    all:
+      - has: { kind: identifier, pattern: $NAME }
+      - inside:
+          stopBy: end
+          any: [{ kind: function_definition }, { kind: class_definition }]
+          has:
+            field: type_parameters
+            has:
+              kind: type
+              has:
+                any:
+                  - { kind: identifier, pattern: $NAME }
+                  - kind: constrained_type
+                    has:
+                      nthChild: 1
+                      has: { kind: identifier, pattern: $NAME }
+  type-parameter-tuple:
+    matches: long-tuple
+    has:
+      kind: type_parameter
+      not: { has: { kind: type, not: { matches: declared-type-parameter } } }
 rule:
   any:
-    - kind: generic_type
-      all:
-        - has: { nthChild: 1, regex: "^(tuple|Tuple)$" }
-        - has:
-            kind: type_parameter
-            has: { nthChild: 3 }
-            not: { has: { kind: type, has: { kind: ellipsis } } }
+    - matches: long-tuple
+      not: { matches: type-parameter-tuple }
     - kind: return_statement
       has:
         any: [{ kind: tuple }, { kind: expression_list }]
         has: { nthChild: 3 }
         not: { has: { kind: list_splat } }
+      not:
+        inside:
+          stopBy: { kind: function_definition }
+          kind: function_definition
+          has:
+            field: return_type
+            has: { matches: type-parameter-tuple }
