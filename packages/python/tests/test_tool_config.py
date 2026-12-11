@@ -142,12 +142,10 @@ def test_ruff_live_selectors_and_stale_entries_follow_checked_paths() -> None:
 
 def test_basedpyright_names_the_standard_it_cannot_read() -> None:
     assert tool_config.basedpyright_config(
-        "std.toml",
-        pyproject=Err(error=Malformed(message="bad")),
-        extra_paths=(),
-    ) == Err(error=Malformed(message="std.toml: bad"))
+        "std.toml", pyproject=Err(Malformed(message="bad")), extra_paths=()
+    ) == Err(Malformed(message="std.toml: bad"))
     assert basedpyright_config("std.toml", "", ()) == Err(
-        error=Malformed(message="std.toml: missing tool.basedpyright")
+        Malformed(message="std.toml: missing tool.basedpyright")
     )
 
 
@@ -179,4 +177,4 @@ def test_ruff_skips_entries_over_a_file_it_could_not_parse() -> None:
     outcome = ruff_stale(
         ran, tracked=("src/a.py", "src/b.py"), exceptions=excepted(texts)
     )
-    assert outcome == Ok(value=Outcome())
+    assert outcome == Ok(Outcome())

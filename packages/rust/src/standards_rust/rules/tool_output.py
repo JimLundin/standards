@@ -32,7 +32,7 @@ def compiler_messages(
     if isinstance(found, Err):
         return found
     return Ok(
-        value=FrozenList(
+        FrozenList(
             record
             for record in found.value
             if isinstance(record, CompilerMessage)

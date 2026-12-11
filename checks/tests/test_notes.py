@@ -463,7 +463,7 @@ def test_a_push_that_lands_is_not_repeated(origin: Path) -> None:
 
 def test_a_folder_outside_git_is_no_repository(tmp_path: Path) -> None:
     assert repository(str(tmp_path)) == Err(
-        error=GitFailure(message=f"no Git repository at {tmp_path}")
+        GitFailure(message=f"no Git repository at {tmp_path}")
     )
 
 

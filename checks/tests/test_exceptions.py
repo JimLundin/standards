@@ -105,7 +105,7 @@ def test_parse_entry_strips_fields() -> None:
         "reason": "long ",
     })
     assert parse_entry(0, fields) == Ok(
-        value=ExceptionEntry(path=glob("src/**"), rule="E501", reason="long")
+        ExceptionEntry(path=glob("src/**"), rule="E501", reason="long")
     )
 
 
@@ -125,7 +125,7 @@ def test_parse_entry_rejects_unknown_keys_in_order() -> None:
             " dependencies"
         ),
     )
-    assert parse_entry(2, fields) == Err(error=issue)
+    assert parse_entry(2, fields) == Err(issue)
     assert_names_the_fix(issue.message)
 
 
@@ -143,7 +143,7 @@ def test_parse_entry_reports_a_path_that_is_no_glob() -> None:
             " such as `src/**`"
         ),
     )
-    assert parse_entry(0, fields) == Err(error=issue)
+    assert parse_entry(0, fields) == Err(issue)
     assert_names_the_fix(issue.message)
 
 
@@ -155,7 +155,7 @@ def test_an_unused_exception_keeps_the_names_it_covers() -> None:
         "names": FrozenList((" Mapping.keys", "Mapping.values")),
     })
     assert parse_entry(0, fields) == Ok(
-        value=ExceptionEntry(
+        ExceptionEntry(
             path=glob("a.py"),
             rule="unused",
             reason="r",
@@ -191,7 +191,7 @@ def test_names_must_be_a_list_of_item_paths(names: TomlValue) -> None:
             " item path, or remove `names`"
         ),
     )
-    assert parse_entry(1, fields) == Err(error=issue)
+    assert parse_entry(1, fields) == Err(issue)
     assert_names_the_fix(issue.message)
 
 
@@ -204,7 +204,7 @@ def test_a_manifest_exception_keeps_its_binaries_and_dependencies() -> None:
         "dependencies": FrozenList((" @a/b",)),
     })
     assert parse_entry(0, fields) == Ok(
-        value=ExceptionEntry(
+        ExceptionEntry(
             path=glob("package.json"),
             rule="unused",
             reason="r",
@@ -230,7 +230,7 @@ def test_manifest_names_must_be_a_list_of_names(key: str) -> None:
             f" remove `{key}`"
         ),
     )
-    assert parse_entry(0, fields) == Err(error=issue)
+    assert parse_entry(0, fields) == Err(issue)
     assert_names_the_fix(issue.message)
 
 
@@ -249,7 +249,7 @@ def test_any_rule_s_exception_keeps_the_names_it_covers() -> None:
         "names": FrozenList(("f",)),
     })
     assert parse_entry(0, fields) == Ok(
-        value=ExceptionEntry(
+        ExceptionEntry(
             path=glob("a.py"), rule="E501", reason="r", names=FrozenList(("f",))
         )
     )
@@ -266,7 +266,7 @@ def test_any_rule_s_exception_keeps_the_names_it_covers() -> None:
 )
 def test_parse_entry_needs_all_fields(fields: TomlValue) -> None:
     issue = Issue(path="exceptions.toml", message=f"exception 1 {NEEDS}")
-    assert parse_entry(0, fields) == Err(error=issue)
+    assert parse_entry(0, fields) == Err(issue)
     assert_names_the_fix(issue.message)
 
 
@@ -574,14 +574,12 @@ def test_a_pattern_name_over_one_manifest_is_refused_with_the_fix() -> None:
 
 
 def test_a_rule_definition_defines_only_the_rule_it_names() -> None:
-    assert defines_rule(
-        Ok(value=AstGrepRule(id="tidy")), key=RuleKey(rule_id="tidy")
+    assert defines_rule(Ok(AstGrepRule(id="tidy")), key=RuleKey(rule_id="tidy"))
+    assert not defines_rule(
+        Ok(AstGrepRule(id="other")), key=RuleKey(rule_id="tidy")
     )
     assert not defines_rule(
-        Ok(value=AstGrepRule(id="other")), key=RuleKey(rule_id="tidy")
-    )
-    assert not defines_rule(
-        Err(error=Malformed(message="bad")), key=RuleKey(rule_id="tidy")
+        Err(Malformed(message="bad")), key=RuleKey(rule_id="tidy")
     )
 
 

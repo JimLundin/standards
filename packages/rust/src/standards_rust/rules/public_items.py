@@ -309,14 +309,14 @@ def read_public(
     source: str | None, *, records: Records
 ) -> Result[FrozenList[PublicItem] | UnreadDocument, Malformed]:
     if source is None:
-        return Ok(value=UnreadDocument(version=None))
+        return Ok(UnreadDocument(version=None))
     envelope = decoded(records, schema=RUSTDOC_ENVELOPE, source=source)
     if isinstance(envelope, Err):
         return envelope
     version = envelope.value.format_version
     if version not in FORMATS:
-        return Ok(value=UnreadDocument(version=version))
+        return Ok(UnreadDocument(version=version))
     document = decoded(records, schema=PUBLIC_DOCUMENT, source=source)
     if isinstance(document, Err):
         return document
-    return Ok(value=public_items(document.value.index))
+    return Ok(public_items(document.value.index))

@@ -53,7 +53,7 @@ class FakeLanguage:
     def tools(
         _standards: str, /, **_: Unpack[Project]
     ) -> Result[FrozenList[Tool], Malformed]:
-        return Ok(value=FrozenList())
+        return Ok(FrozenList())
 
     @staticmethod
     def unready(_standards: str, /, **_: Unpack[Pinned]) -> None:
@@ -138,7 +138,7 @@ def packaged(fake: FakeLanguage) -> Package:
 
 
 def loadable(fake: FakeLanguage) -> Result[Package, Malformed]:
-    return Ok(value=packaged(fake))
+    return Ok(packaged(fake))
 
 
 def started(

@@ -121,7 +121,7 @@ def decode(decoders: Decoders, *, wanted: Wanted) -> object:
     match decoders.get(wanted.schema.name):
         case None:
             return Err(
-                error=Malformed(
+                Malformed(
                     message=f"no schema is declared for {wanted.schema.name}"
                 )
             )

@@ -173,7 +173,7 @@ def standard_run(
             readers.suppressions(parsed, exceptions=exceptions)
         ),
     )
-    return Ok(value=policy.run(asked, texts=found, records=held, judged=judged))
+    return Ok(policy.run(asked, texts=found, records=held, judged=judged))
 
 
 def policy_judged(
@@ -377,7 +377,7 @@ def worktree_step(context: Context, *, step: Step) -> Step | Verdict:
     match context.snapshot:
         case Ok():
             return step
-        case Err(error=failure):
+        case Err(failure):
             return unworked(failure)
         case _:
             assert_never(context.snapshot)
@@ -457,7 +457,7 @@ class ScopeJudge(Protocol):
 def scope_judged(
     judge: ScopeJudge, *, root: str, scope: Scope
 ) -> Result[Outcome, Malformed]:
-    return Ok(value=judge(root, scope=scope))
+    return Ok(judge(root, scope=scope))
 
 
 def documented(
@@ -494,7 +494,7 @@ def modes_of(context: Context, *, taken: Snapshot) -> Result[Modes, GitFailure]:
     if isinstance(unstaged, Err):
         return unstaged
     return Ok(
-        value=Modes(
+        Modes(
             index=files(index),
             scripts=FrozenOrderedSet(staged.value),
             worktree=files(worktree),
@@ -541,7 +541,7 @@ def executable(context: Context, **_: Unpack[Selected]) -> Verdict:
         context,
         check="mode",
         judge=lambda: Ok(
-            value=script_mode.checked(
+            script_mode.checked(
                 modes.value, exceptions=exceptions_at(taken.root)
             )
         ),
@@ -616,7 +616,7 @@ def covered(context: Context, **_: Unpack[Selected]) -> Verdict:
     return ruled(
         context,
         check="parts",
-        judge=lambda: Ok(value=coverage_outcome(context, taken=taken)),
+        judge=lambda: Ok(coverage_outcome(context, taken=taken)),
     )
 
 
@@ -726,8 +726,8 @@ def scan_report(
     )
     stop = stopped(status, missing=NO_UVX, failure=FAILED, tolerated=1)
     if stop is not None:
-        return Err(error=stop)
-    return Ok(value=logged_text(output.as_posix()))
+        return Err(stop)
+    return Ok(logged_text(output.as_posix()))
 
 
 def ast_grep_report(
@@ -886,7 +886,7 @@ def rules_outcome(
     if isinstance(matched, Err):
         return matched
     return Ok(
-        value=ast_grep.judged(
+        ast_grep.judged(
             started(matched.value, suites=suites),
             scanned=scanned,
             exceptions=exceptions,
@@ -932,8 +932,8 @@ def failing(
         cwd=context.project,
     )
     if status == NOT_STARTED:
-        return Err(error=NO_UVX)
-    return Ok(value=config if status else None)
+        return Err(NO_UVX)
+    return Ok(config if status else None)
 
 
 def cased(context: Context, *, selected: Sequence[str]) -> Verdict:

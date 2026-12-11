@@ -33,12 +33,8 @@ def test_a_drifted_snapshot_holds_its_files_and_their_staged_records() -> None:
     assert found.standards == FrozenOrderedDict({"std.toml": "x"})
     assert found.resolved == EMPTY_MAPPING
     assert found.records == FrozenOrderedDict({
-        Wanted(schema=JSON_TABLE, text=FIRST): Ok(
-            value=FrozenOrderedDict({"a": 1})
-        ),
-        Wanted(schema=JSON_TABLE, text=SECOND): Ok(
-            value=FrozenOrderedDict({"b": 2})
-        ),
+        Wanted(schema=JSON_TABLE, text=FIRST): Ok(FrozenOrderedDict({"a": 1})),
+        Wanted(schema=JSON_TABLE, text=SECOND): Ok(FrozenOrderedDict({"b": 2})),
     })
 
 

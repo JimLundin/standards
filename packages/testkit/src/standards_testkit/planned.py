@@ -53,7 +53,7 @@ def labelled(
         project=ROOT,
         standards="/standards",
         pins=given.pins,
-        snapshot=Ok(value=snapshot(files)),
+        snapshot=Ok(snapshot(files)),
         logs="/logs",
         languages=LANGUAGES,
     )

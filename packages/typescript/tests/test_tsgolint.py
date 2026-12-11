@@ -66,7 +66,7 @@ PAYLOAD: Final = headless()
 def given(resolved: Result[ResolvedConfig, Malformed]) -> Overlay:
     return Overlay(
         merged_path=PurePosixPath("/m/./merged.json"),
-        merged=Ok(value=merged_of(MERGED)),
+        merged=Ok(merged_of(MERGED)),
         original='{"include": ["src"]}',
         included="/p/src/a.ts\n/p/pkg/src/b.ts\n/p/./top.ts\n/q/z.ts\n",
         resolved=resolved >> resolved_files,
@@ -149,9 +149,7 @@ def test_the_overlay_scopes_the_root_program_apart_from_the_rest() -> None:
         files=FrozenList(("../p/src/a.ts", "../p/env.d.ts"))
     )
     assert ok(
-        overlay(
-            given(Ok(value=resolved)), headless=Ok(value=headless_of(PAYLOAD))
-        )
+        overlay(given(Ok(resolved)), headless=Ok(headless_of(PAYLOAD)))
     ).lines == (root, other)
 
 
@@ -164,10 +162,7 @@ def test_a_root_program_without_declared_files_lists_only_the_linted() -> None:
         "extends": FrozenList((ORIGINAL, "/s/base.json")),
     })
     assert ok(
-        overlay(
-            given(Ok(value=ResolvedConfig())),
-            headless=Ok(value=headless_of(payload)),
-        )
+        overlay(given(Ok(ResolvedConfig())), headless=Ok(headless_of(payload)))
     ).lines == (
         dumps(
             FrozenOrderedDict({
@@ -191,10 +186,9 @@ def test_a_root_program_without_declared_files_lists_only_the_linted() -> None:
 
 def test_an_overlay_without_a_resolved_root_config_is_refused() -> None:
     found = overlay(
-        given(Err(error=Malformed(message="bad"))),
-        headless=Ok(value=headless_of(PAYLOAD)),
+        given(Err(Malformed(message="bad"))), headless=Ok(headless_of(PAYLOAD))
     )
-    assert found == Err(error=Malformed(message="bad"))
+    assert found == Err(Malformed(message="bad"))
 
 
 def test_an_overlay_without_root_files_leaves_the_resolved_config_unread() -> (
@@ -205,8 +199,8 @@ def test_an_overlay_without_root_files_leaves_the_resolved_config_unread() -> (
     )
     assert ok(
         overlay(
-            given(Err(error=Malformed(message="bad"))),
-            headless=Ok(value=headless_of(payload)),
+            given(Err(Malformed(message="bad"))),
+            headless=Ok(headless_of(payload)),
         )
     ).lines == (
         dumps(

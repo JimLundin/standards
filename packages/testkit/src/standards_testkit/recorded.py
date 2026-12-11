@@ -81,12 +81,12 @@ def output_of(
         case None:
             fix = "print it to stdout or name it in the arguments of the command that writes it"
             return Err(
-                error=Malformed(
+                Malformed(
                     message=f"{name}: no command the check ran wrote it, so its status is unknown; fix: {fix}"
                 )
             )
         case status:
-            return Ok(value=(name, Output(status=status, text=text)))
+            return Ok((name, Output(status=status, text=text)))
 
 
 def recording_of(
@@ -100,9 +100,9 @@ def recording_of(
         output_of(name, text=text, statuses=statuses)
         for name, text in texts.items()
     ):
-        case Ok(value=written):
+        case Ok(written):
             return Ok(
-                value=Recording(
+                Recording(
                     tools=FrozenOrderedDict({
                         pin: versions.version(pin)
                         for name, pins in outputs.items()

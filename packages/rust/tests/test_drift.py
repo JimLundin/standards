@@ -183,7 +183,7 @@ def test_rust_prefers_package_lints_and_clippy_toml() -> None:
     )),
 )
 def test_proptest_cases(config: str, expected: int | None) -> None:
-    assert proptest_cases(config) == Ok(value=expected)
+    assert proptest_cases(config) == Ok(expected)
 
 
 @pytest.mark.parametrize("value", FrozenList(('"many"', "-1")))

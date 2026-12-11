@@ -24,7 +24,7 @@ valid:
             return int(raw)
         except ValueError as err:
             log.warning("bad row %s", raw)
-            return Err(error=err)
+            return Err(err)
   - |
     async def operation(ready):
         try:

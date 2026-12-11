@@ -162,13 +162,13 @@ def diagnostic_findings(
     ran: CoreRun, *, found: Sequence[Library], root: str
 ) -> Result[FrozenList[Finding], Malformed]:
     if ran.diagnostics is None:
-        return Ok(value=FrozenList())
+        return Ok(FrozenList())
     records = cargo_records(ran.diagnostics, records=ran.records)
     if isinstance(records, Err):
         return records
     sources = FrozenList(library.source for library in found)
     return Ok(
-        value=FrozenList(
+        FrozenList(
             finding
             for message in records.value
             if isinstance(message, CompilerMessage)
@@ -227,7 +227,7 @@ def run(
     )
     names = " ".join(FrozenOrderedSet(library.name for library in found))
     return Ok(
-        value=reported(
+        reported(
             FrozenList(
                 finding.reported("core")
                 for finding in sorted(

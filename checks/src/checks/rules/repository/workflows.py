@@ -155,7 +155,7 @@ def run(
         *map(issue_line, stale(exceptions, errors=parsed, steps=steps)),
     ))
     return Ok(
-        value=replace(
+        replace(
             summarized(lines),
             findings=FrozenList((
                 *(

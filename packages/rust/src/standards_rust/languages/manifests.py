@@ -20,8 +20,8 @@ lazy from standards_rust.rules.cargo import MetadataPayload
 def manifest_at(folder: Path) -> Result[CargoManifest, Malformed]:
     path = folder / MANIFEST
     match decode_toml(path.read_text(encoding="utf-8"), schema=CargoManifest):
-        case Err(error=error):
-            return Err(error=error.at(str(path)))
+        case Err(error):
+            return Err(error.at(str(path)))
         case found:
             return found
 
@@ -36,7 +36,7 @@ def member_at(folder: Path) -> Result[Member, Malformed]:
         for found in folder.glob(glob)
     )
     return Ok(
-        value=Member(
+        Member(
             folder=folder.as_posix(),
             manifest=manifest.value,
             files=FrozenOrderedSet(sorted(files)),
@@ -81,4 +81,4 @@ def described(
     except FileNotFoundError:
         return None
     except OSError as error:
-        return Err(error=Malformed(message=str(error)))
+        return Err(Malformed(message=str(error)))

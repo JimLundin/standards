@@ -305,7 +305,7 @@ def python_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
     if isinstance(project, Err):
         return project
     return Ok(
-        value=FrozenList(
+        FrozenList(
             pyproject_drift(
                 snapshot,
                 standard=tools_of(standard.value),

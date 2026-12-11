@@ -335,7 +335,7 @@ def test_a_stryker_config_reads_its_globs_and_vitest() -> None:
 
 def test_a_malformed_stryker_config_is_named_by_its_default_path() -> None:
     assert refusal(
-        tool_config.stryker_config_of(Err(error=Malformed(message="bad")))
+        tool_config.stryker_config_of(Err(Malformed(message="bad")))
     ).startswith("stryker.config.json: ")
 
 

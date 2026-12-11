@@ -55,7 +55,7 @@ def test_a_recording_pins_the_tools_of_its_logged_outputs() -> None:
     )
 
     assert recording == Ok(
-        value=Recording(
+        Recording(
             tools=FrozenOrderedDict({"RUFF": "0.9", "VULTURE": PINS.VULTURE}),
             outputs=FrozenOrderedDict({
                 "ruff.json": Output(status=1, text="a"),

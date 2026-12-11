@@ -167,13 +167,13 @@ def proptest_cases(config: CargoConfig) -> Result[int | None, Malformed]:
     setting = env.get("PROPTEST_CASES")
     match setting.get("value") if isinstance(setting, Mapping) else setting:
         case None:
-            return Ok(value=None)
+            return Ok(None)
         case int() as cases if cases >= 0:
-            return Ok(value=cases)
+            return Ok(cases)
         case str() as cases if cases.isdecimal():
-            return Ok(value=int(cases))
+            return Ok(int(cases))
         case _:
-            return Err(error=UNCOUNTED)
+            return Err(UNCOUNTED)
 
 
 def nextest_retries(config: NextestConfig) -> bool:
