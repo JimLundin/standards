@@ -22,7 +22,10 @@ ONLY_DATA: Final = (
     " if it can't apply, a `PUR003` exception with its reason"
 )
 
-ASYNC: Final = "fix: make it a plain `def` and await in the shell"
+ASYNC: Final = (
+    "fix: return a `std.effect` description for the shell to run, or make it"
+    " a plain `def` and await in the shell"
+)
 
 
 def imports(module: str) -> str:
@@ -166,6 +169,7 @@ def test_only_core_files_are_checked() -> None:
         "import app.core.other\n",
         "from markdown_it import MarkdownIt\nimport tomli_w\n",
         "from std.schema import Malformed\nfrom std import result, record\n",
+        "from std.effect import Effect, do\nfrom std import effect\n",
         "import tree_sitter\nimport tree_sitter_rust, tree_sitter_typescript\n",
         "from xml.parsers import expat\nimport xml.parsers.expat\n",
         "from app import core\n",
@@ -200,6 +204,8 @@ def test_pure_imports(code: str) -> None:
         ("from pydantic import BaseModel\n", "pydantic"),
         ("from std.decode import decode_json\n", "std.decode"),
         ("from std import decode\n", "std"),
+        ("from std.runtime import run\n", "std.runtime"),
+        ("from std import runtime\n", "std"),
     )),
 )
 def test_impure_imports(code: str, module: str) -> None:

@@ -85,7 +85,7 @@ def test_lint_and_purity_exceptions_each_need_a_matching_diagnostic() -> None:
                 "filename": PATH,
                 "code": "eslint(no-restricted-imports)",
                 "message": "'some-package/fn' import is restricted from being used by a pattern.",
-                "help": "the core imports only core packages, Effect's pure data modules and HTTP API and RPC definitions; another module takes a purity:<module> exception",
+                "help": "the core imports only core packages, Effect's modules that hold data or describe effects, and HTTP API and RPC definitions; another module takes a purity:<module> exception",
             })
         ),
         MAIN_FILES: PATH,

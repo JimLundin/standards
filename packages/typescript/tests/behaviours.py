@@ -490,10 +490,30 @@ export default {
 """
 
 
-EFFECT_MODULE: Final = """import { succeed } from "effect/Effect";
+DESCRIBED: Final = """import { Context, Effect, Layer } from "effect";
 
-export const one = succeed(1);
+const Greeting = Context.Service<string>("Greeting");
+
+const greeted = Effect.map(Effect.service(Greeting), (text) => `${text}, Ada`);
+
+const english = Layer.succeed(Greeting, "Hello");
+
+export { english, greeted };
 """
+RUN_CALLS: Final = FrozenOrderedDict({
+    "packages/core/src/promised.ts": (
+        'import { Effect } from "effect";\n\n'
+        "export const named = Effect.runPromise(Effect.succeed(\"Ada\"));\n"
+    ),
+    "packages/core/src/synced.ts": (
+        'import { runSync, succeed } from "effect/Effect";\n\n'
+        "export const named = runSync(succeed(\"Ada\"));\n"
+    ),
+    "packages/core/src/launched.ts": (
+        'import { Layer } from "effect";\n\n'
+        "export const launched = Layer.launch(Layer.empty);\n"
+    ),
+})
 
 
 HASHED: Final = """import { empty } from "effect/HashMap";
@@ -698,6 +718,7 @@ TEST_CALLS: Final = FrozenList((
     "packages/shell/test/entry.ts",
 ))
 EXCEPTED: Final = "packages/core/src/excepted.ts"
+DESCRIBED_PATH: Final = "packages/core/src/described.ts"
 UNEXCEPTED: Final = "packages/core/src/unexcepted.ts"
 TESTED_PATH: Final = "packages/core/src/tested.test.ts"
 HOOKED_PATH: Final = "packages/core/src/hooked.tsx"
@@ -1219,12 +1240,17 @@ export default { rules: different.extends[0].rules };
         "lint",
         FrozenOrderedDict({
             **exception(EXCEPTED, "purity:react"),
-            "packages/core/src/effectful.ts": EFFECT_MODULE,
             "packages/core/src/hashed.ts": HASHED,
             EXCEPTED: REACTED,
             UNEXCEPTED: REACTED,
         }),
     ),
+    behaviour(
+        "core-describes-effects",
+        "lint",
+        FrozenOrderedDict({DESCRIBED_PATH: DESCRIBED}),
+    ),
+    behaviour("core-runs-effects", "lint", RUN_CALLS),
     behaviour(
         "own-subpaths",
         "lint",

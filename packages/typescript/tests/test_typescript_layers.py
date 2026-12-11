@@ -410,10 +410,60 @@ def test_each_ui_package_bans_browser_globals_in_its_files() -> None:
 
 
 CORE_MESSAGE: Final = (
-    "the core imports only core packages, Effect's pure data modules and"
-    " HTTP API and RPC definitions; another module takes a purity:<module>"
-    " exception"
+    "the core imports only core packages, Effect's modules that hold data or"
+    " describe effects, and HTTP API and RPC definitions; another module takes"
+    " a purity:<module> exception"
 )
+RUNS: Final = "runs an effect: return the effect and run it in the shell"
+EFFECT_MODULES: Final = (
+    "Array",
+    "Cause",
+    "Clock",
+    "Config",
+    "Context",
+    "Data",
+    "Duration",
+    "Effect",
+    "Equal",
+    "Exit",
+    "Fiber",
+    "Hash",
+    "Layer",
+    "Match",
+    "Number",
+    "Option",
+    "Order",
+    "Random",
+    "Record",
+    "Ref",
+    "Result",
+    "Schedule",
+    "Schema",
+    "Scope",
+    "Sink",
+    "Stream",
+    "String",
+    "Struct",
+)
+RUNNERS: Final = FrozenOrderedDict({
+    "Effect": (
+        "runCallback",
+        "runCallbackWith",
+        "runFork",
+        "runForkWith",
+        "runPromise",
+        "runPromiseExit",
+        "runPromiseExitWith",
+        "runPromiseWith",
+        "runSync",
+        "runSyncExit",
+        "runSyncExitWith",
+        "runSyncWith",
+    ),
+    "Layer": ("forkMemoMapUnsafe", "launch", "makeMemoMapUnsafe"),
+    "Ref": ("getUnsafe", "makeUnsafe"),
+    "Scope": ("closeUnsafe", "forkUnsafe", "makeUnsafe"),
+})
 UNORDERED: Final = "iterates in hash order: use a ReadonlyMap or a ReadonlySet"
 CORE_GROUP: Final = (
     "**",
@@ -433,19 +483,7 @@ CORE_GROUP: Final = (
     "!effect/HashSet",
     "!effect/http-api",
     "!effect/rpc",
-    "!effect/Array",
-    "!effect/Data",
-    "!effect/Equal",
-    "!effect/Hash",
-    "!effect/Match",
-    "!effect/Number",
-    "!effect/Option",
-    "!effect/Order",
-    "!effect/Record",
-    "!effect/Result",
-    "!effect/Schema",
-    "!effect/String",
-    "!effect/Struct",
+    *(f"!effect/{name}" for name in EFFECT_MODULES),
     "!effect/http-api/HttpApi",
     "!effect/http-api/HttpApiEndpoint",
     "!effect/http-api/HttpApiError",
@@ -473,6 +511,16 @@ def allowed(
     )
 
 
+RUN_IMPORTS: Final = FrozenList(
+    FrozenOrderedDict({
+        "name": f"effect/{module}",
+        "importNames": FrozenList(names),
+        "message": RUNS,
+    })
+    for module, names in RUNNERS.items()
+)
+
+
 def test_the_core_imports_core_packages_and_effects_pure_modules() -> None:
     root, _, pure, _ = overrides(NESTED, *NESTED_FILES)
     expected = as_json(
@@ -481,19 +529,7 @@ def test_the_core_imports_core_packages_and_effects_pure_modules() -> None:
                 FrozenOrderedDict({
                     "name": "effect",
                     "allowImportNames": FrozenList((
-                        "Array",
-                        "Data",
-                        "Equal",
-                        "Hash",
-                        "Match",
-                        "Number",
-                        "Option",
-                        "Order",
-                        "Record",
-                        "Result",
-                        "Schema",
-                        "String",
-                        "Struct",
+                        *EFFECT_MODULES,
                         "flow",
                         "pipe",
                     )),
@@ -535,6 +571,7 @@ def test_the_core_imports_core_packages_and_effects_pure_modules() -> None:
                     "name": "effect/HashSet",
                     "message": UNORDERED,
                 }),
+                *RUN_IMPORTS,
             )),
             "patterns": FrozenList((
                 FrozenOrderedDict({
@@ -548,6 +585,46 @@ def test_the_core_imports_core_packages_and_effects_pure_modules() -> None:
     )
     assert restriction(root) == expected
     assert restriction(pure) == expected
+
+
+def run_bans(config: str) -> FrozenList[UiOverride]:
+    return FrozenList(
+        decode_json(line.strip().removesuffix(","), schema=UiOverride)
+        for line in config.splitlines()
+        if '"no-restricted-imports"' in line
+        and '"no-restricted-properties"' in line
+    )
+
+
+def test_only_a_core_package_bans_the_calls_that_run_an_effect() -> None:
+    config = configured(NESTED, *NESTED_FILES).writes.get(OXLINT_IMPORTS, "")
+    banned = FrozenList(
+        FrozenOrderedDict({
+            "message": RUNS,
+            "object": module,
+            "property": name,
+        })
+        for module, names in RUNNERS.items()
+        for name in names
+    )
+    bans = run_bans(config)
+    assert FrozenList(map(scope, bans)) == (
+        (
+            ("**",),
+            (
+                "packages/io/**",
+                "packages/io/pure/**",
+                "packages/app/**",
+                *TOOLING,
+            ),
+        ),
+        (("packages/io/pure/**",), TOOLING),
+    )
+    for ban in bans:
+        assert ban.get("rules").get("no-restricted-properties") == [
+            "error",
+            *banned,
+        ]
 
 
 def test_only_the_core_s_pattern_lets_type_imports_through() -> None:
@@ -625,6 +702,10 @@ def test_relative_imports_follow_the_targets_nearest_layer() -> None:
         "effect/rpc",
         "effect/HashMap",
         "effect/HashSet",
+        "effect/Effect",
+        "effect/Layer",
+        "effect/Ref",
+        "effect/Scope",
         blocked,
         reexport,
     )
@@ -640,6 +721,10 @@ def test_a_purity_exception_for_effect_keeps_hash_maps_banned() -> None:
         "effect": None,
         "effect/HashMap": None,
         "effect/HashSet": None,
+        "effect/Effect": None,
+        "effect/Layer": None,
+        "effect/Ref": None,
+        "effect/Scope": None,
     })
     (barrel, *_) = paths(excepted)
     assert barrel == FrozenOrderedDict({

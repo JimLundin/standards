@@ -44,21 +44,55 @@ OUTER_LAYERS: Final = FrozenOrderedSet((Layer.SHELL, Layer.UI))
 
 PURE: Final = FrozenList((
     "Array",
+    "Cause",
+    "Clock",
+    "Config",
+    "Context",
     "Data",
+    "Duration",
+    "Effect",
     "Equal",
+    "Exit",
+    "Fiber",
     "Hash",
+    "Layer",
     "Match",
     "Number",
     "Option",
     "Order",
+    "Random",
     "Record",
+    "Ref",
     "Result",
+    "Schedule",
     "Schema",
+    "Scope",
+    "Sink",
+    "Stream",
     "String",
     "Struct",
 ))
 FUNCTIONS: Final = FrozenList(("flow", "pipe"))
 HASHED: Final = FrozenList(("HashMap", "HashSet"))
+RUNNERS: Final = FrozenOrderedDict({
+    "Effect": FrozenList((
+        "runCallback",
+        "runCallbackWith",
+        "runFork",
+        "runForkWith",
+        "runPromise",
+        "runPromiseExit",
+        "runPromiseExitWith",
+        "runPromiseWith",
+        "runSync",
+        "runSyncExit",
+        "runSyncExitWith",
+        "runSyncWith",
+    )),
+    "Layer": FrozenList(("forkMemoMapUnsafe", "launch", "makeMemoMapUnsafe")),
+    "Ref": FrozenList(("getUnsafe", "makeUnsafe")),
+    "Scope": FrozenList(("closeUnsafe", "forkUnsafe", "makeUnsafe")),
+})
 CONTRACTS: Final = FrozenOrderedDict({
     "effect/http-api": FrozenList((
         "HttpApi",
@@ -82,10 +116,11 @@ LINT_EXCLUSIONS: Final = FrozenList((
     *TOOLING,
 ))
 CORE: Final = (
-    "the core imports only core packages, Effect's pure data modules and"
-    " HTTP API and RPC definitions; another module takes a purity:<module>"
-    " exception"
+    "the core imports only core packages, Effect's modules that hold data or"
+    " describe effects, and HTTP API and RPC definitions; another module takes"
+    " a purity:<module> exception"
 )
+RUNS: Final = "runs an effect: return the effect and run it in the shell"
 UNORDERED: Final = "iterates in hash order: use a ReadonlyMap or a ReadonlySet"
 EFFECT_HOOKS: Final = FrozenList(("useEffect", "useLayoutEffect"))
 IN_ATOMS: Final = (
@@ -373,6 +408,14 @@ def core_paths(allowed: Sequence[str]) -> FrozenList[object]:
             FrozenOrderedDict({"name": f"effect/{name}", "message": UNORDERED})
             for name in HASHED
         ),
+        *(
+            FrozenOrderedDict({
+                "name": f"effect/{module}",
+                "importNames": FrozenList(names),
+                "message": RUNS,
+            })
+            for module, names in RUNNERS.items()
+        ),
     ))
 
 
@@ -442,6 +485,27 @@ LAYER_LINT_RULES: Final = FrozenOrderedSet(
 def imports(rule: object) -> str:
     return dumps(
         FrozenOrderedDict({IMPORT_RULE: FrozenList(("error", rule))}),
+        default=dict,
+    )
+
+
+def core_bans(rule: object) -> str:
+    return dumps(
+        FrozenOrderedDict({
+            IMPORT_RULE: FrozenList(("error", rule)),
+            PROPERTY_RULE: FrozenList((
+                "error",
+                *(
+                    FrozenOrderedDict({
+                        "message": RUNS,
+                        "object": module,
+                        "property": name,
+                    })
+                    for module, names in RUNNERS.items()
+                    for name in names
+                ),
+            )),
+        }),
         default=dict,
     )
 
@@ -682,7 +746,9 @@ def import_overrides(
         scoped(
             (folder_glob(package.folder),),
             excluded=nested_in(package, packages=packages),
-            rules=imports(rule),
+            rules=core_bans(rule)
+            if package.layer == Layer.CORE
+            else imports(rule),
         )
         for package in packages
         if (rule := layer_rule(package, packages=packages)) is not None

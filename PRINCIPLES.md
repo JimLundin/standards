@@ -8,7 +8,7 @@ Every rule serves one of these. A rule that serves none is not adopted.
 4. **Nothing decoded.** States have names and data has declared types. Outside data is decoded once, by a schema.
 5. **A name means one thing.** No reused bindings; one word per term.
 6. **One purpose per item.** A package, module or function does one job, and a package belongs to one layer.
-7. **Effects only in the shell.** The core takes and returns data. The shell and the UI make few **decisions**; logic moves to the core.
+7. **Effects run only in the shell.** The core takes and returns data. It may return an effect description whose type declares its failures and requirements, and only the shell runs it. The shell and the UI make few **decisions**; logic moves to the core.
 8. **Data is immutable and ordered.** No mutation, and no hash-ordered iteration.
 9. **Failure is a value.** The core returns failures; it never throws.
 10. **Rules are mechanical.** A rule is a check a tool runs. A rule is relaxed only by an exception, never in place.
