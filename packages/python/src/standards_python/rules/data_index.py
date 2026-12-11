@@ -294,13 +294,28 @@ def type_argument(node: expr, *, bindings: Bindings) -> bool:
     return is_type_reference(reference(node, bindings=bindings))
 
 
-def imported_type_application(node: Subscript, *, bindings: Bindings) -> bool:
+def imported_generic(node: Subscript, *, bindings: Bindings) -> bool:
     base = reference(node.value, bindings=bindings)
-    return (
-        "." in base
-        and not base.startswith(".")
-        and type_argument(node.slice, bindings=bindings)
+    return "." in base and not base.startswith(".")
+
+
+def imported_type_application(node: Subscript, *, bindings: Bindings) -> bool:
+    return imported_generic(node, bindings=bindings) and type_argument(
+        node.slice, bindings=bindings
     )
+
+
+def imported_bases(node: AST, *, bindings: Bindings) -> Iterator[Subscript]:
+    match node:
+        case ClassDef(bases=bases):
+            yield from (
+                base
+                for base in bases
+                if isinstance(base, Subscript)
+                and imported_generic(base, bindings=bindings)
+            )
+        case _:
+            pass
 
 
 def type_contexts(node: AST) -> Iterator[expr]:
@@ -333,12 +348,16 @@ def runtime_nodes(
         if isinstance(node, (Module, *LEXICAL_SCOPES))
         else bindings
     )
-    annotated = annotations | FrozenOrderedSet(
-        part
-        for context in type_contexts(node)
-        for part in walk(context)
-        if isinstance(part, Subscript)
-        and imported_type_application(part, bindings=scoped)
+    annotated = (
+        annotations
+        | FrozenOrderedSet(
+            part
+            for context in type_contexts(node)
+            for part in walk(context)
+            if isinstance(part, Subscript)
+            and imported_type_application(part, bindings=scoped)
+        )
+        | FrozenOrderedSet(imported_bases(node, bindings=scoped))
     )
     if (
         isinstance(node, Subscript)

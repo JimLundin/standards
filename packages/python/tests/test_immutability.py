@@ -243,6 +243,7 @@ def test_runtime_element_access(source: str, count: int) -> None:
         "from concurrent.futures import Future\nfrom pathlib import Path\nfuture = Future[Path]()\n",
         "from concurrent.futures import Future as Task\nfrom pathlib import Path\nfuture = Task['Path']()\n",
         "from pkg import Box\nclass Specialized(Box[int]): ...\n",
+        "from std.effect import Service\nfrom tools import Tools\nclass Processes(Service[Tools]): ...\n",
         "from typing import Sequence as Items\nalias = Items[int]\n",
         "class GenericValue[T]: ...\nvalue = GenericValue[int]()\n",
         "from enum import Enum\nclass Color(Enum):\n    RED = 1\nvalue = Color['RED']\n",
@@ -293,6 +294,10 @@ def test_slice_type_parameter_and_regex_group_access(source: str) -> None:
         (
             "def subclass(bases, key):\n    class Child(bases[key]): ...\n",
             "2:17",
+        ),
+        (
+            "from std.effect import Service\ndef subclass(ports, key):\n    class Child(Service[ports[key]]): ...\n",
+            "3:25",
         ),
     )),
 )

@@ -1,0 +1,19 @@
+id: shift-under-and-is-bracketed
+language: python
+severity: error
+message: "`>>` binds tighter than `&`, so `a & b >> f` runs `f` on `b` alone, not on the pair"
+note: "bracket the group you mean: `(a & b) >> f` to run `f` on the pair, or `a & (b >> f)` to run it on `b`"
+metadata:
+  category: banned
+rule:
+  kind: binary_operator
+  all:
+    - has:
+        field: operator
+        regex: "^&$"
+    - has:
+        field: right
+        kind: binary_operator
+        has:
+          field: operator
+          regex: "^>>$"
