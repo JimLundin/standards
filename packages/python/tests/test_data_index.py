@@ -21,6 +21,7 @@ from standards_python.rules.data_index import (
     assigned_value,
     assignments,
     bound_targets,
+    imported_bases,
     imported_module,
     imported_type_application,
     is_type_reference,
@@ -316,6 +317,25 @@ def test_imported_type_application(
     assert (
         imported_type_application(subscript(text), bindings=bindings)
         is expected
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    FrozenList((
+        ("class A(B, pkg.C[Port], c[Port], pkg.D): ...", ("pkg.C[Port]",)),
+        ("class A(Local[Port]): ...", ()),
+        ("pkg.C[Port]", ()),
+    )),
+)
+def test_imported_bases(text: str, expected: Sequence[str]) -> None:
+    bindings = FrozenOrderedDict({"pkg": "pkg", "Local": ".local.Local"})
+    node = next(iter(parse(text).body))
+    assert (
+        FrozenList(
+            unparse(base) for base in imported_bases(node, bindings=bindings)
+        )
+        == expected
     )
 
 
