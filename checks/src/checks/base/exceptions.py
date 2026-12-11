@@ -1,5 +1,5 @@
 import re
-from dataclasses import field
+from dataclasses import field, replace
 from pathlib import PurePosixPath
 from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
@@ -291,7 +291,7 @@ def known_field(key: str) -> bool:
 
 def required(
     where: str, *, table: ExceptionTable
-) -> Result[tuple[Glob, str, str], Issue]:
+) -> Result[ExceptionEntry, Issue]:
     match table:
         case ExceptionTable(unknown=unknown) if unknown:
             keys = ", ".join(sorted(unknown))
@@ -308,7 +308,7 @@ def required(
         case ExceptionTable(
             path=Glob() as path, rule=str() as rule, reason=str() as reason
         ):
-            return Ok(value=(path, rule, reason))
+            return Ok(value=ExceptionEntry(path=path, rule=rule, reason=reason))
         case ExceptionTable(
             path=InvalidGlob() as glob, rule=str(), reason=str()
         ):
@@ -330,10 +330,9 @@ def parse_entry(
 ) -> Result[ExceptionEntry, Issue]:
     table = entry or ExceptionTable()
     where = f"exception {index + 1}"
-    fields = required(where, table=table)
-    if isinstance(fields, Err):
-        return fields
-    path, rule, reason = fields.value
+    bare = required(where, table=table)
+    if isinstance(bare, Err):
+        return bare
     names = (
         parse_names(where, names=table.names)
         if table.names is not None
@@ -354,13 +353,8 @@ def parse_entry(
         return found
     named, binary, dependency = found.value
     return Ok(
-        value=ExceptionEntry(
-            path=path,
-            rule=rule,
-            reason=reason,
-            names=named,
-            binaries=binary,
-            dependencies=dependency,
+        value=replace(
+            bare.value, names=named, binaries=binary, dependencies=dependency
         )
     )
 
