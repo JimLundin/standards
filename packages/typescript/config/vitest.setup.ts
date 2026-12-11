@@ -1,5 +1,5 @@
-import { inject } from "vitest";
 import { configureGlobal } from "effect/Arbitrary";
+import { inject } from "vitest";
 
 declare module "vitest" {
   interface ProvidedContext {
