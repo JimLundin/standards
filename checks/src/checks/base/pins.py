@@ -3,8 +3,7 @@ from typing import Final, Literal, TypeIs, final
 
 from std.collections import FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
-
-from checks.base.schema import closed_record
+from std.schema import closed_record
 
 type PinName = Literal[
     "UV",

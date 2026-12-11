@@ -3,8 +3,8 @@ lazy from collections.abc import Sequence
 
 from std.collections import FrozenList, FrozenOrderedSet
 from std.record import record
+from std.schema import closed_record
 
-from checks.base.schema import closed_record
 from checks.base.values import Reason, reason_of, status_name
 lazy from checks.base import values
 lazy from checks.base.values import Finding

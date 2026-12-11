@@ -12,8 +12,7 @@ from std.collections import (
     OrderedSet,
 )
 from std.record import record
-
-from checks.base.schema import closed_record
+from std.schema import closed_record
 
 DRIVE: Final = re.compile(r"[A-Za-z]:/")
 

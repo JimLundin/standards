@@ -3,16 +3,13 @@ from functools import cache
 from json import dumps
 from re import MULTILINE
 from typing import Final, Protocol, final, override
-lazy from collections.abc import Callable
+lazy from collections.abc import Callable, Mapping
 
-from pydantic import PydanticUserError, TypeAdapter, ValidationError
-from std.collections import FrozenList, FrozenOrderedDict
-from std.decode import validate
-from std.result import Err, Ok, Result
+from std.collections import FrozenOrderedDict
+from std.decode import decode_json, validate
+from std.result import Err, Result
 from std.schema import JsonValue, Malformed
 lazy import yaml
-
-from checks.base.schema import Refusal, allows_untyped, refusal_message
 
 BOOL: Final = "tag:yaml.org,2002:bool"
 CORE_BOOL: Final = re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$")
@@ -25,60 +22,9 @@ class Decode(Protocol):
     ) -> Result[T, Malformed]: ...
 
 
-@cache
-def _adapter[T](schema: type[T]) -> Result[TypeAdapter[T], Malformed]:
-    try:
-        compiled = TypeAdapter(schema)
-    except PydanticUserError as error:
-        return Err(
-            error=Malformed(
-                message=f"The schema for {schema.__name__} doesn't compile: {error}"
-            )
-        )
-    if allows_untyped(compiled.core_schema):
-        return Err(
-            error=Malformed(
-                message=f"The schema for {schema.__name__} allows untyped values"
-            )
-        )
-    return Ok(value=compiled)
-
-
-def _validation_message[T](
-    origin: str, *, schema: type[T], error: ValidationError
-) -> str:
-    fields: object = getattr(schema, "__annotations__", None)
-    details = error.errors(
-        include_context=False, include_input=False, include_url=False
-    )
-    return refusal_message(
-        Refusal(origin=origin, name=schema.__name__, count=error.error_count()),
-        fields=fields,
-        locations=FrozenList(detail.get("loc") for detail in details),
-    )
-
-
-def _validated_json[T](
-    text: str, *, schema: type[T], origin: str
-) -> Result[T, Malformed]:
-    adapter: Result[TypeAdapter[T], Malformed] = _adapter(schema)
-    if isinstance(adapter, Err):
-        return adapter
-    try:
-        return Ok(value=adapter.value.validate_json(text, strict=True))
-    except ValidationError as error:
-        return Err(
-            error=Malformed(
-                message=_validation_message(origin, schema=schema, error=error)
-            )
-        )
-
-
 def decode_env[T](text: str, *, schema: type[T]) -> Result[T, Malformed]:
     lines = FrozenOrderedDict(ENV_LINE.findall(text))
-    return _validated_json(
-        dumps(lines, default=dict), schema=schema, origin="env file"
-    )
+    return decode_json(dumps(lines, default=dict), schema=schema)
 
 
 type YamlLoad = Callable[[str, type[yaml.SafeLoader]], object]
@@ -139,11 +85,7 @@ def decode_yaml[T](text: str, *, schema: type[T]) -> Result[T, Malformed]:
 
 
 def decode_data[T](text: str, *, schema: type[T]) -> Result[T, Malformed]:
-    plain = _adapter(JsonValue)
-    if isinstance(plain, Err):
-        return plain
-    try:
-        value = plain.value.validate_json(text)
-    except ValidationError:
-        return Err(error=Malformed(message="Invalid JSON"))
-    return validate(value, schema=schema)
+    parsed = decode_json(text, schema=Mapping[str, JsonValue])
+    if isinstance(parsed, Err):
+        return parsed
+    return validate(parsed.value, schema=schema)

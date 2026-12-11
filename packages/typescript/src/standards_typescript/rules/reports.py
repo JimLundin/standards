@@ -2,8 +2,9 @@ from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.mutation import Fate, Tally, tallied
-from checks.base.schema import camel_record
 from checks.base.values import Finding, normalized
+from pydantic import ConfigDict, with_config
+from pydantic.alias_generators import to_camel
 from std.collections import FrozenList, FrozenOrderedDict
 from std.record import record
 from std.result import Err, Ok, Result
@@ -19,6 +20,7 @@ STRYKER_FATES: Final[FrozenOrderedDict[str, Fate]] = FrozenOrderedDict({
     "Survived": "survived",
     "NoCoverage": "uncovered",
 })
+camel_record: Final = with_config(ConfigDict(alias_generator=to_camel))
 
 
 def stryker_tally(statuses: Sequence[str]) -> Tally:
