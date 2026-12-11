@@ -8,6 +8,7 @@ from ast import (
     parse,
     walk,
 )
+from pathlib import PurePosixPath
 from typing import final
 lazy from collections.abc import Mapping
 
@@ -18,7 +19,7 @@ from std.record import record
 @final
 @record
 class KeyedField:
-    path: str
+    path: PurePosixPath
     line: int
     name: str
 
@@ -65,7 +66,7 @@ def keyed(sources: Mapping[str, str]) -> FrozenOrderedSet[KeyedField]:
         text for tree in trees.values() for text in strings(tree)
     )
     return FrozenOrderedSet(
-        KeyedField(path=path, line=line, name=name)
+        KeyedField(path=PurePosixPath(path), line=line, name=name)
         for path, tree in trees.items()
         for line, name in key_fields(tree)
         if name in named

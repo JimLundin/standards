@@ -1,64 +1,31 @@
-from typing import Final, NotRequired, TypedDict
-lazy from collections.abc import Mapping, Sequence
+from pathlib import PurePosixPath
+from typing import Final, final
+lazy from collections.abc import Sequence
 
 from checks.base.values import Finding, Outcome, relative
 from std.collections import FrozenList, FrozenOrderedSet
-from std.result import Err, Ok, Result
-from std.schema import JsonValue, Malformed
+from std.record import record
 lazy from checks.base.markup import XmlElement
 
 FAILURES: Final = FrozenOrderedSet(("failure", "error"))
-REPORTED: Final = FrozenOrderedSet(("error", "warning"))
-DIAGNOSTICS: Final = "generalDiagnostics"
 
 
-class Location(TypedDict, extra_items=JsonValue):
-    row: int
-
-
-class RuffFinding(TypedDict, extra_items=JsonValue):
+@final
+@record
+class RuffViolation:
+    path: PurePosixPath
+    line: int | None
     code: str | None
     name: str | None
     message: str
-    filename: str
-    location: Location | None
 
 
-class Position(TypedDict, extra_items=JsonValue):
-    line: int
-
-
-class Span(TypedDict, extra_items=JsonValue):
-    start: Position
-
-
-class Diagnostic(TypedDict, extra_items=JsonValue):
-    file: str
-    severity: str
-    message: str
-    range: NotRequired[Span]
-    rule: NotRequired[str]
-
-
-def ruff_finding(root: str, *, found: RuffFinding) -> Finding:
-    location = found.get("location")
+def ruff_finding(found: RuffViolation) -> Finding:
     return Finding(
-        rule=found.get("code") or "invalid-syntax",
-        message=found.get("message"),
-        path=relative(found.get("filename"), cwd=root),
-        line=location.get("row") if location else None,
-    )
-
-
-def ruff_findings(
-    report: Result[Sequence[RuffFinding], Malformed], *, root: str
-) -> Result[FrozenList[Finding], Malformed]:
-    if isinstance(report, Err):
-        return report
-    return Ok(
-        value=FrozenList(
-            ruff_finding(root, found=item) for item in report.value
-        )
+        rule=found.code or "invalid-syntax",
+        message=found.message,
+        path=found.path.as_posix(),
+        line=found.line,
     )
 
 
@@ -81,44 +48,6 @@ def lint_outcome(
         lines=FrozenList((*map(finding_line, found), *stale.lines)),
         status=max(status, stale.status),
         findings=FrozenList((*found, *stale.findings)),
-    )
-
-
-def line_of(span: Span | None) -> int | None:
-    if span is None:
-        return None
-    start = span.get("start")
-    return start.get("line") + 1
-
-
-def diagnosed(root: str, *, found: Diagnostic) -> Finding:
-    return Finding(
-        rule=found.get("rule") or "types",
-        message=found.get("message"),
-        path=relative(found.get("file"), cwd=root),
-        line=line_of(found.get("range")),
-    )
-
-
-def diagnostics_of(
-    report: Result[Mapping[str, JsonValue], Malformed],
-) -> Result[JsonValue, Malformed]:
-    if isinstance(report, Err):
-        return report
-    return Ok(value=report.value.get(DIAGNOSTICS))
-
-
-def type_findings(
-    diagnostics: Result[Sequence[Diagnostic], Malformed], *, root: str
-) -> Result[FrozenList[Finding], Malformed]:
-    if isinstance(diagnostics, Err):
-        return diagnostics
-    return Ok(
-        value=FrozenList(
-            diagnosed(root, found=item)
-            for item in diagnostics.value
-            if item.get("severity") in REPORTED
-        )
     )
 
 
