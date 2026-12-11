@@ -503,11 +503,11 @@ export { english, greeted };
 RUN_CALLS: Final = FrozenOrderedDict({
     "packages/core/src/promised.ts": (
         'import { Effect } from "effect";\n\n'
-        "export const named = Effect.runPromise(Effect.succeed(\"Ada\"));\n"
+        'export const named = Effect.runPromise(Effect.succeed("Ada"));\n'
     ),
     "packages/core/src/synced.ts": (
         'import { runSync, succeed } from "effect/Effect";\n\n'
-        "export const named = runSync(succeed(\"Ada\"));\n"
+        'export const named = runSync(succeed("Ada"));\n'
     ),
     "packages/core/src/launched.ts": (
         'import { Layer } from "effect";\n\n'

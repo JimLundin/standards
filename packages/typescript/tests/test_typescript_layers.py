@@ -599,11 +599,7 @@ def run_bans(config: str) -> FrozenList[UiOverride]:
 def test_only_a_core_package_bans_the_calls_that_run_an_effect() -> None:
     config = configured(NESTED, *NESTED_FILES).writes.get(OXLINT_IMPORTS, "")
     banned = FrozenList(
-        FrozenOrderedDict({
-            "message": RUNS,
-            "object": module,
-            "property": name,
-        })
+        FrozenOrderedDict({"message": RUNS, "object": module, "property": name})
         for module, names in RUNNERS.items()
         for name in names
     )
@@ -621,7 +617,8 @@ def test_only_a_core_package_bans_the_calls_that_run_an_effect() -> None:
         (("packages/io/pure/**",), TOOLING),
     )
     for ban in bans:
-        assert ban.get("rules").get("no-restricted-properties") == [
+        rules = ban.get("rules")
+        assert rules.get("no-restricted-properties") == [
             "error",
             *banned,
         ]
