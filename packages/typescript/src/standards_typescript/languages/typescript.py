@@ -69,8 +69,10 @@ from pydantic import ConfigDict, with_config
 from pydantic.alias_generators import to_camel
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.decode import decode_json, decode_toml
+from std.effect import Effect, Steps, do, settled
 from std.record import record
 from std.result import Err, Ok, Result
+from std.runtime import run
 from std.schema import Malformed
 lazy from checks.base.git_index import File
 lazy from checks.plan.declaration import Context, Selected
@@ -585,6 +587,19 @@ def failing(
     return FAILED
 
 
+def stopping[T](found: T | Verdict) -> Effect[T, Verdict]:
+    stopped = isinstance(found, Verdict)
+    return settled(Err(error=found) if stopped else Ok(value=found))
+
+
+def verdict_of(steps: Effect[Verdict, Verdict]) -> Verdict:
+    match found := run(steps):
+        case Ok(value=verdict) | Err(error=verdict):
+            return verdict
+        case _:
+            assert_never(found)
+
+
 def completed(status: int, *, report: Path) -> int | Verdict:
     if status > 1 or not report.is_file():
         return FAILED
@@ -983,16 +998,17 @@ def launcher_of(context: Context, *, launch: Launch, program: str) -> str:
     return launcher.as_posix()
 
 
+@do
 def type_aware(
     oxlint: OxlintRun, *, tsgolint: str
-) -> FrozenOrderedDict[str, str] | Verdict:
+) -> Steps[FrozenOrderedDict[str, str], Verdict]:
     context = oxlint.context
     if not Path(context.project, COMPILER).is_file():
         return FrozenOrderedDict({TSGOLINT_PATH: tsgolint})
     scripts = FrozenOrderedDict({"PATH": str(Path(executable).parent)})
-    launcher = context.tools.locate(TSGOLINT, environment=scripts)
-    if launcher is None:
-        return Verdict(
+    launcher = yield from stopping(
+        context.tools.locate(TSGOLINT, environment=scripts)
+        or Verdict(
             status=Skipped(
                 reason=Reason(
                     text=f"{TSGOLINT} not installed",
@@ -1000,10 +1016,8 @@ def type_aware(
                 )
             )
         )
-    scope = compiler_scope(oxlint)
-    if isinstance(scope, Verdict):
-        return scope
-    included, resolved = scope
+    )
+    included, resolved = yield from stopping(compiler_scope(oxlint))
     launch = Launch(
         binary=tsgolint,
         merged=compiler_config(context).as_posix(),
@@ -1178,6 +1192,7 @@ def audit_globs(
     return found if isinstance(found, Verdict) else found.lines
 
 
+@do
 def audit_paths(
     oxlint: OxlintRun,
     *,
@@ -1185,73 +1200,70 @@ def audit_paths(
     configs: Sequence[str],
     scripts: Sequence[str],
     env: Mapping[str, str],
-) -> AuditPaths | Verdict:
+) -> Steps[AuditPaths, Verdict]:
     main, *imports = configs
-    reported = audit_report(
-        oxlint,
-        names=("oxlint-audit.json", "oxlint-audit-files"),
-        config=main,
-        scripts=scripts,
-        env=env,
+    reported = yield from stopping(
+        audit_report(
+            oxlint,
+            names=("oxlint-audit.json", "oxlint-audit-files"),
+            config=main,
+            scripts=scripts,
+            env=env,
+        )
     )
-    if isinstance(reported, Verdict):
-        return reported
-    imported = next(
-        (
-            audit_report(
-                oxlint,
-                names=(
-                    "oxlint-audit-imports.json",
-                    "oxlint-audit-import-files",
-                ),
-                config=config,
-                scripts=scripts,
-            )
-            for config in imports[:1]
-        ),
-        None,
+    imported = yield from stopping(
+        next(
+            (
+                audit_report(
+                    oxlint,
+                    names=(
+                        "oxlint-audit-imports.json",
+                        "oxlint-audit-import-files",
+                    ),
+                    config=config,
+                    scripts=scripts,
+                )
+                for config in imports[:1]
+            ),
+            None,
+        )
     )
-    if isinstance(imported, Verdict):
-        return imported
-    rules = untyped_rules(oxlint, config=main) if setup.untyped else None
-    if isinstance(rules, Verdict):
-        return rules
+    rules = yield from stopping(
+        untyped_rules(oxlint, config=main) if setup.untyped else None
+    )
     return AuditPaths(main=reported, imports=imported, rules=rules)
 
 
+@do
 def audited(
     oxlint: OxlintRun,
     *,
     setup: OxlintSetup,
     scripts: Sequence[str],
     env: Mapping[str, str],
-) -> Outcome | Verdict:
+) -> Steps[Outcome, Verdict]:
     context = oxlint.context
-    globs = audit_globs(context, check="lint", family="lint")
-    if isinstance(globs, Verdict):
-        return globs
+    globs = yield from stopping(
+        audit_globs(context, check="lint", family="lint")
+    )
     if not globs:
         return Outcome()
-    configs = lint_configs(context, setup=setup, audit=True)
-    if isinstance(configs, Verdict):
-        return configs
-    paths = audit_paths(
+    configs = yield from stopping(
+        lint_configs(context, setup=setup, audit=True)
+    )
+    paths = yield from audit_paths(
         oxlint, setup=setup, configs=configs, scripts=scripts, env=env
     )
-    if isinstance(paths, Verdict):
-        return paths
-    return applied(
-        context,
-        check="lint",
-        judge=partial(stale_lint, context, paths=paths, scripts=scripts),
-    )
+    stale = partial(stale_lint, context, paths=paths, scripts=scripts)
+    return (yield from stopping(applied(context, check="lint", judge=stale)))
 
 
-def lint_run(oxlint: OxlintRun, *, scripts: Sequence[str]) -> Verdict:
+@do
+def lint_run(
+    oxlint: OxlintRun, *, scripts: Sequence[str]
+) -> Steps[Verdict, Verdict]:
     context = oxlint.context
-    tsgolint = tsgolint_binary(oxlint)
-    if isinstance(tsgolint, Verdict):
-        return tsgolint
+    tsgolint = yield from stopping(tsgolint_binary(oxlint))
     typed = Path(context.project, COMPILER).is_file()
     folder = Path(context.project) if project_oxlint(context) else oxlint.run
     setup = OxlintSetup(
@@ -1261,14 +1273,10 @@ def lint_run(oxlint: OxlintRun, *, scripts: Sequence[str]) -> Verdict:
         files=FrozenList(scripts),
         untyped=not typed,
     )
-    configs = lint_configs(context, setup=setup)
-    if isinstance(configs, Verdict):
-        return configs
-    env = type_aware(oxlint, tsgolint=tsgolint)
-    if isinstance(env, Verdict):
-        return env
+    configs = yield from stopping(lint_configs(context, setup=setup))
+    env = yield from type_aware(oxlint, tsgolint=tsgolint)
     main, *imports = configs
-    parts = (
+    reports = (
         oxlint_report(
             oxlint,
             name="oxlint.json",
@@ -1293,9 +1301,19 @@ def lint_run(oxlint: OxlintRun, *, scripts: Sequence[str]) -> Verdict:
             )
             for config in imports[:1]
         ),
-        audited(oxlint, setup=setup, scripts=scripts, env=env),
     )
-    return combined(context, check="lint", parts=parts)
+    joined = partial(lint_parts, context=context, reports=reports)
+    audit = audited(oxlint, setup=setup, scripts=scripts, env=env)
+    return (yield from audit >> joined | joined)
+
+
+def lint_parts(
+    audit: Outcome | Verdict,
+    *,
+    context: Context,
+    reports: Sequence[Outcome | Verdict],
+) -> Verdict:
+    return combined(context, check="lint", parts=(*reports, audit))
 
 
 def combined(
@@ -1320,7 +1338,9 @@ def linted(context: Context, **_: Unpack[Selected]) -> Verdict:
     if not scripts:
         return Verdict(status=Passed())
     return oxlinted(
-        context, check="lint", judge=partial(lint_run, scripts=scripts)
+        context,
+        check="lint",
+        judge=lambda oxlint: verdict_of(lint_run(oxlint, scripts=scripts)),
     )
 
 
@@ -1696,13 +1716,14 @@ def project_stryker(context: Context) -> str:
     )
 
 
+@do
 def mutation_run(
     context: Context,
     *,
     layers: Path,
     sources: Sequence[str],
     selected: Sequence[str],
-) -> Verdict:
+) -> Steps[Verdict, Verdict]:
     try:
         setup = StrykerSetup(
             config=project_stryker(context),
@@ -1716,17 +1737,15 @@ def mutation_run(
     except OSError as error:
         return Verdict(status=Failed(reason=Reason(text=str(error))))
     report = Path(context.logs, "stryker.json")
-    ran = stryker_ran(
-        context,
-        log=log_of(context, name="mutation"),
-        setup=setup,
-        report=("report", report),
+    ran = yield from stopping(
+        stryker_ran(
+            context,
+            log=log_of(context, name="mutation"),
+            setup=setup,
+            report=("report", report),
+        )
     )
-    if isinstance(ran, Verdict):
-        return ran
-    status = completed(ran, report=report)
-    if isinstance(status, Verdict):
-        return status
+    status = yield from stopping(completed(ran, report=report))
     checked = decode_json(
         report.read_text(encoding="utf-8"), schema=StrykerReport
     )
@@ -1759,8 +1778,8 @@ def mutated(
     layers = layer_map(context, check="mutation", scripts=script_paths(context))
     if isinstance(layers, Verdict):
         return layers
-    return mutation_run(
-        context, layers=layers, sources=sources, selected=selected
+    return verdict_of(
+        mutation_run(context, layers=layers, sources=sources, selected=selected)
     )
 
 
