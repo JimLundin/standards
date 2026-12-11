@@ -100,7 +100,7 @@ def lint_report(
     ) + FrozenList(
         normalized(item.filename) for item in diagnostics if not item.code
     )
-    return Ok(value=(diagnostics, unchecked))
+    return Ok((diagnostics, unchecked))
 
 
 @final
@@ -125,7 +125,7 @@ def lint_entries(
     entries = audited_entries("lint", exceptions=exceptions)
     rules = audit.untyped_rules
     if rules is None:
-        return Ok(value=entries)
+        return Ok(entries)
     if isinstance(rules, Err):
         return rules
     skipped = FrozenOrderedSet(
@@ -134,9 +134,7 @@ def lint_entries(
         if rule.type_aware
     )
     return Ok(
-        value=FrozenList(
-            entry for entry in entries if entry.rule not in skipped
-        )
+        FrozenList(entry for entry in entries if entry.rule not in skipped)
     )
 
 
@@ -154,9 +152,7 @@ def lint(
     found = FrozenList(lint_findings(diagnostics, entries=entries))
     if audit.imports is None:
         return Ok(
-            value=result(
-                stale_exceptions(entries, found=found, unchecked=unchecked)
-            )
+            result(stale_exceptions(entries, found=found, unchecked=unchecked))
         )
     imports = lint_report(audit.imports, files=files)
     if isinstance(imports, Err):
@@ -165,7 +161,7 @@ def lint(
     standard = FrozenList(entry for entry in entries if not layer_entry(entry))
     layer_entries = FrozenList(entry for entry in entries if layer_entry(entry))
     return Ok(
-        value=result(
+        result(
             stale_exceptions(standard, found=found, unchecked=unchecked)
             + stale_exceptions(
                 layer_entries,
@@ -223,7 +219,7 @@ def knip(
         if row.issues
     )
     return Ok(
-        value=result(
+        result(
             stale_exceptions(
                 audited_entries(UNUSED, exceptions=exceptions), found=found
             )

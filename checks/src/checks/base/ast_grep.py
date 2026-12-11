@@ -236,7 +236,7 @@ def items_of(
     )
     if isinstance(found, Err):
         return found
-    return Ok(value=FrozenList(map(parse_item, found.value)))
+    return Ok(FrozenList(map(parse_item, found.value)))
 
 
 def item_name(match: Match, *, items: Sequence[Item]) -> FindingItem:
@@ -285,7 +285,7 @@ def parsed(
     )
     if isinstance(found, Err):
         return found
-    return Ok(value=FrozenList(map(parse_match, found.value)))
+    return Ok(FrozenList(map(parse_match, found.value)))
 
 
 def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:
@@ -321,7 +321,7 @@ def located(
     if isinstance(matched, Err):
         return matched
     return Ok(
-        value=FrozenList(
+        FrozenList(
             replace(match, item=item_name(match, items=items))
             for match in at_threshold(matched.value)
         )
@@ -334,9 +334,7 @@ def run(
     matched = named(scanned.report, items=scanned.items, records=records)
     if isinstance(matched, Err):
         return matched
-    return Ok(
-        value=judged(matched.value, scanned=scanned, exceptions=exceptions)
-    )
+    return Ok(judged(matched.value, scanned=scanned, exceptions=exceptions))
 
 
 def judged(

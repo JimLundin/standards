@@ -282,9 +282,7 @@ def config_line(
     if isinstance(declared, Err):
         return declared
     entries = declared.value.entries if excepted else ()
-    return Ok(
-        value=ruff_config(entries, shell=shell, skipped=declared.value.skipped)
-    )
+    return Ok(ruff_config(entries, shell=shell, skipped=declared.value.skipped))
 
 
 def ruff_base(context: Context) -> FrozenList[str]:
@@ -396,9 +394,7 @@ def lint_configs(
     defaults = config_line(context, shell=shell, excepted=False)
     if isinstance(defaults, Err):
         return defaults
-    return Ok(
-        value=LintConfigs(excepted=excepted.value, defaults=defaults.value)
-    )
+    return Ok(LintConfigs(excepted=excepted.value, defaults=defaults.value))
 
 
 def ruff_stale_of(
@@ -683,7 +679,7 @@ def shell_only(
         return loaded
     cores = purity.core_modules(loaded.value)
     return Ok(
-        value=FrozenList(
+        FrozenList(
             path for path in sources if purity.in_shell(path, cores=cores)
         )
     )
@@ -769,7 +765,7 @@ def dependency_modules(
     if isinstance(folders, Err):
         return folders
     return Ok(
-        value=located(
+        located(
             taken.root,
             found=FrozenList(
                 Located(
@@ -837,7 +833,7 @@ def guarded_calls(
     if isinstance(exceptions, Err):
         return exceptions
     return Ok(
-        value=vendor_calls.run(
+        vendor_calls.run(
             declared.value,
             sources=texts(root, paths=files),
             exceptions=exceptions.value,
@@ -923,9 +919,9 @@ def banned_judged(
         return matched
     suites = end_to_end_at(context)
     if suites.problems:
-        return Ok(value=summarized(suites.problems))
+        return Ok(summarized(suites.problems))
     return Ok(
-        value=banned.run(
+        banned.run(
             started(matched.value, suites=suites.suites),
             sources=sources,
             exceptions=declared.value,
@@ -942,7 +938,7 @@ def dependency_folders(
     if isinstance(found, Err):
         return found
     return Ok(
-        value=FrozenList(
+        FrozenList(
             resolved.relative_to(root).as_posix() or "."
             for dependency in found.value
             if (resolved := dependency.resolve()).is_relative_to(root)
@@ -966,7 +962,7 @@ def caller_entries(
 ) -> Result[FrozenList[Entry], Malformed]:
     snapshot = context.snapshot
     if isinstance(snapshot, Err):
-        return Ok(value=FrozenList())
+        return Ok(FrozenList())
     taken = snapshot.value
     folder = folder_of(taken)
     declared = pyproject_loaded(context.project)
@@ -977,7 +973,7 @@ def caller_entries(
         return folders
     name = project_name(declared.value)
     return Ok(
-        value=FrozenList((
+        FrozenList((
             *own_callers(taken, side=side),
             *(
                 entry
@@ -1000,13 +996,13 @@ def callers(
 ) -> Result[FrozenList[str], Malformed]:
     snapshot = context.snapshot
     if isinstance(snapshot, Err):
-        return Ok(value=FrozenList())
+        return Ok(FrozenList())
     taken = snapshot.value
     found = caller_entries(context, side=side)
     if isinstance(found, Err):
         return found
     return Ok(
-        value=FrozenList(
+        FrozenList(
             relpath(entry.path, folder_of(taken)) for entry in found.value
         )
     )
@@ -1036,11 +1032,11 @@ def tested_callers(
     context: Context, *, paired: bool
 ) -> Result[FrozenList[str] | None, Malformed]:
     if not paired:
-        return Ok(value=None)
+        return Ok(None)
     found = callers(context, side="tests")
     if isinstance(found, Err):
         return found
-    return Ok(value=found.value)
+    return Ok(found.value)
 
 
 def vultured(
@@ -1067,7 +1063,7 @@ def vultured(
         ),
     )
     return Ok(
-        value=unused.swept(
+        unused.swept(
             side, paths=files, reach=reach, sources=sources, excepted=excepted
         )
     )
@@ -1124,7 +1120,7 @@ def imports(context: Context) -> FrozenList[Check]:
 def tools(
     _standards: str, **_: Unpack[Project]
 ) -> Result[FrozenList[Tool], Malformed]:
-    return Ok(value=FrozenList((SCC,)))
+    return Ok(FrozenList((SCC,)))
 
 
 def toolchain(context: Context) -> str:

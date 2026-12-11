@@ -140,7 +140,7 @@ def oxlint_config(
         return found
     placed = found.value
     if issues := layering.layer_issues(placed.unknown):
-        return Ok(value=Outcome(lines=issues, status=1))
+        return Ok(Outcome(lines=issues, status=1))
     overrides = layering.shell_overrides(placed.placements) + "".join(
         oxlint_override(entry) for entry in applied.entries
     )
@@ -170,7 +170,7 @@ def oxlint_config(
         OXLINT_AUDIT if audit else OXLINT_CONFIG: source,
         **layered,
     })
-    return Ok(value=Outcome(lines=FrozenList(configs), writes=configs))
+    return Ok(Outcome(lines=FrozenList(configs), writes=configs))
 
 
 @final
@@ -205,11 +205,11 @@ def stryker_config_of(
 ) -> Result[StrykerConfig, Malformed]:
     match document:
         case None:
-            return Ok(value=fields_config(StrykerFields()))
-        case Err(error=error):
-            return Err(error=error.at(path))
+            return Ok(fields_config(StrykerFields()))
+        case Err(error):
+            return Err(error.at(path))
         case _:
-            return Ok(value=fields_config(document.value))
+            return Ok(fields_config(document.value))
 
 
 def fields_config(fields: StrykerFields) -> StrykerConfig:
@@ -231,7 +231,7 @@ def mutation_exclusions(
         return outer
     excepted = () if audit else exceptions.paths(MUTATION)
     return Ok(
-        value=FrozenList(
+        FrozenList(
             f"!{glob}"
             for glob in (
                 *excepted,
@@ -345,7 +345,7 @@ def stryker_config(
     if isinstance(excluded, Err):
         return excluded
     return Ok(
-        value=stryker_wrapper(
+        stryker_wrapper(
             setup,
             excluded=(*excluded.value, *(f"!{path}" for path in setup.skipped)),
             report=report,

@@ -256,7 +256,7 @@ def rust_tools(project: str) -> FrozenList[Tool]:
 def tools(
     _standards: str, *, project: str
 ) -> Result[FrozenList[Tool], Malformed]:
-    return Ok(value=rust_tools(project))
+    return Ok(rust_tools(project))
 
 
 def existing(context: Context, *, names: Sequence[str]) -> str | None:
@@ -374,14 +374,14 @@ def lints(context: Context) -> Result[FrozenList[str], Malformed]:
         read(context.project, path=MANIFEST) or "", schema=CargoManifest
     )
     if isinstance(manifest, Ok) and declares_lints(manifest.value):
-        return Ok(value=BANS)
+        return Ok(BANS)
     fragment = read(
         Path(context.standards, CONFIG).as_posix(), path="Cargo.fragment.toml"
     )
     decoded = decode_toml(fragment or "", schema=CargoManifest)
     if isinstance(decoded, Err):
         return decoded
-    return Ok(value=fragment_lints(decoded.value))
+    return Ok(fragment_lints(decoded.value))
 
 
 def text_at(path: Path) -> str:
@@ -416,7 +416,7 @@ def configured(
     )
     folder.mkdir(parents=True, exist_ok=True)
     rewritten(folder / "clippy.toml", data=config.encode())
-    return Ok(value=None)
+    return Ok(None)
 
 
 def cargo_known(text: str | None) -> Records:
@@ -1085,7 +1085,7 @@ def public_of(
         for name, source in sources.items()
     )
     libraries = collected(
-        public if isinstance(public, Err) else Ok(value=(name, public.value))
+        public if isinstance(public, Err) else Ok((name, public.value))
         for name, public in publics.items()
     )
     if isinstance(libraries, Err):
@@ -1095,7 +1095,7 @@ def public_of(
     if isinstance(placed, Err):
         return placed
     return Ok(
-        value=unused_public.run(
+        unused_public.run(
             unused_public.workspace(
                 index.value,
                 roots=roots,

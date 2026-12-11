@@ -175,9 +175,9 @@ def load_pyproject(
 ) -> Result[Pyproject, Malformed]:
     match document:
         case None:
-            return Ok(value=Pyproject())
-        case Err(error=error):
-            return Err(error=error.at(path))
+            return Ok(Pyproject())
+        case Err(error):
+            return Err(error.at(path))
         case _:
             return document
 

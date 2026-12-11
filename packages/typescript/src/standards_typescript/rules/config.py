@@ -127,7 +127,7 @@ def checked_severities[T](
         ),
         None,
     )
-    return Err(error=unknown) if unknown is not None else Ok(value=config)
+    return Err(unknown) if unknown is not None else Ok(config)
 
 
 OXLINT_INSPECTION: Final[Schema[OxlintInspection]] = Schema(

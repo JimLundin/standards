@@ -147,7 +147,7 @@ def unguarded(call: Call, *, module: str) -> Finding:
         message=(
             f"the shell calls `{module}` outside a `try` whose handler returns"
             " or raises, so the vendor's own exception escapes; fix: call it"
-            " in a `try` whose handler returns `Err(error=...)` from"
+            " in a `try` whose handler returns `Err(...)` from"
             " `std.result` or raises the project's own error,"
             f" or, for a reviewed boundary, a `{GUARDED_VENDOR_CALLS}`"
             " exception with its reason"

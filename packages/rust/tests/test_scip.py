@@ -98,9 +98,7 @@ def test_index_reads_unpacked_ranges_skips_fixed_fields_and_fills_gaps(
     )),
 )
 def test_index_refuses_a_malformed_file(data: bytes, problem: str) -> None:
-    assert index(data) == Err(
-        error=Malformed(message=f"the SCIP index {problem}")
-    )
+    assert index(data) == Err(Malformed(message=f"the SCIP index {problem}"))
 
 
 def test_symbol_reads_the_package_and_descriptors() -> None:

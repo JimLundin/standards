@@ -81,9 +81,9 @@ def load_command_checks(
 
 def ok[T, E](result: Result[T, E]) -> T:
     match result:
-        case Ok(value=value):
+        case Ok(value):
             return value
-        case Err(error=error):
+        case Err(error):
             raise AssertionError(error)
         case _:
             assert_never(result)
@@ -91,9 +91,7 @@ def ok[T, E](result: Result[T, E]) -> T:
 
 PINS: Final = ok(read_pins(STANDARDS))
 LANGUAGES: Final = files_of(languages())
-NO_REPOSITORY: Final = Err(
-    error=GitFailure(message="no Git repository at /outside")
-)
+NO_REPOSITORY: Final = Err(GitFailure(message="no Git repository at /outside"))
 
 
 def pinned(changed: Mapping[PinName, str], *, base: Pins = PINS) -> Pins:

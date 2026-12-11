@@ -49,7 +49,7 @@ def project_of(
     scripts: Sequence[str], *, manifests: Manifests
 ) -> Result[Project, Malformed]:
     loaded = collected(
-        Ok(value=(path, found.value))
+        Ok((path, found.value))
         if isinstance(found := load_package_json(document, path=path), Ok)
         else found
         for path, document in manifests.items()
@@ -58,7 +58,7 @@ def project_of(
         return loaded
     declared = FrozenOrderedDict(loaded.value)
     return Ok(
-        value=Project(
+        Project(
             scripts=FrozenOrderedSet(scripts),
             manifests=declared,
             packages=FrozenOrderedDict(
@@ -200,7 +200,7 @@ def reached(
         for start in (*tests, *sources)
     )
     return Ok(
-        value=FrozenOrderedDict(
+        FrozenOrderedDict(
             (start, FrozenList(path for path in sources if path in closure))
             for start, closure in closures.items()
             if not closure & unbounded

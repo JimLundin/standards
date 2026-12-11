@@ -60,9 +60,7 @@ def ruff_violations(
     if isinstance(decoded, Err):
         return decoded
     return Ok(
-        value=FrozenList(
-            ruff_violation(root, found=item) for item in decoded.value
-        )
+        FrozenList(ruff_violation(root, found=item) for item in decoded.value)
     )
 
 
@@ -72,7 +70,7 @@ def ruff_findings(
     found = ruff_violations(report, root=root)
     if isinstance(found, Err):
         return found
-    return Ok(value=FrozenList(map(ruff_finding, found.value)))
+    return Ok(FrozenList(map(ruff_finding, found.value)))
 
 
 def ruff_scanned(listing: str, *, root: str) -> FrozenList[PurePosixPath]:
@@ -109,7 +107,7 @@ def type_findings(
     if isinstance(diagnostics, Err):
         return diagnostics
     return Ok(
-        value=FrozenList(
+        FrozenList(
             diagnosed(root, found=item)
             for item in diagnostics.value
             if item.get("severity") in REPORTED

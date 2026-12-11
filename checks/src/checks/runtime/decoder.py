@@ -80,7 +80,7 @@ def decode_yaml[T](text: str, *, schema: type[T]) -> Result[T, Malformed]:
     try:
         contents = _yaml_contents(yaml.load, text=text)
     except yaml.YAMLError:
-        return Err(error=Malformed(message="Invalid YAML"))
+        return Err(Malformed(message="Invalid YAML"))
     return validate(contents, schema=schema)
 
 

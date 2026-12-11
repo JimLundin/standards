@@ -114,9 +114,9 @@ def defined(rule: str, defined: Container[RuleKey]) -> bool:
 
 def drifted(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
     if snapshot.project.get("tool.cfg") == snapshot.standards.get("tool.cfg"):
-        return Ok(value=FrozenList())
+        return Ok(FrozenList())
     return Ok(
-        value=FrozenList((
+        FrozenList((
             drift(
                 "tool.cfg",
                 key="setting",
@@ -377,9 +377,7 @@ def test_asked_holds_the_files_resolved_outputs_and_ignored_paths() -> None:
         standards=STD,
         files=files,
         resolved=None,
-        taken=Err(
-            error=git_index.GitFailure(message="no Git repository at /work")
-        ),
+        taken=Err(git_index.GitFailure(message="no Git repository at /work")),
     ) == Policy(configuration=FAKE, standards=STD, files=FrozenList(files))
     resolved = FrozenOrderedDict({"lint": "/logs/lint.json"})
     taken = git_index.Snapshot(
@@ -391,11 +389,7 @@ def test_asked_holds_the_files_resolved_outputs_and_ignored_paths() -> None:
         ignored=FrozenList(("part/a.log", "other/b.log")),
     )
     assert asked(
-        FAKE,
-        standards=STD,
-        files=files,
-        resolved=resolved,
-        taken=Ok(value=taken),
+        FAKE, standards=STD, files=files, resolved=resolved, taken=Ok(taken)
     ) == Policy(
         configuration=FAKE,
         standards=STD,

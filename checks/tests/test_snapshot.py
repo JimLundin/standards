@@ -324,7 +324,7 @@ def test_the_real_index_and_the_worktree_are_left_alone(root: Path) -> None:
 
 def test_outside_a_git_worktree_there_is_no_snapshot(tmp_path: Path) -> None:
     assert snapshot(str(tmp_path)) == Err(
-        error=GitFailure(message=f"no Git repository at {tmp_path}")
+        GitFailure(message=f"no Git repository at {tmp_path}")
     )
     _ = git(tmp_path, "init", "-q", "--bare", "bare.git")
     bare = snapshot(str(tmp_path / "bare.git"))
@@ -480,7 +480,7 @@ def test_project_entries_are_the_project_s_worktree_entries_or_none() -> None:
         worktree=worktree,
         ignored=FrozenList(),
     )
-    assert project_entries(Ok(value=taken)) == (
+    assert project_entries(Ok(taken)) == (
         Entry(path="a.py", mode="100644", blob="blob"),
     )
     assert project_entries(NO_REPOSITORY) == ()

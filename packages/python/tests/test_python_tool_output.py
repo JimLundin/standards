@@ -97,8 +97,8 @@ def test_ruff_findings_decode_the_json_report() -> None:
         )),
         default=dict,
     )
-    assert ruff_findings(report, root=ROOT) == Ok(value=(FOUND,))
-    assert ruff_findings("[]", root=ROOT) == Ok(value=())
+    assert ruff_findings(report, root=ROOT) == Ok((FOUND,))
+    assert ruff_findings("[]", root=ROOT) == Ok(())
     assert isinstance(ruff_findings("{}", root=ROOT), Err)
 
 

@@ -161,12 +161,10 @@ def analysed(
             broken = FrozenOrderedSet(evidence.undocumented) | built
             failing = dependents(broken, packages=packages) | found
         case _:
-            return Ok(value=None)
+            return Ok(None)
     if check not in REACHED_ONLY_WHERE_BUILT:
-        return Ok(value=failing)
-    return Ok(
-        value=failing | unbuilt(records.value, packages=packages, root=root)
-    )
+        return Ok(failing)
+    return Ok(failing | unbuilt(records.value, packages=packages, root=root))
 
 
 def owning(
@@ -202,11 +200,11 @@ def failed_among(
     check: str, *, evidence: Evidence, packages: Sequence[Package], root: str
 ) -> Result[FrozenOrderedSet[str] | None, Malformed]:
     if check in TESTS:
-        return Ok(value=tests_failed(evidence.tests, packages=packages))
+        return Ok(tests_failed(evidence.tests, packages=packages))
     found = evidence.findings
     if check in FOUND_WHERE_OWNED:
         return Ok(
-            value=found_in(found, packages=packages, root=normalized(root))
+            found_in(found, packages=packages, root=normalized(root))
             if found is not None
             else None
         )
@@ -215,7 +213,7 @@ def failed_among(
             check, evidence=evidence, packages=packages, root=normalized(root)
         )
         if check in ANALYSES | REACHED_ONLY_WHERE_BUILT
-        else Ok(value=None)
+        else Ok(None)
     )
 
 
@@ -239,11 +237,11 @@ def passed(
     metadata: CargoMetadata,
 ) -> Result[FrozenList[str], Malformed]:
     if status == "0":
-        return Ok(value=FrozenList(selected))
+        return Ok(FrozenList(selected))
     failing = failed_or_unreached(check, evidence=evidence, metadata=metadata)
     if isinstance(failing, Err):
         return failing
     failed = failing.value
     if failed is None or not any(name in failed for name in selected):
-        return Ok(value=FrozenList())
-    return Ok(value=FrozenList(name for name in selected if name not in failed))
+        return Ok(FrozenList())
+    return Ok(FrozenList(name for name in selected if name not in failed))

@@ -422,12 +422,12 @@ def mapped(layer: Layer, path: str) -> Mapped:
 def test_only_unmutated_core_files_leave_mutation_exceptions_unjudged() -> None:
     core, shell = "src/core.ts", "src/shell.ts"
     ran = MutationRun(
-        report=Ok(value=MutationReport(files=FrozenOrderedDict())),
-        scope=Ok(value=()),
+        report=Ok(MutationReport(files=FrozenOrderedDict())),
+        scope=Ok(()),
         cwd="",
         layer_maps=FrozenList((
             Ok(
-                value=FrozenList((
+                FrozenList((
                     mapped(Layer.CORE, core),
                     mapped(Layer.SHELL, shell),
                 ))
@@ -517,11 +517,11 @@ def test_a_script_scores_its_counted_mutants() -> None:
 
 MANIFESTS: Final[Manifests] = FrozenOrderedDict({
     "package.json": Ok(
-        value=PackageManifest(
+        PackageManifest(
             name="root", imports=FrozenOrderedDict({"#test/*": "./test/*.ts"})
         )
     ),
-    "core/package.json": Ok(value=PackageManifest(name="@app/core")),
+    "core/package.json": Ok(PackageManifest(name="@app/core")),
 })
 SCRIPTS: Final = FrozenOrderedDict({
     "src/a.ts": 'import { b } from "./b.js";\n',

@@ -9,9 +9,9 @@ valid:
 
     def compute():
         match parsed():
-            case Ok(value=value):
+            case Ok(value):
                 return value
-            case Err(error=error):
+            case Err(error):
                 return error
   - |
     def compute():

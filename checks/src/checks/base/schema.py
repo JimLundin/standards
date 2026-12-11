@@ -41,10 +41,10 @@ def decoded[T](
 ) -> Result[T, Malformed]:
     record = records.get(Wanted(schema=schema, text=source))
     if not is_record(record, records=records, schema=schema, source=source):
-        return Err(error=Malformed(message=f"{schema.name} was not staged"))
+        return Err(Malformed(message=f"{schema.name} was not staged"))
     match record:
-        case Err(error=error) if origin:
-            return Err(error=error.at(origin))
+        case Err(error) if origin:
+            return Err(error.at(origin))
         case _:
             return record
 

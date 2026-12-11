@@ -93,7 +93,7 @@ def overlaid(
             str() as resolved,
         ):
             return Ok(
-                value=Overlay(
+                Overlay(
                     merged_path=PurePosixPath(launch.merged),
                     merged=decode_json(merged, schema=MergedConfig)
                     >> merged_of,
@@ -106,7 +106,7 @@ def overlaid(
             )
         case _:
             missing = f"reads {', '.join(paths)}, and one of them is missing"
-            return Err(error=Malformed(message=missing))
+            return Err(Malformed(message=missing))
 
 
 def refused(error: Malformed) -> int:
@@ -133,8 +133,8 @@ def launched(given: Sequence[str], *, stdin: TextIO, cwd: str) -> int:
     match given:
         case [launcher, *flags] if Path(cwd, f"{launcher}.json").is_file():
             text = Path(cwd, f"{launcher}.json").read_text(encoding="utf-8")
-            linted = tsgolint(text, flags=flags, stdin=stdin, cwd=cwd)
-            return run(linted | refused).value
+            flow = tsgolint(text, flags=flags, stdin=stdin, cwd=cwd) | refused
+            return run(flow).value
         case _:
             told = (
                 f"{TSGOLINT}: run it through the TypeScript lint, which gives"

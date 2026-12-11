@@ -116,7 +116,7 @@ def config_wanted(
 
 def table_wanted(table: Wanted, *, records: Records) -> FrozenList[Wanted]:
     match decoded(records, schema=table.schema, source=table.text):
-        case Ok(value=raw):
+        case Ok(raw):
             return FrozenList((
                 table,
                 Wanted(schema=KNIP_FIELDS, text=dumps(raw, default=dict)),
@@ -148,7 +148,7 @@ def config_of(
     match configured_text(texts):
         case None:
             return Ok(
-                value=Config(
+                Config(
                     path=PurePosixPath(next(iter(CONFIGS))),
                     table=FrozenOrderedDict[str, JsonValue](),
                     fields=KnipFields(),
@@ -173,9 +173,7 @@ def config_at(
     if isinstance(fields, Err):
         return fields
     return Ok(
-        value=Config(
-            path=PurePosixPath(path), table=raw.value, fields=fields.value
-        )
+        Config(path=PurePosixPath(path), table=raw.value, fields=fields.value)
     )
 
 
@@ -371,10 +369,10 @@ def tests_config(
     config = ignored(found.value, exceptions=exceptions)
     items = named_items(exceptions)
     if not items:
-        return Ok(value=config)
+        return Ok(config)
     if WORKSPACES in config:
         return Ok(
-            value=FrozenOrderedDict({
+            FrozenOrderedDict({
                 **config,
                 WORKSPACES: with_names(
                     json_table(config.get(WORKSPACES)), items=items
@@ -390,7 +388,7 @@ def tests_config(
         (key, value) for key, value in config.items() if key != ENTRY
     )
     return Ok(
-        value=rest
+        rest
         | FrozenOrderedDict({
             WORKSPACES: with_names(FrozenOrderedDict({ROOT: root}), items=items)
         })
@@ -444,7 +442,7 @@ def production_config(
         return manifest
     config = found.value
     return Ok(
-        value=FrozenOrderedDict({
+        FrozenOrderedDict({
             **{
                 key: value
                 for key, value in ignored(config, exceptions=exceptions).items()
@@ -538,7 +536,7 @@ def run(
         return configured
     config = with_fallback_stryker(configured.value, paths=setup.fallbacks)
     return Ok(
-        value=Outcome(
+        Outcome(
             lines=FrozenList((written,)),
             writes=FrozenOrderedDict({written: dumps(config, default=dict)}),
         )
@@ -590,4 +588,4 @@ def stale(
         )
         for hint in FrozenOrderedSet(ignored_hints(hints.value))
     )
-    return Ok(value=reported((), stale=issues) if issues else Outcome())
+    return Ok(reported((), stale=issues) if issues else Outcome())

@@ -126,7 +126,7 @@ def oxlint(
         return report
     diagnostics = report.value
     return Ok(
-        value=Outcome(
+        Outcome(
             lines=FrozenList(oxlint_line(item) for item in diagnostics),
             status=status,
             findings=FrozenList(oxlint_finding(item) for item in diagnostics),
@@ -153,7 +153,7 @@ def knip(
     if isinstance(report, Err):
         return report
     return Ok(
-        value=Outcome(
+        Outcome(
             status=status,
             findings=FrozenList(
                 finding

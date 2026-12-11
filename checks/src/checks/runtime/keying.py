@@ -148,7 +148,7 @@ def standards_of(
     inside = project_entries(context.snapshot)
     files, config = config_split(owned.files, globs=run.package.config)
     return Ok(
-        value=Standards(
+        Standards(
             files=files,
             code=digests.code(
                 standard_modules(run.home, found=owned.modules),

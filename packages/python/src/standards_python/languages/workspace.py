@@ -34,7 +34,7 @@ def workspace_members(
     found = invoked(context, argv=("uv", "workspace", "list", "--paths"))
     listed = found.stdout.decode().splitlines() if found.status == 0 else ()
     loaded = collected(
-        Ok(value=(path, declared.value))
+        Ok((path, declared.value))
         if isinstance(declared := pyproject_loaded(path), Ok)
         else declared
         for path in listed
@@ -43,7 +43,7 @@ def workspace_members(
     if isinstance(loaded, Err):
         return loaded
     return Ok(
-        value=FrozenOrderedDict(
+        FrozenOrderedDict(
             (project_name(declared), path) for path, declared in loaded.value
         )
     )
@@ -57,12 +57,12 @@ def dependencies(context: Context) -> Result[FrozenList[Path], Malformed]:
     members = (
         workspace_members(context)
         if workspace_sourced(own.value)
-        else Ok(value=FrozenOrderedDict[str, str]())
+        else Ok(FrozenOrderedDict[str, str]())
     )
     if isinstance(members, Err):
         return members
     return Ok(
-        value=FrozenList(
+        FrozenList(
             Path(root, found)
             for found in dependency_roots(own.value, members=members.value)
         )
@@ -82,7 +82,7 @@ def trusted_cores(context: Context) -> Result[FrozenList[str], Malformed]:
     if isinstance(loaded, Err):
         return loaded
     return Ok(
-        value=FrozenList(
+        FrozenList(
             module
             for declared in loaded.value
             for module in purity.core_modules(declared)
@@ -131,7 +131,7 @@ def pure(
     if isinstance(trusted, Err):
         return trusted
     return Ok(
-        value=purity.run(
+        purity.run(
             declared.value,
             sources=texts(root, paths=files),
             exceptions=exceptions.value,

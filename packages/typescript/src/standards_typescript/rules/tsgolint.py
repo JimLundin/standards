@@ -164,7 +164,7 @@ def declared_roots(given: Overlay) -> Result[FrozenList[str], Malformed]:
         normalized(given.merged_path.as_posix())
     ).parent.as_posix()
     return Ok(
-        value=FrozenList(
+        FrozenList(
             normalized(absolute(file.as_posix(), cwd=directory))
             for file in config.value
         )
@@ -201,7 +201,7 @@ def scoped_payloads(
         else ()
     )
     if not root:
-        return Ok(value=others)
+        return Ok(others)
     files = declared_roots(given)
     if isinstance(files, Err):
         return files
@@ -218,7 +218,7 @@ def scoped_payloads(
             ),
         }),
     })
-    return Ok(value=FrozenList((scoped, *others)))
+    return Ok(FrozenList((scoped, *others)))
 
 
 def overlay(
@@ -255,4 +255,4 @@ def overlay(
     )
     if isinstance(parts, Err):
         return parts
-    return Ok(value=listing(FrozenList(map(encoded, parts.value))))
+    return Ok(listing(FrozenList(map(encoded, parts.value))))

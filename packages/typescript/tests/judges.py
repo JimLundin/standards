@@ -66,7 +66,7 @@ def audit(case: Case, report: str, scope: str) -> Audit:
 def lint_audit(case: Case, project: Project) -> Result[Outcome, Malformed]:
     exceptions = excepted(project)
     if not staleness.globs("lint", exceptions=exceptions):
-        return Ok(value=Outcome())
+        return Ok(Outcome())
     imported = "oxlint-audit-imports.json" in case.recorded
     rules = case.recorded.get("oxlint-rules.json")
     found = LintAudit(
@@ -89,7 +89,7 @@ def joined(
     found = collected(FrozenList(outcomes))
     if isinstance(found, Err):
         return found
-    return Ok(value=tool_output.joined(found.value))
+    return Ok(tool_output.joined(found.value))
 
 
 def linted(case: Case, project: Project) -> Result[Outcome, Malformed]:
@@ -109,7 +109,7 @@ def unused(case: Case, _: Project) -> Result[Outcome, Malformed]:
 def knip_audit(case: Case, project: Project) -> Result[Outcome, Malformed]:
     exceptions = excepted(project)
     if not staleness.globs(UNUSED, exceptions=exceptions):
-        return Ok(value=Outcome())
+        return Ok(Outcome())
     return staleness.knip(
         FrozenList(
             typescript.decoded_knip(text(case, name))
@@ -148,18 +148,14 @@ def formatted(case: Case, _: Project) -> Result[Outcome, Malformed]:
     found = output(case, "oxfmt.txt")
     lines = FrozenList(found.output.splitlines())
     findings = tool_output.unformatted(lines)
-    return Ok(
-        value=Outcome(lines=lines, status=found.status, findings=findings)
-    )
+    return Ok(Outcome(lines=lines, status=found.status, findings=findings))
 
 
 def typed(case: Case, _: Project) -> Result[Outcome, Malformed]:
     found = output(case, "effect-tsgo.txt")
     lines = FrozenList(found.output.splitlines())
     findings = tool_output.compiled(lines)
-    return Ok(
-        value=Outcome(lines=lines, status=found.status, findings=findings)
-    )
+    return Ok(Outcome(lines=lines, status=found.status, findings=findings))
 
 
 def shared_text(case: Case, project: Project, path: str) -> str | None:
@@ -200,7 +196,7 @@ def policed(case: Case, project: Project) -> Result[Outcome, Malformed]:
     configured = typescript.OXLINT in project
     failed = rejected(case, project) if configured else None
     if failed is not None:
-        return Ok(value=failed)
+        return Ok(failed)
     asked = policy.Policy(
         configuration=typescript.STANDARD_POLICY.configuration,
         standards=STANDARDS.as_posix(),

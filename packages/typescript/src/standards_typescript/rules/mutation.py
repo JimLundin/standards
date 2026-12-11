@@ -101,9 +101,7 @@ def mutation(
     )
     entries = audited_entries(MUTATION, exceptions=exceptions)
     return Ok(
-        value=result(
-            stale_exceptions(entries, found=found, unchecked=unchecked)
-        )
+        result(stale_exceptions(entries, found=found, unchecked=unchecked))
     )
 
 
