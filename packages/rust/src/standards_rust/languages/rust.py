@@ -817,7 +817,7 @@ def nextested(
     junit = Path(context.logs, f"{check}.junit.xml")
     junit.unlink(missing_ok=True)
     excepted = exceptions_at(context.project)
-    globs = FrozenList(FrozenOrderedSet(excepted.paths(FLAKY)))
+    globs = FrozenList(FrozenOrderedSet(map(str, excepted.paths(FLAKY))))
     config = nextest_settings(context, junit=junit, exceptions=excepted)
     status = appended(
         context,

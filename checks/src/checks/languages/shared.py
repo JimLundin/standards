@@ -25,7 +25,6 @@ from checks.base.values import (
     Reason,
     Skipped,
     Verdict,
-    matches,
     summarized,
 )
 from checks.languages.judging import (
@@ -766,7 +765,7 @@ def unexcepted(
         path
         for path in files
         if not exceptions.covers(rule, path=path, item=UNNAMED)
-        and not any(matches(path, glob=glob) for glob in globs)
+        and not any(glob.matches(PurePosixPath(path)) for glob in globs)
     )
 
 

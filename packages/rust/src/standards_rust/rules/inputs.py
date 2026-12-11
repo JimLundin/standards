@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Container, Mapping, Sequence
 
@@ -9,6 +10,7 @@ from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.git_index import File
+lazy from checks.base.globs import Glob
 lazy from checks.plan.command_checks import CommandChecks
 
 from standards_rust.rules.cargo import owned, relative
@@ -20,11 +22,11 @@ lazy from standards_rust.rules.cargo import CargoMetadata, Package
 class Reads:
     inputs: Sequence[str]
     unread: Sequence[str]
-    shared: Sequence[str]
+    shared: Sequence[Glob]
 
     def claims(self, path: str) -> bool:
-        return any_match(path, globs=self.inputs) or any_match(
-            path, globs=self.shared
+        return any_match(path, globs=self.inputs) or any(
+            glob.matches(PurePosixPath(path)) for glob in self.shared
         )
 
 
@@ -98,7 +100,7 @@ RUST_INPUTS: Final = FrozenList((
 @record
 class ProjectFiles:
     rust_inputs: Sequence[File]
-    shared: Sequence[str]
+    shared: Sequence[Glob]
     packages: Mapping[str, str]
 
 

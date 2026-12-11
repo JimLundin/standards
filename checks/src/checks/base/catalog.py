@@ -29,7 +29,7 @@ from checks.base.exceptions import (
 )
 from checks.base.mutation import MUTATION_SCORE
 from checks.base.package_json import MANIFEST
-from checks.base.values import any_match, matches
+from checks.base.values import any_match
 
 WORKFLOWS: Final = re.compile(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
 DRIFT: Final = re.compile(r"drift:.*", DOTALL)
@@ -220,8 +220,8 @@ def manifest_problem(entry: ExceptionEntry, *, matched: Sequence[str]) -> str:
             "lists binaries or dependencies, which only `unused` reads; fix:"
             " remove `binaries` and `dependencies`"
         )
-    if FrozenList(matched) != (entry.path,) or (
-        PurePosixPath(entry.path).name != MANIFEST
+    if FrozenList(matched) != (str(entry.path),) or (
+        PurePosixPath(str(entry.path)).name != MANIFEST
     ):
         covered = ", ".join(f"`{file}`" for file in matched)
         return (
@@ -257,7 +257,7 @@ def invalidity(
         return problem
     rule_kind = catalog.kind(entry.rule)
     matched = FrozenList(
-        file for file in files if matches(file, glob=entry.path)
+        file for file in files if entry.path.matches(PurePosixPath(file))
     )
     if rule_kind not in UNPATHED and not matched:
         return (

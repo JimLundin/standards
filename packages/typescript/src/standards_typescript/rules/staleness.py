@@ -204,7 +204,8 @@ def audited_entries(
 
 def globs(family: str, *, exceptions: Exceptions) -> FrozenList[str]:
     return FrozenList(
-        entry.path for entry in audited_entries(family, exceptions=exceptions)
+        str(entry.path)
+        for entry in audited_entries(family, exceptions=exceptions)
     )
 
 

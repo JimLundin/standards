@@ -688,7 +688,7 @@ def allowed_imports(
         found.group(1)
         for entry in exceptions.entries
         if (found := TYPESCRIPT_PURITY.fullmatch(entry.rule))
-        and matches(placement.file, glob=entry.path)
+        and entry.path.matches(PurePosixPath(placement.file))
     )
 
 

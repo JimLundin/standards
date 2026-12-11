@@ -12,6 +12,7 @@ from ast import (
     walk,
 )
 from dataclasses import replace
+from pathlib import PurePosixPath
 from typing import Final, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -27,7 +28,7 @@ from checks.base.exceptions import (
 )
 from checks.base.items import FindingItem, ItemName, Unnamed, item_at, listed
 from checks.base.stale import issue_line, stale_exceptions
-from checks.base.values import Outcome, any_match, listing, matches, posix, text
+from checks.base.values import Outcome, any_match, listing, posix, text
 from std.collections import FrozenList, FrozenOrderedSet
 from std.record import record
 lazy from checks.base.ast_grep import Item
@@ -208,7 +209,7 @@ def stale(
     covered = FrozenList(
         path
         for file in swept.paths
-        if matches(path := posix(file), glob=entry.path)
+        if entry.path.matches(PurePosixPath(path := posix(file)))
     )
     here = FrozenList(
         path for path in covered if PYTHON_CODE.side(path) == swept.side
@@ -234,7 +235,7 @@ def stale(
         if (name in defined_here or name not in defined)
         and not any(
             listed(finding.item, names=(name,))
-            and matches(finding.file, glob=entry.path)
+            and entry.path.matches(PurePosixPath(finding.file))
             for finding in findings
         )
     )
@@ -254,7 +255,7 @@ def broad_entry(entry: ExceptionEntry, *, checked: Sequence[str]) -> bool:
     return (
         entry.rule == UNUSED
         and entry.whole_path()
-        and any(matches(path, glob=entry.path) for path in checked)
+        and any(entry.path.matches(PurePosixPath(path)) for path in checked)
     )
 
 
@@ -352,5 +353,5 @@ def vulture_paths(
         file
         for file in paths
         if any_match(path := posix(file), globs=PYTEST_MODULES)
-        or any(matches(path, glob=entry.path) for entry in entries)
+        or any(entry.path.matches(PurePosixPath(path)) for entry in entries)
     )

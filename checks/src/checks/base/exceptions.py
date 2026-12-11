@@ -1,5 +1,6 @@
 import re
 from dataclasses import field
+from pathlib import PurePosixPath
 from typing import Final, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -8,10 +9,11 @@ from std.record import record
 from std.result import Err, Ok, Result, collected
 from std.schema import JsonValue, Malformed, TomlValue
 
+from checks.base.globs import Glob, InvalidGlob, parse_glob
 from checks.base.items import listed
 from checks.base.schema import Records, Schema, Wanted, decoded
 from checks.base.sides import SIDES
-from checks.base.values import matches, within
+from checks.base.values import within
 lazy from checks.base.items import FindingItem
 lazy from checks.base.sides import Side
 
@@ -142,7 +144,7 @@ def rule_covers(excepted: str, *, found: ExceptionKey) -> bool:
 @final
 @record
 class ExceptionEntry:
-    path: str
+    path: Glob
     rule: str
     reason: str
     names: FrozenList[str] = field(default_factory=FrozenList)
@@ -157,7 +159,7 @@ class ExceptionEntry:
     ) -> bool:
         return (
             rule_covers(self.rule, found=rule)
-            and matches(path, glob=self.path)
+            and self.path.matches(PurePosixPath(path))
             and (self.whole_path() or listed(item, names=self.names))
         )
 
@@ -187,7 +189,7 @@ class Exceptions:
             entry.covers(rule, path=path, item=item) for entry in self.entries
         )
 
-    def paths(self, rule: str) -> FrozenList[str]:
+    def paths(self, rule: str) -> FrozenList[Glob]:
         return FrozenList(
             entry.path
             for entry in self.entries
@@ -239,6 +241,16 @@ def parse_manifest_names(
     )
 
 
+def invalid_path(where: str, *, glob: InvalidGlob) -> Issue:
+    return Issue(
+        path=EXCEPTIONS,
+        message=(
+            f"{where} has the path `{glob.text}`, which {glob.reason}; fix:"
+            " give a relative glob of `/`-separated names, such as `src/**`"
+        ),
+    )
+
+
 def unlisted() -> Result[FrozenList[str], Issue]:
     return Ok(value=FrozenList())
 
@@ -279,6 +291,9 @@ def parse_entry(
                 ),
             )
         )
+    glob = parse_glob(path)
+    if isinstance(glob, InvalidGlob):
+        return Err(error=invalid_path(where, glob=glob))
     names = (
         parse_names(where, names=fields.get("names"))
         if NAMES in fields
@@ -302,7 +317,7 @@ def parse_entry(
     named, binary, dependency = found.value
     return Ok(
         value=ExceptionEntry(
-            path=path,
+            path=glob,
             rule=rule,
             reason=reason,
             names=named,
@@ -390,7 +405,9 @@ def mixed_unused(
     return any(
         len(
             FrozenOrderedSet(
-                side for path, side in sided if matches(path, glob=entry.path)
+                side
+                for path, side in sided
+                if entry.path.matches(PurePosixPath(path))
             )
         )
         == len(SIDES)

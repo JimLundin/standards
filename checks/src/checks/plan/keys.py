@@ -19,6 +19,7 @@ from checks.plan.declaration import Command, UnreadableError
 from checks.plan.selection import COMMAND_CHECK
 lazy from checks.base.exceptions import ExceptionDocument
 lazy from checks.base.git_index import Entry, Snapshot
+lazy from checks.base.globs import Glob
 lazy from checks.base.sides import Languages, Side
 lazy from checks.plan.command_checks import CommandChecks
 lazy from checks.plan.declaration import Check, Context
@@ -51,7 +52,7 @@ class Listed:
     files: FrozenList[File]
     read: FrozenList[File]
     repository: FrozenList[File]
-    shared: FrozenList[str]
+    shared: FrozenList[Glob]
     paired_unused: bool
 
 

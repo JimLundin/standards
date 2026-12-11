@@ -1,5 +1,6 @@
 import re
 from dataclasses import field, replace
+from pathlib import PurePosixPath
 from re import Match
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
@@ -29,7 +30,7 @@ from checks.base.items import UNNAMED
 from checks.base.schema import Records, Wanted, recorded, sought
 from checks.base.sides import is_data
 from checks.base.stale import Finding, issue_line, stale_exceptions
-from checks.base.values import Outcome, matches, summarized
+from checks.base.values import Outcome, summarized
 from checks.rules.repository.drift import Configuration, Snapshot
 from checks.rules.repository.suppressions import used_attributes
 lazy from checks.base import git_index
@@ -305,7 +306,9 @@ def run(
                 entry
                 for entry in exceptions.entries
                 if entry.rule in {COMMENT, RECORD_FORMAT}
-                and any(matches(path, glob=entry.path) for path in sources)
+                and any(
+                    entry.path.matches(PurePosixPath(path)) for path in sources
+                )
             ),
             found=raw,
             unchecked=unchecked,

@@ -4,12 +4,19 @@ from standards_testkit.helpers import ok
 from std.result import Result
 lazy from std.schema import Malformed
 
+from checks.base.globs import Glob, parse_glob
 from checks.base.schema import EMPTY_MAPPING
 from checks.rules.repository import workflows
 from checks.runtime import schemas
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.values import Outcome
+
+
+def glob(text: str) -> Glob:
+    found = parse_glob(text)
+    assert isinstance(found, Glob)
+    return found
 
 
 def known(wanted: Sequence[Wanted]) -> Records:

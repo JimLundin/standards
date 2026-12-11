@@ -34,6 +34,8 @@ from checks.plan import digests
 from checks.plan.declaration import Check, Context, Sources, UnreadableError
 from checks.plan.keys import Keys, callables, keys, modules_of
 from checks.runtime import keying
+from tests.texts import glob
+lazy from checks.base.globs import Glob
 
 PYTHON_FILES: Final = FrozenOrderedDict({
     "pkg/core.py": "a1",
@@ -62,7 +64,7 @@ command = ["true"]
 
 
 def python_keys(
-    shared: Sequence[str] = (), *, paired: bool = False
+    shared: Sequence[Glob] = (), *, paired: bool = False
 ) -> FrozenOrderedDict[str, str]:
     listed = files(PYTHON_FILES)
     return FrozenOrderedDict({
@@ -145,7 +147,7 @@ def test_the_keys_read_the_project_files_without_their_folder() -> None:
 def test_exceptions_pair_the_unused_sides_and_share_named_files() -> None:
     for exceptions, expected in (
         (MIXED, python_keys(paired=True)),
-        (NAMED, python_keys(("tests/test_core.py",))),
+        (NAMED, python_keys((glob("tests/test_core.py"),))),
     ):
         found = keys(
             facts(exceptions=exceptions),
