@@ -3,14 +3,16 @@ from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
-from checks.base.schema import EMPTY_MAPPING, Wanted
+from checks.base.schema import EMPTY_MAPPING
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import entry, load
 from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Ok
 from std.schema import JsonValue
 
+from standards_rust.languages.payloads import effects
 from standards_rust.rules.api import documents
-from standards_rust.rules.rustdoc import OBJECT_PAYLOAD, unchecked
+from standards_rust.rules.rustdoc import FunctionPointer, TraitObject
 from tests.texts import api_run, read_metadata
 
 ONLY_DATA: Final = (
@@ -369,10 +371,13 @@ def test_only_types_outside_function_pointers_are_decoded() -> None:
             })
         })
     })
-    assert not FrozenList(unchecked(inside))
+    assert FrozenList(effects(inside)) == (Ok(value=FunctionPointer()),)
     assert FrozenList(
-        unchecked([FrozenOrderedDict({"dyn_trait": traits}), inside])
-    ) == (Wanted(schema=OBJECT_PAYLOAD, text=dumps(traits, default=dict)),)
+        effects([FrozenOrderedDict({"dyn_trait": traits}), inside])
+    ) == (
+        Ok(value=TraitObject(traits=FrozenList())),
+        Ok(value=FunctionPointer()),
+    )
 
 
 def test_impls() -> None:

@@ -1,4 +1,5 @@
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -8,10 +9,9 @@ from checks.base.values import Finding, Passed, Verdict
 from standards_testkit.fixes import assert_findings_name_the_fix
 from standards_testkit.helpers import entry, load, ok
 from std.collections import FrozenList, FrozenOrderedDict
-from std.decode import decode_json
 
+from standards_rust.languages.payloads import decode_public
 from standards_rust.rules.public_items import (
-    PublicDocument,
     PublicItem,
     UnreadDocument,
     public_items,
@@ -55,7 +55,7 @@ def at(
 
 DOCUMENTS: Final = (
     Document(
-        path=LIBRARY,
+        path=PurePosixPath(LIBRARY),
         occurrences=FrozenList((
             at(0, "lib/only_tests().", 1),
             at(1, "lib/Point#", 1),
@@ -78,7 +78,7 @@ DOCUMENTS: Final = (
         )),
     ),
     Document(
-        path=APP,
+        path=PurePosixPath(APP),
         occurrences=FrozenList((
             at(0, "lib/Wrap#", column=11),
             at(1, "lib/Tuple#", column=11),
@@ -109,11 +109,12 @@ DOCUMENTS: Final = (
         )),
     ),
     Document(
-        path="a/tests/only.rs",
+        path=PurePosixPath("a/tests/only.rs"),
         occurrences=FrozenList((at(0, "lib/only_tests()."),)),
     ),
     Document(
-        path="c/src/lib.rs", occurrences=FrozenList((at(0, "lib/Tuple#"),))
+        path=PurePosixPath("c/src/lib.rs"),
+        occurrences=FrozenList((at(0, "lib/Tuple#"),)),
     ),
 )
 
@@ -128,7 +129,7 @@ def item(
 ) -> PublicItem:
     return PublicItem(
         name=item_name,
-        path=LIBRARY,
+        path=PurePosixPath(LIBRARY),
         begin=line,
         end=line,
         owner=owner,
@@ -151,7 +152,7 @@ ITEMS: Final = FrozenList((
     item("imported", 10),
     item("get", 11, "Bounded<u8,MIN,MAX>"),
     item("get", 12, "Bounded<u16, MIN, MAX>"),
-    PublicItem(name="twin", path=LIBRARY, begin=13, end=14),
+    PublicItem(name="twin", path=PurePosixPath(LIBRARY), begin=13, end=14),
     item("twin", 14),
     item("get", 16),
     item("unwrap", 17, "Wrap"),
@@ -218,7 +219,11 @@ def test_findings_report_an_unread_rustdoc_format(root: str, path: str) -> None:
             Library(package="a", root=root, items=UnreadDocument(version=99)),
         ),
     )
-    assert (found.path, found.line, found.rule) == (path, 0, "unused-public")
+    assert (found.path.as_posix(), found.line, found.rule) == (
+        path,
+        0,
+        "unused-public",
+    )
     assert "rustdoc JSON format 99 for `a`" in found.message
 
 
@@ -420,12 +425,11 @@ RUSTDOC: Final = FrozenOrderedDict({
 
 def test_public_items_lists_each_public_item_and_its_owner() -> None:
     document = ok(
-        decode_json(
+        decode_public(
             dumps(
                 FrozenOrderedDict({"index": FrozenOrderedDict({**RUSTDOC})}),
                 default=dict,
-            ),
-            schema=PublicDocument,
+            )
         )
     )
     found = sorted(

@@ -1,0 +1,899 @@
+from collections.abc import Mapping, Sequence
+from pathlib import PurePosixPath
+from typing import Final, Literal, NotRequired, TypedDict, final
+lazy from collections.abc import Iterator
+
+from checks.base.globs import parse_glob
+from checks.base.schema import EMPTY_MAPPING
+from checks.base.values import posix
+from checks.runtime import schemas
+from std.collections import FrozenList, FrozenOrderedDict
+from std.decode import validate
+from std.record import record
+from std.result import Err, Ok, Result, collected
+from std.schema import JsonValue, Malformed, TomlValue
+lazy from checks.runtime.schemas import Decode, Decoders
+
+from standards_rust.rules.cargo import (
+    ARTIFACT,
+    CARGO_RECORD,
+    COMPILER_MESSAGE,
+    Artifact,
+    CargoRecord,
+    CompilerMessage,
+    StandardsMetadata,
+)
+from standards_rust.rules.clippy import (
+    BAN_KEYS,
+    CLIPPY,
+    ClippyBan,
+    ClippyConfig,
+)
+from standards_rust.rules.config import (
+    CARGO_CONFIG,
+    CARGO_MANIFEST,
+    MUTANTS_CONFIG,
+    NEXTEST_CONFIG,
+    CargoConfig,
+    CargoLints,
+    CargoManifest,
+    CargoPackageTable,
+    CargoTarget,
+    CargoWorkspace,
+    Dependencies,
+    Dependency,
+    FromWorkspace,
+    LintLevel,
+    LintSetting,
+    MutantsConfig,
+    NextestConfig,
+    NextestProfile,
+    Publish,
+)
+from standards_rust.rules.evidence import (
+    FilterMatch,
+    Mutant,
+    MutationReport,
+    NextestList,
+    Span,
+    Summary,
+    TestSuite,
+    Trial,
+)
+from standards_rust.rules.public_items import (
+    PUBLIC_DOCUMENT,
+    EnumInner,
+    Identifier,
+    ImplBlock,
+    PublicDocument,
+    PublicEntry,
+    PublicInner,
+    PublicSpan,
+    StructInner,
+    TraitInner,
+)
+from standards_rust.rules.rust_paths import RustPath, rust_path
+from standards_rust.rules.rustdoc import (
+    RUSTDOC_DOCUMENT,
+    RUSTDOC_ENVELOPE,
+    DocumentedItem,
+    Effect,
+    FunctionPointer,
+    Implementation,
+    Item,
+    ItemId,
+    Reference,
+    RustdocDocument,
+    RustdocEnvelope,
+    TraitBound,
+    TraitObject,
+)
+
+AUTOMATIC: Final = FrozenList((
+    "autolib",
+    "autobins",
+    "autoexamples",
+    "autotests",
+    "autobenches",
+))
+
+
+class LintOptions(TypedDict, extra_items=TomlValue):
+    level: LintLevel
+    priority: NotRequired[int]
+
+
+type Lint = LintLevel | LintOptions
+
+
+class LintsFields(TypedDict, total=False, extra_items=TomlValue):
+    rust: Mapping[str, Lint]
+    clippy: Mapping[str, Lint]
+    workspace: bool
+
+
+class DependencySpec(TypedDict, total=False, extra_items=TomlValue):
+    path: str
+    workspace: bool
+
+
+type DependencyTable = Mapping[str, str | DependencySpec]
+
+
+class Inherited(TypedDict, extra_items=TomlValue):
+    workspace: bool
+
+
+class StandardsFields(TypedDict, total=False, extra_items=TomlValue):
+    layer: JsonValue
+
+
+class MetadataFields(TypedDict, total=False, extra_items=TomlValue):
+    standards: StandardsFields
+
+
+class PackageFields(TypedDict, total=False, extra_items=TomlValue):
+    name: str
+    publish: bool | Sequence[str] | Inherited
+    build: bool | str
+    autolib: bool
+    autobins: bool
+    autoexamples: bool
+    autotests: bool
+    autobenches: bool
+    metadata: MetadataFields
+
+
+TargetFields: Final = TypedDict(
+    "TargetFields",
+    {"name": str, "path": str, "crate-type": Sequence[str], "proc-macro": bool},
+    total=False,
+    extra_items=TomlValue,
+)
+
+
+PlatformFields: Final = TypedDict(
+    "PlatformFields",
+    {
+        "dependencies": DependencyTable,
+        "dev-dependencies": DependencyTable,
+        "build-dependencies": DependencyTable,
+    },
+    total=False,
+    extra_items=TomlValue,
+)
+
+
+class SharedPackageFields(TypedDict, total=False, extra_items=TomlValue):
+    publish: bool | Sequence[str]
+
+
+class WorkspaceFields(TypedDict, total=False, extra_items=TomlValue):
+    lints: LintsFields
+    members: Sequence[str]
+    dependencies: DependencyTable
+    package: SharedPackageFields
+
+
+ManifestDocument: Final = TypedDict(
+    "ManifestDocument",
+    {
+        "lints": LintsFields,
+        "workspace": WorkspaceFields,
+        "package": PackageFields,
+        "lib": TargetFields,
+        "bin": Sequence[TargetFields],
+        "example": Sequence[TargetFields],
+        "test": Sequence[TargetFields],
+        "bench": Sequence[TargetFields],
+        "dependencies": DependencyTable,
+        "dev-dependencies": DependencyTable,
+        "build-dependencies": DependencyTable,
+        "target": Mapping[str, PlatformFields],
+    },
+    total=False,
+    extra_items=TomlValue,
+)
+
+
+def lint_setting(lint: Lint) -> LintSetting:
+    if isinstance(lint, str):
+        return LintSetting(level=lint)
+    return LintSetting(level=lint["level"], priority=lint.get("priority", 0))
+
+
+def lint_section(
+    section: Mapping[str, Lint],
+) -> FrozenOrderedDict[str, LintSetting]:
+    return FrozenOrderedDict(
+        (name, lint_setting(lint)) for name, lint in section.items()
+    )
+
+
+def cargo_lints(fields: LintsFields | None) -> CargoLints | None:
+    if fields is None:
+        return None
+    return CargoLints(
+        rust=lint_section(fields.get("rust", EMPTY_MAPPING)),
+        clippy=lint_section(fields.get("clippy", EMPTY_MAPPING)),
+        workspace=fields.get("workspace", False),
+    )
+
+
+def dependency(spec: str | DependencySpec) -> Dependency:
+    if isinstance(spec, str):
+        return Dependency()
+    path = spec.get("path")
+    return Dependency(
+        path=PurePosixPath(path) if path else None,
+        workspace=spec.get("workspace", False),
+    )
+
+
+def dependency_table(table: DependencyTable) -> Dependencies:
+    return FrozenOrderedDict(
+        (name, dependency(spec)) for name, spec in table.items()
+    )
+
+
+def cargo_target(fields: TargetFields) -> CargoTarget:
+    path = fields.get("path")
+    return CargoTarget(
+        name=fields.get("name"),
+        path=PurePosixPath(path) if path is not None else None,
+        crate_types=FrozenList(fields.get("crate-type", ())),
+        proc_macro=fields.get("proc-macro", False),
+    )
+
+
+def publish(*, value: bool | Sequence[str]) -> Publish:
+    return value if isinstance(value, bool) else FrozenList(value)
+
+
+def standards_metadata(fields: PackageFields) -> StandardsMetadata | None:
+    metadata = fields.get("metadata", MetadataFields())
+    if "standards" not in metadata:
+        return None
+    standards = metadata.get("standards", StandardsFields())
+    return StandardsMetadata(layer=standards.get("layer"))
+
+
+def package_table(fields: PackageFields) -> CargoPackageTable:
+    given = fields.get("publish", True)
+    build = fields.get("build")
+    return CargoPackageTable(
+        name=fields.get("name"),
+        publish=FromWorkspace()
+        if isinstance(given, Mapping)
+        else publish(value=given),
+        build=PurePosixPath(build) if isinstance(build, str) else build,
+        automatic=FrozenOrderedDict(
+            (key, value)
+            for key in AUTOMATIC
+            if isinstance(value := fields.get(key), bool)
+        ),
+        standards=standards_metadata(fields),
+    )
+
+
+def cargo_workspace(fields: WorkspaceFields) -> CargoWorkspace:
+    return CargoWorkspace(
+        lints=cargo_lints(fields.get("lints")),
+        members=FrozenList(fields.get("members", ())),
+        dependencies=dependency_table(
+            fields.get("dependencies", EMPTY_MAPPING)
+        ),
+        publish=publish(
+            value=fields.get("package", SharedPackageFields()).get(
+                "publish", True
+            )
+        ),
+    )
+
+
+def dependency_tables(document: ManifestDocument) -> FrozenList[Dependencies]:
+    platforms = document.get("target", EMPTY_MAPPING).values()
+    return FrozenList(
+        dependency_table(found)
+        for table in (document, *platforms)
+        for found in (
+            table.get("dependencies", EMPTY_MAPPING),
+            table.get("dev-dependencies", EMPTY_MAPPING),
+            table.get("build-dependencies", EMPTY_MAPPING),
+        )
+    )
+
+
+def target_tables(
+    document: ManifestDocument,
+) -> FrozenOrderedDict[str, FrozenList[CargoTarget]]:
+    return FrozenOrderedDict((
+        ("bin", FrozenList(map(cargo_target, document.get("bin", ())))),
+        ("example", FrozenList(map(cargo_target, document.get("example", ())))),
+        ("test", FrozenList(map(cargo_target, document.get("test", ())))),
+        ("bench", FrozenList(map(cargo_target, document.get("bench", ())))),
+    ))
+
+
+def cargo_manifest(document: ManifestDocument) -> CargoManifest:
+    workspace = document.get("workspace")
+    package = document.get("package")
+    library = document.get("lib")
+    return CargoManifest(
+        lints=cargo_lints(document.get("lints")),
+        workspace=cargo_workspace(workspace) if workspace is not None else None,
+        package=package_table(package) if package is not None else None,
+        lib=cargo_target(library) if library is not None else None,
+        targets=target_tables(document),
+        dependencies=dependency_tables(document),
+    )
+
+
+class EnvValue(TypedDict, extra_items=TomlValue):
+    value: str | int
+
+
+class EnvFields(TypedDict, total=False, extra_items=TomlValue):
+    PROPTEST_CASES: str | int | EnvValue
+
+
+class CargoConfigDocument(TypedDict, total=False, extra_items=TomlValue):
+    env: EnvFields
+
+
+def cargo_config(document: CargoConfigDocument) -> CargoConfig:
+    setting = document.get("env", EnvFields()).get("PROPTEST_CASES")
+    return CargoConfig(
+        proptest_cases=setting.get("value")
+        if isinstance(setting, Mapping)
+        else setting
+    )
+
+
+class MutantsDocument(TypedDict, total=False, extra_items=TomlValue):
+    exclude_globs: Sequence[str]
+    exclude_re: Sequence[str]
+    examine_globs: Sequence[str]
+    examine_re: Sequence[str]
+
+
+def mutants_config(document: MutantsDocument) -> MutantsConfig:
+    return MutantsConfig(
+        exclude_globs=FrozenList(
+            map(parse_glob, document.get("exclude_globs", ()))
+        ),
+        exclude_re=FrozenList(document.get("exclude_re", ())),
+        examine_globs=FrozenList(
+            map(parse_glob, document.get("examine_globs", ()))
+        ),
+        examine_re=FrozenList(document.get("examine_re", ())),
+    )
+
+
+class NextestOverride(TypedDict, total=False, extra_items=TomlValue):
+    retries: TomlValue
+
+
+class NextestProfileFields(TypedDict, total=False, extra_items=TomlValue):
+    retries: TomlValue
+    overrides: Sequence[NextestOverride]
+
+
+class NextestDocument(TypedDict, total=False, extra_items=TomlValue):
+    profile: Mapping[str, NextestProfileFields]
+    retries: TomlValue
+
+
+def nextest_profile(fields: NextestProfileFields) -> NextestProfile:
+    return NextestProfile(
+        retries="retries" in fields,
+        overrides=FrozenList(
+            "retries" in entry for entry in fields.get("overrides", ())
+        ),
+    )
+
+
+def nextest_config(document: NextestDocument) -> NextestConfig:
+    return NextestConfig(
+        retries="retries" in document,
+        profiles=FrozenList(
+            map(
+                nextest_profile, document.get("profile", EMPTY_MAPPING).values()
+            )
+        ),
+    )
+
+
+@final
+@record
+class RustdocSpan:
+    filename: str = "?"
+    begin: Sequence[JsonValue] = ()
+
+
+@final
+@record
+class RustdocPath:
+    path: Sequence[JsonValue] = ()
+
+
+@final
+@record
+class TypeOwner:
+    generics: JsonValue = None
+
+
+@final
+@record
+class TypeAlias:
+    generics: JsonValue = None
+    type: JsonValue = None
+
+
+class TraitReference(TypedDict, total=False, extra_items=JsonValue):
+    id: int | str
+    path: str
+    args: JsonValue
+
+
+class BoundPayload(TypedDict, extra_items=JsonValue):
+    trait: TraitReference
+
+
+class ObjectPayload(TypedDict, extra_items=JsonValue):
+    traits: Sequence[BoundPayload]
+
+
+@final
+@record
+class ImplementationPayload:
+    generics: JsonValue = None
+    trait: TraitReference | None = None
+    items: Sequence[int | str] = ()
+    is_synthetic: bool = False
+    blanket_impl: JsonValue = None
+
+
+@final
+@record
+class Signature:
+    inputs: JsonValue = None
+
+
+@final
+@record
+class FunctionHeader:
+    is_async: bool = False
+
+
+@final
+@record
+class Function:
+    generics: JsonValue = None
+    sig: Signature = Signature()
+    header: FunctionHeader = FunctionHeader()
+
+
+@final
+@record
+class RustdocInner:
+    function: Function = Function()
+    struct_field: JsonValue = None
+    struct: TypeOwner = TypeOwner()
+    enum: TypeOwner = TypeOwner()
+    union: TypeOwner = TypeOwner()
+    trait: TypeOwner = TypeOwner()
+    type_alias: TypeAlias = TypeAlias()
+    impl: ImplementationPayload = ImplementationPayload()
+
+
+@final
+@record
+class RustdocItem:
+    crate_id: int
+    inner: RustdocInner
+    name: str | None = None
+    span: RustdocSpan | None = None
+
+
+class RustdocPayload(TypedDict):
+    index: Mapping[str, RustdocItem]
+    paths: Mapping[str, RustdocPath]
+
+
+UNKNOWN_TRAIT: Final = "<unknown trait>"
+
+
+def reference(trait: TraitReference) -> Reference:
+    return Reference(
+        id=ItemId(text=str(trait.get("id"))),
+        path=rust_path(trait.get("path", UNKNOWN_TRAIT)),
+    )
+
+
+def trait_object(found: ObjectPayload) -> Effect:
+    return TraitObject(
+        traits=FrozenList(
+            reference(bound.get("trait")) for bound in found.get("traits")
+        )
+    )
+
+
+def trait_bound(found: BoundPayload) -> Effect:
+    return TraitBound(trait=reference(found.get("trait")))
+
+
+def effects(node: JsonValue) -> Iterator[Result[Effect, Malformed]]:
+    if isinstance(node, list | tuple):
+        for value in node:
+            yield from effects(value)
+    if not isinstance(node, Mapping):
+        return
+    match node:
+        case {"dyn_trait": payload}:
+            yield validate(payload, schema=ObjectPayload) >> trait_object
+        case {"function_pointer": _}:
+            yield Ok(value=FunctionPointer())
+        case fields:
+            if "trait_bound" in fields:
+                bound = fields.get("trait_bound")
+                yield validate(bound, schema=BoundPayload) >> trait_bound
+            for value in fields.values():
+                yield from effects(value)
+
+
+def item_parts(inner: RustdocInner) -> Iterator[JsonValue]:
+    yield inner.function.sig.inputs
+    yield inner.function.generics
+    yield inner.struct_field
+    for owner in (inner.struct, inner.enum, inner.union, inner.trait):
+        yield owner.generics
+    yield inner.type_alias.generics
+    yield inner.type_alias.type
+    yield inner.impl.generics
+    if inner.impl.trait is not None:
+        yield inner.impl.trait.get("args")
+
+
+def implementation(payload: ImplementationPayload) -> Implementation:
+    return Implementation(
+        trait=reference(payload.trait) if payload.trait is not None else None,
+        items=FrozenList(ItemId(text=str(member)) for member in payload.items),
+        skipped=payload.is_synthetic or payload.blanket_impl is not None,
+    )
+
+
+def documented_item(
+    key: str, *, item: RustdocItem
+) -> Result[tuple[ItemId, DocumentedItem], Malformed]:
+    found = collected(
+        effect for part in item_parts(item.inner) for effect in effects(part)
+    )
+    if isinstance(found, Err):
+        return found
+    span = item.span or RustdocSpan()
+    line = next(iter(span.begin), None)
+    return Ok(
+        value=(
+            ItemId(text=key),
+            DocumentedItem(
+                crate_id=item.crate_id,
+                implementation=implementation(item.inner.impl),
+                item=Item(
+                    name=item.name or "impl",
+                    path=PurePosixPath(span.filename),
+                    line=line
+                    if isinstance(line, int) and not isinstance(line, bool)
+                    else 0,
+                    async_function=item.inner.function.header.is_async,
+                    effects=found.value,
+                ),
+            ),
+        )
+    )
+
+
+def item_path(entry: RustdocPath) -> RustPath:
+    return RustPath(
+        segments=FrozenList(
+            part for part in entry.path if isinstance(part, str)
+        )
+    )
+
+
+def rustdoc_document(
+    payload: RustdocPayload,
+) -> Result[RustdocDocument, Malformed]:
+    items = collected(
+        documented_item(key, item=item)
+        for key, item in payload.get("index").items()
+    )
+    if isinstance(items, Err):
+        return items
+    return Ok(
+        value=RustdocDocument(
+            index=FrozenOrderedDict(items.value),
+            paths=FrozenOrderedDict(
+                (ItemId(text=identifier), path)
+                for identifier, entry in payload.get("paths").items()
+                if (path := item_path(entry)).segments
+            ),
+        )
+    )
+
+
+ImplFields: Final = TypedDict(
+    "ImplFields", {"for": JsonValue, "items": Sequence[Identifier]}, total=False
+)
+
+
+@final
+@record
+class PublicInnerPayload:
+    struct: StructInner | None = None
+    union: StructInner | None = None
+    enum: EnumInner | None = None
+    trait: TraitInner | None = None
+    impl: ImplFields | None = None
+    function: JsonValue = None
+    constant: JsonValue = None
+    static: JsonValue = None
+    type_alias: JsonValue = None
+    macro: JsonValue = None
+
+
+@final
+@record
+class PublicEntryPayload:
+    crate_id: int
+    inner: PublicInnerPayload
+    name: str | None = None
+    span: PublicSpan | None = None
+    visibility: JsonValue = None
+
+
+@final
+@record
+class PublicPayload:
+    index: Mapping[str, PublicEntryPayload]
+
+
+def impl_block(fields: ImplFields | None) -> ImplBlock | None:
+    if fields is None:
+        return None
+    return ImplBlock(target=fields.get("for"), items=fields.get("items", ()))
+
+
+def public_entry(payload: PublicEntryPayload) -> PublicEntry:
+    inner = payload.inner
+    return PublicEntry(
+        crate_id=payload.crate_id,
+        inner=PublicInner(
+            struct=inner.struct,
+            union=inner.union,
+            enum=inner.enum,
+            trait=inner.trait,
+            impl=impl_block(inner.impl),
+            function=inner.function,
+            constant=inner.constant,
+            static=inner.static,
+            type_alias=inner.type_alias,
+            macro=inner.macro,
+        ),
+        name=payload.name,
+        span=payload.span,
+        visibility=payload.visibility,
+    )
+
+
+def public_document(payload: PublicPayload) -> PublicDocument:
+    return PublicDocument(
+        index=FrozenOrderedDict(
+            (key, public_entry(entry)) for key, entry in payload.index.items()
+        )
+    )
+
+
+ListedTest: Final = TypedDict(
+    "ListedTest", {"filter-match": FilterMatch}, extra_items=JsonValue
+)
+
+
+@final
+@record
+class SuitePayload:
+    status: str
+    testcases: Mapping[str, ListedTest]
+
+
+NextestListing: Final = TypedDict(
+    "NextestListing",
+    {"rust-suites": Mapping[str, SuitePayload]},
+    extra_items=JsonValue,
+)
+
+
+def nextest_list(listing: NextestListing) -> NextestList:
+    return NextestList(
+        suites=FrozenOrderedDict(
+            (
+                binary,
+                TestSuite(
+                    status=suite.status,
+                    testcases=FrozenOrderedDict(
+                        (name, case.get("filter-match"))
+                        for name, case in suite.testcases.items()
+                    ),
+                ),
+            )
+            for binary, suite in listing.get("rust-suites").items()
+        )
+    )
+
+
+class MutantPayload(TypedDict):
+    file: str
+    name: str
+    package: str
+    span: NotRequired[Span | None]
+
+
+class Mutated(TypedDict, extra_items=JsonValue):
+    Mutant: MutantPayload
+
+
+@final
+@record
+class TrialPayload:
+    scenario: Literal["Baseline"] | Mutated
+    summary: Summary
+
+
+@final
+@record
+class ReportPayload:
+    outcomes: Sequence[TrialPayload]
+
+
+def mutant(payload: MutantPayload) -> Mutant:
+    return Mutant(
+        file=PurePosixPath(posix(payload.get("file"))),
+        name=payload.get("name"),
+        package=payload.get("package"),
+        span=payload.get("span"),
+    )
+
+
+def mutants(payload: Sequence[MutantPayload]) -> FrozenList[Mutant]:
+    return FrozenList(map(mutant, payload))
+
+
+def mutation_report(payload: ReportPayload) -> MutationReport:
+    return MutationReport(
+        outcomes=FrozenList(
+            Trial(
+                mutant=None
+                if trial.scenario == "Baseline"
+                else mutant(trial.scenario.get("Mutant")),
+                summary=trial.summary,
+            )
+            for trial in payload.outcomes
+        )
+    )
+
+
+BanOptions: Final = TypedDict(
+    "BanOptions",
+    {
+        "path": str,
+        "reason": NotRequired[str],
+        "replacement": NotRequired[str],
+        "allow-invalid": NotRequired[bool],
+    },
+    extra_items=TomlValue,
+)
+
+
+type BanSetting = str | BanOptions
+
+ClippyDocument: Final = TypedDict(
+    "ClippyDocument",
+    {
+        "disallowed-types": Sequence[BanSetting],
+        "disallowed-methods": Sequence[BanSetting],
+        "disallowed-macros": Sequence[BanSetting],
+    },
+    total=False,
+    extra_items=TomlValue,
+)
+
+
+def clippy_ban(setting: BanSetting) -> ClippyBan:
+    if isinstance(setting, str):
+        return ClippyBan(path=rust_path(setting), options=FrozenOrderedDict())
+    return ClippyBan(
+        path=rust_path(setting.get("path")),
+        options=FrozenOrderedDict(
+            (key, option) for key, option in setting.items() if key != "path"
+        ),
+    )
+
+
+def clippy_config(document: ClippyDocument) -> ClippyConfig:
+    return ClippyConfig(
+        disallowed_types=FrozenList(
+            map(clippy_ban, document.get("disallowed-types", ()))
+        ),
+        disallowed_methods=FrozenList(
+            map(clippy_ban, document.get("disallowed-methods", ()))
+        ),
+        disallowed_macros=FrozenList(
+            map(clippy_ban, document.get("disallowed-macros", ()))
+        ),
+        settings=FrozenOrderedDict(
+            (key, value)
+            for key, value in document.items()
+            if key not in BAN_KEYS
+        ),
+    )
+
+
+decode_manifest: Final[Decode[CargoManifest]] = schemas.payload(
+    "toml", payload=ManifestDocument, into=cargo_manifest
+)
+decode_cargo_config: Final[Decode[CargoConfig]] = schemas.payload(
+    "toml", payload=CargoConfigDocument, into=cargo_config
+)
+decode_clippy: Final[Decode[ClippyConfig]] = schemas.payload(
+    "toml", payload=ClippyDocument, into=clippy_config
+)
+decode_nextest_config: Final[Decode[NextestConfig]] = schemas.payload(
+    "toml", payload=NextestDocument, into=nextest_config
+)
+decode_nextest_list: Final[Decode[NextestList]] = schemas.payload(
+    "json", payload=NextestListing, into=nextest_list
+)
+decode_mutants: Final[Decode[FrozenList[Mutant]]] = schemas.payload(
+    "json", payload=Sequence[MutantPayload], into=mutants
+)
+decode_mutation_report: Final[Decode[MutationReport]] = schemas.payload(
+    "json", payload=ReportPayload, into=mutation_report
+)
+decode_public: Final[Decode[PublicDocument]] = schemas.payload(
+    "json", payload=PublicPayload, into=public_document
+)
+read_rustdoc: Final = schemas.unconverted("json", payload=RustdocPayload)
+
+
+def decode_rustdoc(text: str) -> Result[RustdocDocument, Malformed]:
+    return read_rustdoc(text) >> rustdoc_document
+
+
+DECODERS: Final[Decoders] = schemas.DECODERS | FrozenOrderedDict((
+    schemas.declared(
+        ARTIFACT, decode=schemas.unconverted("json", payload=Artifact)
+    ),
+    schemas.declared(CARGO_CONFIG, decode=decode_cargo_config),
+    schemas.declared(CARGO_MANIFEST, decode=decode_manifest),
+    schemas.declared(
+        CARGO_RECORD, decode=schemas.unconverted("json", payload=CargoRecord)
+    ),
+    schemas.declared(CLIPPY, decode=decode_clippy),
+    schemas.declared(
+        COMPILER_MESSAGE,
+        decode=schemas.unconverted("json", payload=CompilerMessage),
+    ),
+    schemas.declared(
+        MUTANTS_CONFIG,
+        decode=schemas.payload(
+            "toml", payload=MutantsDocument, into=mutants_config
+        ),
+    ),
+    schemas.declared(NEXTEST_CONFIG, decode=decode_nextest_config),
+    schemas.declared(PUBLIC_DOCUMENT, decode=decode_public),
+    schemas.declared(
+        RUSTDOC_ENVELOPE,
+        decode=schemas.unconverted("json", payload=RustdocEnvelope),
+    ),
+    schemas.declared(RUSTDOC_DOCUMENT, decode=decode_rustdoc),
+))

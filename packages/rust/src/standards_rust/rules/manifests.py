@@ -1,8 +1,7 @@
 from pathlib import PurePosixPath
 from typing import Final, final
-lazy from collections.abc import Iterator, Mapping, Sequence
+lazy from collections.abc import Iterator, Sequence
 
-from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import absolute, normalized
 from std.collections import (
     FrozenList,
@@ -19,45 +18,43 @@ from standards_rust.rules.cargo import (
     MetadataPayload,
     PackageMetadata,
     PackagePayload,
-    StandardsMetadata,
     TargetPayload,
 )
 from standards_rust.rules.config import (
-    CargoDependencies,
     CargoManifest,
-    CargoMetadataTable,
     CargoPackageTable,
-    CargoSharedPackage,
-    CargoStandards,
     CargoTarget,
     CargoWorkspace,
-    DependencySpec,
+    Dependencies,
+    Dependency,
+    FromWorkspace,
+    Publish,
 )
 
 MANIFEST: Final = "Cargo.toml"
-LIBRARY: Final = "src/lib.rs"
-MAIN: Final = "src/main.rs"
-BUILD: Final = "build.rs"
+LIBRARY: Final = PurePosixPath("src/lib.rs")
+MAIN: Final = PurePosixPath("src/main.rs")
+BUILD: Final = PurePosixPath("build.rs")
 
 
 @final
 @record
 class Section:
     kind: str
-    folder: str
+    folder: PurePosixPath
     auto: str
 
 
 SECTIONS: Final = FrozenList((
-    Section(kind="bin", folder="src/bin", auto="autobins"),
-    Section(kind="example", folder="examples", auto="autoexamples"),
-    Section(kind="test", folder="tests", auto="autotests"),
-    Section(kind="bench", folder="benches", auto="autobenches"),
+    Section(kind="bin", folder=PurePosixPath("src/bin"), auto="autobins"),
+    Section(
+        kind="example", folder=PurePosixPath("examples"), auto="autoexamples"
+    ),
+    Section(kind="test", folder=PurePosixPath("tests"), auto="autotests"),
+    Section(kind="bench", folder=PurePosixPath("benches"), auto="autobenches"),
 ))
 LAYOUT: Final = FrozenList((
-    LIBRARY,
-    MAIN,
-    BUILD,
+    *(path.as_posix() for path in (LIBRARY, MAIN, BUILD)),
     *(
         f"{section.folder}/{glob}"
         for section in SECTIONS
@@ -71,61 +68,60 @@ LAYOUT: Final = FrozenList((
 class Member:
     folder: str
     manifest: CargoManifest
-    files: FrozenOrderedSet[str]
+    files: FrozenOrderedSet[PurePosixPath]
 
 
 def workspace_of(manifest: CargoManifest) -> CargoWorkspace:
-    return manifest.get("workspace", CargoWorkspace())
+    return manifest.workspace or CargoWorkspace()
 
 
 def package_of(manifest: CargoManifest) -> CargoPackageTable:
-    return manifest.get("package", CargoPackageTable())
+    return manifest.package or CargoPackageTable()
 
 
 def member_patterns(manifest: CargoManifest) -> FrozenList[str]:
-    own = (".",) if "package" in manifest else ()
-    return FrozenList((*own, *workspace_of(manifest).get("members", ())))
+    own = (".",) if manifest.package is not None else ()
+    return FrozenList((*own, *workspace_of(manifest).members))
 
 
 def discovered(
-    files: OrderedSet[str], *, base: str
-) -> Iterator[tuple[str, str]]:
+    files: OrderedSet[PurePosixPath], *, base: PurePosixPath
+) -> Iterator[tuple[str, PurePosixPath]]:
     for path in sorted(files):
-        inner = path.removeprefix(f"{base}/")
-        name, _, rest = inner.partition("/")
-        if inner != path:
+        if path != base and path.is_relative_to(base):
+            name, *rest = path.relative_to(base).parts
             yield (name if rest else name.removesuffix(".rs")), path
 
 
 def kinds(target: CargoTarget, *, default: str) -> FrozenList[str]:
-    if target.get("proc-macro"):
+    if target.proc_macro:
         return FrozenList(("proc-macro",))
-    return FrozenList(target.get("crate-type") or (default,))
+    return target.crate_types or FrozenList((default,))
 
 
 @final
 @record
 class Target:
     name: str
-    path: str
+    path: PurePosixPath
     kinds: FrozenList[str]
 
 
 def library(name: str, *, member: Member) -> Iterator[Target]:
-    automatic = package_of(member.manifest).get("autolib", True)
+    automatic = package_of(member.manifest).automatic.get("autolib", True)
     found = automatic and LIBRARY in member.files
-    table = member.manifest.get("lib", CargoTarget() if found else None)
+    table = member.manifest.lib or (CargoTarget() if found else None)
     if table is not None:
         yield Target(
-            name=table.get("name", name.replace("-", "_")),
-            path=table.get("path", LIBRARY),
+            name=name.replace("-", "_") if table.name is None else table.name,
+            path=table.path or LIBRARY,
             kinds=kinds(table, default="lib"),
         )
 
 
 def automatic(
     name: str, *, member: Member, section: Section
-) -> FrozenOrderedDict[str, str]:
+) -> FrozenOrderedDict[str, PurePosixPath]:
     package = package_of(member.manifest)
     binary = section.kind == "bin" and MAIN in member.files
     main = ((name, MAIN),) if binary else ()
@@ -133,19 +129,11 @@ def automatic(
         *main,
         *discovered(member.files, base=section.folder),
     ))
-    return found if package.get(section.auto, True) else FrozenOrderedDict()
-
-
-def explicit(member: Member, *, kind: str) -> Sequence[CargoTarget]:
-    match kind:
-        case "bin":
-            return member.manifest.get("bin", ())
-        case "example":
-            return member.manifest.get("example", ())
-        case "test":
-            return member.manifest.get("test", ())
-        case _:
-            return member.manifest.get("bench", ())
+    return (
+        found
+        if package.automatic.get(section.auto, True)
+        else FrozenOrderedDict()
+    )
 
 
 def declared(
@@ -153,19 +141,14 @@ def declared(
 ) -> Iterator[Target]:
     found = automatic(name, member=member, section=section)
     named = FrozenOrderedDict(
-        (
-            target.get("name") or PurePosixPath(target.get("path", "")).stem,
-            target,
-        )
-        for target in explicit(member, kind=section.kind)
+        (target.name or (target.path.stem if target.path else ""), target)
+        for target in member.manifest.targets.get(section.kind, ())
     )
     placed = FrozenList(
         (
             key,
             target,
-            target.get("path")
-            or found.get(key)
-            or f"{section.folder}/{key}.rs",
+            target.path or found.get(key) or section.folder / f"{key}.rs",
         )
         for key, target in named.items()
     )
@@ -182,8 +165,9 @@ def declared(
 
 
 def build_script(member: Member) -> Iterator[Target]:
-    build = package_of(member.manifest).get("build", BUILD in member.files)
-    if script := BUILD if build is True else build:
+    build = package_of(member.manifest).build
+    given = BUILD in member.files if build is None else build
+    if script := BUILD if given is True else given:
         yield Target(
             name="build-script-build",
             path=script,
@@ -204,47 +188,29 @@ def targets(name: str, *, member: Member) -> Iterator[TargetPayload]:
     for target in found:
         yield TargetPayload(
             name=target.name,
-            src_path=f"{member.folder}/{target.path}",
+            src_path=PurePosixPath(member.folder) / target.path,
             kind=target.kinds,
         )
 
 
-def tables(manifest: CargoManifest) -> Iterator[CargoDependencies]:
-    platforms = manifest.get("target", EMPTY_MAPPING).values()
-    for table in (manifest, *platforms):
-        yield table.get("dependencies", EMPTY_MAPPING)
-        yield table.get("dev-dependencies", EMPTY_MAPPING)
-        yield table.get("build-dependencies", EMPTY_MAPPING)
-
-
-def path_of(spec: str | DependencySpec) -> str:
-    return "" if isinstance(spec, str) else spec.get("path", "")
-
-
-def located(base: str, *, spec: str | DependencySpec) -> Iterator[str]:
-    if path := path_of(spec):
-        yield normalized(f"{base}/{path}")
+def located(base: str, *, spec: Dependency) -> Iterator[PurePosixPath]:
+    if spec.path is not None:
+        yield PurePosixPath(normalized(f"{base}/{spec.path}"))
 
 
 def dependency_paths(
-    root: str,
-    *,
-    folder: str,
-    name: str,
-    spec: str | DependencySpec,
-    shared: CargoDependencies,
-) -> Iterator[str]:
-    inherited = not isinstance(spec, str) and spec.get("workspace", False)
-    if not inherited:
+    root: str, *, folder: str, name: str, spec: Dependency, shared: Dependencies
+) -> Iterator[PurePosixPath]:
+    if not spec.workspace:
         yield from located(folder, spec=spec)
     elif (workspace_spec := shared.get(name)) is not None:
         yield from located(root, spec=workspace_spec)
 
 
 def dependencies(
-    root: str, *, member: Member, shared: CargoDependencies
+    root: str, *, member: Member, shared: Dependencies
 ) -> Iterator[CargoDependency]:
-    for table in tables(member.manifest):
+    for table in member.manifest.dependencies:
         yield from (
             CargoDependency(path=path)
             for name, spec in table.items()
@@ -254,18 +220,12 @@ def dependencies(
         )
 
 
-def shared_package(workspace: CargoWorkspace) -> CargoSharedPackage:
-    return workspace.get("package", CargoSharedPackage())
-
-
 def published(
     package: CargoPackageTable, *, workspace: CargoWorkspace
 ) -> Sequence[str] | None:
-    value = package.get("publish", True)
-    chosen = (
-        shared_package(workspace).get("publish", True)
-        if isinstance(value, Mapping)
-        else value
+    value = package.publish
+    chosen: Publish = (
+        workspace.publish if isinstance(value, FromWorkspace) else value
     )
     if chosen is True:
         return None
@@ -273,37 +233,29 @@ def published(
 
 
 def standards_of(package: CargoPackageTable) -> PackageMetadata | None:
-    metadata = package.get("metadata", CargoMetadataTable())
-    if "standards" not in metadata:
+    if package.standards is None:
         return None
-    standards = metadata.get("standards", CargoStandards())
-    return PackageMetadata(
-        standards=StandardsMetadata(layer=standards.get("layer"))
-    )
+    return PackageMetadata(standards=package.standards)
 
 
 def package_payload(
     root: str, *, member: Member, workspace: CargoWorkspace
 ) -> Result[PackagePayload, Malformed]:
     package = package_of(member.manifest)
-    if "name" not in package:
+    if package.name is None:
         return Err(
             error=Malformed(
                 message=f"{member.folder}/{MANIFEST} names no package; fix: set package.name"
             )
         )
-    name = package.get("name", "")
+    name = package.name
     return Ok(
         value=PackagePayload(
             name=name,
-            manifest_path=f"{member.folder}/{MANIFEST}",
+            manifest_path=PurePosixPath(member.folder) / MANIFEST,
             targets=FrozenList(targets(name, member=member)),
             dependencies=FrozenList(
-                dependencies(
-                    root,
-                    member=member,
-                    shared=workspace.get("dependencies", EMPTY_MAPPING),
-                )
+                dependencies(root, member=member, shared=workspace.dependencies)
             ),
             metadata=standards_of(package),
             publish=published(package, workspace=workspace),

@@ -76,7 +76,7 @@ class Library:
 @record
 class Reference:
     package: str
-    path: str
+    path: PurePosixPath
     tested: bool
     occurrence: Occurrence
 
@@ -94,21 +94,22 @@ def compact(text: str) -> str:
     return "".join(text.split())
 
 
-def in_tests(path: str, *, root: str) -> bool:
-    inner = PurePosixPath(path).relative_to(root)
+def in_tests(path: PurePosixPath, *, root: str) -> bool:
+    inner = path.relative_to(root)
     folders = FrozenOrderedSet(inner.parent.parts)
     return bool(TEST_FOLDERS & folders)
 
 
-def package_of(roots: Mapping[str, str], *, path: str) -> tuple[str, str]:
-    file = PurePosixPath(path)
+def package_of(
+    roots: Mapping[str, str], *, path: PurePosixPath
+) -> tuple[str, str]:
     return max(
         (
             (root, package)
             for package, root in roots.items()
-            if file.is_relative_to(root)
+            if path.is_relative_to(root)
         ),
-        default=("", path),
+        default=("", path.as_posix()),
     )
 
 
@@ -135,7 +136,7 @@ class Workspace:
     texts: FrozenOrderedDict[str, str]
     symbols: FrozenOrderedDict[str, Symbol]
     references: FrozenOrderedDict[str, FrozenList[Reference]]
-    definitions: Grouped[tuple[str, int], NamedSymbol]
+    definitions: Grouped[tuple[PurePosixPath, int], NamedSymbol]
     named: Grouped[str, NamedSymbol]
     implementers: Grouped[str, str]
 
@@ -154,7 +155,7 @@ class Workspace:
         )
 
     def called(self, reference: Reference, *, found: Symbol) -> bool:
-        lines = text(self.texts, path=reference.path).splitlines()
+        lines = text(self.texts, path=reference.path.as_posix()).splitlines()
         at = reference.occurrence.line
         start = reference.occurrence.column + len(found.name)
         return any(
@@ -403,14 +404,17 @@ def message(item: PublicItem, *, use: Use, package: str) -> str:
 @final
 @record
 class Finding:
-    path: str
+    path: PurePosixPath
     line: int
     message: str
     rule: str
 
     def reported(self) -> values.Finding:
         return values.Finding(
-            rule=self.rule, message=self.message, path=self.path, line=self.line
+            rule=self.rule,
+            message=self.message,
+            path=self.path.as_posix(),
+            line=self.line,
         )
 
 
@@ -421,7 +425,10 @@ def unread(library: Library, *, version: int | None) -> Finding:
         f" {version} to FORMATS"
     )
     return Finding(
-        path=library.root or ".", line=0, message=text, rule=UNUSED_PUBLIC
+        path=PurePosixPath(library.root),
+        line=0,
+        message=text,
+        rule=UNUSED_PUBLIC,
     )
 
 
@@ -474,7 +481,9 @@ def run(
             ),
             found=FrozenList(
                 checks.base.stale.Finding(
-                    path=finding.path, rule=finding.rule, item=UNNAMED
+                    path=finding.path.as_posix(),
+                    rule=finding.rule,
+                    item=UNNAMED,
                 )
                 for finding in found
             ),
@@ -487,7 +496,7 @@ def run(
             finding.reported()
             for finding in found
             if not exceptions.covers(
-                finding.rule, path=finding.path, item=UNNAMED
+                finding.rule, path=finding.path.as_posix(), item=UNNAMED
             )
         ),
         stale=stale,

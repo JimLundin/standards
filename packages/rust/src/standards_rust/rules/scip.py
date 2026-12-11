@@ -1,5 +1,6 @@
 import re
 from itertools import dropwhile
+from pathlib import PurePosixPath
 from re import Match
 from typing import Final, Protocol, assert_never, final
 lazy from collections.abc import Iterator
@@ -52,7 +53,7 @@ class Occurrence:
 @final
 @record
 class Document:
-    path: str
+    path: PurePosixPath
     occurrences: FrozenList[Occurrence]
 
 
@@ -210,7 +211,9 @@ def document(data: bytes) -> Parsed[Document]:
         ),
         "",
     )
-    return Ok(value=Document(path=path, occurrences=occurrences.value))
+    return Ok(
+        value=Document(path=PurePosixPath(path), occurrences=occurrences.value)
+    )
 
 
 def index(data: bytes) -> Parsed[FrozenList[Document]]:

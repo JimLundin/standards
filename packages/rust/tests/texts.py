@@ -6,7 +6,7 @@ from checks.languages.shared import standard_run, standard_wanted
 from checks.runtime.markup import decode_xml
 from standards_testkit.helpers import ok
 from std.collections import FrozenList, FrozenOrderedDict
-from std.decode import decode_json, decode_toml
+from std.decode import decode_json
 from std.result import Ok, Result
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.schema import Records
@@ -14,11 +14,10 @@ lazy from checks.base.values import Outcome
 lazy from checks.rules.repository.policy import Policy
 lazy from std.schema import Malformed
 
-from standards_rust.languages import rust
+from standards_rust.languages import payloads, rust
 from standards_rust.rules import (
     api,
     cargo,
-    clippy,
     config,
     evidence,
     layering,
@@ -30,20 +29,13 @@ from standards_rust.rules.cargo import (
     MetadataPayload,
     cargo_wanted,
 )
-from standards_rust.rules.clippy import ClippyPayload
-from standards_rust.rules.config import CargoConfig
 from standards_rust.rules.core_crates import CoreRun
-from standards_rust.rules.evidence import (
-    Mutant,
-    MutantsRun,
-    MutationReport,
-    NextestList,
-)
+from standards_rust.rules.evidence import MutantsRun
 lazy from standards_rust.rules.cargo import CompilerMessage
 lazy from standards_rust.rules.clippy import ClippyConfig
 lazy from standards_rust.rules.layering import Layers
 
-DECODERS: Final = rust.DECODERS
+DECODERS: Final = payloads.DECODERS
 known: Final = rust.known
 staged: Final = rust.staged
 
@@ -71,13 +63,11 @@ def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
 
 
 def clippy_config(text: str) -> ClippyConfig:
-    return clippy.clippy_config(ok(decode_toml(text, schema=ClippyPayload)))
+    return ok(payloads.decode_clippy(text))
 
 
 def proptest_cases(text: str | None) -> Result[int | None, Malformed]:
-    return config.proptest_cases(
-        ok(decode_toml(text or "", schema=CargoConfig))
-    )
+    return config.proptest_cases(ok(payloads.decode_cargo_config(text or "")))
 
 
 def layers_run(text: str | None) -> Outcome:
@@ -128,7 +118,7 @@ def flaky_run(
         evidence.flaky_run(
             ok(decode_xml(report)),
             listings=FrozenOrderedDict(
-                (glob, decode_json(text, schema=NextestList))
+                (glob, payloads.decode_nextest_list(text))
                 for glob, text in listings.items()
             ),
             exceptions=exceptions,
@@ -140,11 +130,11 @@ def mutants_run(
     mutants: str, outcomes: str | None, eligible: str | None
 ) -> MutantsRun:
     return MutantsRun(
-        mutants=decode_json(mutants, schema=Sequence[Mutant]),
-        outcomes=decode_json(outcomes, schema=MutationReport)
+        mutants=payloads.decode_mutants(mutants),
+        outcomes=payloads.decode_mutation_report(outcomes)
         if outcomes is not None
         else None,
-        eligible=decode_json(eligible, schema=Sequence[Mutant])
+        eligible=payloads.decode_mutants(eligible)
         if eligible is not None
         else None,
     )

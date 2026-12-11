@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from sys import executable
 lazy from pathlib import Path
 
@@ -24,5 +25,5 @@ def test_project_tools_can_reuse_the_checks_helpers(tmp_path: Path) -> None:
     assert result.returncode == 0
     packages = workspace(read_metadata(result.stdout))
     assert FrozenList((package.name, package.path) for package in packages) == (
-        ("member", "member"),
+        ("member", PurePosixPath("member")),
     )

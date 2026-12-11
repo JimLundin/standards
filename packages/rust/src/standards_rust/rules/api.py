@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
@@ -56,7 +57,7 @@ ONLY_DATA: Final = (
 @final
 @record
 class Finding:
-    path: str
+    path: PurePosixPath
     line: int
     message: str = ""
     rule: str = ""
@@ -65,7 +66,7 @@ class Finding:
         return values.Finding(
             rule=self.rule or check,
             message=self.message,
-            path=self.path,
+            path=self.path.as_posix(),
             line=self.line,
         )
 
@@ -93,7 +94,7 @@ def crate_findings(crate: Crate | UnsupportedFormat) -> Iterator[Finding]:
             f"rustdoc JSON format {version} is untested; fix: check"
             f" rustdoc.py against it and add {version} to FORMATS"
         )
-        yield Finding(path="rustdoc.py", line=0, message=message)
+        yield Finding(path=PurePosixPath("rustdoc.py"), line=0, message=message)
         return
     for item in crate.items:
         for message in FrozenOrderedSet(problems(item, crate=crate)):
@@ -155,7 +156,9 @@ def run(
             exceptions.entries,
             found=FrozenList(
                 checks.base.stale.Finding(
-                    path=finding.path, rule=finding.rule, item=UNNAMED
+                    path=finding.path.as_posix(),
+                    rule=finding.rule,
+                    item=UNNAMED,
                 )
                 for finding in findings
             ),
@@ -174,7 +177,7 @@ def run(
                     findings, key=lambda f: (f.path, f.line, f.message)
                 )
                 if not exceptions.covers(
-                    finding.rule, path=finding.path, item=UNNAMED
+                    finding.rule, path=finding.path.as_posix(), item=UNNAMED
                 )
             ),
             stale=stale,

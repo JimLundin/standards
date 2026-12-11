@@ -1,5 +1,6 @@
 from collections.abc import Sequence
-from typing import Final, TypedDict, final
+from pathlib import PurePosixPath
+from typing import Final, final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.schema import Records, Schema, Wanted, decoded
@@ -49,9 +50,11 @@ class TraitInner:
     items: Sequence[Identifier] = ()
 
 
-ImplInner: Final = TypedDict(
-    "ImplInner", {"for": JsonValue, "items": Sequence[Identifier]}, total=False
-)
+@final
+@record
+class ImplBlock:
+    target: JsonValue = None
+    items: Sequence[Identifier] = ()
 
 
 @final
@@ -61,7 +64,7 @@ class PublicInner:
     union: StructInner | None = None
     enum: EnumInner | None = None
     trait: TraitInner | None = None
-    impl: ImplInner | None = None
+    impl: ImplBlock | None = None
     function: JsonValue = None
     constant: JsonValue = None
     static: JsonValue = None
@@ -92,7 +95,7 @@ PUBLIC_DOCUMENT: Final[Schema[PublicDocument]] = Schema(name="PublicDocument")
 @record
 class PublicItem:
     name: str
-    path: str
+    path: PurePosixPath
     begin: int
     end: int
     owner: str = ""
@@ -177,7 +180,7 @@ def item_of(
     end, *_ = (*span.end, begin)
     return PublicItem(
         name=entry.name or "",
-        path=span.filename,
+        path=PurePosixPath(span.filename),
         begin=begin,
         end=end,
         owner=owner,
@@ -226,10 +229,10 @@ def members(
 
 
 def impl_members(
-    index: Mapping[str, PublicEntry], *, implementation: ImplInner
+    index: Mapping[str, PublicEntry], *, implementation: ImplBlock
 ) -> Iterator[Member]:
-    owner = rendered(implementation.get("for"))
-    for member in implementation.get("items", ()):
+    owner = rendered(implementation.target)
+    for member in implementation.items:
         entry = index.get(str(member))
         if entry is not None and entry.visibility == "public":
             yield Member(identifier=member, owner=owner)

@@ -1,4 +1,5 @@
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -85,7 +86,7 @@ def test_compiler_messages_keep_only_compiler_messages() -> None:
     )
     (found,) = messages(artifact, "plain text", record("used `unwrap()`"))
     assert found.message.message == "used `unwrap()`"
-    assert found.target.src_path == MAIN
+    assert found.target.src_path == PurePosixPath(MAIN)
     assert messages() == FrozenList()
 
 

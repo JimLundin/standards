@@ -75,7 +75,7 @@ def built_packages(
     root: str,
 ) -> FrozenOrderedSet[str]:
     manifests = FrozenOrderedDict(
-        (f"{package.path}/Cargo.toml".removeprefix("/"), package.name)
+        ((package.path / "Cargo.toml").as_posix(), package.name)
         for package in packages
     )
     return FrozenOrderedSet(
@@ -91,7 +91,7 @@ def failed_targets(
     records: Sequence[Artifact | CompilerMessage],
 ) -> FrozenList[str]:
     return FrozenList(
-        record.target.src_path
+        str(record.target.src_path)
         for record in records
         if isinstance(record, CompilerMessage) and record.message.level == ERROR
     )

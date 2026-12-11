@@ -2,16 +2,11 @@ from datetime import date
 
 import pytest
 from std.collections import FrozenList, FrozenOrderedDict
-from std.decode import decode_toml
 from std.result import Err
 
-from standards_rust.rules.clippy import (
-    PLAIN,
-    POINTERS,
-    ClippyBan,
-    ClippyPayload,
-    rendered,
-)
+from standards_rust.languages.payloads import decode_clippy
+from standards_rust.rules.clippy import PLAIN, POINTERS, ClippyBan, rendered
+from standards_rust.rules.rust_paths import rust_path
 from tests.texts import clippy_config
 
 
@@ -30,14 +25,14 @@ def test_the_core_config_adds_the_pointers_to_the_base() -> None:
         "alloc::boxed::Box",
         FrozenOrderedDict({"path": "alloc::rc::Rc", "reason": "mine"}),
         *(
-            FrozenOrderedDict({"path": pointer, "reason": PLAIN})
+            FrozenOrderedDict({"path": str(pointer), "reason": PLAIN})
             for pointer in POINTERS
-            if pointer not in {"alloc::rc::Rc", "alloc::boxed::Box"}
+            if str(pointer) not in {"alloc::rc::Rc", "alloc::boxed::Box"}
         ),
     ]
     fresh = clippy_config(merged("", "", core=True))
     assert [ban.setting() for ban in fresh.disallowed_types] == [
-        FrozenOrderedDict({"path": pointer, "reason": PLAIN})
+        FrozenOrderedDict({"path": str(pointer), "reason": PLAIN})
         for pointer in POINTERS
     ]
 
@@ -71,10 +66,10 @@ def test_workspace_clippy_keeps_the_standard_bans_alongside_project_settings() -
         "project::Record",
     ]
     assert [ban.path for ban in config.disallowed_macros] == [
-        "serde_json::json"
+        rust_path("serde_json::json")
     ]
     assert [ban.path for ban in config.disallowed_methods] == [
-        "serde_json::to_value"
+        rust_path("serde_json::to_value")
     ]
 
 
@@ -97,7 +92,7 @@ def test_the_standard_settings_win_over_the_project_settings() -> None:
     FrozenList(('"serde_json::Value"', '[{ reason = "typed payloads" }]')),
 )
 def test_clippy_rejects_malformed_standard_bans(setting: str) -> None:
-    found = decode_toml(f"disallowed-types = {setting}", schema=ClippyPayload)
+    found = decode_clippy(f"disallowed-types = {setting}")
     assert isinstance(found, Err)
     assert "disallowed-types" in found.error.message
 
@@ -105,8 +100,8 @@ def test_clippy_rejects_malformed_standard_bans(setting: str) -> None:
 def test_a_ban_without_options_keeps_none() -> None:
     config = clippy_config('disallowed-types = ["a::B", { path = "c::D" }]')
     assert config.disallowed_types == (
-        ClippyBan(path="a::B", options=FrozenOrderedDict()),
-        ClippyBan(path="c::D", options=FrozenOrderedDict()),
+        ClippyBan(path=rust_path("a::B"), options=FrozenOrderedDict()),
+        ClippyBan(path=rust_path("c::D"), options=FrozenOrderedDict()),
     )
     assert [ban.setting() for ban in config.disallowed_types] == [
         "a::B",

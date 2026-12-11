@@ -1,14 +1,17 @@
 import pytest
-from checks.base.schema import EMPTY_MAPPING
-from standards_testkit.helpers import decode_toml, entry, excepted, load
+from standards_testkit.helpers import entry, excepted, load, ok
 from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Ok
 from std.schema import Malformed
 
+from standards_rust.languages.payloads import (
+    decode_manifest,
+    decode_nextest_config,
+)
 from standards_rust.rules.config import (
+    NO_LINTS,
     CargoLints,
-    CargoManifest,
-    NextestConfig,
+    LintSetting,
     cargo_lints,
     nextest_config,
     nextest_retries,
@@ -17,27 +20,26 @@ from tests.texts import proptest_cases
 
 
 def lints(text: str) -> CargoLints:
-    return cargo_lints(decode_toml(text, schema=CargoManifest))
+    return cargo_lints(ok(decode_manifest(text)))
 
 
 def test_package_lints_win_unless_they_defer_to_the_workspace() -> None:
     workspace = '[workspace.lints.rust]\nunsafe_code = "forbid"\n'
-    assert lints(
-        f'[lints.rust]\ndead_code = "deny"\n{workspace}'
-    ) == FrozenOrderedDict({"rust": FrozenOrderedDict({"dead_code": "deny"})})
-    assert lints(
-        f"[lints]\nworkspace = true\n{workspace}"
-    ) == FrozenOrderedDict({
-        "rust": FrozenOrderedDict({"unsafe_code": "forbid"})
-    })
-    assert lints(workspace) == FrozenOrderedDict({
-        "rust": FrozenOrderedDict({"unsafe_code": "forbid"})
-    })
+    forbidden = CargoLints(
+        rust=FrozenOrderedDict({"unsafe_code": LintSetting(level="forbid")})
+    )
+    assert lints(f'[lints.rust]\ndead_code = "deny"\n{workspace}') == (
+        CargoLints(
+            rust=FrozenOrderedDict({"dead_code": LintSetting(level="deny")})
+        )
+    )
+    assert lints(f"[lints]\nworkspace = true\n{workspace}") == forbidden
+    assert lints(workspace) == forbidden
 
 
 def test_a_manifest_without_lints_has_none() -> None:
-    assert lints('[package]\nname = "core"\n') == EMPTY_MAPPING
-    assert lints("[lints]\nworkspace = true\n") == EMPTY_MAPPING
+    assert lints('[package]\nname = "core"\n') == NO_LINTS
+    assert lints("[lints]\nworkspace = true\n") == NO_LINTS
 
 
 @pytest.mark.parametrize(
@@ -54,7 +56,7 @@ def test_a_manifest_without_lints_has_none() -> None:
 def test_nextest_retries_anywhere_in_the_config(
     text: str, *, expected: bool
 ) -> None:
-    assert nextest_retries(decode_toml(text, schema=NextestConfig)) is expected
+    assert nextest_retries(ok(decode_nextest_config(text))) is expected
 
 
 @pytest.mark.parametrize(
