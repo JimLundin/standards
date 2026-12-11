@@ -61,7 +61,7 @@ def test_a_context_reads_its_snapshot_at_the_pinned_versions() -> None:
         standards="/standards",
         pins=PINS,
         snapshot=Ok(
-            value=snapshot(
+            snapshot(
                 FrozenOrderedDict({"app.py": "a1"}),
                 prefix="sub/",
                 outside_blob="e",
@@ -70,7 +70,7 @@ def test_a_context_reads_its_snapshot_at_the_pinned_versions() -> None:
         logs="/logs",
         languages=LANGUAGES,
     )
-    assert context(EMPTY_MAPPING).snapshot == Ok(value=snapshot(EMPTY_MAPPING))
+    assert context(EMPTY_MAPPING).snapshot == Ok(snapshot(EMPTY_MAPPING))
     assert context(
         FrozenOrderedDict({"app.py": "a1"}), prefix="sub/"
     ) == Context(
@@ -78,7 +78,7 @@ def test_a_context_reads_its_snapshot_at_the_pinned_versions() -> None:
         standards="/standards",
         pins=PINS,
         snapshot=Ok(
-            value=snapshot(
+            snapshot(
                 FrozenOrderedDict({"app.py": "a1"}),
                 prefix="sub/",
                 outside_blob="f",

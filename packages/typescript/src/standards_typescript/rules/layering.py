@@ -218,8 +218,8 @@ def package_at(
     value = data.layer
     layer = named_layer(value) if value is not None else UNDECLARED
     if layer is None:
-        return Ok(value=Unknown(folder=folder, written=dumps(value)))
-    return Ok(value=Package(folder=folder, name=data.name or "", layer=layer))
+        return Ok(Unknown(folder=folder, written=dumps(value)))
+    return Ok(Package(folder=folder, name=data.name or "", layer=layer))
 
 
 def nearest(file: str, *, manifests: Mapping[str, object]) -> str:
@@ -233,7 +233,7 @@ def placed(
     files: Sequence[str], *, manifests: Manifests
 ) -> Result[Placed, Malformed]:
     found = collected(
-        Ok(value=(file, at.value))
+        Ok((file, at.value))
         if isinstance(
             at := package_at(
                 manifests, folder=nearest(file, manifests=manifests)
@@ -247,7 +247,7 @@ def placed(
         return found
     located = found.value
     return Ok(
-        value=Placed(
+        Placed(
             placements=FrozenList(
                 Placement(file=PurePosixPath(file), package=at)
                 for file, at in located
@@ -310,7 +310,7 @@ def run(
     located = placed(files, manifests=manifests)
     if isinstance(located, Err):
         return located
-    return Ok(value=placed_listing(located.value, ui=ui))
+    return Ok(placed_listing(located.value, ui=ui))
 
 
 def placed_listing(found: Placed, *, ui: bool) -> Outcome:
@@ -339,11 +339,11 @@ def outer_files(
     layer_map: Result[Sequence[Mapped], Malformed], *, path: str
 ) -> Result[FrozenList[str], Malformed]:
     match layer_map:
-        case Err(error=error):
-            return Err(error=error.at(path))
+        case Err(error):
+            return Err(error.at(path))
         case _:
             return Ok(
-                value=FrozenList(
+                FrozenList(
                     item.path.as_posix()
                     for item in layer_map.value
                     if item.layer in OUTER_LAYERS

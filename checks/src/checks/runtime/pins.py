@@ -32,11 +32,9 @@ def decode_pins(text: str) -> Result[Pins, Malformed]:
     pins = decode_env(text, schema=Pins)
     named = decode_env(text, schema=Mapping[PinName, str])
     match named if isinstance(pins, Ok) else pins:
-        case Err(error=Malformed(message=message)):
+        case Err(Malformed(message=message)):
             fix = "pin each tool of the standards on its own NAME=version line"
-            return Err(
-                error=Malformed(message=f"{PINS}: {message}; fix: {fix}")
-            )
+            return Err(Malformed(message=f"{PINS}: {message}; fix: {fix}"))
         case _:
             return pins
 

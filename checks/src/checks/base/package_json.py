@@ -41,8 +41,8 @@ def load_package_json(
 ) -> Result[PackageManifest, Malformed]:
     match document:
         case None:
-            return Ok(value=PackageManifest())
-        case Err(error=error):
-            return Err(error=error.at(path))
+            return Ok(PackageManifest())
+        case Err(error):
+            return Err(error.at(path))
         case _:
             return document

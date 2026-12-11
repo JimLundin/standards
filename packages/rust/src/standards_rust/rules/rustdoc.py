@@ -199,7 +199,7 @@ def effects(
                 yield found
                 return
             yield Ok(
-                value=TraitObject(
+                TraitObject(
                     traits=FrozenList(
                         reference(bound.get("trait"))
                         for bound in found.value.get("traits")
@@ -207,7 +207,7 @@ def effects(
                 )
             )
         case {"function_pointer": _}:
-            yield Ok(value=FunctionPointer())
+            yield Ok(FunctionPointer())
         case fields:
             if "trait_bound" in fields:
                 bound = decoded(
@@ -218,9 +218,7 @@ def effects(
                 if isinstance(bound, Err):
                     yield bound
                     return
-                yield Ok(
-                    value=TraitBound(trait=reference(bound.value.get("trait")))
-                )
+                yield Ok(TraitBound(trait=reference(bound.value.get("trait"))))
             for value in fields.values():
                 yield from effects(value, records=records)
 
@@ -259,7 +257,7 @@ def api_item(item: RustdocItem, *, records: Records) -> Result[Item, Malformed]:
     span = item.span or RustdocSpan()
     line = next(iter(span.begin), None)
     return Ok(
-        value=Item(
+        Item(
             name=item.name or "impl",
             path=span.filename,
             line=line
@@ -351,13 +349,13 @@ def read_crate(
     source: str | None, *, records: Records
 ) -> Result[Crate | UnsupportedFormat, Malformed]:
     if source is None:
-        return Ok(value=UnsupportedFormat(version=None))
+        return Ok(UnsupportedFormat(version=None))
     envelope = decoded(records, schema=RUSTDOC_ENVELOPE, source=source)
     if isinstance(envelope, Err):
         return envelope
     version = envelope.value.format_version
     if version not in FORMATS:
-        return Ok(value=UnsupportedFormat(version=version))
+        return Ok(UnsupportedFormat(version=version))
     document = decoded(records, schema=RUSTDOC_PAYLOAD, source=source)
     if isinstance(document, Err):
         return document
@@ -370,7 +368,7 @@ def read_crate(
     if isinstance(items, Err):
         return items
     return Ok(
-        value=Crate(
+        Crate(
             items=items.value,
             paths=FrozenOrderedDict(
                 (

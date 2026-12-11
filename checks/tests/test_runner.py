@@ -1106,7 +1106,7 @@ class FixtureLanguage:
     def tools(
         _standards: str, /, **_: str
     ) -> Result[FrozenList[Tool], Malformed]:
-        return Ok(value=FrozenList())
+        return Ok(FrozenList())
 
     @staticmethod
     def unready(_: str, _pins: Mapping[str, str], /) -> None:

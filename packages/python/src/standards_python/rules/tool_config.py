@@ -120,9 +120,7 @@ def ruff_stale(
         found=evidence,
         unchecked=unchecked,
     )
-    return Ok(
-        value=concluded("ruff", found=(), stale=stale) if stale else Outcome()
-    )
+    return Ok(concluded("ruff", found=(), stale=stale) if stale else Outcome())
 
 
 def basedpyright_config(
@@ -137,7 +135,7 @@ def basedpyright_config(
     match loaded.value.tools.basedpyright:
         case Basedpyright(settings=settings):
             return Ok(
-                value=dumps(
+                dumps(
                     settings
                     | FrozenOrderedDict({
                         "extraPaths": FrozenList(extra_paths)
@@ -146,6 +144,4 @@ def basedpyright_config(
                 )
             )
         case None:
-            return Err(
-                error=Malformed(message=f"{path}: missing tool.basedpyright")
-            )
+            return Err(Malformed(message=f"{path}: missing tool.basedpyright"))

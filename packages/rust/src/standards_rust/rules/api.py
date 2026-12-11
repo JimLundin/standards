@@ -167,7 +167,7 @@ def run(
         else FrozenList()
     )
     return Ok(
-        value=reported(
+        reported(
             FrozenList(
                 finding.reported(API)
                 for finding in sorted(

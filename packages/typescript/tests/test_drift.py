@@ -130,7 +130,7 @@ NOT_EXTENDED: Final = Drift(
 def validated(
     inspection: OxlintInspection, *, exceptions: Exceptions
 ) -> Outcome:
-    return ok(oxlint_validate(Ok(value=inspection), exceptions=exceptions))
+    return ok(oxlint_validate(Ok(inspection), exceptions=exceptions))
 
 
 def oxlint_drift_of(
@@ -807,7 +807,7 @@ def test_oxlint_validate_names_the_standard_config_holding_a_bad_severity() -> (
     bad = OxlintConfig(categories=FrozenOrderedDict({"style": "loud"}))
     inspection = OxlintInspection(extends_standard=True, standard=(bad,))
     assert refusal(
-        oxlint_validate(Ok(value=inspection), exceptions=load(None))
+        oxlint_validate(Ok(inspection), exceptions=load(None))
     ).startswith(
         "packages/typescript/config/oxlint.config.ts: categories.style"
     )

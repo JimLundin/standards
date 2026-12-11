@@ -6,8 +6,8 @@ valid:
 
     def compute(text: str) -> Result[int, str]:
         if not text.isdecimal():
-            return Err(error="input")
-        return Ok(value=int(text))
+            return Err("input")
+        return Ok(int(text))
   - |
     def compute() -> str:
         return "failure"

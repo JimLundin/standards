@@ -220,7 +220,7 @@ def lint_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
         return manifest
     lints = cargo_lints(manifest.value)
     return Ok(
-        value=FrozenList(
+        FrozenList(
             rust_lint_drift(cargo_lints(fragment.value), project=lints)
             if lints
             else ()
@@ -238,13 +238,11 @@ def clippy_drifts(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
         return standard
     clippy = project_clippy(snapshot)
     if clippy is None:
-        return Ok(value=FrozenList())
+        return Ok(FrozenList())
     project = decoded(snapshot.records, schema=CLIPPY, source=clippy)
     if isinstance(project, Err):
         return project
-    return Ok(
-        value=FrozenList(clippy_drift(standard.value, project=project.value))
-    )
+    return Ok(FrozenList(clippy_drift(standard.value, project=project.value)))
 
 
 def mutants_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
@@ -256,7 +254,7 @@ def mutants_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
     if isinstance(mutants, Err):
         return mutants
     return Ok(
-        value=FrozenList(
+        FrozenList(
             present(
                 MUTANTS,
                 data=mutants.value,
@@ -281,9 +279,9 @@ def nextest_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
     if isinstance(nextest, Err):
         return nextest
     if not nextest_retries(nextest.value):
-        return Ok(value=FrozenList())
+        return Ok(FrozenList())
     return Ok(
-        value=FrozenList((
+        FrozenList((
             Issue(
                 path=NEXTEST,
                 message=(
@@ -306,9 +304,9 @@ def proptest_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
     if isinstance(settings, Err):
         return settings
     match proptest_cases(settings.value):
-        case Ok(value=int() as cases) if cases < PROPTEST_CASES:
+        case Ok(int() as cases) if cases < PROPTEST_CASES:
             return Ok(
-                value=FrozenList((
+                FrozenList((
                     drift(
                         CARGO_SETTINGS,
                         key="env.PROPTEST_CASES",
@@ -317,9 +315,9 @@ def proptest_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
                     ),
                 ))
             )
-        case Err(error=uncounted):
+        case Err(uncounted):
             return Ok(
-                value=FrozenList((
+                FrozenList((
                     refusal(
                         CARGO_SETTINGS,
                         problem=uncounted.message,
@@ -328,7 +326,7 @@ def proptest_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
                 ))
             )
         case _:
-            return Ok(value=FrozenList())
+            return Ok(FrozenList())
 
 
 RUST_DRIFTS: Final = (
@@ -344,9 +342,7 @@ def rust_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
     found = collected(part(snapshot) for part in RUST_DRIFTS)
     if isinstance(found, Err):
         return found
-    return Ok(
-        value=FrozenList(issue for issues in found.value for issue in issues)
-    )
+    return Ok(FrozenList(issue for issues in found.value for issue in issues))
 
 
 def rust_sources(

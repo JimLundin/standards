@@ -220,7 +220,7 @@ def judge_mutmut(
     ran: MutmutRun, *, paths: Sequence[str], exceptions: Exceptions
 ) -> Result[MutmutJudgement, Malformed]:
     found = collected(
-        Ok(value=(path, data.value)) if isinstance(data, Ok) else data
+        Ok((path, data.value)) if isinstance(data, Ok) else data
         for path in paths
         if (data := ran.metadata.get(mutant_metadata(path))) is not None
     )
@@ -256,7 +256,7 @@ def judge_mutmut(
         if not score.tally.passes()
     )
     return Ok(
-        value=MutmutJudgement(
+        MutmutJudgement(
             scores=scores,
             stale=FrozenList(
                 StaleMutation(

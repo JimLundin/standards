@@ -16,7 +16,7 @@ def test_xml_decodes_into_nested_elements_with_their_attributes() -> None:
         tag="c", attributes=FrozenOrderedDict(), children=FrozenList((leaf,))
     )
     assert decode_xml('<a><b x="1"/>text<c><b x="1"/></c></a>') == Ok(
-        value=XmlElement(
+        XmlElement(
             tag="a",
             attributes=FrozenOrderedDict(),
             children=FrozenList((leaf, nested)),

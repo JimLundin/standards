@@ -7,7 +7,9 @@ from checks.base.schema import EMPTY_MAPPING
 from checks.runtime import process
 from std.collections import FrozenList
 from std.decode import decode_json
+from std.effect import Steps, do, settled
 from std.result import Err, Ok, Result
+from std.runtime import run
 from std.schema import JsonValue, Malformed
 
 from standards_typescript.languages.typescript import COMPILER, TSGOLINT
@@ -91,7 +93,7 @@ def overlaid(
             str() as resolved,
         ):
             return Ok(
-                value=Overlay(
+                Overlay(
                     merged_path=PurePosixPath(launch.merged),
                     merged=decode_json(merged, schema=MergedConfig)
                     >> merged_of,
@@ -104,7 +106,7 @@ def overlaid(
             )
         case _:
             missing = f"reads {', '.join(paths)}, and one of them is missing"
-            return Err(error=Malformed(message=missing))
+            return Err(Malformed(message=missing))
 
 
 def refused(error: Malformed) -> int:
@@ -112,33 +114,27 @@ def refused(error: Malformed) -> int:
     return 1
 
 
+@do
 def tsgolint(
-    launch: Launch, *, flags: Sequence[str], stdin: TextIO, cwd: str
-) -> int:
-    found = overlaid(launch, original=str(Path(cwd, COMPILER)), cwd=cwd)
-    if isinstance(found, Err):
-        return refused(found.error)
-    outcome = overlay(
-        found.value,
-        headless=decode_json(stdin.read(), schema=HeadlessPayload)
-        >> headless_of,
-    )
-    if isinstance(outcome, Err):
-        return refused(outcome.error)
-    for payload in outcome.value.lines:
+    text: str, *, flags: Sequence[str], stdin: TextIO, cwd: str
+) -> Steps[int, Malformed]:
+    launch = yield from settled(decode_json(text, schema=Launch))
+    original = str(Path(cwd, COMPILER))
+    found = yield from settled(overlaid(launch, original=original, cwd=cwd))
+    headless = decode_json(stdin.read(), schema=HeadlessPayload) >> headless_of
+    outcome = yield from settled(overlay(found, headless=headless))
+    for payload in outcome.lines:
         if status := process.pipe(payload.encode(), launch.binary, *flags):
             return status
-    return outcome.value.status
+    return outcome.status
 
 
 def launched(given: Sequence[str], *, stdin: TextIO, cwd: str) -> int:
     match given:
         case [launcher, *flags] if Path(cwd, f"{launcher}.json").is_file():
             text = Path(cwd, f"{launcher}.json").read_text(encoding="utf-8")
-            launch = decode_json(text, schema=Launch)
-            if isinstance(launch, Err):
-                return refused(launch.error)
-            return tsgolint(launch.value, flags=flags, stdin=stdin, cwd=cwd)
+            flow = tsgolint(text, flags=flags, stdin=stdin, cwd=cwd) | refused
+            return run(flow).value
         case _:
             told = (
                 f"{TSGOLINT}: run it through the TypeScript lint, which gives"

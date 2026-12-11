@@ -595,7 +595,7 @@ def test_planning_reads_the_keys_and_command_checks_the_language_derives() -> (
     declared = (check("format"), check("lint"))
     keys_found = checks.plan.keys.keys(
         facts,
-        context=replace(CONTEXT, snapshot=Ok(value=snapshot)),
+        context=replace(CONTEXT, snapshot=Ok(snapshot)),
         declared=declared,
         command_checks=load_command_checks(
             CHECKS_TOML, language="python", packages=FrozenList()

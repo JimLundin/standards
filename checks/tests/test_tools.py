@@ -22,7 +22,7 @@ def test_tools_env_decodes_into_every_version_it_pins() -> None:
     lines = "".join(
         f"{name}={pinned}\n" for name, pinned in PINS.versions().items()
     )
-    assert decode_pins(f"# a comment\n{lines}lower=1\n") == Ok(value=PINS)
+    assert decode_pins(f"# a comment\n{lines}lower=1\n") == Ok(PINS)
 
 
 def test_each_pin_reads_its_own_line_of_tools_env() -> None:
