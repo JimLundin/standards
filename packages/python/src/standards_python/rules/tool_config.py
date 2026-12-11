@@ -4,7 +4,7 @@ from typing import Final, final
 lazy from collections.abc import Sequence
 
 from checks.base.items import UNNAMED
-from checks.base.sides import tests_of
+from checks.base.sides import DATA_FOLDERS, tests_of
 from checks.base.stale import Finding
 from checks.base.values import Outcome, relative
 from std.collections import (
@@ -31,6 +31,7 @@ TEST_IGNORES: Final = FrozenList((
 EFFECTS: Final = FrozenList(("TID251", "S404", "S603"))
 ALL_FILES: Final = "**"
 EVERY_RULE_APPLIES: Final = FrozenOrderedSet[str]()
+RUFF_EXCLUDED: Final = f"extend-exclude = {dumps(DATA_FOLDERS)}"
 
 
 type Ignores = FrozenOrderedDict[str, FrozenList[str]]

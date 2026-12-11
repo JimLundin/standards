@@ -1,0 +1,11 @@
+{
+  "outputs": {
+    "ruff.json": {
+      "status": 0,
+      "text": "[]"
+    }
+  },
+  "tools": {
+    "RUFF": "0.17.6"
+  }
+}
