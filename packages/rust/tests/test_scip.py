@@ -1,6 +1,10 @@
 from typing import Final
 
 import pytest
+from std.collections import FrozenList
+from std.result import Err, Ok
+from std.schema import Malformed
+
 from standards_rust.rules.scip import (
     Descriptor,
     Document,
@@ -10,10 +14,6 @@ from standards_rust.rules.scip import (
     index,
     symbol,
 )
-from std.collections import FrozenList
-from std.result import Err, Ok
-from std.schema import Malformed
-
 from tests.scip_index import document, number, occurrence, sized, tagged
 
 

@@ -6,6 +6,10 @@ from checks.base import ast_grep
 from checks.base.values import Outcome, Passed, Verdict
 from checks.rules.repository.policy import Policy
 from checks.runtime import schemas
+from standards_testkit.helpers import excepted, ok
+from std.collections import FrozenList, FrozenOrderedDict
+lazy from standards_testkit.catalogued import Case
+
 from standards_rust.rules import core_crates, scip, unused_public
 from standards_rust.rules.cargo import package_roots
 from standards_rust.rules.catalog import RUST_CODE
@@ -13,10 +17,6 @@ from standards_rust.rules.drift import RUST
 from standards_rust.rules.public_items import public_wanted, read_public
 from standards_rust.rules.tool_output import clippy_findings
 from standards_rust.rules.verdicts import nextest_verdict
-from standards_testkit.helpers import excepted, ok
-from std.collections import FrozenList, FrozenOrderedDict
-lazy from standards_testkit.catalogued import Case
-
 from tests.cases import (
     DIAGNOSTICS,
     INDEX,
@@ -53,17 +53,12 @@ def documented(case: Case, project: Project) -> Outcome:
 
 def cored(case: Case, project: Project) -> Outcome:
     metadata = read_metadata(text(case, METADATA_JSON))
-    found = core_crates.libraries(metadata)
-    files = FrozenList(project)
     return ok(
         core_crates.run(
             core_run(metadata, text(case, DIAGNOSTICS), completed=True),
-            found=found,
-            files=files,
-            sources=FrozenOrderedDict(
-                (path, project[path])
-                for path in core_crates.sources_of(found, files=files)
-            ),
+            found=core_crates.libraries(metadata),
+            files=FrozenList(project),
+            sources=project,
             exceptions=excepted(project),
         )
     )

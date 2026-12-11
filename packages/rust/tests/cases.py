@@ -121,7 +121,7 @@ def rustdoc(*, is_async: bool) -> str:
         FrozenOrderedDict({
             "format_version": 61,
             "index": FrozenOrderedDict({"1": tally}),
-            "paths": FrozenOrderedDict(),
+            "paths": FrozenOrderedDict[str, object](),
         })
     )
 
