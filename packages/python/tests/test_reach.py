@@ -205,7 +205,7 @@ def test_a_dependency_file_is_named_inside_its_folder() -> None:
                 text="A = 1\n",
             ),
             Located(
-                folder=PurePosixPath("."),
+                folder=PurePosixPath(),
                 path=PurePosixPath("src/top/b.py"),
                 text="B = 1\n",
             ),
