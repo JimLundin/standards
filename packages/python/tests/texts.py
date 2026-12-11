@@ -7,7 +7,7 @@ from checks.languages.shared import standard_run, standard_wanted
 from checks.runtime import schemas
 from standards_testkit.helpers import ok
 from std.collections import FrozenList, FrozenOrderedDict
-from std.decode import decode_json, decode_toml, optional, validate
+from std.decode import decode_json, decode_toml, validate
 from std.result import Err, Result
 from std.schema import JsonValue
 lazy from checks.base.exceptions import Exceptions
@@ -31,7 +31,7 @@ known: Final = partial(schemas.known, KINDS)
 
 
 def pyproject(text: str | None) -> Result[Pyproject, Malformed] | None:
-    return optional(decode_toml, text=text, schema=Pyproject)
+    return decode_toml(text, schema=Pyproject) if text is not None else None
 
 
 def loaded(text: str | None) -> Pyproject:

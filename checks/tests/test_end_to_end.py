@@ -2,7 +2,7 @@ from typing import Final
 
 from standards_testkit.fixes import assert_lines_name_the_fix
 from std.collections import FrozenList, FrozenOrderedSet
-from std.decode import decode_toml, optional
+from std.decode import decode_toml
 
 from checks.base.ast_grep import Match
 from checks.base.items import UNNAMED
@@ -23,7 +23,8 @@ FILES: Final = FrozenOrderedSet((SUITE, "tests/test_rules.py"))
 
 def loaded(text: str) -> EndToEnd:
     found = load(
-        optional(decode_toml, text=text, schema=ChecksDocument), files=FILES
+        decode_toml(text, schema=ChecksDocument) if text is not None else None,
+        files=FILES,
     )
     assert_lines_name_the_fix(found.problems)
     return found

@@ -11,7 +11,7 @@ from typing import Final, Literal, Protocol, final
 lazy from collections.abc import Mapping, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict
-from std.decode import decode_toml, optional
+from std.decode import decode_toml
 from std.result import Err, Ok, Result
 from std.schema import Malformed
 
@@ -248,7 +248,7 @@ def read_parts(shell: Shell) -> Parts | None:
     path = Path(shell.folder, CHECKS_TOML)
     text = path.read_text(encoding="utf-8") if path.is_file() else None
     found = checks.plan.parts.load(
-        optional(decode_toml, text=text, schema=PartDocument),
+        decode_toml(text, schema=PartDocument) if text is not None else None,
         languages=FrozenList(shell.languages),
     )
     if found.problems:

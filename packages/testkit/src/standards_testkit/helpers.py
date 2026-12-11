@@ -61,7 +61,9 @@ def dotted(name: str) -> ItemName:
 
 def load(text: str | None) -> Exceptions:
     return exceptions.load(
-        decode.optional(decode.decode_toml, text=text, schema=ExceptionDocument)
+        decode.decode_toml(text, schema=ExceptionDocument)
+        if text is not None
+        else None
     )
 
 
@@ -69,7 +71,9 @@ def load_command_checks(
     text: str | None, *, language: str, packages: Sequence[str] | None
 ) -> CommandChecks:
     return command_checks.load(
-        decode.optional(decode.decode_toml, text=text, schema=ChecksDocument),
+        decode.decode_toml(text, schema=ChecksDocument)
+        if text is not None
+        else None,
         language=language,
         packages=packages,
     )
@@ -128,6 +132,8 @@ def lines(outcome: Outcome) -> FrozenList[str]:
 def exception_document(
     text: str | None,
 ) -> Result[ExceptionDocument, Malformed] | None:
-    return decode.optional(
-        decode.decode_toml, text=text, schema=ExceptionDocument
+    return (
+        decode.decode_toml(text, schema=ExceptionDocument)
+        if text is not None
+        else None
     )

@@ -18,7 +18,7 @@ from standards_testkit.cases import ran
 from standards_testkit.helpers import LANGUAGES, STANDARDS, excepted, ok
 from standards_testkit.recorded import overlaid
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_json, decode_toml, optional
+from std.decode import decode_json, decode_toml
 lazy from standards_testkit.catalogued import Case
 
 from standards_python.languages import python, unused
@@ -65,9 +65,10 @@ def among(project: Project, paths: Sequence[str]) -> Project:
 
 
 def declared(project: Project) -> Pyproject:
+    text = project.get(PYPROJECT)
     return ok(
         load_pyproject(
-            optional(decode_toml, text=project.get(PYPROJECT), schema=Pyproject)
+            decode_toml(text, schema=Pyproject) if text is not None else None
         )
     )
 

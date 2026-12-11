@@ -6,7 +6,7 @@ from checks.languages.shared import standard_run, standard_wanted
 from checks.runtime import schemas
 from standards_testkit.helpers import manifests, ok
 from std.collections import FrozenList, FrozenOrderedDict
-from std.decode import decode_json, optional
+from std.decode import decode_json
 from std.result import Err, Result
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.values import Finding, Outcome
@@ -59,7 +59,8 @@ def stryker_config_of(
     text: str | None, *, path: str = "stryker.config.json"
 ) -> Result[StrykerConfig, Malformed]:
     return tool_config.stryker_config_of(
-        optional(decode_json, text=text, schema=StrykerFields), path=path
+        decode_json(text, schema=StrykerFields) if text is not None else None,
+        path=path,
     )
 
 
@@ -127,7 +128,9 @@ def lint_audit(
     return LintAudit(
         main=main,
         imports=imports,
-        untyped_rules=optional(decode_json, text=rules, schema=list[LintRule]),
+        untyped_rules=decode_json(rules, schema=list[LintRule])
+        if rules is not None
+        else None,
     )
 
 
