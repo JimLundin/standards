@@ -9,7 +9,13 @@ from standards_testkit.helpers import entry, load
 from std.collections import FrozenList, FrozenOrderedDict
 lazy from checks.base.values import Outcome
 
-from tests.texts import core_modules, core_paths, purity_run, shell_paths
+from tests.texts import (
+    core_modules,
+    core_paths,
+    effect_paths,
+    purity_run,
+    shell_paths,
+)
 
 ONLY_DATA: Final = (
     "fix: take the plain values it would give, and keep it in the shell, or,"
@@ -92,6 +98,24 @@ def test_core_modules(pyproject: str | None, expected: Sequence[str]) -> None:
 def test_shell_paths_are_the_layered_modules_outside_the_core() -> None:
     paths = ("src/app/shell.py", "src/app/core/m.py", "tests/test_m.py")
     assert shell_paths(PYPROJECT, paths) == ("src/app/shell.py",)
+
+
+def test_tools_take_effects_as_the_shell_does() -> None:
+    paths = (
+        "tools/golden.py",
+        "src/app/shell.py",
+        "src/app/core/m.py",
+        "tools/test_golden.py",
+    )
+    assert effect_paths(PYPROJECT, paths) == (
+        "tools/golden.py",
+        "src/app/shell.py",
+    )
+
+
+def test_tools_take_effects_in_a_project_without_layers() -> None:
+    paths = ("tools/golden.py", "src/app/m.py")
+    assert effect_paths(None, paths) == ("tools/golden.py",)
 
 
 def test_conftest_files_are_neither_core_nor_shell() -> None:
