@@ -46,6 +46,7 @@ from standards_typescript.rules.config import (
     oxlint_rank,
     rule_severity,
 )
+from standards_typescript.rules.jsonc import json_source
 from standards_typescript.rules.knip import config_of, config_wanted, refusals
 from standards_typescript.rules.tool_config import (
     STRYKER_FIELDS,
@@ -339,7 +340,7 @@ def stryker_drift(
         )
 
 
-TSCONFIG: Final[Schema[TsConfig]] = Schema(name="TsConfig", form="jsonc")
+TSCONFIG: Final[Schema[TsConfig]] = Schema(name="TsConfig")
 
 OXLINT: Final = "oxlint.config.ts"
 
@@ -352,12 +353,16 @@ STRYKER: Final = "stryker.config.json"
 STRYKER_STANDARD: Final = f"{CONFIG}/{STRYKER}"
 
 
+def tsconfig_text(source: str | None) -> str | None:
+    return json_source(source) if source is not None else None
+
+
 def compiler_options(
     source: str | None, *, records: Records
 ) -> Result[Mapping[str, JsonValue], Malformed]:
     if source is None:
         return Ok(value=FrozenOrderedDict())
-    found = decoded(records, schema=TSCONFIG, source=source)
+    found = decoded(records, schema=TSCONFIG, source=json_source(source))
     if isinstance(found, Err):
         return found
     return Ok(value=found.value.compiler_options)
@@ -368,8 +373,8 @@ def typescript_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
         (OXLINT_INSPECTION, snapshot.resolved.get(f"{OXLINT}#inspection")),
         (OXLINT_SETTINGS, snapshot.resolved.get(OXLINT)),
         (OXLINT_SETTINGS, snapshot.resolved.get(f"{CONFIG}/{OXLINT}")),
-        (TSCONFIG, snapshot.project.get("tsconfig.json")),
-        (TSCONFIG, snapshot.standards.get(TSCONFIG_BASE)),
+        (TSCONFIG, tsconfig_text(snapshot.project.get("tsconfig.json"))),
+        (TSCONFIG, tsconfig_text(snapshot.standards.get(TSCONFIG_BASE))),
         (STRYKER_FIELDS, snapshot.project.get(STRYKER)),
         (STRYKER_FIELDS, snapshot.standards.get(STRYKER_STANDARD)),
     ))
