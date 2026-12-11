@@ -1,0 +1,10 @@
+id: setup-from-helpers
+valid:
+  - 'it("counts words", () => { expect(counts(sample())).toBe(1); });'
+  - "const sample = (): Sample => parse(SAMPLE);"
+  - "const shared = parse(SAMPLE);"
+invalid:
+  - "beforeEach(() => { reset(); });"
+  - "beforeAll(() => { configureGlobal(options); });"
+  - "afterEach(() => { clear(); });"
+  - "afterAll(() => { clear(); });"

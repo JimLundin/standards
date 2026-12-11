@@ -201,6 +201,40 @@ def test_filter_vulture_drops_a_pytest_hook_in_a_plugin_pytest_never_collects(
     ) == (f"{path}:8: unused function 'helper' (60% confidence)",)
 
 
+PLUGIN_CLASS: Final = """\
+import pytest
+
+
+class Recorder:
+    def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        pass
+
+    def helper(self) -> None:
+        pass
+"""
+
+
+@pytest.mark.parametrize(
+    "path", FrozenList(("tools/plugin.py", "src/app/plugin.py"))
+)
+def test_filter_vulture_drops_a_pytest_hook_method_on_a_plugin_class(
+    path: str,
+) -> None:
+    hook = (
+        f"{path}:5: unused method 'pytest_runtest_logreport' (60% confidence)"
+    )
+    argument = f"{path}:5: unused variable 'report' (100% confidence)"
+    helper = f"{path}:8: unused method 'helper' (60% confidence)"
+    assert lines(
+        swept(
+            FrozenOrderedDict({path: PLUGIN_CLASS}),
+            f"{hook}\n{argument}\n{helper}\n",
+            "sources",
+            path,
+        )
+    ) == (argument, helper)
+
+
 NESTED_HOOK: Final = """\
 def outer():
     def pytest_configure(config):

@@ -134,6 +134,7 @@ from standards_python.rules.mutmut import (
 from standards_python.rules.pyproject import Pyproject, project_name
 from standards_python.rules.reach import Located, located, reached
 from standards_python.rules.tool_config import (
+    RUFF_EXCLUDED,
     RuffRun,
     basedpyright_config,
     ruff_config,
@@ -301,6 +302,8 @@ def ruff(
         *ruff_of(context),
         command,
         *ruff_base(context),
+        "--config",
+        RUFF_EXCLUDED,
         "--config",
         config,
         *flags,

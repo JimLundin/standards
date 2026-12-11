@@ -1,5 +1,5 @@
-import { beforeAll, inject } from "vitest";
 import { configureGlobal } from "effect/Arbitrary";
+import { inject } from "vitest";
 
 declare module "vitest" {
   interface ProvidedContext {
@@ -7,6 +7,4 @@ declare module "vitest" {
   }
 }
 
-beforeAll(() => {
-  configureGlobal({ check: inject("arbitrary") });
-});
+configureGlobal({ check: inject("arbitrary") });

@@ -33,7 +33,7 @@ from standards_testkit.helpers import (
 )
 from standards_testkit.runner import appended
 from standards_testkit.shells import CALLS, calls, context
-from standards_testkit.worktrees import repository, write
+from standards_testkit.worktrees import repository, track, write
 from std.collections import FrozenList, FrozenOrderedDict
 from std.record import record
 from std.schema import JsonValue
@@ -875,6 +875,7 @@ def test_lint_reports_an_exception_no_lint_problem_matches(tools: Path) -> None:
             "exceptions.toml": entry("src/a.ts", rule="lint/eslint/no-bitwise"),
         }),
     )
+    track(tools / "exceptions.toml")
     node = Node(texts=FrozenOrderedDict({"files": "src/a.ts\n"}))
     verdict = ran(given(tools, node), "lint", FrozenList())
     assert isinstance(verdict.status, Failed)
@@ -1013,6 +1014,7 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
             + 'binaries = ["cargo"]\n',
         }),
     )
+    track(tools / "exceptions.toml")
     node = Node(
         texts=FrozenOrderedDict({
             "knip-tests": KNIP_REPORT,
@@ -1062,6 +1064,7 @@ def test_unused_tests_audits_an_unused_exception_against_both_reports(
             "exceptions.toml": entry("src/*.ts", rule="unused"),
         }),
     )
+    track(tools / "exceptions.toml")
     node = Node()
     verdict = ran(given(tools, node), "unused-tests", FrozenList())
     assert isinstance(verdict.status, Failed)
@@ -1127,6 +1130,7 @@ def test_unused_tests_fails_on_a_name_matching_no_finding_alone(
             + 'binaries = ["cargo"]\n',
         }),
     )
+    track(tools / "exceptions.toml")
     node = Node(texts=FrozenOrderedDict({"knip-hints": HINTS}))
     verdict = ran(given(tools, node), "unused-tests", FrozenList())
     assert isinstance(verdict.status, Failed)
@@ -1208,6 +1212,7 @@ def test_lint_passes_an_exception_the_audit_report_finds_a_problem_for(
             "exceptions.toml": entry("src/a.ts", rule="lint/eslint/no-bitwise"),
         }),
     )
+    track(tools / "exceptions.toml")
     found = Finding(
         rule="eslint(no-bitwise)",
         message="Unexpected use of '&'.",
@@ -1611,6 +1616,7 @@ def test_mutation_fails_without_a_report_and_audits_nothing(
             "exceptions.toml": entry("src/a.ts", rule="mutation")
         }),
     )
+    track(npx / "exceptions.toml")
     node = Node(
         texts=FrozenOrderedDict({"stryker": reported}),
         statuses=FrozenOrderedDict({"stryker": status}),
@@ -1635,6 +1641,7 @@ def test_mutation_audits_an_exception_against_every_mutant(
             "exceptions.toml": entry("src/a.ts", rule="mutation")
         }),
     )
+    track(npx / "exceptions.toml")
     audited = stryker_report(
         FrozenOrderedDict({
             "src/a.ts": FrozenList((
@@ -1681,6 +1688,7 @@ def test_mutation_fails_naming_what_an_audit_without_a_report_printed(
             "exceptions.toml": entry("src/a.ts", rule="mutation")
         }),
     )
+    track(npx / "exceptions.toml")
     node = Node(
         texts=FrozenOrderedDict({"stryker": stryker_report(EMPTY_MAPPING)}),
         statuses=FrozenOrderedDict({"stryker-audit": 1}),
@@ -1714,6 +1722,7 @@ def test_mutation_mutates_the_selected_scripts_and_credits_the_clean_ones(
             "exceptions.toml": entry("src/a.ts", rule="mutation")
         }),
     )
+    track(npx / "exceptions.toml")
     audited = Node(
         texts=FrozenOrderedDict({"stryker": reported}),
         statuses=FrozenOrderedDict({"stryker": 1, "stryker-audit": 1}),

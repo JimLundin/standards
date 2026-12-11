@@ -26,6 +26,7 @@ ignore = [
     "doc-line-too-long",
     "missing-trailing-comma",
     "missing-copyright-notice",
+    "return-in-generator",
     "typing-only-first-party-import",
     "typing-only-third-party-import",
     "typing-only-standard-library-import",
