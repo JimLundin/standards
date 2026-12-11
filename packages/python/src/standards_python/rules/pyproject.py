@@ -165,7 +165,7 @@ COMPANION_RULES: Final = FrozenOrderedSet((
     "no-fromkeys",
     "variadic-tuple",
 ))
-PYPROJECT: Final[Schema[Pyproject]] = Schema(name="Pyproject", form="toml")
+PYPROJECT: Final[Schema[Pyproject]] = Schema(name="Pyproject")
 
 
 def load_pyproject(

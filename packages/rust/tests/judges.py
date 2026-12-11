@@ -118,7 +118,7 @@ def scanned(case: Case, project: Project) -> Outcome:
             ),
             exceptions=excepted(project),
             records=schemas.known(
-                schemas.KINDS, wanted=ast_grep.wanted(report)
+                schemas.DECODERS, wanted=ast_grep.wanted(report)
             ),
         )
     )

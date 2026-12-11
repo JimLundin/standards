@@ -99,7 +99,7 @@ class StepFile(TypedDict, total=False, extra_items=JsonValue):
     runs: Runs
 
 
-STEP_FILE: Final[Schema[StepFile]] = Schema(name="StepFile", form="yaml")
+STEP_FILE: Final[Schema[StepFile]] = Schema(name="StepFile")
 
 
 @final

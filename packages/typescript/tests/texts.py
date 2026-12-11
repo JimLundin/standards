@@ -38,7 +38,7 @@ from standards_typescript.rules.tool_config import (
 )
 from standards_typescript.rules.tool_output import KnipJson, OxlintReport
 
-KINDS: Final = typescript.KINDS
+DECODERS: Final = typescript.DECODERS
 
 
 def refusal[T](found: Result[T, Malformed]) -> str:
@@ -114,7 +114,7 @@ def knip_run(
         setup,
         texts=texts,
         exceptions=exceptions,
-        records=schemas.staged(KINDS, want=partial(wanted, texts)),
+        records=schemas.staged(DECODERS, want=partial(wanted, texts)),
     )
 
 
@@ -159,7 +159,7 @@ def stale_knip(
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
     standard = typescript.STANDARD_POLICY
     held = schemas.staged(
-        KINDS,
+        DECODERS,
         want=partial(standard_wanted, asked, standard=standard, found=texts),
     )
     return ok(standard_run(asked, standard=standard, found=texts, held=held))

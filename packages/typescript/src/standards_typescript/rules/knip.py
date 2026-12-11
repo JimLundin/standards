@@ -106,7 +106,7 @@ class Config:
     fields: KnipFields
 
 
-KNIP_FIELDS: Final[Schema[KnipFields]] = Schema(name="KnipFields", form="data")
+KNIP_FIELDS: Final[Schema[KnipFields]] = Schema(name="KnipFields")
 
 
 def config_wanted(

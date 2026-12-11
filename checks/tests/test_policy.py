@@ -166,7 +166,7 @@ SHARED: Final = FrozenOrderedDict({"tool.cfg": "", f"{STD}/tool.cfg": ""})
 def run(policy: Policy, texts: Mapping[str, str]) -> Outcome:
     shared = FrozenOrderedDict({**SHARED, **texts})
     held = schemas.staged(
-        schemas.KINDS,
+        schemas.DECODERS,
         want=partial(standard_wanted, policy, standard=STANDARD, found=shared),
     )
     return ok(standard_run(policy, standard=STANDARD, found=shared, held=held))

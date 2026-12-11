@@ -20,11 +20,11 @@ def glob(text: str) -> Glob:
 
 
 def known(wanted: Sequence[Wanted]) -> Records:
-    return schemas.known(schemas.KINDS, wanted=wanted)
+    return schemas.known(schemas.DECODERS, wanted=wanted)
 
 
 def staged(want: schemas.Want) -> Records:
-    return schemas.staged(schemas.KINDS, want=want)
+    return schemas.staged(schemas.DECODERS, want=want)
 
 
 def workflows_result(

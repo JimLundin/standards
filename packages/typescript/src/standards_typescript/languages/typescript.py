@@ -74,7 +74,7 @@ from std.result import Err, Ok, Result
 from std.schema import Malformed
 lazy from checks.base.git_index import File
 lazy from checks.plan.declaration import Context, Selected
-lazy from checks.runtime.schemas import Kinds
+lazy from checks.runtime.schemas import Decoders
 
 from standards_typescript.rules import (
     format_scopes,
@@ -171,13 +171,43 @@ def vitest_findings(
             return failed
 
 
-KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
-    schemas.declared(KNIP_FIELDS, kind=KnipFields),
-    schemas.declared(OXLINT_INSPECTION, kind=OxlintInspection),
-    schemas.declared(OXLINT_SETTINGS, kind=OxlintConfig),
-    schemas.declared(PACKAGE_MANIFEST, kind=schemas.PackageManifest),
-    schemas.declared(STRYKER_FIELDS, kind=StrykerFields),
-    schemas.declared(TSCONFIG, kind=TsConfig),
+DECODERS: Final[Decoders] = schemas.DECODERS | FrozenOrderedDict((
+    schemas.declared(
+        KNIP_FIELDS,
+        decode=schemas.payload(
+            "data", payload=KnipFields, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        OXLINT_INSPECTION,
+        decode=schemas.payload(
+            "json", payload=OxlintInspection, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        OXLINT_SETTINGS,
+        decode=schemas.payload(
+            "json", payload=OxlintConfig, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        PACKAGE_MANIFEST,
+        decode=schemas.payload(
+            "json", payload=schemas.PackageManifest, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        STRYKER_FIELDS,
+        decode=schemas.payload(
+            "json", payload=StrykerFields, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        TSCONFIG,
+        decode=schemas.payload(
+            "json", payload=TsConfig, into=schemas.unchanged
+        ),
+    ),
 ))
 STANDARD_POLICY: Final = Standard(
     configuration=TYPESCRIPT,
@@ -850,7 +880,7 @@ def resolved(oxlint: OxlintRun, *, paths: Sequence[str]) -> Verdict:
     return checked_policy(
         context,
         standard=STANDARD_POLICY,
-        kinds=KINDS,
+        decoders=DECODERS,
         paths=paths,
         resolved=FrozenOrderedDict({
             OXLINT: project_config.as_posix(),
@@ -886,7 +916,7 @@ def excepted(context: Context, **_: Unpack[Selected]) -> Verdict:
     paths = project_paths(context) or listed(context.snapshot, globs=("*",))
     if not project_oxlint(context):
         return checked_policy(
-            context, standard=STANDARD_POLICY, kinds=KINDS, paths=paths
+            context, standard=STANDARD_POLICY, decoders=DECODERS, paths=paths
         )
     return oxlinted(
         context, check="exceptions", judge=partial(resolved, paths=paths)
@@ -1346,7 +1376,7 @@ def knip_written(
         setup,
         texts=found,
         exceptions=exceptions_at(root),
-        records=schemas.staged(KINDS, want=partial(knip.wanted, found)),
+        records=schemas.staged(DECODERS, want=partial(knip.wanted, found)),
     )
 
 

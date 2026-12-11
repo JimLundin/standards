@@ -65,7 +65,7 @@ lazy from checks.base.sides import Side
 lazy from checks.plan.declaration import Context, Selected
 lazy from checks.plan.tools import Tool
 lazy from checks.runtime.package import Project
-lazy from checks.runtime.schemas import Kinds
+lazy from checks.runtime.schemas import Decoders
 
 from standards_python.languages import unused
 from standards_python.languages.lexing import reworded_keys
@@ -153,8 +153,13 @@ from standards_python.rules.tool_output import (
 from standards_python.rules.vulture import pairs_tests
 lazy from standards_python.rules.dependencies import Use
 
-KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
-    schemas.declared(pyproject.PYPROJECT, kind=Pyproject),
+DECODERS: Final[Decoders] = schemas.DECODERS | FrozenOrderedDict((
+    schemas.declared(
+        pyproject.PYPROJECT,
+        decode=schemas.payload(
+            "toml", payload=Pyproject, into=schemas.unchanged
+        ),
+    ),
 ))
 HOME: Final = Path(str(files("standards_python"))).as_posix()
 PACKAGE: Final = "packages/python/src/standards_python"
@@ -929,7 +934,7 @@ def banned_judged(
                 (path, text) for path, text in sources.items() if path in named
             )
         ),
-        records=schemas.known(KINDS, wanted=ast_grep.wanted(report)),
+        records=schemas.known(DECODERS, wanted=ast_grep.wanted(report)),
     )
     if isinstance(matched, Err):
         return matched
@@ -1150,7 +1155,9 @@ def checks(context: Context) -> FrozenList[Check]:
             rewriting(check, files=found.files)
             for check in repository_checks(
                 context,
-                policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
+                policy=partial(
+                    policed, standard=STANDARD_POLICY, decoders=DECODERS
+                ),
                 scan=partial(scanned, files=found.files),
                 rules=(*PYTHON_CODE.files, PYPROJECT),
                 reads=READS,

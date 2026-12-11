@@ -51,7 +51,7 @@ lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Wanted
 lazy from checks.plan.declaration import Context, Selected
-lazy from checks.runtime.schemas import Kinds
+lazy from checks.runtime.schemas import Decoders
 
 import standards_rust.rules.cargo
 from standards_rust.languages.manifests import described
@@ -165,20 +165,85 @@ from standards_rust.rules.verdicts import (
 lazy from standards_rust.rules.cargo import CargoMetadata
 lazy from standards_rust.rules.layering import Layers
 
-KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
-    schemas.declared(ARTIFACT, kind=Artifact),
-    schemas.declared(BOUND_PAYLOAD, kind=BoundPayload),
-    schemas.declared(CARGO_CONFIG, kind=CargoConfig),
-    schemas.declared(CARGO_MANIFEST, kind=CargoManifest),
-    schemas.declared(CARGO_RECORD, kind=CargoRecord),
-    schemas.declared(CLIPPY, kind=ClippyPayload),
-    schemas.declared(COMPILER_MESSAGE, kind=CompilerMessage),
-    schemas.declared(MUTANTS_CONFIG, kind=MutantsConfig),
-    schemas.declared(NEXTEST_CONFIG, kind=NextestConfig),
-    schemas.declared(OBJECT_PAYLOAD, kind=ObjectPayload),
-    schemas.declared(PUBLIC_DOCUMENT, kind=PublicDocument),
-    schemas.declared(RUSTDOC_ENVELOPE, kind=RustdocEnvelope),
-    schemas.declared(RUSTDOC_PAYLOAD, kind=RustdocPayload),
+DECODERS: Final[Decoders] = schemas.DECODERS | FrozenOrderedDict((
+    schemas.declared(
+        ARTIFACT,
+        decode=schemas.payload(
+            "json", payload=Artifact, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        BOUND_PAYLOAD,
+        decode=schemas.payload(
+            "data", payload=BoundPayload, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        CARGO_CONFIG,
+        decode=schemas.payload(
+            "toml", payload=CargoConfig, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        CARGO_MANIFEST,
+        decode=schemas.payload(
+            "toml", payload=CargoManifest, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        CARGO_RECORD,
+        decode=schemas.payload(
+            "json", payload=CargoRecord, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        CLIPPY,
+        decode=schemas.payload(
+            "toml", payload=ClippyPayload, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        COMPILER_MESSAGE,
+        decode=schemas.payload(
+            "json", payload=CompilerMessage, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        MUTANTS_CONFIG,
+        decode=schemas.payload(
+            "toml", payload=MutantsConfig, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        NEXTEST_CONFIG,
+        decode=schemas.payload(
+            "toml", payload=NextestConfig, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        OBJECT_PAYLOAD,
+        decode=schemas.payload(
+            "data", payload=ObjectPayload, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        PUBLIC_DOCUMENT,
+        decode=schemas.payload(
+            "json", payload=PublicDocument, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        RUSTDOC_ENVELOPE,
+        decode=schemas.payload(
+            "json", payload=RustdocEnvelope, into=schemas.unchanged
+        ),
+    ),
+    schemas.declared(
+        RUSTDOC_PAYLOAD,
+        decode=schemas.payload(
+            "json", payload=RustdocPayload, into=schemas.unchanged
+        ),
+    ),
 ))
 STANDARD_POLICY: Final = Standard(
     configuration=RUST,
@@ -193,11 +258,11 @@ NO_EXTRA: Final = FrozenOrderedDict[str, str]()
 
 
 def known(wanted: Sequence[Wanted]) -> Records:
-    return schemas.known(KINDS, wanted=wanted)
+    return schemas.known(DECODERS, wanted=wanted)
 
 
 def staged(want: schemas.Want) -> Records:
-    return schemas.staged(KINDS, want=want)
+    return schemas.staged(DECODERS, want=want)
 
 
 MANIFEST: Final = "Cargo.toml"
@@ -1207,7 +1272,9 @@ def checks(context: Context) -> FrozenList[Check]:
     return FrozenList((
         *repository_checks(
             context,
-            policy=partial(policed, standard=STANDARD_POLICY, kinds=KINDS),
+            policy=partial(
+                policed, standard=STANDARD_POLICY, decoders=DECODERS
+            ),
             scan=partial(scanned, scans=rule_scans),
             rules=(*RUST_CODE.files, f"**/{MANIFEST}"),
             reads=READS,

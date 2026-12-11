@@ -51,7 +51,7 @@ from checks.rules.repository.script_mode import Modes
 from checks.runtime.git import scripts, shebangs, tracks_modes
 from checks.runtime.process import appended, captured
 from checks.runtime.runner import log_of
-from checks.runtime.schemas import KINDS, PartDocument, known, staged
+from checks.runtime.schemas import DECODERS, PartDocument, known, staged
 lazy from checks.base.comments import Source
 lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.base.git_index import Entry, GitFailure, Snapshot
@@ -64,7 +64,7 @@ lazy from checks.rules.repository import drift
 lazy from checks.rules.repository.drift import Configuration
 lazy from checks.rules.repository.policy import Policy
 lazy from checks.runtime.package import Readers
-lazy from checks.runtime.schemas import Kinds
+lazy from checks.runtime.schemas import Decoders
 
 SCC: Final = Tool(
     pin="SCC",
@@ -178,29 +178,35 @@ def standard_run(
 
 
 def policy_judged(
-    asked: Policy, *, standard: Standard, kinds: Kinds, found: Mapping[str, str]
+    asked: Policy,
+    *,
+    standard: Standard,
+    decoders: Decoders,
+    found: Mapping[str, str],
 ) -> Result[Outcome, Malformed]:
     held = staged(
-        kinds,
+        decoders,
         want=partial(standard_wanted, asked, standard=standard, found=found),
     )
     return standard_run(asked, standard=standard, found=found, held=held)
 
 
 def policy_outcome(
-    root: str, *, asked: Policy, standard: Standard, kinds: Kinds
+    root: str, *, asked: Policy, standard: Standard, decoders: Decoders
 ) -> Result[Outcome, Malformed]:
     found = texts(
         root, paths=policy.paths(asked, exceptions=exceptions_at(root))
     )
-    return policy_judged(asked, standard=standard, kinds=kinds, found=found)
+    return policy_judged(
+        asked, standard=standard, decoders=decoders, found=found
+    )
 
 
 def checked_policy(
     context: Context,
     *,
     standard: Standard,
-    kinds: Kinds,
+    decoders: Decoders,
     paths: Sequence[str],
     resolved: Mapping[str, str] | None = None,
 ) -> Verdict:
@@ -219,16 +225,22 @@ def checked_policy(
             context.project,
             asked=asked,
             standard=standard,
-            kinds=kinds,
+            decoders=decoders,
         ),
     )
 
 
 def policed(
-    context: Context, *, standard: Standard, kinds: Kinds, **_: Unpack[Selected]
+    context: Context,
+    *,
+    standard: Standard,
+    decoders: Decoders,
+    **_: Unpack[Selected],
 ) -> Verdict:
     paths = listed(context.snapshot, globs=("*",))
-    return checked_policy(context, standard=standard, kinds=kinds, paths=paths)
+    return checked_policy(
+        context, standard=standard, decoders=decoders, paths=paths
+    )
 
 
 def fetch(context: Context, *, name: str, pin: PinName) -> Verdict | None:
@@ -307,7 +319,9 @@ def actionlint(context: Context, **_: Unpack[Selected]) -> Verdict:
             found,
             files=files,
             exceptions=exceptions_at(context.project),
-            records=known(KINDS, wanted=workflows.wanted(found, files=files)),
+            records=known(
+                DECODERS, wanted=workflows.wanted(found, files=files)
+            ),
         ),
     )
 
@@ -854,7 +868,9 @@ def scanned(
         judge=lambda: rules_outcome(
             judged,
             exceptions=exceptions_at(context.project),
-            records=known(KINDS, wanted=ast_grep.wanted(report, items=items)),
+            records=known(
+                DECODERS, wanted=ast_grep.wanted(report, items=items)
+            ),
             suites=suites.suites,
         ),
     )

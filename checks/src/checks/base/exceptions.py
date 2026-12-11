@@ -341,7 +341,7 @@ class ExceptionDocument(TypedDict, total=False, extra_items=TomlValue):
 
 
 EXCEPTION_DOCUMENT: Final[Schema[ExceptionDocument]] = Schema(
-    name="ExceptionDocument", form="toml"
+    name="ExceptionDocument"
 )
 
 
@@ -437,9 +437,7 @@ class RuleDefinition(TypedDict, extra_items=JsonValue):
     rule: RuleMatcher
 
 
-RULE_DEFINITION: Final[Schema[RuleDefinition]] = Schema(
-    name="RuleDefinition", form="yaml"
-)
+RULE_DEFINITION: Final[Schema[RuleDefinition]] = Schema(name="RuleDefinition")
 
 
 def rule_wanted(

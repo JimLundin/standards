@@ -143,18 +143,10 @@ class NextestConfig(TypedDict, total=False, extra_items=TomlValue):
     retries: TomlValue
 
 
-CARGO_MANIFEST: Final[Schema[CargoManifest]] = Schema(
-    name="CargoManifest", form="toml"
-)
-CARGO_CONFIG: Final[Schema[CargoConfig]] = Schema(
-    name="CargoConfig", form="toml"
-)
-NEXTEST_CONFIG: Final[Schema[NextestConfig]] = Schema(
-    name="NextestConfig", form="toml"
-)
-MUTANTS_CONFIG: Final[Schema[MutantsConfig]] = Schema(
-    name="MutantsConfig", form="toml"
-)
+CARGO_MANIFEST: Final[Schema[CargoManifest]] = Schema(name="CargoManifest")
+CARGO_CONFIG: Final[Schema[CargoConfig]] = Schema(name="CargoConfig")
+NEXTEST_CONFIG: Final[Schema[NextestConfig]] = Schema(name="NextestConfig")
+MUTANTS_CONFIG: Final[Schema[MutantsConfig]] = Schema(name="MutantsConfig")
 
 
 def cargo_lints(manifest: CargoManifest) -> CargoLints:
