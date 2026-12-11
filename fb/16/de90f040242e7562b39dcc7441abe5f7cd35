@@ -1,0 +1,1 @@
+python rule-cases src/standards_python/config/rules/rules/slice-assign-listcomp-self.yml
