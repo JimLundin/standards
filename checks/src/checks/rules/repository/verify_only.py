@@ -63,7 +63,7 @@ def ran(path: str, *, file: Workflow) -> FrozenList[str]:
 def placeholders(path: str, *, file: Workflow) -> FrozenList[str]:
     every = file.events
     checks = FrozenList(
-        f"{name if job.name is None else job.name} / "
+        f"{job.name or name} / "
         for name, job in file.jobs.items()
         if runs(job, command=VERIFY)
     )

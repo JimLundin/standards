@@ -54,8 +54,8 @@ from checks.languages.shared import (
     scanned,
     volume,
 )
-from checks.plan.command_checks import CHECKS_TOML
-from checks.plan.declaration import Check, UnreadableError
+from checks.plan.command_checks import CHECKS_TOML, ChecksFile
+from checks.plan.declaration import Check, Context, Selected, UnreadableError
 from checks.plan.digests import digest, fingerprint
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
@@ -72,7 +72,6 @@ from std.record import record
 from std.result import Err, Ok, Result
 from std.schema import Malformed
 lazy from checks.base.git_index import File
-lazy from checks.plan.declaration import Context, Selected
 lazy from checks.runtime.schemas import Decoders
 
 from standards_typescript.rules import (
@@ -172,35 +171,23 @@ def vitest_findings(
 
 DECODERS: Final[Decoders] = schemas.DECODERS | FrozenOrderedDict((
     schemas.declared(
-        KNIP_FIELDS,
-        decode=schemas.payload(
-            "data", payload=KnipFields, into=schemas.unchanged
-        ),
+        KNIP_FIELDS, decode=schemas.unconverted("data", payload=KnipFields)
     ),
     schemas.declared(
         OXLINT_INSPECTION,
-        decode=schemas.payload(
-            "json", payload=OxlintInspection, into=schemas.unchanged
-        ),
+        decode=schemas.unconverted("json", payload=OxlintInspection),
     ),
     schemas.declared(
         OXLINT_SETTINGS,
-        decode=schemas.payload(
-            "json", payload=OxlintConfig, into=schemas.unchanged
-        ),
+        decode=schemas.unconverted("json", payload=OxlintConfig),
     ),
     schemas.declared(PACKAGE_MANIFEST, decode=schemas.decode_package),
     schemas.declared(
         STRYKER_FIELDS,
-        decode=schemas.payload(
-            "json", payload=StrykerFields, into=schemas.unchanged
-        ),
+        decode=schemas.unconverted("json", payload=StrykerFields),
     ),
     schemas.declared(
-        TSCONFIG,
-        decode=schemas.payload(
-            "json", payload=TsConfig, into=schemas.unchanged
-        ),
+        TSCONFIG, decode=schemas.unconverted("json", payload=TsConfig)
     ),
 ))
 STANDARD_POLICY: Final = Standard(
@@ -1910,7 +1897,7 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 def generated_inputs(context: Context) -> str | None:
     text = read(context.project, path=CHECKS_TOML)
     match schemas.decode_checks(text) if text is not None else None:
-        case Ok(value={"generated": str() as given}) if given:
+        case Ok(value=ChecksFile(generated=str() as given)) if given:
             return generated_key(context.project, given=given)
         case _:
             return ""

@@ -167,82 +167,51 @@ lazy from standards_rust.rules.layering import Layers
 
 DECODERS: Final[Decoders] = schemas.DECODERS | FrozenOrderedDict((
     schemas.declared(
-        ARTIFACT,
-        decode=schemas.payload(
-            "json", payload=Artifact, into=schemas.unchanged
-        ),
+        ARTIFACT, decode=schemas.unconverted("json", payload=Artifact)
     ),
     schemas.declared(
-        BOUND_PAYLOAD,
-        decode=schemas.payload(
-            "data", payload=BoundPayload, into=schemas.unchanged
-        ),
+        BOUND_PAYLOAD, decode=schemas.unconverted("data", payload=BoundPayload)
     ),
     schemas.declared(
-        CARGO_CONFIG,
-        decode=schemas.payload(
-            "toml", payload=CargoConfig, into=schemas.unchanged
-        ),
+        CARGO_CONFIG, decode=schemas.unconverted("toml", payload=CargoConfig)
     ),
     schemas.declared(
         CARGO_MANIFEST,
-        decode=schemas.payload(
-            "toml", payload=CargoManifest, into=schemas.unchanged
-        ),
+        decode=schemas.unconverted("toml", payload=CargoManifest),
     ),
     schemas.declared(
-        CARGO_RECORD,
-        decode=schemas.payload(
-            "json", payload=CargoRecord, into=schemas.unchanged
-        ),
+        CARGO_RECORD, decode=schemas.unconverted("json", payload=CargoRecord)
     ),
     schemas.declared(
-        CLIPPY,
-        decode=schemas.payload(
-            "toml", payload=ClippyPayload, into=schemas.unchanged
-        ),
+        CLIPPY, decode=schemas.unconverted("toml", payload=ClippyPayload)
     ),
     schemas.declared(
         COMPILER_MESSAGE,
-        decode=schemas.payload(
-            "json", payload=CompilerMessage, into=schemas.unchanged
-        ),
+        decode=schemas.unconverted("json", payload=CompilerMessage),
     ),
     schemas.declared(
         MUTANTS_CONFIG,
-        decode=schemas.payload(
-            "toml", payload=MutantsConfig, into=schemas.unchanged
-        ),
+        decode=schemas.unconverted("toml", payload=MutantsConfig),
     ),
     schemas.declared(
         NEXTEST_CONFIG,
-        decode=schemas.payload(
-            "toml", payload=NextestConfig, into=schemas.unchanged
-        ),
+        decode=schemas.unconverted("toml", payload=NextestConfig),
     ),
     schemas.declared(
         OBJECT_PAYLOAD,
-        decode=schemas.payload(
-            "data", payload=ObjectPayload, into=schemas.unchanged
-        ),
+        decode=schemas.unconverted("data", payload=ObjectPayload),
     ),
     schemas.declared(
         PUBLIC_DOCUMENT,
-        decode=schemas.payload(
-            "json", payload=PublicDocument, into=schemas.unchanged
-        ),
+        decode=schemas.unconverted("json", payload=PublicDocument),
     ),
     schemas.declared(
         RUSTDOC_ENVELOPE,
-        decode=schemas.payload(
-            "json", payload=RustdocEnvelope, into=schemas.unchanged
-        ),
+        decode=schemas.unconverted("json", payload=RustdocEnvelope),
     ),
     schemas.declared(
         RUSTDOC_PAYLOAD,
-        decode=schemas.payload(
-            "json", payload=RustdocPayload, into=schemas.unchanged
-        ),
+        decode=schemas.unconverted("json", payload=RustdocPayload),
     ),
 ))
 STANDARD_POLICY: Final = Standard(

@@ -76,10 +76,6 @@ class Known(Protocol):
     def __call__(rule: str, /, *, defined: Container[RuleKey]) -> bool: ...
 
 
-def known_to_entries(_rule: str, **_: Container[RuleKey]) -> bool:
-    return True
-
-
 CORE: Final[FrozenList[Entry]] = FrozenList((
     Rule(
         kind=MUTATION,
@@ -131,7 +127,7 @@ CORE: Final[FrozenList[Entry]] = FrozenList((
 class Catalog:
     language: str
     entries: FrozenList[Entry]
-    known: Known = known_to_entries
+    known: Known | None = None
     named: FrozenList[str] = field(default_factory=FrozenList)
 
     def entry(self, rule: str) -> Entry | None:
@@ -152,7 +148,7 @@ def catalog(
     language: str,
     *,
     entries: Sequence[Entry],
-    known: Known = known_to_entries,
+    known: Known | None = None,
     named: Sequence[str] = (),
 ) -> Catalog:
     return Catalog(
@@ -166,7 +162,8 @@ def catalog(
 def supported_kind(
     catalog: Catalog, *, rule: str, defined: Container[RuleKey]
 ) -> str:
-    kind = catalog.kind(rule) if catalog.known(rule, defined=defined) else ""
+    known = catalog.known is None or catalog.known(rule, defined=defined)
+    kind = catalog.kind(rule) if known else ""
     return (
         "" if kind == RULES and RuleKey(rule_id=rule) not in defined else kind
     )

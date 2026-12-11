@@ -6,7 +6,14 @@ from std.decode import Recoverable
 from std.record import record
 from std.schema import JsonValue, TomlValue
 
-from checks.base.ast_grep import Item, Match, Span, parse_item, parse_match
+from checks.base.ast_grep import (
+    Item,
+    Match,
+    Span,
+    fixed,
+    parse_item,
+    parse_match,
+)
 from checks.base.exceptions import (
     AstGrepRule,
     ExceptionsFile,
@@ -28,7 +35,6 @@ from checks.rules.repository.run_steps import (
     Workflow,
     WorkflowJob,
     WorkflowStep,
-    events_of,
 )
 
 EXCEPTION: Final = "exception"
@@ -54,9 +60,7 @@ def listed(
     return FrozenList(value or ()) if given else None
 
 
-def exception_table(fields: ExceptionFields | None) -> ExceptionTable | None:
-    if fields is None:
-        return None
+def exception_table(fields: ExceptionFields) -> ExceptionTable:
     return ExceptionTable(
         path=table_path(fields.get("path")),
         rule=trimmed(fields.get("rule")),
@@ -72,7 +76,10 @@ def exception_table(fields: ExceptionFields | None) -> ExceptionTable | None:
 
 def exceptions_file(document: ExceptionDocument) -> ExceptionsFile:
     return ExceptionsFile(
-        tables=FrozenList(map(exception_table, document.get(EXCEPTION, ()))),
+        tables=FrozenList(
+            exception_table(fields) if fields is not None else None
+            for fields in document.get(EXCEPTION, ())
+        ),
         unknown=FrozenList(key for key in document if key != EXCEPTION),
     )
 
@@ -91,9 +98,7 @@ def optional(value: Sequence[str] | None) -> FrozenList[str] | None:
     return FrozenList(value) if value is not None else None
 
 
-def part_table(fields: PartFields | None) -> PartTable | None:
-    if fields is None:
-        return None
+def part_table(fields: PartFields) -> PartTable:
     return PartTable(
         language=fields.get("language"),
         path=relative_path(fields.get(PATH)),
@@ -104,7 +109,10 @@ def part_table(fields: PartFields | None) -> PartTable | None:
 
 def parts_file(document: PartDocument) -> PartsFile:
     return PartsFile(
-        parts=FrozenList(map(part_table, document.get("part", ())))
+        parts=FrozenList(
+            part_table(fields) if fields is not None else None
+            for fields in document.get("part", ())
+        )
     )
 
 
@@ -128,11 +136,7 @@ class ChecksDocument(TypedDict, total=False, extra_items=TomlValue):
     generated: Recoverable[str]
 
 
-def command_check_table(
-    fields: CommandCheckFields | None,
-) -> CommandCheckTable | None:
-    if fields is None:
-        return None
+def command_check_table(fields: CommandCheckFields) -> CommandCheckTable:
     return CommandCheckTable(
         name=fields.get("name"),
         command=optional(fields.get("command")),
@@ -147,9 +151,7 @@ def command_check_table(
     )
 
 
-def end_to_end_table(fields: EndToEndFields | None) -> EndToEndTable | None:
-    if fields is None:
-        return None
+def end_to_end_table(fields: EndToEndFields) -> EndToEndTable:
     return EndToEndTable(
         path=relative_path(fields.get(PATH)),
         unknown=FrozenList(key for key in fields if key != PATH),
@@ -158,9 +160,16 @@ def end_to_end_table(fields: EndToEndFields | None) -> EndToEndTable | None:
 
 def checks_file(document: ChecksDocument) -> ChecksFile:
     return ChecksFile(
-        checks=FrozenList(map(command_check_table, document.get("check", ()))),
-        e2e=FrozenList(map(end_to_end_table, document.get("e2e", ()))),
+        checks=FrozenList(
+            command_check_table(fields) if fields is not None else None
+            for fields in document.get("check", ())
+        ),
+        e2e=FrozenList(
+            end_to_end_table(fields) if fields is not None else None
+            for fields in document.get("e2e", ())
+        ),
         tables=FrozenList(document),
+        generated=document.get("generated"),
     )
 
 
@@ -193,7 +202,9 @@ def workspace_patterns(
 def table(
     value: Mapping[str, JsonValue] | None,
 ) -> FrozenOrderedDict[str, JsonValue]:
-    return FrozenOrderedDict(value or {})
+    return (
+        FrozenOrderedDict(value) if value is not None else FrozenOrderedDict()
+    )
 
 
 def package_manifest(document: PackageDocument) -> PackageManifest:
@@ -267,8 +278,7 @@ def ast_grep_match(record: AstGrepRecord) -> Match:
         file=record.get("file"),
         span=record.get("range"),
         rule=record.get("ruleId"),
-        message=record.get("message"),
-        note=record.get("note"),
+        message=fixed(record.get("message"), note=record.get("note")),
         min_file_count=record.get("metadata", Metadata()).min_file_count,
     )
 
@@ -331,6 +341,10 @@ class StepFile(TypedDict, total=False, extra_items=JsonValue):
     runs: Runs
 
 
+def trigger_events(on: Triggers) -> FrozenList[str]:
+    return FrozenList((on,)) if isinstance(on, str) else FrozenList(on)
+
+
 def default_shell(defaults: Defaults | None) -> str | None:
     run = defaults.get("run") if defaults else None
     return run.get("shell") if run else None
@@ -352,7 +366,7 @@ def workflow_job(job: Job) -> WorkflowJob:
 def workflow(file: StepFile) -> Workflow:
     runs = file.get("runs", Runs())
     return Workflow(
-        events=events_of(file.get("on", ())),
+        events=trigger_events(file.get("on", ())),
         shell=default_shell(file.get("defaults")),
         using=runs.get("using"),
         steps=FrozenList(map(workflow_step, runs.get("steps", ()))),

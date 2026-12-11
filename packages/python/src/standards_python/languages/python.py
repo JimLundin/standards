@@ -156,9 +156,7 @@ lazy from standards_python.rules.dependencies import Use
 DECODERS: Final[Decoders] = schemas.DECODERS | FrozenOrderedDict((
     schemas.declared(
         pyproject.PYPROJECT,
-        decode=schemas.payload(
-            "toml", payload=Pyproject, into=schemas.unchanged
-        ),
+        decode=schemas.unconverted("toml", payload=Pyproject),
     ),
 ))
 HOME: Final = Path(str(files("standards_python"))).as_posix()

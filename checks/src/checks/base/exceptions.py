@@ -289,36 +289,51 @@ def known_field(key: str) -> bool:
     return key in FIELDS or key in LISTS
 
 
+def required(
+    where: str, *, table: ExceptionTable
+) -> Result[tuple[Glob, str, str], Issue]:
+    match table:
+        case ExceptionTable(unknown=unknown) if unknown:
+            keys = ", ".join(sorted(unknown))
+            return Err(
+                error=Issue(
+                    path=EXCEPTIONS,
+                    message=(
+                        f"{where} has unknown keys: {keys}; fix: remove them,"
+                        " leaving only path, rule, reason, names, binaries and"
+                        " dependencies"
+                    ),
+                )
+            )
+        case ExceptionTable(
+            path=Glob() as path, rule=str() as rule, reason=str() as reason
+        ):
+            return Ok(value=(path, rule, reason))
+        case ExceptionTable(
+            path=InvalidGlob() as glob, rule=str(), reason=str()
+        ):
+            return Err(error=invalid_path(where, glob=glob))
+        case _:
+            return Err(
+                error=Issue(
+                    path=EXCEPTIONS,
+                    message=(
+                        f"{where} needs a path, a rule and a reason; fix: give"
+                        " it a non-empty `path`, `rule` and `reason`"
+                    ),
+                )
+            )
+
+
 def parse_entry(
     index: int, *, entry: ExceptionTable | None
 ) -> Result[ExceptionEntry, Issue]:
     table = entry or ExceptionTable()
     where = f"exception {index + 1}"
-    if unknown := sorted(table.unknown):
-        keys = ", ".join(unknown)
-        return Err(
-            error=Issue(
-                path=EXCEPTIONS,
-                message=(
-                    f"{where} has unknown keys: {keys}; fix: remove them,"
-                    " leaving only path, rule, reason, names, binaries and"
-                    " dependencies"
-                ),
-            )
-        )
-    path, rule, reason = table.path, table.rule, table.reason
-    if path is None or rule is None or reason is None:
-        return Err(
-            error=Issue(
-                path=EXCEPTIONS,
-                message=(
-                    f"{where} needs a path, a rule and a reason; fix: give it"
-                    " a non-empty `path`, `rule` and `reason`"
-                ),
-            )
-        )
-    if isinstance(path, InvalidGlob):
-        return Err(error=invalid_path(where, glob=path))
+    fields = required(where, table=table)
+    if isinstance(fields, Err):
+        return fields
+    path, rule, reason = fields.value
     names = (
         parse_names(where, names=table.names)
         if table.names is not None

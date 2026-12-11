@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 from re import Match
 from shlex import join
 from typing import Final, final
-lazy from collections.abc import Iterable, Iterator, Sequence
+lazy from collections.abc import Iterator, Sequence
 
 from std.collections import FrozenList, FrozenOrderedSet, OrderedSet
 from std.record import record
@@ -90,9 +90,10 @@ class ChecksFile:
     )
     e2e: FrozenList[EndToEndTable | None] = field(default_factory=FrozenList)
     tables: FrozenList[str] = field(default_factory=FrozenList)
+    generated: str | None = None
 
 
-def unknown_keys(keys: Iterable[str], *, known: OrderedSet[str]) -> str:
+def unknown_keys(keys: Sequence[str], *, known: OrderedSet[str]) -> str:
     return ", ".join(sorted(key for key in keys if key not in known))
 
 

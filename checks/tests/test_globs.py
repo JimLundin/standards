@@ -28,7 +28,7 @@ def test_a_glob_matches_whole_paths() -> None:
 
 @pytest.mark.parametrize(
     ("text", "reason"),
-    [
+    FrozenList((
         ("", "is empty"),
         ("/src/**", "is absolute"),
         ("src\\a.py", "holds a backslash"),
@@ -36,7 +36,7 @@ def test_a_glob_matches_whole_paths() -> None:
         ("./src", "has an empty, `.` or `..` segment"),
         ("src/../a.py", "has an empty, `.` or `..` segment"),
         ("src/", "has an empty, `.` or `..` segment"),
-    ],
+    )),
 )
 def test_a_glob_refuses_paths_it_cannot_match(text: str, reason: str) -> None:
     assert parse_glob(text) == InvalidGlob(text=text, reason=reason)

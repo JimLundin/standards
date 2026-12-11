@@ -139,13 +139,7 @@ def fixed(message: str, *, note: str | None) -> str:
 
 
 def parse_match(
-    *,
-    file: str,
-    span: Span,
-    rule: str,
-    message: str,
-    note: str | None,
-    min_file_count: int,
+    *, file: str, span: Span, rule: str, message: str, min_file_count: int
 ) -> Match:
     start = one_based(span.start)
     return Match(
@@ -153,7 +147,7 @@ def parse_match(
         line=start.line,
         column=start.column,
         rule=rule,
-        message=fixed(message, note=note),
+        message=message,
         item=UNNAMED,
         min_file_count=min_file_count,
     )
@@ -191,7 +185,7 @@ def parse_item(*, file: str, span: Span, name: str) -> Item:
 def items_of(
     report: str, *, records: Records
 ) -> Result[FrozenList[Item], Malformed]:
-    found = collected(
+    return collected(
         FrozenList(
             decoded(
                 records,
@@ -202,7 +196,6 @@ def items_of(
             for number, line in numbered(report)
         )
     )
-    return found
 
 
 def item_name(match: Match, *, items: Sequence[Item]) -> FindingItem:
@@ -238,7 +231,7 @@ def wanted(report: str, *, items: str = "") -> FrozenList[Wanted]:
 def parsed(
     report: str, *, records: Records
 ) -> Result[FrozenList[Match], Malformed]:
-    found = collected(
+    return collected(
         FrozenList(
             decoded(
                 records,
@@ -249,7 +242,6 @@ def parsed(
             for number, line in numbered(report)
         )
     )
-    return found
 
 
 def at_threshold(found: Sequence[Match]) -> FrozenList[Match]:

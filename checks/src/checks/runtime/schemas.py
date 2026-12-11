@@ -1,3 +1,4 @@
+from functools import partial
 from typing import Final, Literal, Protocol, assert_never
 lazy from collections.abc import Callable, Sequence
 
@@ -52,17 +53,17 @@ def reader(form: Form) -> Reader:
             assert_never(form)
 
 
-def unchanged[T](payload: T) -> T:
-    return payload
+def unconverted[P](form: Form, *, payload: type[P]) -> Decode[P]:
+    return partial(reader(form), schema=payload)
 
 
 def payload[P, T](
     form: Form, *, payload: type[P], into: Callable[[P], T]
 ) -> Decode[T]:
-    read = reader(form)
+    read = unconverted(form, payload=payload)
 
     def decode(text: str) -> Result[T, Malformed]:
-        return read(text, schema=payload) >> into
+        return read(text) >> into
 
     return decode
 
@@ -87,8 +88,7 @@ decode_package: Final[Decode[PackageManifest]] = payload(
 )
 DECODERS: Final[Decoders] = FrozenOrderedDict((
     declared(
-        ACTIONLINT_ERROR,
-        decode=payload("json", payload=ActionlintError, into=unchanged),
+        ACTIONLINT_ERROR, decode=unconverted("json", payload=ActionlintError)
     ),
     declared(
         AST_GREP_RECORD,
@@ -102,8 +102,7 @@ DECODERS: Final[Decoders] = FrozenOrderedDict((
     ),
     declared(EXCEPTION_DOCUMENT, decode=decode_exceptions),
     declared(
-        JSON_TABLE,
-        decode=payload("json", payload=dict[str, JsonValue], into=unchanged),
+        JSON_TABLE, decode=unconverted("json", payload=dict[str, JsonValue])
     ),
     declared(
         RULE_DEFINITION,

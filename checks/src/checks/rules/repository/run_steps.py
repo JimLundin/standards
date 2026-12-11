@@ -3,7 +3,7 @@ from dataclasses import field
 from itertools import takewhile
 from pathlib import PurePosixPath
 from typing import Final, final
-lazy from collections.abc import Iterable, Sequence
+lazy from collections.abc import Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
@@ -78,10 +78,6 @@ class Workflow:
 
 
 STEP_FILE: Final[Schema[Workflow]] = Schema(name="StepFile")
-
-
-def events_of(on: str | Iterable[str]) -> FrozenList[str]:
-    return FrozenList((on,)) if isinstance(on, str) else FrozenList(on)
 
 
 @final

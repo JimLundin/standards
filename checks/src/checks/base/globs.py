@@ -1,6 +1,6 @@
 from functools import cache
 from pathlib import PurePosixPath
-from typing import Final, final, override
+from typing import Final, assert_never, final, override
 
 from std.collections import FrozenList, FrozenOrderedSet
 from std.record import record
@@ -30,6 +30,8 @@ def written(part: GlobPart) -> str:
             return ANY_DEPTH
         case Segment(pattern=pattern):
             return pattern
+        case _:
+            assert_never(part)
 
 
 @final
@@ -74,6 +76,8 @@ def refusal(text: str) -> str | None:
 
 
 def parse_glob(text: str) -> Glob | InvalidGlob:
-    if (reason := refusal(text)) is not None:
-        return InvalidGlob(text=text, reason=reason)
-    return Glob(parts=FrozenList(map(glob_part, text.split(SEPARATOR))))
+    match refusal(text):
+        case None:
+            return Glob(parts=FrozenList(map(glob_part, text.split(SEPARATOR))))
+        case reason:
+            return InvalidGlob(text=text, reason=reason)

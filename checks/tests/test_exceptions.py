@@ -27,7 +27,7 @@ from checks.base.exceptions import (
     read_python_key,
 )
 from checks.base.items import UNNAMED
-from checks.runtime.payloads import ExceptionDocument, exception_table
+from checks.runtime.payloads import ExceptionDocument, exceptions_file
 from tests.texts import glob
 
 CATALOGS: Final = FrozenOrderedDict({"go": catalog("go", entries=())})
@@ -94,10 +94,8 @@ def parse_entry(index: int, fields: TomlValue) -> Result[ExceptionEntry, Issue]:
             schema=ExceptionDocument,
         )
     )
-    return checks.base.exceptions.parse_entry(
-        index,
-        entry=exception_table(next(iter(document.get("exception", ())), None)),
-    )
+    (table,) = exceptions_file(document).tables
+    return checks.base.exceptions.parse_entry(index, entry=table)
 
 
 def test_parse_entry_strips_fields() -> None:
