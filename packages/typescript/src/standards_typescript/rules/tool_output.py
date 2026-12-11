@@ -1,12 +1,14 @@
 import re
+from pathlib import PurePosixPath
 from re import Match
-from typing import Final, NotRequired, TypedDict
+from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.values import Finding, Outcome, normalized
 from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
 from std.result import Err, Ok, Result
-from std.schema import JsonValue, Malformed
+from std.schema import Malformed
 
 COMPILED: Final = re.compile(
     r"(?:(?P<path>.+)\((?P<line>\d+),\d+\): )?error (?P<rule>TS\d+): (?P<message>.*)"
@@ -33,42 +35,39 @@ KNIP_KINDS: Final = FrozenOrderedDict({
 })
 
 
-class OxlintSpan(TypedDict, extra_items=JsonValue):
+@final
+@record
+class Span:
     line: int
     column: int
 
 
-class OxlintLabel(TypedDict, extra_items=JsonValue):
-    span: OxlintSpan
-
-
-class OxlintDiagnostic(TypedDict, extra_items=JsonValue):
+@final
+@record
+class OxlintDiagnostic:
     message: str
-    code: NotRequired[str]
+    code: str
     severity: str
     filename: str
-    labels: NotRequired[Sequence[OxlintLabel]]
+    span: Span | None = None
 
 
-class OxlintReport(TypedDict, extra_items=JsonValue):
-    diagnostics: Sequence[OxlintDiagnostic]
-
-
-class KnipSymbol(TypedDict, extra_items=JsonValue):
+@final
+@record
+class KnipSymbol:
     name: str
-    namespace: NotRequired[str]
-    line: NotRequired[int]
+    namespace: str | None = None
+    line: int | None = None
+
+    def named(self) -> str:
+        return f"{self.namespace}.{self.name}" if self.namespace else self.name
 
 
-type KnipIssues = Sequence[KnipSymbol] | Sequence[Sequence[KnipSymbol]]
-
-
-class KnipRow(TypedDict, extra_items=KnipIssues):
-    file: str
-
-
-class KnipJson(TypedDict, extra_items=JsonValue):
-    issues: Sequence[KnipRow]
+@final
+@record
+class KnipRow:
+    file: PurePosixPath
+    issues: Mapping[str, FrozenList[FrozenList[KnipSymbol]]]
 
 
 def line_number(found: Match[str]) -> int | None:
@@ -100,42 +99,32 @@ def compiled(lines: Sequence[str]) -> FrozenList[Finding]:
     )
 
 
-def line_of(label: OxlintLabel) -> int:
-    span = label.get("span")
-    return span.get("line")
-
-
 def oxlint_finding(diagnostic: OxlintDiagnostic) -> Finding:
-    labels = diagnostic.get("labels", ())
+    span = diagnostic.span
     return Finding(
-        rule=diagnostic.get("code") or "oxlint",
-        message=diagnostic.get("message"),
-        path=normalized(diagnostic.get("filename")),
-        line=next((line_of(label) for label in labels), None),
+        rule=diagnostic.code,
+        message=diagnostic.message,
+        path=normalized(diagnostic.filename),
+        line=span and span.line,
     )
 
 
 def oxlint_line(diagnostic: OxlintDiagnostic) -> str:
-    spans = FrozenList(
-        label.get("span") for label in diagnostic.get("labels", ())
-    )
-    place = next(
-        (f":{span.get('line')}:{span.get('column')}" for span in spans), ""
-    )
-    severity = diagnostic.get("severity").capitalize()
-    code = diagnostic.get("code") or "oxlint"
+    span = diagnostic.span
+    place = f":{span.line}:{span.column}" if span else ""
+    severity = diagnostic.severity.capitalize()
     return (
-        f"{normalized(diagnostic.get('filename'))}{place}:"
-        f" {diagnostic.get('message')} [{severity}/{code}]"
+        f"{normalized(diagnostic.filename)}{place}:"
+        f" {diagnostic.message} [{severity}/{diagnostic.code}]"
     )
 
 
 def oxlint(
-    report: Result[OxlintReport, Malformed], *, status: int
+    report: Result[Sequence[OxlintDiagnostic], Malformed], *, status: int
 ) -> Result[Outcome, Malformed]:
     if isinstance(report, Err):
         return report
-    diagnostics = report.value.get("diagnostics")
+    diagnostics = report.value
     return Ok(
         value=Outcome(
             lines=FrozenList(oxlint_line(item) for item in diagnostics),
@@ -145,51 +134,31 @@ def oxlint(
     )
 
 
-def knip_symbol(
-    item: KnipSymbol | Sequence[KnipSymbol],
-) -> FrozenList[KnipSymbol]:
-    return FrozenList((item,) if isinstance(item, Mapping) else item)
-
-
-def named(symbol: KnipSymbol) -> str:
-    namespace = symbol.get("namespace")
-    name = symbol.get("name")
-    return f"{namespace}.{name}" if namespace else name
-
-
-def symbol_groups(
-    kind: str, *, items: str | KnipIssues
-) -> FrozenList[FrozenList[KnipSymbol]]:
-    if isinstance(items, str) or kind == "owners":
-        return FrozenList()
-    return FrozenList(group for group in map(knip_symbol, items) if group)
-
-
 def knip_findings(row: KnipRow) -> FrozenList[Finding]:
-    path = normalized(row.get("file"))
     return FrozenList(
         Finding(
             rule=f"knip/{kind}",
-            message=f"{KNIP_KINDS.get(kind, kind)} `{', '.join(named(item) for item in group)}`",
-            path=path,
-            line=next(iter(group)).get("line"),
+            message=f"{KNIP_KINDS.get(kind, kind)} `{', '.join(item.named() for item in group)}`",
+            path=row.file.as_posix(),
+            line=next(iter(group)).line,
         )
-        for kind, items in row.items()
-        for group in symbol_groups(kind, items=items)
+        for kind, groups in row.issues.items()
+        for group in groups
     )
 
 
 def knip(
-    report: Result[KnipJson, Malformed], *, status: int
+    report: Result[Sequence[KnipRow], Malformed], *, status: int
 ) -> Result[Outcome, Malformed]:
     if isinstance(report, Err):
         return report
-    rows = report.value.get("issues")
     return Ok(
         value=Outcome(
             status=status,
             findings=FrozenList(
-                finding for row in rows for finding in knip_findings(row)
+                finding
+                for row in report.value
+                for finding in knip_findings(row)
             ),
         )
     )

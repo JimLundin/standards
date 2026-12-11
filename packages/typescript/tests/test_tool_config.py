@@ -1,4 +1,5 @@
 from json import dumps
+from pathlib import PurePosixPath
 from re import search
 from typing import Final
 lazy from collections.abc import Mapping
@@ -387,7 +388,7 @@ UI_TEXTS: Final = FrozenOrderedDict({
 UI_SETUP: Final = OxlintSetup(
     config="/std/oxlint.config.ts",
     cwd="/work",
-    files=FrozenList(("src/main.tsx",)),
+    files=FrozenList((PurePosixPath("src/main.tsx"),)),
 )
 LAYER_HEAD: Final = """import config from "file:///std/oxlint.config.ts";
 import standard from "file:///std/oxlint.config.ts";

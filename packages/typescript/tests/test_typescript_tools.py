@@ -29,16 +29,14 @@ from standards_typescript.languages.typescript import (
     LOCK,
     MANIFEST,
     TOOLS,
+    LockedPackage,
+    ToolsLock,
     installed_tools,
+    lock_of,
     tools_folder,
     unlocked,
 )
-from standards_typescript.rules.tool_lock import (
-    LOCKED,
-    LockedPackage,
-    ToolsLock,
-    lock_mismatch,
-)
+from standards_typescript.rules.tool_lock import LOCKED, Lock, lock_mismatch
 
 OXFMT: Final = PINS.OXFMT
 KNIP: Final = PINS.KNIP
@@ -72,27 +70,19 @@ class Npm:
         return replace(found, standards=str(home))
 
 
-def real_lock() -> ToolsLock:
-    return decode_json(
-        (SOURCE / LOCK).read_text(encoding="utf-8"), schema=ToolsLock
+def real_lock() -> Lock:
+    return lock_of(
+        decode_json(
+            (SOURCE / LOCK).read_text(encoding="utf-8"), schema=ToolsLock
+        )
     )
 
 
-def at_versions(declared: str, resolved: str) -> ToolsLock:
-    packages = real_lock().get("packages")
-    root = packages.get("", LockedPackage())
-    dependencies = root.get("dependencies", EMPTY_MAPPING)
-    return ToolsLock(
-        packages=FrozenOrderedDict({
-            **packages,
-            "": LockedPackage(
-                dependencies=FrozenOrderedDict({
-                    **dependencies,
-                    "oxfmt": declared,
-                })
-            ),
-            "node_modules/oxfmt": LockedPackage(version=resolved),
-        })
+def at_versions(declared: str, resolved: str) -> Lock:
+    lock = real_lock()
+    return Lock(
+        declared=FrozenOrderedDict({**lock.declared, "oxfmt": declared}),
+        resolved=FrozenOrderedDict({**lock.resolved, "oxfmt": resolved}),
     )
 
 
@@ -149,13 +139,14 @@ def test_a_lock_off_the_pin_names_the_package_and_both_versions(
 
 
 def test_a_tool_missing_from_the_lock_is_locked_at_nothing() -> None:
-    packages = real_lock().get("packages")
-    lock = ToolsLock(
-        packages=FrozenOrderedDict({
-            name: package
-            for name, package in packages.items()
-            if name != "node_modules/knip"
-        })
+    real = real_lock()
+    lock = Lock(
+        declared=real.declared,
+        resolved=FrozenOrderedDict({
+            name: version
+            for name, version in real.resolved.items()
+            if name != "knip"
+        }),
     )
     assert lock_mismatch(lock, pins=PINS) == (
         f"locks knip at {KNIP} and nothing, not KNIP={KNIP}"
@@ -166,13 +157,12 @@ def test_a_lock_without_its_root_declares_nothing() -> None:
     first = "@cloudflare/oxlint-config"
     pin = PINS.CLOUDFLARE_OXLINT_CONFIG
     expected = f"locks {first} at nothing, not CLOUDFLARE_OXLINT_CONFIG={pin}"
-    assert (
-        lock_mismatch(ToolsLock(packages=EMPTY_MAPPING), pins=PINS) == expected
-    )
-    rootless = ToolsLock(
-        packages=FrozenOrderedDict({"": LockedPackage(version="1.0.0")})
-    )
+    rootless = lock_of(ToolsLock(packages=EMPTY_MAPPING))
     assert lock_mismatch(rootless, pins=PINS) == expected
+    bare = lock_of(
+        ToolsLock(packages=FrozenOrderedDict({"": LockedPackage(version="1")}))
+    )
+    assert lock_mismatch(bare, pins=PINS) == expected
 
 
 def test_unlocked_names_the_lock_the_pins_and_the_fix(home: Path) -> None:

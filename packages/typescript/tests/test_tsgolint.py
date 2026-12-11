@@ -1,4 +1,5 @@
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -7,21 +8,23 @@ from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Ok, Result
 from std.schema import Malformed
 
-from standards_typescript.rules.tsgolint import (
+from standards_typescript.languages.tsgolint import (
     CompilerOptions,
-    FileRules,
     HeadlessPayload,
     MergedConfig,
-    Overlay,
     ResolvedConfig,
     Rule,
-    overlay,
+    RulesPayload,
+    headless_of,
+    merged_of,
+    resolved_files,
 )
+from standards_typescript.rules.tsgolint import Overlay, overlay
 
 
 def merged() -> MergedConfig:
     return MergedConfig(
-        extends=FrozenList(("/p/./tsconfig.json", "/s/base.json")),
+        extends=("/p/./tsconfig.json", "/s/base.json"),
         compilerOptions=CompilerOptions(
             typeRoots=FrozenList(("/p/node_modules/@types",))
         ),
@@ -34,17 +37,17 @@ ROOT_FILES: Final = ("src/a.ts", "/p/pkg/src/b.ts", "/p/top.ts", "/q/z.ts")
 
 OVERRIDES: Final = FrozenOrderedDict({"/p/x.ts": "x"})
 CONFIGS: Final = (
-    FileRules(
+    RulesPayload(
         file_paths=FrozenList((*ROOT_FILES, "other/c.ts")),
         rules=(Rule(name="r"),),
     ),
-    FileRules(file_paths=("other/d.ts",), rules=()),
-    FileRules(file_paths=("/p/top.ts",), rules=()),
+    RulesPayload(file_paths=("other/d.ts",), rules=()),
+    RulesPayload(file_paths=("/p/top.ts",), rules=()),
 )
 
 
 def headless(
-    configs: Sequence[FileRules] = CONFIGS,
+    configs: Sequence[RulesPayload] = CONFIGS,
     overrides: Mapping[str, str] | None = OVERRIDES,
 ) -> HeadlessPayload:
     return HeadlessPayload(
@@ -62,11 +65,11 @@ PAYLOAD: Final = headless()
 
 def given(resolved: Result[ResolvedConfig, Malformed]) -> Overlay:
     return Overlay(
-        merged_path="/m/./merged.json",
-        merged=Ok(value=MERGED),
+        merged_path=PurePosixPath("/m/./merged.json"),
+        merged=Ok(value=merged_of(MERGED)),
         original='{"include": ["src"]}',
         included="/p/src/a.ts\n/p/pkg/src/b.ts\n/p/./top.ts\n/q/z.ts\n",
-        resolved=resolved,
+        resolved=resolved >> resolved_files,
         cwd="/p",
     )
 
@@ -146,20 +149,25 @@ def test_the_overlay_scopes_the_root_program_apart_from_the_rest() -> None:
         files=FrozenList(("../p/src/a.ts", "../p/env.d.ts"))
     )
     assert ok(
-        overlay(given(Ok(value=resolved)), headless=Ok(value=PAYLOAD))
+        overlay(
+            given(Ok(value=resolved)), headless=Ok(value=headless_of(PAYLOAD))
+        )
     ).lines == (root, other)
 
 
 def test_a_root_program_without_declared_files_lists_only_the_linted() -> None:
     payload = headless(
-        (FileRules(file_paths=("/p/top.ts",), rules=()),), overrides=None
+        (RulesPayload(file_paths=("/p/top.ts",), rules=()),), overrides=None
     )
     extended = FrozenOrderedDict({
         **MERGED,
         "extends": FrozenList((ORIGINAL, "/s/base.json")),
     })
     assert ok(
-        overlay(given(Ok(value=ResolvedConfig())), headless=Ok(value=payload))
+        overlay(
+            given(Ok(value=ResolvedConfig())),
+            headless=Ok(value=headless_of(payload)),
+        )
     ).lines == (
         dumps(
             FrozenOrderedDict({
@@ -183,7 +191,8 @@ def test_a_root_program_without_declared_files_lists_only_the_linted() -> None:
 
 def test_an_overlay_without_a_resolved_root_config_is_refused() -> None:
     found = overlay(
-        given(Err(error=Malformed(message="bad"))), headless=Ok(value=PAYLOAD)
+        given(Err(error=Malformed(message="bad"))),
+        headless=Ok(value=headless_of(PAYLOAD)),
     )
     assert found == Err(error=Malformed(message="bad"))
 
@@ -192,12 +201,12 @@ def test_an_overlay_without_root_files_leaves_the_resolved_config_unread() -> (
     None
 ):
     payload = headless(
-        (FileRules(file_paths=("other/d.ts",), rules=()),), overrides=None
+        (RulesPayload(file_paths=("other/d.ts",), rules=()),), overrides=None
     )
     assert ok(
         overlay(
             given(Err(error=Malformed(message="bad"))),
-            headless=Ok(value=payload),
+            headless=Ok(value=headless_of(payload)),
         )
     ).lines == (
         dumps(
