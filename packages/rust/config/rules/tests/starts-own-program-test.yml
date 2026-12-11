@@ -1,0 +1,46 @@
+id: starts-own-program
+valid:
+  - |
+    pub fn relaunch() -> std::io::Result<std::process::ExitStatus> {
+        Command::new(env!("CARGO_BIN_EXE_tool")).status()
+    }
+  - |
+    #[test]
+    fn the_repository_has_a_head() {
+        let done = Command::new("git").arg("rev-parse").output();
+        assert_eq!(done.map(|out| out.status.success()).ok(), Some(true));
+    }
+  - |
+    #[test]
+    fn the_rule_finds_what_the_case_expects() {
+        assert_eq!(judged(CASE), Verdict::Failed);
+    }
+invalid:
+  - |
+    #[test]
+    fn the_cli_runs() {
+        let done = Command::new(env!("CARGO_BIN_EXE_tool")).arg("run").output();
+        assert_eq!(done.map(|out| out.status.success()).ok(), Some(true));
+    }
+  - |
+    #[test]
+    fn the_cli_prints() {
+        let mut cli = Command::cargo_bin("tool").unwrap();
+        cli.assert().success();
+    }
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn cli() -> assert_cmd::Command {
+            assert_cmd::Command::cargo_bin("tool").unwrap()
+        }
+    }
+  - |
+    fn cli() -> std::process::Command {
+        std::process::Command::new(env!("CARGO_BIN_EXE_tool"))
+    }
+
+    #[test]
+    fn the_cli_runs() {
+        assert!(cli().status().is_ok());
+    }

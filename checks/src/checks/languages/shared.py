@@ -34,6 +34,7 @@ from checks.base.values import (
 from checks.languages.judging import (
     Judge,
     applied,
+    end_to_end_at,
     exceptions_at,
     read,
     ruled,
@@ -43,6 +44,7 @@ from checks.languages.judging import (
 from checks.plan.command_checks import CHECKS_TOML
 from checks.plan.declaration import Check, Command
 from checks.plan.digests import digest, fingerprint, read_by_globs
+from checks.plan.end_to_end import started
 from checks.plan.parts import PartDocument, coverage, load
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, stopped
@@ -61,6 +63,7 @@ lazy from checks.base.git_index import Entry, GitFailure, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context, Fingerprint, Selected, Step
+lazy from checks.plan.end_to_end import EndToEndSuite
 lazy from checks.rules.docs.doc_links import Scope
 lazy from checks.rules.repository import drift
 lazy from checks.rules.repository.drift import Configuration
@@ -824,6 +827,9 @@ def rules_fixed(
 def scanned(
     context: Context, *, scans: Scans, **_: Unpack[Selected]
 ) -> Verdict:
+    suites = end_to_end_at(context)
+    if suites.problems:
+        return told(context, check=RULES, outcome=summarized(suites.problems))
     found = scans(context)
     if isinstance(found, Verdict):
         return found
@@ -846,11 +852,33 @@ def scanned(
     return ruled(
         context,
         check=RULES,
-        judge=lambda: ast_grep.run(
+        judge=lambda: rules_outcome(
             judged,
             exceptions=exceptions_at(context.project),
             records=known(KINDS, wanted=ast_grep.wanted(report, items=items)),
+            suites=suites.suites,
         ),
+    )
+
+
+def rules_outcome(
+    scanned: ast_grep.Scanned,
+    *,
+    exceptions: Exceptions,
+    records: Records,
+    suites: Sequence[EndToEndSuite],
+) -> Result[Outcome, Malformed]:
+    matched = ast_grep.named(
+        scanned.report, items=scanned.items, records=records
+    )
+    if isinstance(matched, Err):
+        return matched
+    return Ok(
+        value=ast_grep.judged(
+            started(matched.value, suites=suites),
+            scanned=scanned,
+            exceptions=exceptions,
+        )
     )
 
 
@@ -989,7 +1017,7 @@ def repository_checks(
             scope="project",
             run=scan,
             tools=FrozenList(("AST_GREP",)),
-            paths=FrozenList((*rules, EXCEPTIONS)),
+            paths=FrozenList((*rules, EXCEPTIONS, CHECKS_TOML)),
             config=reads.rules,
         ),
         workflow(context),
