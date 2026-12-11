@@ -18,7 +18,7 @@ lazy from checks.base.values import Outcome
 @record
 class Covering:
     language: str
-    path: str
+    path: PurePosixPath
 
 
 def covers(part: Covering, *, path: str, language: str) -> bool:

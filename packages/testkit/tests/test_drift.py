@@ -5,7 +5,7 @@ lazy from collections.abc import Iterator
 import pytest
 from checks.base.exceptions import Issue
 from checks.base.schema import EMPTY_MAPPING, JSON_TABLE, Wanted
-from checks.runtime.schemas import KINDS
+from checks.runtime.schemas import DECODERS
 from std.collections import FrozenOrderedDict
 from std.result import Ok
 lazy from checks.rules.repository.drift import Snapshot
@@ -24,7 +24,7 @@ def wanted(snapshot: Snapshot) -> Iterator[Wanted]:
 
 
 def test_a_drifted_snapshot_holds_its_files_and_their_staged_records() -> None:
-    found = Snapshots(kinds=KINDS, want=wanted)(
+    found = Snapshots(decoders=DECODERS, want=wanted)(
         FrozenOrderedDict({"a.json": FIRST}),
         FrozenOrderedDict({"std.toml": "x"}),
     )
@@ -39,7 +39,7 @@ def test_a_drifted_snapshot_holds_its_files_and_their_staged_records() -> None:
 
 
 def test_a_drifted_snapshot_may_list_more_files_and_resolve_some() -> None:
-    snapshot = Snapshots(kinds=KINDS, want=wanted)
+    snapshot = Snapshots(decoders=DECODERS, want=wanted)
     found = snapshot(
         FrozenOrderedDict({"a.json": FIRST}),
         EMPTY_MAPPING,

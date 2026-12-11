@@ -7,7 +7,6 @@ from typing import Final, Literal, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.package_json import MANIFEST, Manifests, load_package_json
-from checks.base.schema import EMPTY_MAPPING
 from checks.base.sides import tests_of
 from checks.base.values import Outcome, listing, matches, normalized
 from std.collections import (
@@ -216,12 +215,11 @@ def package_at(
     if isinstance(loaded, Err):
         return loaded
     data = loaded.value
-    standards = data.get("standards") or EMPTY_MAPPING
-    value = standards.get("layer")
+    value = data.layer
     layer = named_layer(value) if value is not None else UNDECLARED
     if layer is None:
         return Ok(Unknown(folder=folder, written=dumps(value)))
-    return Ok(Package(folder=folder, name=data.get("name") or "", layer=layer))
+    return Ok(Package(folder=folder, name=data.name or "", layer=layer))
 
 
 def nearest(file: str, *, manifests: Mapping[str, object]) -> str:
@@ -691,7 +689,7 @@ def allowed_imports(
         found.group(1)
         for entry in exceptions.entries
         if (found := TYPESCRIPT_PURITY.fullmatch(entry.rule))
-        and matches(placement.file.as_posix(), glob=entry.path)
+        and entry.path.matches(placement.file)
     )
 
 

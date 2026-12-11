@@ -1,0 +1,379 @@
+from collections.abc import Mapping, Sequence
+from typing import Final, NotRequired, TypedDict, final
+
+from std.collections import FrozenList, FrozenOrderedDict
+from std.decode import Recoverable
+from std.record import record
+from std.schema import JsonValue, TomlValue
+
+from checks.base.ast_grep import (
+    Item,
+    Match,
+    Span,
+    fixed,
+    parse_item,
+    parse_match,
+)
+from checks.base.exceptions import (
+    AstGrepRule,
+    ExceptionsFile,
+    ExceptionTable,
+    known_field,
+    table_path,
+    trimmed,
+)
+from checks.base.package_json import PackageManifest
+from checks.plan.command_checks import (
+    COMMAND_CHECK_KEYS,
+    ChecksFile,
+    CommandCheckTable,
+    EndToEndTable,
+    relative_path,
+)
+from checks.plan.parts import PART_KEYS, PartsFile, PartTable
+from checks.rules.repository.run_steps import (
+    Workflow,
+    WorkflowJob,
+    WorkflowStep,
+)
+
+EXCEPTION: Final = "exception"
+PATH: Final = "path"
+
+
+class ExceptionFields(TypedDict, total=False, extra_items=TomlValue):
+    path: Recoverable[str]
+    rule: Recoverable[str]
+    reason: Recoverable[str]
+    names: Recoverable[Sequence[str]]
+    binaries: Recoverable[Sequence[str]]
+    dependencies: Recoverable[Sequence[str]]
+
+
+class ExceptionDocument(TypedDict, total=False, extra_items=TomlValue):
+    exception: Sequence[Recoverable[ExceptionFields]]
+
+
+def listed(
+    value: Sequence[str] | None, *, given: bool
+) -> FrozenList[str] | None:
+    return FrozenList(value or ()) if given else None
+
+
+def exception_table(fields: ExceptionFields) -> ExceptionTable:
+    return ExceptionTable(
+        path=table_path(fields.get("path")),
+        rule=trimmed(fields.get("rule")),
+        reason=trimmed(fields.get("reason")),
+        names=listed(fields.get("names"), given="names" in fields),
+        binaries=listed(fields.get("binaries"), given="binaries" in fields),
+        dependencies=listed(
+            fields.get("dependencies"), given="dependencies" in fields
+        ),
+        unknown=FrozenList(key for key in fields if not known_field(key)),
+    )
+
+
+def exceptions_file(document: ExceptionDocument) -> ExceptionsFile:
+    return ExceptionsFile(
+        tables=FrozenList(
+            exception_table(fields) if fields is not None else None
+            for fields in document.get(EXCEPTION, ())
+        ),
+        unknown=FrozenList(key for key in document if key != EXCEPTION),
+    )
+
+
+class PartFields(TypedDict, total=False, extra_items=TomlValue):
+    language: Recoverable[str]
+    path: Recoverable[str]
+    checks: Recoverable[Sequence[str]]
+
+
+class PartDocument(TypedDict, total=False, extra_items=TomlValue):
+    part: Sequence[Recoverable[PartFields]]
+
+
+def optional(value: Sequence[str] | None) -> FrozenList[str] | None:
+    return FrozenList(value) if value is not None else None
+
+
+def part_table(fields: PartFields) -> PartTable:
+    return PartTable(
+        language=fields.get("language"),
+        path=relative_path(fields.get(PATH)),
+        checks=optional(fields.get("checks", ())),
+        unknown=FrozenList(key for key in fields if key not in PART_KEYS),
+    )
+
+
+def parts_file(document: PartDocument) -> PartsFile:
+    return PartsFile(
+        parts=FrozenList(
+            part_table(fields) if fields is not None else None
+            for fields in document.get("part", ())
+        )
+    )
+
+
+class CommandCheckFields(TypedDict, total=False, extra_items=TomlValue):
+    name: Recoverable[str]
+    command: Recoverable[Sequence[str]]
+    tools: Recoverable[Sequence[str]]
+    owns: Recoverable[Sequence[str]]
+    reads: Recoverable[Sequence[str]]
+    paths: Recoverable[Sequence[str]]
+    packages: Recoverable[Sequence[str]]
+
+
+class EndToEndFields(TypedDict, total=False, extra_items=TomlValue):
+    path: Recoverable[str]
+
+
+class ChecksDocument(TypedDict, total=False, extra_items=TomlValue):
+    check: Sequence[Recoverable[CommandCheckFields]]
+    e2e: Sequence[Recoverable[EndToEndFields]]
+    generated: Recoverable[str]
+
+
+def command_check_table(fields: CommandCheckFields) -> CommandCheckTable:
+    return CommandCheckTable(
+        name=fields.get("name"),
+        command=optional(fields.get("command")),
+        tools=optional(fields.get("tools", ())),
+        owns=optional(fields.get("owns", ())),
+        reads=optional(fields.get("reads", ())),
+        paths=optional(fields.get("paths", ())),
+        packages=optional(fields.get("packages", ())),
+        unknown=FrozenList(
+            key for key in fields if key not in COMMAND_CHECK_KEYS
+        ),
+    )
+
+
+def end_to_end_table(fields: EndToEndFields) -> EndToEndTable:
+    return EndToEndTable(
+        path=relative_path(fields.get(PATH)),
+        unknown=FrozenList(key for key in fields if key != PATH),
+    )
+
+
+def checks_file(document: ChecksDocument) -> ChecksFile:
+    return ChecksFile(
+        checks=FrozenList(
+            command_check_table(fields) if fields is not None else None
+            for fields in document.get("check", ())
+        ),
+        e2e=FrozenList(
+            end_to_end_table(fields) if fields is not None else None
+            for fields in document.get("e2e", ())
+        ),
+        tables=FrozenList(document),
+        generated=document.get("generated"),
+    )
+
+
+class WorkspacePackages(TypedDict, total=False, extra_items=JsonValue):
+    packages: Sequence[str]
+
+
+class PackageStandards(TypedDict, total=False, extra_items=JsonValue):
+    layer: JsonValue
+
+
+class PackageDocument(TypedDict, total=False, extra_items=JsonValue):
+    name: Recoverable[str]
+    standards: Recoverable[PackageStandards]
+    version: str
+    workspaces: Sequence[str] | WorkspacePackages
+    imports: Recoverable[Mapping[str, JsonValue]]
+    dependencies: Recoverable[Mapping[str, JsonValue]]
+    devDependencies: Recoverable[Mapping[str, JsonValue]]
+
+
+def workspace_patterns(
+    workspaces: Sequence[str] | WorkspacePackages,
+) -> FrozenList[str]:
+    if isinstance(workspaces, Mapping):
+        return FrozenList(workspaces.get("packages", ()))
+    return FrozenList(workspaces)
+
+
+def table(
+    value: Mapping[str, JsonValue] | None,
+) -> FrozenOrderedDict[str, JsonValue]:
+    return (
+        FrozenOrderedDict(value) if value is not None else FrozenOrderedDict()
+    )
+
+
+def package_manifest(document: PackageDocument) -> PackageManifest:
+    standards = document.get("standards") or PackageStandards()
+    return PackageManifest(
+        name=document.get("name"),
+        layer=standards.get("layer"),
+        workspaces=workspace_patterns(document.get("workspaces", ())),
+        imports=table(document.get("imports")),
+        dependencies=table(document.get("dependencies")),
+        dev_dependencies=table(document.get("devDependencies")),
+    )
+
+
+class RuleMatcher(TypedDict, total=False, extra_items=JsonValue):
+    kind: str
+    any: Sequence[RuleMatcher]
+    all: Sequence[RuleMatcher]
+
+
+class RuleDefinition(TypedDict, extra_items=JsonValue):
+    id: str
+    rule: RuleMatcher
+
+
+def ast_grep_rule(definition: RuleDefinition) -> AstGrepRule:
+    return AstGrepRule(id=definition.get("id"))
+
+
+@final
+@record
+class Captured:
+    text: str
+
+
+@final
+@record
+class Metadata:
+    min_file_count: int = 0
+
+
+class ItemBindings(TypedDict, extra_items=JsonValue):
+    NAME: Captured
+
+
+@final
+@record
+class ItemVariables:
+    single: ItemBindings
+
+
+class ItemRecord(TypedDict, extra_items=JsonValue):
+    file: str
+    range: Span
+    metaVariables: ItemVariables
+
+
+class AstGrepRecord(TypedDict, extra_items=JsonValue):
+    file: str
+    range: Span
+    ruleId: str
+    message: str
+    note: NotRequired[str | None]
+    severity: NotRequired[str]
+    replacement: NotRequired[str]
+    metadata: NotRequired[Metadata]
+
+
+def ast_grep_match(record: AstGrepRecord) -> Match:
+    return parse_match(
+        file=record.get("file"),
+        span=record.get("range"),
+        rule=record.get("ruleId"),
+        message=fixed(record.get("message"), note=record.get("note")),
+        min_file_count=record.get("metadata", Metadata()).min_file_count,
+    )
+
+
+def ast_grep_item(record: ItemRecord) -> Item:
+    return parse_item(
+        file=record.get("file"),
+        span=record.get("range"),
+        name=record.get("metaVariables").single.get("NAME").text,
+    )
+
+
+class Step(TypedDict, total=False, extra_items=JsonValue):
+    run: str
+    shell: str
+
+
+class RunDefaults(TypedDict, total=False, extra_items=JsonValue):
+    shell: str
+
+
+class Defaults(TypedDict, total=False, extra_items=JsonValue):
+    run: RunDefaults
+
+
+Job: Final = TypedDict(
+    "Job",
+    {
+        "steps": Sequence[Step],
+        "defaults": Defaults,
+        "name": str,
+        "uses": str,
+        "if": str | bool,
+    },
+    total=False,
+)
+
+
+class Runs(TypedDict, total=False, extra_items=JsonValue):
+    using: str
+    steps: Sequence[Step]
+
+
+class Trigger(TypedDict, total=False, extra_items=JsonValue):
+    workflows: str | Sequence[str]
+
+
+type Triggers = (
+    str
+    | Sequence[str]
+    | Mapping[str, Trigger | Sequence[Mapping[str, str]] | None]
+)
+
+
+class StepFile(TypedDict, total=False, extra_items=JsonValue):
+    name: str
+    on: Triggers
+    jobs: Mapping[str, Job]
+    defaults: Defaults
+    runs: Runs
+
+
+def trigger_events(on: Triggers) -> FrozenList[str]:
+    return FrozenList((on,)) if isinstance(on, str) else FrozenList(on)
+
+
+def default_shell(defaults: Defaults | None) -> str | None:
+    run = defaults.get("run") if defaults else None
+    return run.get("shell") if run else None
+
+
+def workflow_step(step: Step) -> WorkflowStep:
+    return WorkflowStep(run=step.get("run"), shell=step.get("shell"))
+
+
+def workflow_job(job: Job) -> WorkflowJob:
+    return WorkflowJob(
+        name=job.get("name"),
+        condition=job.get("if"),
+        shell=default_shell(job.get("defaults")),
+        steps=FrozenList(map(workflow_step, job.get("steps", ()))),
+    )
+
+
+def workflow(file: StepFile) -> Workflow:
+    runs = file.get("runs", Runs())
+    return Workflow(
+        events=trigger_events(file.get("on", ())),
+        shell=default_shell(file.get("defaults")),
+        using=runs.get("using"),
+        steps=FrozenList(map(workflow_step, runs.get("steps", ()))),
+        jobs=FrozenOrderedDict(
+            (name, workflow_job(job))
+            for name, job in file.get(
+                "jobs", FrozenOrderedDict[str, Job]()
+            ).items()
+        ),
+    )

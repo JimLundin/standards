@@ -3,6 +3,7 @@ lazy from collections.abc import Sequence
 
 import pytest
 from checks.base.git_index import File
+from checks.base.globs import AnyDepth, Glob, Segment
 from std.collections import FrozenList
 
 from standards_rust.rules.cargo import (
@@ -19,7 +20,7 @@ OUTSIDE: Final = "outside/lib.rs"
 READS: Final = Reads(
     inputs=("inputs/**",),
     unread=("links/**", "**/alias", OUTSIDE),
-    shared=("shared/**",),
+    shared=(Glob(parts=FrozenList((Segment(pattern="shared"), AnyDepth()))),),
 )
 
 

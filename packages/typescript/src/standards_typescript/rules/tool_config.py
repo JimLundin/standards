@@ -33,7 +33,7 @@ def oxlint_override(entry: ExceptionEntry) -> str:
     rule = oxlint_rule(entry.rule)
     if not rule:
         return ""
-    files, key = dumps(FrozenList((entry.path,))), dumps(rule)
+    files, key = dumps(FrozenList((str(entry.path),))), dumps(rule)
 
     return f'\t\t{{ files: {files}, rules: {{ {key}: "off" }} }},\n'
 
@@ -180,9 +180,7 @@ class StrykerFields:
     vitest: Mapping[str, JsonValue] = field(
         default_factory=FrozenOrderedDict[str, JsonValue]
     )
-    in_place: bool = field(
-        default=False, metadata=FrozenOrderedDict({"alias": "inPlace"})
-    )
+    in_place: bool = False
 
 
 @final

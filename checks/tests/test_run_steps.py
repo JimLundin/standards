@@ -6,18 +6,23 @@ from standards_testkit.helpers import entry, load, ok
 from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Ok
 
-from checks.rules.repository.run_steps import (
+from checks.rules.repository import run_steps
+from checks.runtime.decoder import decode_yaml
+from checks.runtime.payloads import (
     Defaults,
     Job,
     Runs,
     Step,
     StepFile,
-    findings,
+    workflow,
 )
-from checks.runtime.decoder import decode_yaml
 from tests.texts import workflows_run
 
 PATH: Final = ".github/workflows/ci.yml"
+
+
+def findings(path: str, *, file: StepFile) -> FrozenList[str]:
+    return run_steps.findings(path, file=workflow(file))
 
 
 def named(line: str, end: str) -> str:

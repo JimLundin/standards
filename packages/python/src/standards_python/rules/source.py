@@ -1,6 +1,7 @@
 import ast
 from ast import AST, Attribute, Call, Name, arg, expr, parse
 from dataclasses import replace
+from pathlib import PurePosixPath
 from typing import final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -14,7 +15,7 @@ from checks.base.exceptions import (
     python_finding_key,
 )
 from checks.base.stale import issue_line, stale_exceptions
-from checks.base.values import Outcome, matches, summarized
+from checks.base.values import Outcome, summarized
 from std.collections import FrozenList
 from std.record import record
 lazy from checks.base.exceptions import ExceptionKey
@@ -92,7 +93,7 @@ def stale_entries(
         entry
         for entry in exceptions.entries
         if PYTHON_RULES.kind(entry.rule) == family
-        and any(matches(path, glob=entry.path) for path in paths)
+        and any(entry.path.matches(PurePosixPath(path)) for path in paths)
     )
 
 

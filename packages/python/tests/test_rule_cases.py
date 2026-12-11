@@ -110,7 +110,7 @@ def scanned(case: Case, project: Project) -> Outcome:
     named = ast_grep.named(
         report,
         items="",
-        records=schemas.known(python.KINDS, wanted=ast_grep.wanted(report)),
+        records=schemas.known(python.DECODERS, wanted=ast_grep.wanted(report)),
     )
     return banned.run(
         ok(named),
@@ -165,7 +165,7 @@ def policed(_: Case, project: Project) -> Outcome:
         policy_judged(
             asked,
             standard=python.STANDARD_POLICY,
-            kinds=python.KINDS,
+            decoders=python.DECODERS,
             found=found,
         )
     )
@@ -213,7 +213,7 @@ def actionlinted(case: Case, project: Project) -> Outcome:
             files=steps,
             exceptions=excepted(project),
             records=schemas.known(
-                schemas.KINDS, wanted=workflows.wanted(report, files=steps)
+                schemas.DECODERS, wanted=workflows.wanted(report, files=steps)
             ),
         )
     )

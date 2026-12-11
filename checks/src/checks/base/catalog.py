@@ -2,7 +2,7 @@ import re
 from dataclasses import field
 from pathlib import PurePosixPath
 from re import DOTALL, Pattern
-from typing import Final, Protocol, TypedDict, Unpack, final
+from typing import Final, Protocol, final
 lazy from collections.abc import Container, Sequence
 
 from std.collections import FrozenList, FrozenOrderedSet
@@ -29,7 +29,7 @@ from checks.base.exceptions import (
 )
 from checks.base.mutation import MUTATION_SCORE
 from checks.base.package_json import MANIFEST
-from checks.base.values import any_match, matches
+from checks.base.values import any_match
 
 WORKFLOWS: Final = re.compile(r"workflows/[a-z0-9-]+(?:/SC\d+)?")
 DRIFT: Final = re.compile(r"drift:.*", DOTALL)
@@ -71,17 +71,9 @@ RULE_FAMILY: Final = Family(
 type Entry = Rule | Family
 
 
-class Defined(TypedDict, closed=True):
-    defined: Container[RuleKey]
-
-
 class Known(Protocol):
     @staticmethod
-    def __call__(rule: str, /, **defined: Unpack[Defined]) -> bool: ...
-
-
-def known_to_entries(_rule: str, **_: Unpack[Defined]) -> bool:
-    return True
+    def __call__(rule: str, /, *, defined: Container[RuleKey]) -> bool: ...
 
 
 CORE: Final[FrozenList[Entry]] = FrozenList((
@@ -135,7 +127,7 @@ CORE: Final[FrozenList[Entry]] = FrozenList((
 class Catalog:
     language: str
     entries: FrozenList[Entry]
-    known: Known = known_to_entries
+    known: Known | None = None
     named: FrozenList[str] = field(default_factory=FrozenList)
 
     def entry(self, rule: str) -> Entry | None:
@@ -156,7 +148,7 @@ def catalog(
     language: str,
     *,
     entries: Sequence[Entry],
-    known: Known = known_to_entries,
+    known: Known | None = None,
     named: Sequence[str] = (),
 ) -> Catalog:
     return Catalog(
@@ -170,7 +162,8 @@ def catalog(
 def supported_kind(
     catalog: Catalog, *, rule: str, defined: Container[RuleKey]
 ) -> str:
-    kind = catalog.kind(rule) if catalog.known(rule, defined=defined) else ""
+    known = catalog.known is None or catalog.known(rule, defined=defined)
+    kind = catalog.kind(rule) if known else ""
     return (
         "" if kind == RULES and RuleKey(rule_id=rule) not in defined else kind
     )
@@ -224,8 +217,8 @@ def manifest_problem(entry: ExceptionEntry, *, matched: Sequence[str]) -> str:
             "lists binaries or dependencies, which only `unused` reads; fix:"
             " remove `binaries` and `dependencies`"
         )
-    if FrozenList(matched) != (entry.path,) or (
-        PurePosixPath(entry.path).name != MANIFEST
+    if FrozenList(matched) != (str(entry.path),) or (
+        PurePosixPath(str(entry.path)).name != MANIFEST
     ):
         covered = ", ".join(f"`{file}`" for file in matched)
         return (
@@ -261,7 +254,7 @@ def invalidity(
         return problem
     rule_kind = catalog.kind(entry.rule)
     matched = FrozenList(
-        file for file in files if matches(file, glob=entry.path)
+        file for file in files if entry.path.matches(PurePosixPath(file))
     )
     if rule_kind not in UNPATHED and not matched:
         return (

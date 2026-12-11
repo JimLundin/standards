@@ -85,7 +85,7 @@ def ban(value: BanSetting) -> ClippyBan:
     )
 
 
-CLIPPY: Final[Schema[ClippyPayload]] = Schema(name="ClippyPayload", form="toml")
+CLIPPY: Final[Schema[ClippyPayload]] = Schema(name="ClippyPayload")
 
 
 def clippy_config(raw: ClippyPayload) -> ClippyConfig:

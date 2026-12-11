@@ -1,12 +1,12 @@
 import re
-from collections.abc import Mapping, Sequence
+from dataclasses import field
 from itertools import takewhile
 from pathlib import PurePosixPath
-from typing import Final, TypedDict, final
+from typing import Final, final
+lazy from collections.abc import Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
-from std.schema import JsonValue
 
 from checks.base.schema import Schema
 
@@ -49,57 +49,35 @@ FIX: Final = (
 )
 
 
-class Step(TypedDict, total=False, extra_items=JsonValue):
-    run: str
-    shell: str
+@final
+@record
+class WorkflowStep:
+    run: str | None = None
+    shell: str | None = None
 
 
-class RunDefaults(TypedDict, total=False, extra_items=JsonValue):
-    shell: str
+@final
+@record
+class WorkflowJob:
+    name: str | None = None
+    condition: str | bool | None = None
+    shell: str | None = None
+    steps: FrozenList[WorkflowStep] = field(default_factory=FrozenList)
 
 
-class Defaults(TypedDict, total=False, extra_items=JsonValue):
-    run: RunDefaults
+@final
+@record
+class Workflow:
+    events: FrozenList[str] = field(default_factory=FrozenList)
+    shell: str | None = None
+    using: str | None = None
+    steps: FrozenList[WorkflowStep] = field(default_factory=FrozenList)
+    jobs: FrozenOrderedDict[str, WorkflowJob] = field(
+        default_factory=FrozenOrderedDict
+    )
 
 
-Job: Final = TypedDict(
-    "Job",
-    {
-        "steps": Sequence[Step],
-        "defaults": Defaults,
-        "name": str,
-        "uses": str,
-        "if": str | bool,
-    },
-    total=False,
-)
-
-
-class Runs(TypedDict, total=False, extra_items=JsonValue):
-    using: str
-    steps: Sequence[Step]
-
-
-class Trigger(TypedDict, total=False, extra_items=JsonValue):
-    workflows: str | Sequence[str]
-
-
-type Triggers = (
-    str
-    | Sequence[str]
-    | Mapping[str, Trigger | Sequence[Mapping[str, str]] | None]
-)
-
-
-class StepFile(TypedDict, total=False, extra_items=JsonValue):
-    name: str
-    on: Triggers
-    jobs: Mapping[str, Job]
-    defaults: Defaults
-    runs: Runs
-
-
-STEP_FILE: Final[Schema[StepFile]] = Schema(name="StepFile", form="yaml")
+STEP_FILE: Final[Schema[Workflow]] = Schema(name="StepFile")
 
 
 @final
@@ -110,47 +88,32 @@ class Located:
     shell: str | None
 
 
-def shell_of(defaults: Defaults | None) -> str | None:
-    run = defaults.get("run") if defaults else None
-    return run.get("shell") if run else None
-
-
-def default_of(place: str, *, defaults: Defaults | None) -> Located:
-    return Located(place=place, run=None, shell=shell_of(defaults))
-
-
-def steps_of(place: str, *, steps: Sequence[Step]) -> FrozenList[Located]:
+def steps_of(
+    place: str, *, steps: Sequence[WorkflowStep]
+) -> FrozenList[Located]:
     return FrozenList(
-        Located(
-            place=f"{place}step {number}",
-            run=step.get("run"),
-            shell=step.get("shell"),
-        )
+        Located(place=f"{place}step {number}", run=step.run, shell=step.shell)
         for number, step in enumerate(steps, 1)
     )
 
 
-def job_steps(name: str, *, job: Job) -> FrozenList[Located]:
+def job_steps(name: str, *, job: WorkflowJob) -> FrozenList[Located]:
     return FrozenList((
-        default_of(
-            f"the defaults of job `{name}`", defaults=job.get("defaults")
+        Located(
+            place=f"the defaults of job `{name}`", run=None, shell=job.shell
         ),
-        *steps_of(f"job `{name}` ", steps=job.get("steps", ())),
+        *steps_of(f"job `{name}` ", steps=job.steps),
     ))
 
 
-def located(file: StepFile) -> FrozenList[Located]:
-    runs = file.get("runs", Runs())
-    using = runs.get("using")
-    steps = runs.get("steps", ()) if using == COMPOSITE else ()
+def located(file: Workflow) -> FrozenList[Located]:
+    steps = file.steps if file.using == COMPOSITE else ()
     return FrozenList((
-        default_of("the defaults", defaults=file.get("defaults")),
+        Located(place="the defaults", run=None, shell=file.shell),
         *steps_of("", steps=steps),
         *(
             found
-            for name, job in file.get(
-                "jobs", FrozenOrderedDict[str, Job]()
-            ).items()
+            for name, job in file.jobs.items()
             for found in job_steps(name, job=job)
         ),
     ))
@@ -244,7 +207,7 @@ def reported(path: str, *, step: Located, found: Sequence[str]) -> str:
     )
 
 
-def findings(path: str, *, file: StepFile) -> FrozenList[str]:
+def findings(path: str, *, file: Workflow) -> FrozenList[str]:
     return FrozenList(
         reported(path, step=step, found=found)
         for step in located(file)

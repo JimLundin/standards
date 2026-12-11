@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.git_index import File
-from checks.base.package_json import PackageManifest, WorkspacePackages
+from checks.base.package_json import PackageManifest
 from checks.plan import digests
 from standards_testkit.helpers import manifests
 from std.collections import FrozenList, FrozenOrderedDict
@@ -37,10 +37,8 @@ def tracked(*paths: str, mode: str = "100644") -> FrozenList[File]:
 FILES: Final = tracked(*PATHS)
 
 
-def workspaces(
-    declared: Sequence[str] | WorkspacePackages,
-) -> Result[PackageManifest, Malformed]:
-    return Ok(PackageManifest(workspaces=declared))
+def workspaces(declared: Sequence[str]) -> Result[PackageManifest, Malformed]:
+    return Ok(PackageManifest(workspaces=FrozenList(declared)))
 
 
 @pytest.mark.parametrize(
@@ -48,11 +46,11 @@ def workspaces(
     FrozenList((
         FrozenList(("./packages/*/", "tools")),
         FrozenList(("packages/a", "packages/b")),
-        FrozenOrderedDict({"packages": FrozenList(("packages/*",))}),
+        FrozenList(("packages/*",)),
     )),
 )
 def test_the_members_are_the_manifests_the_workspaces_match(
-    declared: Sequence[str] | WorkspacePackages,
+    declared: Sequence[str],
 ) -> None:
     assert member_manifests(FILES, manifest=workspaces(declared)) == MEMBERS
 
@@ -91,7 +89,6 @@ def test_an_executable_file_keeps_the_members() -> None:
         Err(Malformed(message="bad")),
         Ok(PackageManifest()),
         workspaces(FrozenList()),
-        workspaces(WorkspacePackages()),
         workspaces(FrozenList(("packages/**",))),
         workspaces(FrozenList(("packages/*", "packages/a*"))),
         workspaces(FrozenList(("packages/*", "../shared"))),

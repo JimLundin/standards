@@ -4,6 +4,7 @@ from standards_testkit.helpers import ok
 from std.result import Result
 lazy from std.schema import Malformed
 
+from checks.base.globs import Glob, parse_glob
 from checks.base.schema import EMPTY_MAPPING
 from checks.rules.repository import workflows
 from checks.runtime import schemas
@@ -12,12 +13,18 @@ lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.values import Outcome
 
 
+def glob(text: str) -> Glob:
+    found = parse_glob(text)
+    assert isinstance(found, Glob)
+    return found
+
+
 def known(wanted: Sequence[Wanted]) -> Records:
-    return schemas.known(schemas.KINDS, wanted=wanted)
+    return schemas.known(schemas.DECODERS, wanted=wanted)
 
 
 def staged(want: schemas.Want) -> Records:
-    return schemas.staged(schemas.KINDS, want=want)
+    return schemas.staged(schemas.DECODERS, want=want)
 
 
 def workflows_result(

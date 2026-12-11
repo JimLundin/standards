@@ -17,6 +17,7 @@ from checks.base.exceptions import (
     rule_covers,
     unused_by_name,
 )
+from checks.base.globs import Glob, InvalidGlob
 from checks.base.package_json import (
     MANIFEST,
     PACKAGE_MANIFEST,
@@ -75,20 +76,18 @@ class Refusal:
 @final
 @record
 class WorkspaceFields:
-    entry: str | Sequence[str] = ()
+    entry: FrozenList[str] = FrozenList()
 
 
 @final
 @record
 class KnipFields:
-    entry: str | Sequence[str] = ()
+    entry: FrozenList[str] = FrozenList()
     workspaces: Mapping[str, WorkspaceFields] = field(
         default_factory=FrozenOrderedDict[str, WorkspaceFields]
     )
-    ignore: str | Sequence[str] = ()
-    ignore_files: str | Sequence[str] = field(
-        default=(), metadata=FrozenOrderedDict({"alias": "ignoreFiles"})
-    )
+    ignore: FrozenList[str] = FrozenList()
+    ignore_files: FrozenList[Glob | InvalidGlob] = FrozenList()
 
 
 @final
@@ -99,7 +98,7 @@ class Config:
     fields: KnipFields
 
 
-KNIP_FIELDS: Final[Schema[KnipFields]] = Schema(name="KnipFields", form="data")
+KNIP_FIELDS: Final[Schema[KnipFields]] = Schema(name="KnipFields")
 
 
 def config_wanted(
@@ -266,7 +265,7 @@ def refusals(
 
 def excepted(exceptions: Exceptions) -> FrozenList[str]:
     return FrozenList(
-        entry.path
+        str(entry.path)
         for entry in exceptions.entries
         if rule_covers(entry.rule, found=UNUSED) and entry.whole_path()
     )
@@ -278,9 +277,9 @@ def workspace_of(path: str) -> str:
 
 def manifests(exceptions: Exceptions) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
-        (workspace_of(entry.path), entry.path)
+        (workspace_of(str(entry.path)), str(entry.path))
         for entry in unused_by_name(exceptions.entries)
-        if PurePosixPath(entry.path).name == MANIFEST
+        if PurePosixPath(str(entry.path)).name == MANIFEST
     )
 
 
@@ -301,7 +300,7 @@ def named_items(
                         FrozenOrderedSet(
                             name
                             for entry in unused_by_name(exceptions.entries)
-                            if workspace_of(entry.path) == workspace
+                            if workspace_of(str(entry.path)) == workspace
                             for name in ignored_names(entry, key=key)
                         )
                     ),
@@ -353,10 +352,7 @@ def ignored(
 ) -> Mapping[str, JsonValue]:
     return FrozenOrderedDict({
         **config.table,
-        "ignore": FrozenList((
-            *patterns(config.fields.ignore),
-            *excepted(exceptions),
-        )),
+        "ignore": FrozenList((*config.fields.ignore, *excepted(exceptions))),
     })
 
 
@@ -396,13 +392,9 @@ def tests_config(
 
 
 def listed(manifest: PackageManifest) -> FrozenList[str]:
-    value = manifest.get("workspaces", ())
-    packages = (
-        value.get("packages", ()) if isinstance(value, Mapping) else value
-    )
     return FrozenList(
         pattern.removeprefix("./")
-        for pattern in packages
+        for pattern in manifest.workspaces
         if not pattern.startswith("!")
     )
 
@@ -418,14 +410,10 @@ def declared_entries(
             for pattern in listed(manifest)
         },
         **{
-            name: FrozenOrderedDict({
-                ENTRY: FrozenList((*patterns(workspace.entry),))
-            })
+            name: FrozenOrderedDict({ENTRY: workspace.entry})
             for name, workspace in workspaces.items()
         },
-        ROOT: FrozenOrderedDict({
-            ENTRY: FrozenList((*patterns(config.entry), *patterns(root.entry)))
-        }),
+        ROOT: FrozenOrderedDict({ENTRY: config.entry + root.entry}),
     })
 
 
@@ -454,7 +442,11 @@ def production_config(
             ),
             "includeEntryExports": True,
             "ignoreFiles": FrozenList((
-                *patterns(config.fields.ignore_files),
+                *(
+                    str(glob)
+                    for glob in config.fields.ignore_files
+                    if isinstance(glob, Glob)
+                ),
                 *tests_of(TYPESCRIPT_CODE),
             )),
         })

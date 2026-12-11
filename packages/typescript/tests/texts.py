@@ -14,7 +14,7 @@ lazy from checks.base.values import Finding, Outcome
 lazy from checks.rules.repository.policy import Policy
 lazy from std.schema import Malformed
 
-from standards_typescript.languages import typescript
+from standards_typescript.languages import payloads, typescript
 from standards_typescript.rules import (
     layering,
     mutation,
@@ -25,19 +25,10 @@ from standards_typescript.rules import (
 from standards_typescript.rules.knip import KnipSetup, run, wanted
 from standards_typescript.rules.layering import Mapped
 from standards_typescript.rules.mutation import MutationRun
-from standards_typescript.rules.staleness import (
-    Audit,
-    LintAudit,
-    LintReport,
-    LintRule,
-)
-from standards_typescript.rules.tool_config import (
-    OxlintRead,
-    StrykerConfig,
-    StrykerFields,
-)
+from standards_typescript.rules.staleness import Audit, LintAudit, LintReport
+from standards_typescript.rules.tool_config import OxlintRead, StrykerConfig
 
-KINDS: Final = typescript.KINDS
+DECODERS: Final = typescript.DECODERS
 
 
 def refusal[T](found: Result[T, Malformed]) -> str:
@@ -58,8 +49,7 @@ def stryker_config_of(
     text: str | None, *, path: str = "stryker.config.json"
 ) -> Result[StrykerConfig, Malformed]:
     return tool_config.stryker_config_of(
-        decode_json(text, schema=StrykerFields) if text is not None else None,
-        path=path,
+        payloads.decode_stryker(text) if text is not None else None, path=path
     )
 
 
@@ -111,7 +101,7 @@ def knip_run(
         setup,
         texts=texts,
         exceptions=exceptions,
-        records=schemas.staged(KINDS, want=partial(wanted, texts)),
+        records=schemas.staged(DECODERS, want=partial(wanted, texts)),
     )
 
 
@@ -128,7 +118,7 @@ def lint_audit(
     return LintAudit(
         main=main,
         imports=imports,
-        untyped_rules=decode_json(rules, schema=list[LintRule])
+        untyped_rules=payloads.decode_lint_rules(rules)
         if rules is not None
         else None,
     )
@@ -156,7 +146,7 @@ def stale_knip(
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
     standard = typescript.STANDARD_POLICY
     held = schemas.staged(
-        KINDS,
+        DECODERS,
         want=partial(standard_wanted, asked, standard=standard, found=texts),
     )
     return ok(standard_run(asked, standard=standard, found=texts, held=held))

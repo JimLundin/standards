@@ -480,4 +480,4 @@ def test_workspace_files_share_the_paths_of_named_unused_exceptions() -> None:
         ),
         exceptions=exceptions,
     )
-    assert found.shared == ("crates/proto/src/lib.rs",)
+    assert FrozenList(map(str, found.shared)) == ("crates/proto/src/lib.rs",)

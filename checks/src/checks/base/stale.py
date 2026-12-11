@@ -1,4 +1,5 @@
 from dataclasses import replace
+from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
@@ -13,7 +14,7 @@ from checks.base.exceptions import (
     Issue,
 )
 from checks.base.items import listed
-from checks.base.values import Outcome, matches, summarized
+from checks.base.values import Outcome, summarized
 lazy from checks.base.items import FindingItem
 
 STALE: Final = "stale-exception"
@@ -62,7 +63,9 @@ def stale_exceptions(
         )
         for entry in entries
         if rule in {None, entry.rule}
-        and not any(matches(path, glob=entry.path) for path in unchecked)
+        and not any(
+            entry.path.matches(PurePosixPath(path)) for path in unchecked
+        )
         for message in unmatched(entry, found=found)
     )
 

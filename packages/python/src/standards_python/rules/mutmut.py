@@ -10,7 +10,7 @@ from checks.base.imports import source
 from checks.base.items import UNNAMED
 from checks.base.mutation import Fate, Tally, tallied
 from checks.base.stale import Finding, stale_exceptions
-from checks.base.values import Outcome, matches
+from checks.base.values import Outcome
 from std.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -322,7 +322,7 @@ def owners(
                 FrozenList(
                     path
                     for path in modules
-                    if matches(path, glob=stale.entry.path)
+                    if stale.entry.path.matches(PurePosixPath(path))
                 ),
             )
             for stale in judged.stale
@@ -356,7 +356,7 @@ def passing_modules(
             path
             for stale in judged.stale
             for path in modules
-            if matches(path, glob=stale.entry.path)
+            if stale.entry.path.matches(PurePosixPath(path))
         ),
     ))
     return FrozenList(module for module in modules if module not in failing)

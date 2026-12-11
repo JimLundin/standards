@@ -14,15 +14,16 @@ from checks.plan import command_checks
 from checks.plan.command_checks import CommandChecks
 from checks.runtime.pins import read_pins
 from checks.runtime.schemas import (
-    ChecksDocument,
-    ExceptionDocument,
-    PackageManifest,
+    decode_checks,
+    decode_exceptions,
+    decode_package,
 )
 from std import decode
 from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Ok, Result
 from std.schema import JsonValue, Malformed
-lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.exceptions import Exceptions, ExceptionsFile
+lazy from checks.base.package_json import PackageManifest
 lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.values import Outcome
 
@@ -61,9 +62,7 @@ def dotted(name: str) -> ItemName:
 
 def load(text: str | None) -> Exceptions:
     return exceptions.load(
-        decode.decode_toml(text, schema=ExceptionDocument)
-        if text is not None
-        else None
+        decode_exceptions(text) if text is not None else None
     )
 
 
@@ -71,9 +70,7 @@ def load_command_checks(
     text: str | None, *, language: str, packages: Sequence[str] | None
 ) -> CommandChecks:
     return command_checks.load(
-        decode.decode_toml(text, schema=ChecksDocument)
-        if text is not None
-        else None,
+        decode_checks(text) if text is not None else None,
         language=language,
         packages=packages,
     )
@@ -114,8 +111,7 @@ def manifests(
     texts: Mapping[str, str],
 ) -> FrozenOrderedDict[str, Result[PackageManifest, Malformed]]:
     return FrozenOrderedDict(
-        (path, decode.decode_json(text, schema=PackageManifest))
-        for path, text in texts.items()
+        (path, decode_package(text)) for path, text in texts.items()
     )
 
 
@@ -129,9 +125,5 @@ def lines(outcome: Outcome) -> FrozenList[str]:
 
 def exception_document(
     text: str | None,
-) -> Result[ExceptionDocument, Malformed] | None:
-    return (
-        decode.decode_toml(text, schema=ExceptionDocument)
-        if text is not None
-        else None
-    )
+) -> Result[ExceptionsFile, Malformed] | None:
+    return decode_exceptions(text) if text is not None else None

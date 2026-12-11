@@ -1,4 +1,4 @@
-from typing import Final, Literal, Never, TypeIs, final
+from typing import Final, Never, TypeIs, final
 lazy from collections.abc import Mapping
 
 from std.collections import FrozenList, FrozenOrderedDict
@@ -6,14 +6,11 @@ from std.record import record
 from std.result import Err, Result
 from std.schema import JsonValue, Malformed
 
-type Form = Literal["json", "toml", "yaml", "data"]
-
 
 @final
 @record
 class Schema[T]:
     name: str
-    form: Form = "json"
 
 
 @final

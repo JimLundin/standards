@@ -14,9 +14,9 @@ from std.result import Err, Ok
 
 from standards_rust.rules.drift import rust_drift, rust_sources, rust_wanted
 from standards_rust.rules.sources import rust_source
-from tests.texts import KINDS, proptest_cases
+from tests.texts import DECODERS, proptest_cases
 
-snapshot: Final = Snapshots(kinds=KINDS, want=rust_wanted)
+snapshot: Final = Snapshots(decoders=DECODERS, want=rust_wanted)
 
 
 STANDARD_CARGO: Final = """

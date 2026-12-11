@@ -3,6 +3,7 @@ from json import dumps
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping
 
+from checks.base.globs import Glob, InvalidGlob
 from checks.base.items import UNNAMED
 from checks.base.schema import Records, Schema, Wanted, decoded
 from checks.base.values import Outcome, text
@@ -145,15 +146,20 @@ def restricted(value: RuleSetting | None) -> FrozenList[str]:
 @final
 @record
 class OxlintOverride:
-    files: str
+    files: FrozenList[Glob]
     rule: str
     setting: Severity
+
+    def scope(self) -> str:
+        return ",".join(map(str, self.files))
 
 
 def oxlint_overrides(config: OxlintConfig) -> FrozenOrderedSet[OxlintOverride]:
     return FrozenOrderedSet(
         OxlintOverride(
-            files=",".join(override.files),
+            files=FrozenList(
+                glob for glob in override.files if isinstance(glob, Glob)
+            ),
             rule=rule,
             setting=severity_of(value),
         )
@@ -162,10 +168,26 @@ def oxlint_overrides(config: OxlintConfig) -> FrozenOrderedSet[OxlintOverride]:
     )
 
 
+def invalid_globs(path: str, *, config: OxlintConfig) -> Iterator[Issue]:
+    yield from (
+        refusal(
+            path,
+            problem=(
+                f"overrides[{index}].files has `{glob.text}`, which {glob.reason}"
+            ),
+            fix="write it as a relative glob",
+        )
+        for index, override in enumerate(config.overrides)
+        for glob in override.files
+        if isinstance(glob, InvalidGlob)
+    )
+
+
 def oxlint_drift(
     standard: OxlintConfig, *, project: OxlintConfig
 ) -> Iterator[Issue]:
     path = "oxlint.config.ts"
+    yield from invalid_globs(path, config=project)
     yield from weaker(
         path,
         key="categories",
@@ -190,9 +212,9 @@ def oxlint_drift(
     yield from (
         drift(
             path,
-            key=f"overrides.{found.files}.{printed(found.rule)}",
+            key=f"overrides.{found.scope()}.{printed(found.rule)}",
             problem=(
-                f"override for {found.files} sets {printed(found.rule)} to"
+                f"override for {found.scope()} sets {printed(found.rule)} to"
                 f" `{found.setting}`"
             ),
             fix=f"remove {printed(found.rule)} from that override",

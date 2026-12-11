@@ -9,12 +9,16 @@ from std.schema import Malformed
 import checks.base
 import checks.plan
 import checks.rules.repository
-from checks.base.exceptions import EXCEPTION_DOCUMENT
+from checks.base.exceptions import (
+    EXCEPTION_DOCUMENT,
+    ExceptionsFile,
+    ExceptionTable,
+)
 from checks.base.package_json import PACKAGE_MANIFEST
 from checks.base.schema import JSON_TABLE, Wanted, decoded, recorded, sought
 from checks.runtime import schemas
-from checks.runtime.schemas import KINDS, decode
-from tests.texts import known, staged
+from checks.runtime.schemas import DECODERS, decode
+from tests.texts import glob, known, staged
 lazy from checks.base.schema import Records
 
 CORE: Final = (checks.base, checks.plan, checks.rules.repository)
@@ -27,35 +31,27 @@ A_IS_ONE: Final = Ok(FrozenOrderedDict({"a": 1}))
 
 def test_the_core_knows_every_schema_it_declares_but_package_json() -> None:
     declared = declared_schema_names(*CORE)
-    assert sorted(declared) == sorted((*KINDS, PACKAGE_MANIFEST.name))
+    assert sorted(declared) == sorted((*DECODERS, PACKAGE_MANIFEST.name))
 
 
 def test_a_schema_is_decoded_from_the_form_it_declares() -> None:
     assert (
-        decode(KINDS, wanted=Wanted(schema=JSON_TABLE, text=TABLE)) == A_IS_ONE
+        decode(DECODERS, wanted=Wanted(schema=JSON_TABLE, text=TABLE))
+        == A_IS_ONE
     )
     assert decode(
-        KINDS, wanted=Wanted(schema=JSON_TABLE, text=COMMENTED)
+        DECODERS, wanted=Wanted(schema=JSON_TABLE, text=COMMENTED)
     ) == Err(REFUSED)
     document = decode(
-        KINDS,
+        DECODERS,
         wanted=Wanted(
             schema=EXCEPTION_DOCUMENT, text=entry("a.py", rule="comment")
         ),
     )
-    assert document == Ok(
-        FrozenOrderedDict({
-            "exception": [
-                FrozenOrderedDict({
-                    "path": "a.py",
-                    "rule": "comment",
-                    "reason": "r",
-                })
-            ]
-        })
-    )
+    table = ExceptionTable(path=glob("a.py"), rule="comment", reason="r")
+    assert document == Ok(ExceptionsFile(tables=FrozenList((table,))))
     assert decode(
-        KINDS, wanted=Wanted(schema=EXCEPTION_DOCUMENT, text="[[exception]")
+        DECODERS, wanted=Wanted(schema=EXCEPTION_DOCUMENT, text="[[exception]")
     ) == Err(Malformed(message="Invalid TOML at line 1, column 12"))
 
 
@@ -64,7 +60,7 @@ def test_records_keep_what_is_known_and_add_what_is_wanted() -> None:
     stale: Records = FrozenOrderedDict({first: KEPT})
     second = Wanted(schema=JSON_TABLE, text="[1]")
     records = schemas.decoded(
-        KINDS, wanted=FrozenList((first, second)), held=stale
+        DECODERS, wanted=FrozenList((first, second)), held=stale
     )
     assert records == FrozenOrderedDict({first: KEPT, second: Err(REFUSED)})
     assert decoded(records, schema=JSON_TABLE, source=TABLE) == KEPT
@@ -90,7 +86,7 @@ def test_staging_decodes_until_nothing_new_is_wanted() -> None:
         ),
         Wanted(schema=JSON_TABLE, text="{}"): Ok(FrozenOrderedDict()),
     })
-    assert schemas.staged(KINDS, want=nested, held=records) == records
+    assert schemas.staged(DECODERS, want=nested, held=records) == records
 
 
 def test_a_text_that_was_not_read_is_not_decoded() -> None:
