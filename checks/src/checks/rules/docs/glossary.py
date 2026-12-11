@@ -19,6 +19,7 @@ from checks.rules.docs.doc_links import (
     heading_text,
     is_markdown,
     line_breaks,
+    markdown,
     parse,
 )
 lazy from checks.base.values import Outcome
@@ -26,7 +27,15 @@ lazy from checks.base.values import Outcome
 AVOID: Final = re.compile(r"^_Avoid_:[ \t]*(.*)$")
 TERM: Final = re.compile(r"^\*\*(.+?)\*\*:\s*")
 QUALIFIER: Final = re.compile(r"^(?:as|which)\s", IGNORECASE)
-SVG_LABELS: Final = FrozenOrderedSet(("text", "title", "desc"))
+SVG_LABELS: Final = FrozenOrderedSet(("text", "title", "desc", "foreignObject"))
+SVG_POSITIONS: Final = FrozenOrderedSet(("x", "y", "dx", "dy"))
+UNSEEN: Final = FrozenOrderedSet(("style", "script"))
+UNSEEN_HTML: Final = re.compile(
+    rf"<(/?)(?:{'|'.join(UNSEEN)})(?![\w-])", IGNORECASE
+)
+BARE_URL: Final = re.compile(
+    r"(?:\b[a-z][a-z\d+.-]*://|\bwww\.)\S+", IGNORECASE
+)
 AUTOLINK: Final = "autolink"
 
 
@@ -164,7 +173,7 @@ def markdown_part(token: Token, *, hidden: bool) -> str | None:
         case "text" if hidden:
             return "\x00"
         case "text":
-            return token.content
+            return BARE_URL.sub("\x00", token.content)
         case "softbreak" | "hardbreak":
             return "\n"
         case "code_inline" | "image":
@@ -173,13 +182,25 @@ def markdown_part(token: Token, *, hidden: bool) -> str | None:
             return None
 
 
+def inside_unseen(inside: bool, token: Token) -> bool:
+    if token.type != "html_inline":
+        return inside
+    if tag := UNSEEN_HTML.match(token.content):
+        return not tag[1]
+    return inside
+
+
 def markdown_parts(inline: Token, *, start: int) -> Iterator[tuple[int, str]]:
     children = inline.children or ()
-    hidden = FrozenOrderedSet(
-        index + 1
-        for index, token in enumerate(children)
-        if token.type == "link_open" and token.markup == AUTOLINK
-    )
+    unseen = accumulate(children, inside_unseen, initial=False)
+    hidden = FrozenOrderedSet((
+        *(
+            index + 1
+            for index, token in enumerate(children)
+            if token.type == "link_open" and token.markup == AUTOLINK
+        ),
+        *(index for index, inside in enumerate(unseen) if inside),
+    ))
     return (
         (start + sum(map(line_breaks, islice(children, index))), part)
         for index, token in enumerate(children)
@@ -187,10 +208,18 @@ def markdown_parts(inline: Token, *, start: int) -> Iterator[tuple[int, str]]:
     )
 
 
+def html_label(block: Token) -> Label:
+    start, _ = block.map or FrozenList[int]()
+    (inline,) = markdown().parseInline(block.content)
+    return label_at(FrozenList(markdown_parts(inline, start=start + 1)))
+
+
 def markdown_labels(
     tokens: Sequence[Token], *, is_glossary: bool
 ) -> Iterator[Label]:
     for token in tokens:
+        if token.type == "html_block":
+            yield html_label(token)
         if token.type != "inline":
             continue
         start, _ = token.map or FrozenList[int]()
@@ -209,31 +238,45 @@ def markdown_labels(
 
 @final
 class SvgTarget:
-    __slots__: Sequence[str] = ("labels", "line", "open_tags", "parts")
+    __slots__: Sequence[str] = (
+        "labels",
+        "line",
+        "open_tags",
+        "parts",
+        "unseen",
+    )
 
     def __init__(self) -> None:
         self.line = 1
         self.open_tags = FrozenList[str]()
         self.parts = FrozenList[tuple[int, str]]()
         self.labels = FrozenList[Label]()
+        self.unseen = FrozenList[bool]()
 
     def at_line(self, number: int) -> None:
         self.line = number
 
-    def start(self, tag: str, *_attributes: Mapping[str, str]) -> None:
+    def start(self, tag: str, *attributes: Mapping[str, str]) -> None:
         _, _, local = tag.rpartition("}")
-        if self.open_tags or local in SVG_LABELS:
-            self.open_tags += (tag,)
+        if self.open_tags and any(
+            not SVG_POSITIONS.isdisjoint(given) for given in attributes
+        ):
+            self.parts += ((self.line, "\n"),)
+        if not self.open_tags and local not in SVG_LABELS:
+            return
+        self.open_tags += (tag,)
+        self.unseen += (local in UNSEEN,)
 
     def end(self, _tag: str) -> None:
         self.open_tags = self.open_tags[:-1]
+        self.unseen = self.unseen[:-1]
         if self.open_tags or not self.parts:
             return
         self.labels += (label_at(self.parts),)
         self.parts = FrozenList()
 
     def data(self, content: str) -> None:
-        if self.open_tags:
+        if self.open_tags and not any(self.unseen):
             self.parts += ((self.line, content),)
 
 
