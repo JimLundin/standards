@@ -3,7 +3,11 @@ from itertools import chain
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
-from standards_runtime.collections import FrozenList, FrozenOrderedSet
+from standards_runtime.collections import (
+    FrozenList,
+    FrozenOrderedSet,
+    OrderedSet,
+)
 from standards_runtime.records import record
 from standards_runtime.results import Err, Result
 
@@ -37,7 +41,7 @@ class EndToEnd:
 
 
 def suite_problems(
-    where: str, *, fields: EndToEndFields, files: FrozenOrderedSet[str]
+    where: str, *, fields: EndToEndFields, files: OrderedSet[str]
 ) -> Iterator[str]:
     if unknown := unknown_keys(fields, known=E2E_KEYS):
         yield unknown_problem(where, unknown=unknown, known="`path`")
@@ -54,7 +58,7 @@ def suite_problems(
 def load(
     document: Result[ChecksDocument, Malformed] | None,
     *,
-    files: FrozenOrderedSet[str],
+    files: OrderedSet[str],
 ) -> EndToEnd:
     if isinstance(document, Err):
         problem = f"{CHECKS_TOML}: {document.error.message}; fix: correct the TOML there"
@@ -122,8 +126,9 @@ def started(
     return FrozenList((
         *(match for match in found if match not in runs),
         *(
-            over_cap(suite[E2E_RUNS], runs=len(suite))
+            over_cap(run, runs=len(suite))
             for suite in by_path
-            if len(suite) > E2E_RUNS
+            for index, run in enumerate(suite)
+            if index == E2E_RUNS
         ),
     ))

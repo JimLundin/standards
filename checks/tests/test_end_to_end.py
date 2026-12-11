@@ -52,21 +52,22 @@ def test_a_suite_names_one_test_file_of_the_project() -> None:
     assert found == EndToEnd(suites=SUITES, problems=FrozenList())
 
 
+BROKEN: Final = (
+    '[[e2e]]\npath = "tests/test_gone.py"\n',
+    '[[e2e]]\npath = "../tests/test_cli.py"\n',
+    "[[e2e]]\n",
+    f'[[e2e]]\npath = "{SUITE}"\nruns = 9\n',
+)
+
+
 def test_a_suite_without_a_file_or_with_an_unknown_key_names_the_fix() -> None:
-    found = loaded(
-        '[[e2e]]\npath = "tests/test_gone.py"\n\n'
-        '[[e2e]]\npath = "../tests/test_cli.py"\n\n'
-        "[[e2e]]\n\n"
-        f'[[e2e]]\npath = "{SUITE}"\nruns = 9\n'
-    )
+    found = loaded("\n".join(BROKEN))
     assert found.suites == ()
-    assert [problem.split(" ", 3)[2] for problem in found.problems] == [
-        "1",
-        "2",
-        "3",
-        "4",
-    ]
-    assert "unknown keys: runs" in found.problems[3]
+    gone, outside, empty, unknown = found.problems
+    assert gone.startswith("checks.toml: e2e 1 names no test file")
+    assert outside.startswith("checks.toml: e2e 2 names no test file")
+    assert empty.startswith("checks.toml: e2e 3 names no test file")
+    assert unknown.startswith("checks.toml: e2e 4 has unknown keys: runs")
 
 
 def test_a_project_without_checks_toml_declares_no_suite() -> None:
