@@ -79,6 +79,18 @@ valid:
                 return super().resolve(kind, value, implicit)
 
         return CoreLoader
+  - |
+    from typing import final
+    from std.effect import Service
+
+    @final
+    class Clock(Service[ClockPort]): ...
+  - |
+    from typing import final
+    import std.effect
+
+    @final
+    class Clock(std.effect.Service[ClockPort]): ...
 invalid:
   - |
     import ast
@@ -213,3 +225,11 @@ invalid:
         @override
         def _put(self, item) -> None:
             super()._put(item)
+  - |
+    from other import Service
+
+    class Clock(other.Service[ClockPort]): ...
+  - |
+    from std.effect import Service
+
+    class Clock(Service): ...
