@@ -16,14 +16,13 @@ from checks.base.exceptions import (
     ExceptionDocument,
     RuleDefinition,
 )
-from checks.base.schema import JSON_TABLE, JSONC_TABLE, JsonValue, Malformed
+from checks.base.schema import JSON_TABLE, JsonValue, Malformed
 from checks.rules.repository.run_steps import STEP_FILE, StepFile
 from checks.rules.repository.workflows import ACTIONLINT_ERROR, ActionlintError
 from checks.runtime.decoder import (
     Decode,
     decode_data,
     decode_json,
-    decode_jsonc,
     decode_toml,
     decode_yaml,
 )
@@ -48,7 +47,6 @@ KINDS: Final[Kinds] = FrozenOrderedDict((
     declared(ITEM_RECORD, kind=ItemRecord),
     declared(EXCEPTION_DOCUMENT, kind=ExceptionDocument),
     declared(JSON_TABLE, kind=dict[str, JsonValue]),
-    declared(JSONC_TABLE, kind=dict[str, JsonValue]),
     declared(RULE_DEFINITION, kind=RuleDefinition),
     declared(STEP_FILE, kind=StepFile),
 ))
@@ -58,8 +56,6 @@ def decoder(form: Form) -> Decode:
     match form:
         case "json":
             return decode_json
-        case "jsonc":
-            return decode_jsonc
         case "toml":
             return decode_toml
         case "yaml":

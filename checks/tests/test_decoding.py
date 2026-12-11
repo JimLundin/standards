@@ -10,7 +10,6 @@ from checks.runtime.decoder import (
     decode_data,
     decode_env,
     decode_json,
-    decode_jsonc,
     decode_toml,
     decode_yaml,
     validate,
@@ -51,22 +50,15 @@ def test_decoder_requires_a_type_for_nested_values() -> None:
 
 
 @pytest.mark.parametrize("token", FrozenList(("NaN", "Infinity", "-Infinity")))
-def test_json_and_jsonc_reject_non_json_number_literals(token: str) -> None:
+def test_json_rejects_non_json_number_literals(token: str) -> None:
     assert message(decode_json(f"[{token}]", schema=list[float])).startswith(
         "Invalid JSON"
     )
-    assert message(
-        decode_jsonc(f"[/* limit */ {token},]", schema=list[float])
-    ).startswith("Invalid JSON")
 
 
-def test_json_and_jsonc_keep_non_json_number_literals_inside_strings() -> None:
+def test_json_keeps_non_json_number_literals_inside_strings() -> None:
     source = r'["NaN \"Infinity\"", "-Infinity"]'
     assert ok(decode_json(source, schema=list[str])) == [
-        'NaN "Infinity"',
-        "-Infinity",
-    ]
-    assert ok(decode_jsonc(f"/* NaN */{source}", schema=list[str])) == [
         'NaN "Infinity"',
         "-Infinity",
     ]

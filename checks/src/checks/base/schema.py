@@ -57,7 +57,7 @@ class Malformed:
         return Malformed(message=f"{origin}: {self.message}")
 
 
-type Form = Literal["json", "jsonc", "toml", "yaml", "data"]
+type Form = Literal["json", "toml", "yaml", "data"]
 
 
 @final
@@ -130,6 +130,7 @@ def refusal_message(
     )
 
 
+JSON_STRING: Final = r'"(?:\\.|[^"\\])*"'
 ABSENT: Final = object()
 EMPTY_MAPPING: Final = FrozenOrderedDict[str, Never]()
 
@@ -173,7 +174,4 @@ def sought(schema: Schema[object], *sources: str | None) -> FrozenList[Wanted]:
 
 JSON_TABLE: Final[Schema[Mapping[str, JsonValue]]] = Schema(
     name="dict[str, JsonValue]"
-)
-JSONC_TABLE: Final[Schema[Mapping[str, JsonValue]]] = Schema(
-    name="commented dict[str, JsonValue]", form="jsonc"
 )

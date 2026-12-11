@@ -17,7 +17,6 @@ from checks.base.exceptions import EXCEPTION_DOCUMENT
 from checks.base.package_json import PACKAGE_MANIFEST
 from checks.base.schema import (
     JSON_TABLE,
-    JSONC_TABLE,
     Malformed,
     Refusal,
     Wanted,
@@ -55,10 +54,6 @@ def test_a_schema_is_decoded_from_the_form_it_declares() -> None:
     assert decode(
         KINDS, wanted=Wanted(schema=JSON_TABLE, text=COMMENTED)
     ) == Err(error=REFUSED)
-    assert (
-        decode(KINDS, wanted=Wanted(schema=JSONC_TABLE, text=COMMENTED))
-        == A_IS_ONE
-    )
     document = decode(
         KINDS,
         wanted=Wanted(
