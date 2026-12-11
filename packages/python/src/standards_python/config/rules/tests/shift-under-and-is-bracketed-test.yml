@@ -1,0 +1,21 @@
+id: shift-under-and-is-bracketed
+valid:
+  - |
+    paired = (fetch_user & fetch_orders) >> summarise
+  - |
+    paired = fetch_user & (fetch_orders >> summarise)
+  - |
+    paired = fetch_user >> summarise & fetch_orders
+  - |
+    masked = flags & mask
+  - |
+    shifted = value >> 2
+  - |
+    either = fetch_user | fetch_orders >> summarise
+invalid:
+  - |
+    paired = fetch_user & fetch_orders >> summarise
+  - |
+    paired = fetch_user & fetch_orders >> summarise >> report
+  - |
+    paired = first & second & third >> summarise
