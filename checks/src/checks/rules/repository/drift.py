@@ -129,3 +129,22 @@ def intensity(
                 problem=f"{key} `{name}` runs fewer than {value} cases",
                 fix=f"set its {setting} to at least {value}",
             )
+
+
+def ceilings(
+    path: str,
+    *,
+    prefix: str,
+    standard: Mapping[str, int],
+    project: Mapping[str, int],
+) -> Iterator[Issue]:
+    yield from (
+        drift(
+            path,
+            key=f"{prefix}.{name}",
+            problem=f"{prefix}.{name} is above {limit}",
+            fix=f"set it to at most {limit}",
+        )
+        for name, limit in standard.items()
+        if project.get(name, limit) > limit
+    )

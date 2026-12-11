@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
@@ -8,7 +9,7 @@ from std.record import record
 from std.result import Err, Ok, Result
 
 from checks.base.exceptions import EXCEPTIONS
-from checks.base.git_index import project_entries
+from checks.base.git_index import project_entries, tracked_only
 from checks.base.imports import Module, importable, scanned, source
 from checks.base.sides import side_of
 from checks.base.values import any_match
@@ -137,7 +138,7 @@ def config_split(
 def standards_of(
     run: Run, *, context: Context
 ) -> Result[Standards, GitFailure]:
-    found = worktree(run.home)
+    found = tracked_only(worktree(run.home))
     if isinstance(found, Err):
         return found
     owned = digests.owned(
@@ -182,7 +183,8 @@ def declared(run: Run, *, context: Context) -> Declared:
 
 def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
     language = run.package.language
-    packages = run.package.packages(context)
+    keying = replace(context, snapshot=tracked_only(context.snapshot))
+    packages = run.package.packages(keying)
     command_checks = load(
         optional(
             decode_toml,
@@ -201,7 +203,7 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
         context=context,
     )
     unkeyed = FrozenOrderedDict[tuple[str, str], str]()
-    generated = run.package.generated(context)
+    generated = run.package.generated(keying)
     if generated is None:
         return Keyed(
             project=project, keys=unkeyed, errors=FrozenList((GENERATED,))
@@ -209,7 +211,7 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
     found_standards = (
         context.snapshot
         if isinstance(context.snapshot, Err)
-        else standards_of(run, context=context)
+        else standards_of(run, context=keying)
     )
     if isinstance(found_standards, Err):
         return Keyed(
@@ -232,12 +234,12 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
         ),
         code=standards.code,
         language_modules=FrozenList(package_modules(run.package)),
-        claimed=claimed(context),
+        claimed=claimed(keying),
         config=standards.config,
     )
     found = keys(
         facts,
-        context=context,
+        context=keying,
         declared=chosen_checks(run.selection, checks=declared.checks),
         command_checks=command_checks,
     )

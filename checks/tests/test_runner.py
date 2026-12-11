@@ -1,6 +1,7 @@
 from dataclasses import replace
 from os import pathsep
 from pathlib import Path
+from shutil import copytree
 from sys import executable
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
@@ -505,6 +506,37 @@ def key_of(work: Path, language: Language) -> str | None:
     return result.key
 
 
+def keys_at(work: Path, *, home: Path) -> FrozenList[str | None]:
+    fake = FakeLanguage(declared=FrozenList((check("lint"),)))
+    begun = replace(started(work, fake=fake), home=str(home))
+    status = synced_run(begun, kept=host(work))
+    return FrozenList(found.key for found in told(work, status=status).checks)
+
+
+def unstaged(path: Path, *, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _ = path.write_text(text, encoding="utf-8")
+
+
+def test_one_standards_tree_at_two_places_gives_the_same_keys(
+    work: Path,
+) -> None:
+    write(work / "home/checks/src/checks/read.py", text="PART = 1\n")
+    write(work / "home/packages/python/config/lint.toml", text="edited = 0\n")
+    elsewhere = work / "elsewhere/.standards"
+    _ = copytree(work / "home", elsewhere, symlinks=True)
+    unstaged(elsewhere / "checks/src/checks/leftover.py", text="PART = 2\n")
+    unstaged(elsewhere / "packages/python/config/lint.log", text="scratch\n")
+    assert keys_at(work, home=elsewhere) == keys_at(work, home=work / "home")
+
+
+def test_an_untracked_file_in_the_project_leaves_the_key(work: Path) -> None:
+    home = work / "home"
+    keys = keys_at(work, home=home)
+    unstaged(work / "project/.scratch-gate.log", text="first run\n")
+    assert keys_at(work, home=home) == keys
+
+
 def test_a_key_holds_the_modules_the_runner_reaches_and_its_own_package(
     work: Path,
 ) -> None:
@@ -842,17 +874,6 @@ def test_a_recorded_pass_needs_no_program_to_prove_it(work: Path) -> None:
     assert not calls(work)
 
 
-def test_a_newly_ignored_file_leaves_the_key(work: Path) -> None:
-    generated = work / "project/target/generated"
-    write(generated, text="first build")
-    lint = (check("lint"),)
-    assert run_fake(work, fake=lint).statuses() == (("lint", ".", "passed"),)
-    write(work / "project/.gitignore", text="target/\n")
-    assert run_fake(work, fake=lint).statuses() == (("lint", ".", "passed"),)
-    write(generated, text="next build")
-    assert run_fake(work, fake=lint).statuses() == (("lint", ".", "recorded"),)
-
-
 def mode_run(
     work: Path, project: Path, selection: Selection | None = None
 ) -> Told:
@@ -879,7 +900,7 @@ def staged_script(project: Path) -> Path:
     _ = git(
         GIT, "add", "--", "launch now", "example.txt", directory=str(project)
     )
-    write(project / "untracked", text="#!/usr/bin/env python3\n")
+    unstaged(project / "untracked", text="#!/usr/bin/env python3\n")
     return script
 
 
@@ -895,14 +916,14 @@ def test_a_staged_script_mode_change_invalidates_the_mode_pass(
         GIT, "update-index", "--chmod=-x", "launch now", directory=str(project)
     )
     assert mode_run(work, project, verify).status == 1
-    write(script, text="Unstaged work\n")
+    unstaged(script, text="Unstaged work\n")
     failed = mode_run(work, project)
     assert failed.status == 1
     assert "git update-index --chmod=+x -- 'launch now'" in mode_log(failed)
     write(project / "exceptions.toml", text=entry("launch now", rule="mode"))
     assert mode_run(work, project).status == 0
     (project / "exceptions.toml").unlink()
-    write(script, text="#!/usr/bin/env python3\n")
+    unstaged(script, text="#!/usr/bin/env python3\n")
     _ = git(
         GIT,
         "update-index",
