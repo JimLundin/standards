@@ -206,6 +206,7 @@ MUTMUT_DIFFS: Final = (
     " for path, meta in metas.items() if meta.is_file()]"
 )
 NOTHING_MATCHES: Final = b"Filtered for specific mutants, but nothing matches"
+MUTANTS_RUN: Final = "mutants/checks-run"
 
 
 @final
@@ -713,8 +714,9 @@ def mutated(
     stop = stopped(probe, missing=NO_UV, failure=NO_FORK)
     if stop is not None:
         return stop
-    removed(Path(context.project, "mutants").as_posix())
+    run_mutants(context)
     run_log = Path(context.logs, "mutmut-run")
+    run_log.unlink(missing_ok=True)
     status = appended(
         context,
         argv=mutmut_run(
@@ -724,6 +726,17 @@ def mutated(
     )
     return mutants_judged(
         context, shell=shell, selected=selected, status=status, run_log=run_log
+    )
+
+
+def run_mutants(context: Context) -> None:
+    if read(context.project, path=MUTANTS_RUN) == context.logs:
+        return
+    folder = Path(context.project, "mutants")
+    removed(folder.as_posix())
+    folder.mkdir()
+    _ = Path(context.project, MUTANTS_RUN).write_text(
+        context.logs, encoding="utf-8"
     )
 
 
@@ -817,6 +830,7 @@ def mutation(context: Context, *, sources: Sequence[str]) -> FrozenList[Check]:
             packages=FrozenList(sources),
             reached=reach_inputs,
             parallel=True,
+            separate=True,
         ),
     ))
 
