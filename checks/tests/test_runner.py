@@ -552,6 +552,13 @@ def test_an_untracked_exception_leaves_the_key(work: Path) -> None:
     assert after.key == before.key
 
 
+def test_an_untracked_checks_toml_leaves_the_keys(work: Path) -> None:
+    home = work / "home"
+    keys = keys_at(work, home=home)
+    unstaged(work / "project/checks.toml", text=COMMAND_CHECK)
+    assert keys_at(work, home=home) == keys
+
+
 def test_a_key_holds_the_modules_the_runner_reaches_and_its_own_package(
     work: Path,
 ) -> None:

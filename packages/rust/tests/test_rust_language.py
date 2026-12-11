@@ -1613,6 +1613,7 @@ def binary_runs(
             "checks.toml": f'[[e2e]]\npath = "{END_TO_END}"\n',
         }),
     )
+    track(root / "checks.toml")
     found = FrozenList(
         found
         for found in ran(real(root), "rules").findings
@@ -1647,6 +1648,7 @@ def test_rules_fails_naming_an_end_to_end_suite_that_is_no_file(
         cargo.root,
         files=FrozenOrderedDict({"checks.toml": '[[e2e]]\npath = "gone.rs"\n'}),
     )
+    track(cargo.root / "checks.toml")
     assert cargo.ran("rules") == Verdict(status=Failed())
     assert cargo.log("rules").startswith("checks.toml: e2e 1 names no test")
     assert cargo.called("uvx") == ()

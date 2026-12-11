@@ -21,6 +21,8 @@ rule:
       matches: interface-name
     - kind: subscript
       has: { field: value, matches: interface-name }
+    - kind: subscript
+      has: { field: value, regex: "^(std[.]effect[.])?Service$" }
     - all:
         - any:
             - kind: identifier

@@ -188,7 +188,9 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
     command_checks = load(
         optional(
             decode_toml,
-            text=read(run.project, name=CHECKS_TOML),
+            text=None
+            if untracked(run.project, name=CHECKS_TOML)
+            else read(run.project, name=CHECKS_TOML),
             schema=ChecksDocument,
         ),
         language=language,
