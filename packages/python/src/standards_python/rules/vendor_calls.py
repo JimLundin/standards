@@ -28,12 +28,6 @@ lazy from checks.base.values import Outcome
 from standards_python.rules.catalog import GUARDED_VENDOR_CALLS
 from standards_python.rules.dependencies import sourced
 from standards_python.rules.purity import shell_paths
-from standards_python.rules.pyproject import (
-    contract_containers,
-    import_contracts,
-    import_linter,
-    tools_of,
-)
 from standards_python.rules.source import Finding, completed, dotted
 lazy from standards_python.rules.pyproject import Pyproject
 
@@ -46,18 +40,18 @@ def top_of(module: str) -> str:
 
 
 def own_packages(pyproject: Pyproject) -> FrozenOrderedSet[str]:
-    linter = import_linter(tools_of(pyproject))
+    linter = pyproject.tools.import_linter
     return FrozenOrderedSet(
         top_of(module)
         for module in (
-            linter.get("root_package", ""),
-            *linter.get("root_packages", ()),
+            linter.root_package,
+            *linter.root_packages,
             *(
                 container
-                for contract in import_contracts(linter)
-                for container in contract_containers(contract)
+                for contract in linter.contracts
+                for container in contract.containers
             ),
-            *(name.replace("-", "_") for name, _ in sourced(pyproject)),
+            *(entry.name.replace("-", "_") for entry in sourced(pyproject)),
         )
         if module
     )

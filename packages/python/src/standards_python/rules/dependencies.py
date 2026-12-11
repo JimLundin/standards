@@ -1,10 +1,10 @@
 import re
+from dataclasses import replace
 from pathlib import PurePosixPath
 from typing import Final, Literal
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import source
-from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import normalized, posix
 from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Result
@@ -13,14 +13,7 @@ lazy from checks.base.sides import Side
 lazy from std.schema import Malformed
 
 from standards_python.rules.catalog import PYTHON_CODE
-from standards_python.rules.pyproject import (
-    Pyproject,
-    Uv,
-    UvSource,
-    load_pyproject,
-    project_of,
-    tools_of,
-)
+from standards_python.rules.pyproject import Pyproject, UvSource, load_pyproject
 
 type Use = Literal["runtime", "dev"]
 
@@ -39,16 +32,9 @@ def requirement(text: str) -> str:
     return distribution(found.group()) if found else ""
 
 
-def entries(declared: UvSource | Sequence[UvSource]) -> Sequence[UvSource]:
-    return (declared,) if isinstance(declared, Mapping) else declared
-
-
-def sourced(pyproject: Pyproject) -> Iterator[tuple[str, UvSource]]:
-    uv = tools_of(pyproject).get("uv", Uv())
-    sources = uv.get("sources", EMPTY_MAPPING)
-    for name, declared in sources.items():
-        for entry in entries(declared):
-            yield distribution(name), entry
+def sourced(pyproject: Pyproject) -> Iterator[UvSource]:
+    for entry in pyproject.tools.uv_sources:
+        yield replace(entry, name=distribution(entry.name))
 
 
 def dependency_roots(
@@ -59,45 +45,44 @@ def dependency_roots(
     )
     return FrozenList(
         root
-        for name, entry in sourced(pyproject)
-        for root in source_root(entry, member=named.get(name))
+        for entry in sourced(pyproject)
+        for root in source_root(entry, member=named.get(entry.name))
     )
 
 
 def workspace_sourced(pyproject: Pyproject) -> bool:
-    return any(entry.get("workspace") for _, entry in sourced(pyproject))
+    return any(entry.workspace for entry in sourced(pyproject))
 
 
 def source_root(entry: UvSource, *, member: str | None) -> Iterator[str]:
-    if path := entry.get("path"):
-        yield path
-    elif entry.get("workspace") and member is not None:
+    if entry.path is not None:
+        yield entry.path.as_posix()
+    elif entry.workspace and member is not None:
         yield member
 
 
-def path_sources(pyproject: Pyproject) -> FrozenList[tuple[str, str]]:
+def path_sources(pyproject: Pyproject) -> FrozenList[tuple[str, PurePosixPath]]:
     return FrozenList(
-        (name, path)
-        for name, entry in sourced(pyproject)
-        if (path := entry.get("path"))
+        (entry.name, entry.path)
+        for entry in sourced(pyproject)
+        if entry.path is not None
     )
 
 
 def workspace_names(pyproject: Pyproject) -> FrozenList[str]:
     return FrozenList(
-        name for name, entry in sourced(pyproject) if entry.get("workspace")
+        entry.name for entry in sourced(pyproject) if entry.workspace
     )
 
 
 def use_of(loaded: Pyproject, *, name: str) -> Use | None:
     wanted = distribution(name)
-    if wanted in map(requirement, project_of(loaded).get("dependencies", ())):
+    if wanted in map(requirement, loaded.dependencies):
         return "runtime"
     grouped = FrozenList(
         requirement(declared)
-        for group in loaded.get("dependency-groups", EMPTY_MAPPING).values()
+        for group in loaded.dependency_groups.values()
         for declared in group
-        if isinstance(declared, str)
     )
     return "dev" if wanted in grouped else None
 
@@ -109,10 +94,9 @@ def attribute_of(target: str) -> tuple[str, str]:
 
 
 def entry_points(pyproject: Pyproject) -> FrozenList[tuple[str, str]]:
-    groups = project_of(pyproject).get("entry-points", EMPTY_MAPPING)
     return FrozenList(
         (module, attribute)
-        for group in groups.values()
+        for group in pyproject.entry_points.values()
         for module, attribute in map(attribute_of, group.values())
         if attribute
     )
