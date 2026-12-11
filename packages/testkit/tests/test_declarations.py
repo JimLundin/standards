@@ -2,22 +2,21 @@ import checks.base
 import checks.rules.repository
 from checks.base.exceptions import EXCEPTION_DOCUMENT
 from checks.base.schema import JSON_TABLE
-from checks.rules.repository import workflows
+from std.collections import FrozenList
 
-from standards_testkit.declarations import declared_schemas, members
-
-
-def test_a_module_s_members_are_the_values_it_binds() -> None:
-    found = members("checks.rules.repository.workflows")
-    assert workflows.run in found
-    assert declared_schemas not in found
+from standards_testkit.declarations import declared_schema_names, schema_names
 
 
-def test_the_declared_schemas_are_those_the_packages_modules_bind() -> None:
-    base = declared_schemas(checks.base)
-    assert EXCEPTION_DOCUMENT in base
-    assert JSON_TABLE in base
-    both = declared_schemas(checks.base, checks.rules.repository)
-    assert all(schema in both for schema in base)
+def test_a_schema_is_named_where_the_source_constructs_it() -> None:
+    text = 'A = Schema(name="A", form="toml")\nB = Other(name="B")\n'
+    assert schema_names(text) == FrozenList(("A",))
+
+
+def test_the_declared_schemas_are_those_the_modules_construct() -> None:
+    base = declared_schema_names(checks.base)
+    assert EXCEPTION_DOCUMENT.name in base
+    assert JSON_TABLE.name in base
+    both = declared_schema_names(checks.base, checks.rules.repository)
+    assert all(name in both for name in base)
     assert len(both) > len(base)
-    assert not declared_schemas()
+    assert not declared_schema_names()

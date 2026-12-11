@@ -1,22 +1,12 @@
-from typing import Final
-
 from checks.runtime import schemas
-from standards_testkit.declarations import declared_schemas
+from standards_testkit.declarations import declared_schema_names
 from std.collections import FrozenOrderedSet
 
 import standards_python.rules
 from standards_python.languages.python import KINDS
 
-PACKAGES: Final = (standards_python.rules,)
-
 
 def test_the_language_adds_every_schema_its_rules_declare() -> None:
-    declared = FrozenOrderedSet(
-        schema
-        for schema in declared_schemas(*PACKAGES)
-        if schema.name not in schemas.KINDS
-    )
-    names = FrozenOrderedSet(schema.name for schema in declared)
+    declared = declared_schema_names(standards_python.rules)
     added = FrozenOrderedSet(KINDS) - FrozenOrderedSet(schemas.KINDS)
-    assert sorted(names) == sorted(added)
-    assert len(declared) == len(added)
+    assert sorted(declared) == sorted(added)
