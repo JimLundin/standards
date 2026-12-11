@@ -23,8 +23,8 @@ from standards_python.rules import banned, dependencies, purity, tool_config
 from standards_python.rules.items import sources_items
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 
-KINDS: Final = python.KINDS
-known: Final = partial(schemas.known, KINDS)
+DECODERS: Final = python.DECODERS
+known: Final = partial(schemas.known, DECODERS)
 
 
 def pyproject(text: str | None) -> Result[Pyproject, Malformed] | None:
@@ -125,7 +125,7 @@ def ruff_run(files: str, report: str, cwd: str) -> tool_config.RuffRun:
 def policy_run(asked: Policy, texts: Mapping[str, str]) -> Outcome:
     standard = python.STANDARD_POLICY
     held = schemas.staged(
-        KINDS,
+        DECODERS,
         want=partial(standard_wanted, asked, standard=standard, found=texts),
     )
     return ok(standard_run(asked, standard=standard, found=texts, held=held))

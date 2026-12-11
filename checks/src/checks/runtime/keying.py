@@ -4,7 +4,6 @@ from typing import Final, final
 lazy from collections.abc import Iterator, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_toml
 from std.record import record
 from std.result import Err, Ok, Result
 
@@ -19,7 +18,7 @@ from checks.plan.declaration import Context
 from checks.plan.keys import GENERATED, Facts, claimed, filed, keys, modules_of
 from checks.plan.selection import Project, chosen_checks
 from checks.runtime.git import untracked, worktree
-from checks.runtime.schemas import ChecksDocument, ExceptionDocument
+from checks.runtime.schemas import decode_checks, decode_exceptions
 lazy from checks.base.git_index import Entry, File, GitFailure
 lazy from checks.base.sides import Languages
 lazy from checks.plan.declaration import Check
@@ -56,7 +55,7 @@ def read(folder: str, *, name: str) -> str | None:
 @final
 @record
 class Standards:
-    files: str
+    fingerprint: str
     code: digests.Code
     config: FrozenList[File]
 
@@ -146,10 +145,10 @@ def standards_of(
         files=filed(project_entries(found)),
     )
     inside = project_entries(context.snapshot)
-    files, config = config_split(owned.files, globs=run.package.config)
+    fingerprint, config = config_split(owned.files, globs=run.package.config)
     return Ok(
         value=Standards(
-            files=files,
+            fingerprint=fingerprint,
             code=digests.code(
                 standard_modules(run.home, found=owned.modules),
                 project=project_modules(run.project, entries=inside),
@@ -191,9 +190,7 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
         else read(run.project, name=CHECKS_TOML)
     )
     command_checks = load(
-        decode_toml(declared_checks, schema=ChecksDocument)
-        if declared_checks is not None
-        else None,
+        decode_checks(declared_checks) if declared_checks is not None else None,
         language=language,
         packages=nameable(
             FrozenList(packages), named=run.package.command_check_packages
@@ -231,11 +228,11 @@ def keyed(run: Run, *, declared: Declared, context: Context) -> Keyed:
     )
     facts = Facts(
         language=language,
-        standards=standards.files,
+        standards=standards.fingerprint,
         toolchain=declared.toolchain,
         generated=generated,
         packages=packages,
-        exceptions=decode_toml(exceptions, schema=ExceptionDocument)
+        exceptions=decode_exceptions(exceptions)
         if exceptions is not None
         else None,
         code=standards.code,

@@ -81,32 +81,30 @@ def label_at(parts: Sequence[tuple[int, str]]) -> Label:
 
 
 def glossary_path(
-    directory: PurePosixPath, *, files: Container[str]
-) -> str | None:
+    directory: PurePosixPath, *, files: Container[PurePosixPath]
+) -> PurePosixPath | None:
     return next(
         (
             path
             for ancestor in (directory, *directory.parents)
-            if (path := str(ancestor / "GLOSSARY.md")) in files
+            if (path := ancestor / "GLOSSARY.md") in files
         ),
         None,
     )
 
 
-def is_labelled(path: str) -> bool:
-    return is_markdown(path) or path.lower().endswith(".svg")
+def is_labelled(path: PurePosixPath) -> bool:
+    return is_markdown(path) or path.suffix.lower() == ".svg"
 
 
-def governed(scope: Scope) -> FrozenOrderedDict[str, FrozenList[str]]:
+def governed(
+    scope: Scope,
+) -> FrozenOrderedDict[PurePosixPath, FrozenList[PurePosixPath]]:
     pairs = FrozenList(
         (path, glossary)
         for path in filter(is_labelled, scope.files)
         if scope.contains(path)
-        and (
-            glossary := glossary_path(
-                PurePosixPath(path).parent, files=scope.files
-            )
-        )
+        and (glossary := glossary_path(path.parent, files=scope.files))
         is not None
     )
     return FrozenOrderedDict(
@@ -118,7 +116,7 @@ def governed(scope: Scope) -> FrozenOrderedDict[str, FrozenList[str]]:
     )
 
 
-def documents(scope: Scope) -> FrozenList[str]:
+def documents(scope: Scope) -> FrozenList[PurePosixPath]:
     groups = governed(scope)
     return FrozenList(
         FrozenOrderedSet((
@@ -331,7 +329,7 @@ def term_matches(term: Term, *, text: str) -> Iterator[Occurrence]:
 
 
 def findings(
-    path: str,
+    path: PurePosixPath,
     *,
     label: Label,
     glossary: Sequence[Term],
@@ -362,7 +360,7 @@ def findings(
 
 
 def document_findings(
-    path: str,
+    path: PurePosixPath,
     *,
     source: str,
     tokens: Sequence[Token],
@@ -386,10 +384,10 @@ def document_findings(
 
 
 def glossary_findings(
-    name: str,
+    name: PurePosixPath,
     *,
-    paths: Sequence[str],
-    texts: Mapping[str, str],
+    paths: Sequence[PurePosixPath],
+    texts: Mapping[PurePosixPath, str],
     project: PurePosixPath,
 ) -> Iterator[str]:
     tokens = FrozenList(parse(text(texts, path=name)))
@@ -401,7 +399,7 @@ def glossary_findings(
     )
     for path in paths:
         yield from document_findings(
-            str(PurePosixPath(path).relative_to(project)),
+            path.relative_to(project),
             source=text(texts, path=path),
             tokens=tokens if path == name else (),
             glossary=declared,
@@ -409,8 +407,8 @@ def glossary_findings(
         )
 
 
-def run(scope: Scope, *, texts: Mapping[str, str]) -> Outcome:
-    project = PurePosixPath(scope.prefix)
+def run(scope: Scope, *, texts: Mapping[PurePosixPath, str]) -> Outcome:
+    project = scope.prefix
     return summarized(
         FrozenList(
             FrozenOrderedSet(

@@ -99,7 +99,7 @@ class Config:
     fields: KnipFields
 
 
-KNIP_FIELDS: Final[Schema[KnipFields]] = Schema(name="KnipFields", form="data")
+KNIP_FIELDS: Final[Schema[KnipFields]] = Schema(name="KnipFields")
 
 
 def config_wanted(
@@ -268,7 +268,7 @@ def refusals(
 
 def excepted(exceptions: Exceptions) -> FrozenList[str]:
     return FrozenList(
-        entry.path
+        str(entry.path)
         for entry in exceptions.entries
         if rule_covers(entry.rule, found=UNUSED) and entry.whole_path()
     )
@@ -280,9 +280,9 @@ def workspace_of(path: str) -> str:
 
 def manifests(exceptions: Exceptions) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
-        (workspace_of(entry.path), entry.path)
+        (workspace_of(str(entry.path)), str(entry.path))
         for entry in unused_by_name(exceptions.entries)
-        if PurePosixPath(entry.path).name == MANIFEST
+        if PurePosixPath(str(entry.path)).name == MANIFEST
     )
 
 
@@ -303,7 +303,7 @@ def named_items(
                         FrozenOrderedSet(
                             name
                             for entry in unused_by_name(exceptions.entries)
-                            if workspace_of(entry.path) == workspace
+                            if workspace_of(str(entry.path)) == workspace
                             for name in ignored_names(entry, key=key)
                         )
                     ),
@@ -398,13 +398,9 @@ def tests_config(
 
 
 def listed(manifest: PackageManifest) -> FrozenList[str]:
-    value = manifest.get("workspaces", ())
-    packages = (
-        value.get("packages", ()) if isinstance(value, Mapping) else value
-    )
     return FrozenList(
         pattern.removeprefix("./")
-        for pattern in packages
+        for pattern in manifest.workspaces
         if not pattern.startswith("!")
     )
 

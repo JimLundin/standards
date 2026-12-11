@@ -1,8 +1,8 @@
+from pathlib import PurePosixPath
 from typing import Final
 
 from standards_testkit.fixes import assert_lines_name_the_fix
 from std.collections import FrozenList, FrozenOrderedSet
-from std.decode import decode_toml
 
 from checks.base.ast_grep import Match
 from checks.base.items import UNNAMED
@@ -15,14 +15,14 @@ from checks.plan.end_to_end import (
     started,
     within,
 )
-from checks.runtime.schemas import ChecksDocument
+from checks.runtime.schemas import decode_checks
 
 SUITE: Final = "tests/test_cli.py"
 FILES: Final = FrozenOrderedSet((SUITE, "tests/test_rules.py"))
 
 
 def loaded(text: str) -> EndToEnd:
-    found = load(decode_toml(text, schema=ChecksDocument), files=FILES)
+    found = load(decode_checks(text), files=FILES)
     assert_lines_name_the_fix(found.problems)
     return found
 
@@ -42,7 +42,7 @@ def runs(count: int, *, path: str = SUITE) -> FrozenList[Match]:
     return FrozenList(run(path, line=line) for line in range(1, count + 1))
 
 
-SUITES: Final = FrozenList((EndToEndSuite(path=SUITE),))
+SUITES: Final = FrozenList((EndToEndSuite(path=PurePosixPath(SUITE)),))
 
 
 def test_a_suite_names_one_test_file_of_the_project() -> None:
@@ -75,8 +75,8 @@ def test_a_project_without_checks_toml_declares_no_suite() -> None:
 def test_a_part_sees_the_suites_in_its_folder_from_its_own_root() -> None:
     found = EndToEnd(
         suites=FrozenList((
-            EndToEndSuite(path="packages/web/tests/test_cli.py"),
-            EndToEndSuite(path="tests/test_root.py"),
+            EndToEndSuite(path=PurePosixPath("packages/web/tests/test_cli.py")),
+            EndToEndSuite(path=PurePosixPath("tests/test_root.py")),
         )),
         problems=FrozenList(),
     )

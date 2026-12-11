@@ -15,20 +15,20 @@ from std.schema import Malformed, TomlValue
 import checks.base.exceptions
 from checks.base.catalog import Rule, catalog, validate
 from checks.base.exceptions import (
+    AstGrepRule,
     ExceptionEntry,
     Exceptions,
     Issue,
     PythonExceptionKey,
-    RuleDefinition,
     RuleKey,
-    RuleMatcher,
     StructureKey,
     defines_rule,
     python_finding_key,
     read_python_key,
 )
 from checks.base.items import UNNAMED
-from checks.runtime.schemas import ExceptionDocument
+from checks.runtime.payloads import ExceptionDocument, exceptions_file
+from tests.texts import glob
 
 CATALOGS: Final = FrozenOrderedDict({"go": catalog("go", entries=())})
 
@@ -94,9 +94,8 @@ def parse_entry(index: int, fields: TomlValue) -> Result[ExceptionEntry, Issue]:
             schema=ExceptionDocument,
         )
     )
-    return checks.base.exceptions.parse_entry(
-        index, entry=next(iter(document.get("exception", ())), None)
-    )
+    (table,) = exceptions_file(document).tables
+    return checks.base.exceptions.parse_entry(index, entry=table)
 
 
 def test_parse_entry_strips_fields() -> None:
@@ -106,7 +105,7 @@ def test_parse_entry_strips_fields() -> None:
         "reason": "long ",
     })
     assert parse_entry(0, fields) == Ok(
-        value=ExceptionEntry(path="src/**", rule="E501", reason="long")
+        value=ExceptionEntry(path=glob("src/**"), rule="E501", reason="long")
     )
 
 
@@ -130,6 +129,24 @@ def test_parse_entry_rejects_unknown_keys_in_order() -> None:
     assert_names_the_fix(issue.message)
 
 
+def test_parse_entry_reports_a_path_that_is_no_glob() -> None:
+    fields: TomlValue = FrozenOrderedDict({
+        "path": "../a.py",
+        "rule": "b",
+        "reason": "c",
+    })
+    issue = Issue(
+        path="exceptions.toml",
+        message=(
+            "exception 1 has the path `../a.py`, which has an empty, `.` or"
+            " `..` segment; fix: give a relative glob of `/`-separated names,"
+            " such as `src/**`"
+        ),
+    )
+    assert parse_entry(0, fields) == Err(error=issue)
+    assert_names_the_fix(issue.message)
+
+
 def test_an_unused_exception_keeps_the_names_it_covers() -> None:
     fields: TomlValue = FrozenOrderedDict({
         "path": "a.py",
@@ -139,7 +156,7 @@ def test_an_unused_exception_keeps_the_names_it_covers() -> None:
     })
     assert parse_entry(0, fields) == Ok(
         value=ExceptionEntry(
-            path="a.py",
+            path=glob("a.py"),
             rule="unused",
             reason="r",
             names=FrozenList(("Mapping.keys", "Mapping.values")),
@@ -188,7 +205,7 @@ def test_a_manifest_exception_keeps_its_binaries_and_dependencies() -> None:
     })
     assert parse_entry(0, fields) == Ok(
         value=ExceptionEntry(
-            path="package.json",
+            path=glob("package.json"),
             rule="unused",
             reason="r",
             binaries=FrozenList(("wasm-pack",)),
@@ -233,7 +250,7 @@ def test_any_rule_s_exception_keeps_the_names_it_covers() -> None:
     })
     assert parse_entry(0, fields) == Ok(
         value=ExceptionEntry(
-            path="a.py", rule="E501", reason="r", names=FrozenList(("f",))
+            path=glob("a.py"), rule="E501", reason="r", names=FrozenList(("f",))
         )
     )
 
@@ -280,8 +297,8 @@ def test_load_keeps_entries_and_reports_problems_in_order() -> None:
     )
     exceptions = load(text)
     assert exceptions.entries == (
-        ExceptionEntry(path="a/**", rule="E501", reason="x"),
-        ExceptionEntry(path="c", rule="F401", reason="y"),
+        ExceptionEntry(path=glob("a/**"), rule="E501", reason="x"),
+        ExceptionEntry(path=glob("c"), rule="F401", reason="y"),
     )
     assert isinstance(exceptions.entries, FrozenList)
     assert exceptions.problems == (
@@ -558,12 +575,10 @@ def test_a_pattern_name_over_one_manifest_is_refused_with_the_fix() -> None:
 
 def test_a_rule_definition_defines_only_the_rule_it_names() -> None:
     assert defines_rule(
-        Ok(value=RuleDefinition(id="tidy", rule=RuleMatcher())),
-        key=RuleKey(rule_id="tidy"),
+        Ok(value=AstGrepRule(id="tidy")), key=RuleKey(rule_id="tidy")
     )
     assert not defines_rule(
-        Ok(value=RuleDefinition(id="other", rule=RuleMatcher())),
-        key=RuleKey(rule_id="tidy"),
+        Ok(value=AstGrepRule(id="other")), key=RuleKey(rule_id="tidy")
     )
     assert not defines_rule(
         Err(error=Malformed(message="bad")), key=RuleKey(rule_id="tidy")
@@ -583,5 +598,5 @@ def test_paths_lists_the_paths_of_the_entries_for_a_rule() -> None:
         + entry("src/b.rs", rule="api")
         + entry("c", rule="flaky")
     )
-    assert exceptions.paths("flaky") == ("a_*", "c")
+    assert exceptions.paths("flaky") == (glob("a_*"), glob("c"))
     assert exceptions.paths("mode") == ()

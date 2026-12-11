@@ -153,12 +153,8 @@ def reference(trait: TraitReference) -> Reference:
     )
 
 
-OBJECT_PAYLOAD: Final[Schema[ObjectPayload]] = Schema(
-    name="ObjectPayload", form="data"
-)
-BOUND_PAYLOAD: Final[Schema[BoundPayload]] = Schema(
-    name="BoundPayload", form="data"
-)
+OBJECT_PAYLOAD: Final[Schema[ObjectPayload]] = Schema(name="ObjectPayload")
+BOUND_PAYLOAD: Final[Schema[BoundPayload]] = Schema(name="BoundPayload")
 
 
 def unchecked(node: JsonValue) -> Iterator[Wanted]:

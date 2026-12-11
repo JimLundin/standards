@@ -39,9 +39,9 @@ type Ignores = FrozenOrderedDict[str, FrozenList[str]]
 
 
 def with_ignore(rules: Ignores, entry: ExceptionEntry) -> Ignores:
-    known = rules.get(entry.path, FrozenList())
+    known = rules.get(str(entry.path), FrozenList())
     return rules | FrozenOrderedDict({
-        entry.path: FrozenList((*known, entry.rule))
+        str(entry.path): FrozenList((*known, entry.rule))
     })
 
 

@@ -43,7 +43,7 @@ lazy from standards_rust.rules.cargo import CompilerMessage
 lazy from standards_rust.rules.clippy import ClippyConfig
 lazy from standards_rust.rules.layering import Layers
 
-KINDS: Final = rust.KINDS
+DECODERS: Final = rust.DECODERS
 known: Final = rust.known
 staged: Final = rust.staged
 

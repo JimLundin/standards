@@ -1,5 +1,6 @@
 import re
 from dataclasses import replace
+from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -84,7 +85,9 @@ def step_findings(
     )
     return FrozenList((
         *(
-            StepFinding(rule=run_steps.RULE, path=path, line=found)
+            StepFinding(
+                rule=run_steps.RULE, path=PurePosixPath(path), line=found
+            )
             for path, file in parsed.items()
             for found in run_steps.findings(path, file=file)
         ),
@@ -110,7 +113,7 @@ def stale(
                 for error in errors
             ),
             *(
-                Finding(path=step.path, rule=step.rule, item=UNNAMED)
+                Finding(path=str(step.path), rule=step.rule, item=UNNAMED)
                 for step in steps
             ),
         )),
@@ -144,7 +147,7 @@ def run(
     unexcepted = FrozenList(
         step
         for step in steps
-        if not exceptions.covers(step.rule, path=step.path, item=UNNAMED)
+        if not exceptions.covers(step.rule, path=str(step.path), item=UNNAMED)
     )
     lines = FrozenList((
         *map(reported, kept),
@@ -168,7 +171,7 @@ def run(
                     values.Finding(
                         rule=step.rule,
                         message=step.line.removeprefix(f"{step.path}: "),
-                        path=step.path,
+                        path=str(step.path),
                     )
                     for step in unexcepted
                 ),

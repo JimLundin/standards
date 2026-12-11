@@ -1,13 +1,13 @@
 from dataclasses import field
 from itertools import chain
 from pathlib import PurePosixPath
-from typing import Final, TypedDict, final
+from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from std.collections import FrozenList, FrozenOrderedSet
 from std.record import record
 from std.result import Err, Result
-from std.schema import Malformed, TomlValue
+from std.schema import Malformed
 
 from checks.base.values import Outcome, summarized
 from checks.plan.command_checks import (
@@ -42,30 +42,23 @@ class Parts:
     problems: FrozenList[str]
 
 
-class PartFields(TypedDict, total=False, extra_items=TomlValue):
-    language: str | None
-    path: str | None
-    checks: Sequence[str] | None
+@final
+@record
+class PartTable:
+    language: str | None = None
+    path: PurePosixPath | None = None
+    checks: FrozenList[str] | None = field(default_factory=FrozenList)
+    unknown: FrozenList[str] = field(default_factory=FrozenList)
 
 
-class PartDocument(TypedDict, total=False, extra_items=TomlValue):
-    part: Sequence[PartFields | None]
+@final
+@record
+class PartsFile:
+    parts: FrozenList[PartTable | None] = field(default_factory=FrozenList)
 
 
-def relative(path: str | None) -> bool:
+def path_problems(where: str, *, path: PurePosixPath | None) -> Iterator[str]:
     if path is None:
-        return False
-    pure = PurePosixPath(path)
-    return (
-        not pure.is_absolute()
-        and ".." not in pure.parts
-        and "\\" not in path
-        and str(pure) == path
-    )
-
-
-def path_problems(where: str, *, path: str | None) -> Iterator[str]:
-    if not relative(path):
         yield (
             f"{where} has no relative folder in `path`; fix: set `path` to the"
             ' folder of the part from the root, such as `path = "checks"`,'
@@ -87,8 +80,8 @@ def names(value: Sequence[str] | None) -> bool:
     return found is not None and all(NAME.fullmatch(name) for name in found)
 
 
-def list_problems(where: str, *, fields: PartFields) -> Iterator[str]:
-    if not names(fields.get("checks", ())):
+def list_problems(where: str, *, fields: PartTable) -> Iterator[str]:
+    if not names(fields.checks):
         yield (
             f"{where} checks {STRINGS} of lowercase letters, digits and -,"
             ' such as `checks = ["doc-links"]`'
@@ -96,57 +89,53 @@ def list_problems(where: str, *, fields: PartFields) -> Iterator[str]:
 
 
 def part_problems(
-    where: str, *, fields: PartFields, languages: Sequence[str]
+    where: str, *, fields: PartTable, languages: Sequence[str]
 ) -> Iterator[str]:
-    if unknown := unknown_keys(fields, known=PART_KEYS):
+    if unknown := unknown_keys(fields.unknown, known=PART_KEYS):
         yield unknown_problem(where, unknown=unknown, known=PART_KEY_NAMES)
         return
     yield from language_problems(
-        where, language=fields.get("language"), languages=languages
+        where, language=fields.language, languages=languages
     )
-    yield from path_problems(where, path=fields.get("path"))
+    yield from path_problems(where, path=fields.path)
     yield from list_problems(where, fields=fields)
 
 
-def parse_part(fields: PartFields) -> Part:
+def parse_part(fields: PartTable) -> Part:
     return Part(
-        language=str(fields.get("language")),
-        path=str(fields.get("path")),
-        checks=texts(fields.get("checks")) or FrozenList(),
+        language=str(fields.language),
+        path=str(fields.path),
+        checks=texts(fields.checks) or FrozenList(),
     )
 
 
 def entry_problems(
     index: int,
     *,
-    fields: PartFields,
+    fields: PartTable,
     earlier: Sequence[str],
     languages: Sequence[str],
 ) -> FrozenList[str]:
     where = f"{CHECKS_TOML}: part {index + 1}"
     repeat = (
-        f"{where} repeats the path `{fields.get('path')}`; fix:"
+        f"{where} repeats the path `{fields.path}`; fix:"
         " declare each folder once"
     )
     return FrozenList((
         *part_problems(where, fields=fields, languages=languages),
-        *((repeat,) if fields.get("path") in earlier else ()),
+        *((repeat,) if str(fields.path) in earlier else ()),
     ))
 
 
 def load(
-    document: Result[PartDocument, Malformed] | None,
-    *,
-    languages: Sequence[str],
+    document: Result[PartsFile, Malformed] | None, *, languages: Sequence[str]
 ) -> Parts:
     if isinstance(document, Err):
         problem = f"{CHECKS_TOML}: {document.error.message}; fix: correct the TOML there"
         return Parts(entries=FrozenList(), problems=FrozenList((problem,)))
-    data = document.value if document is not None else PartDocument()
-    entries = FrozenList(
-        entry or PartFields() for entry in data.get("part", ())
-    )
-    paths = FrozenList(str(fields.get("path")) for fields in entries)
+    data = document.value if document is not None else PartsFile()
+    entries = FrozenList(entry or PartTable() for entry in data.parts)
+    paths = FrozenList(str(fields.path) for fields in entries)
     checked = FrozenList(
         (
             fields,
@@ -174,7 +163,7 @@ def coverage(
     return part_coverage.checked(
         paths,
         parts=FrozenList(
-            Covering(language=part.language, path=part.path)
+            Covering(language=part.language, path=PurePosixPath(part.path))
             for part in loaded.entries
             if not part.checks
         ),

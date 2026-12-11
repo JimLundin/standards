@@ -19,9 +19,9 @@ from standards_python.rules.drift import (
     python_drift,
     python_wanted,
 )
-from tests.texts import KINDS
+from tests.texts import DECODERS
 
-snapshot: Final = Snapshots(kinds=KINDS, want=python_wanted)
+snapshot: Final = Snapshots(decoders=DECODERS, want=python_wanted)
 
 
 STANDARD_PYPROJECT: Final = """

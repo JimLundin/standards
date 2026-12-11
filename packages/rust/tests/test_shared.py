@@ -15,7 +15,7 @@ from std.collections import FrozenOrderedDict
 lazy from checks.plan.declaration import Check, Context
 
 from standards_rust.languages import rust
-from tests.texts import KINDS
+from tests.texts import DECODERS
 
 PASSED: Final = "All checks passed\n"
 
@@ -32,7 +32,7 @@ def root(tmp_path: Path) -> Path:
 
 
 def exceptions(given: Context) -> Check:
-    policy = partial(policed, standard=rust.STANDARD_POLICY, kinds=KINDS)
+    policy = partial(policed, standard=rust.STANDARD_POLICY, decoders=DECODERS)
     first, *_ = repository_checks(
         given,
         policy=policy,

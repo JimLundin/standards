@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -30,10 +31,16 @@ FILES: Final = (
 COMMAND: Final = "docs/"
 
 
+def keyed(texts: Mapping[str, str]) -> FrozenOrderedDict[PurePosixPath, str]:
+    return FrozenOrderedDict(
+        (PurePosixPath(path), text) for path, text in texts.items()
+    )
+
+
 def checked(
     prefix: str, texts: Mapping[str, str], *, files: Sequence[str] = FILES
 ) -> Outcome:
-    return run(scope_of(files, prefix=prefix), texts=texts)
+    return run(scope_of(files, prefix=prefix), texts=keyed(texts))
 
 
 def inputs(markdown: str = "", svg: str = "<svg/>") -> Mapping[str, str]:
@@ -47,7 +54,7 @@ def inputs(markdown: str = "", svg: str = "<svg/>") -> Mapping[str, str]:
 
 def test_project_glossary_and_scoped_docs_are_inputs() -> None:
     assert documents(scope_of((), prefix=COMMAND)) == ()
-    assert documents(scope_of(FILES, prefix=COMMAND)) == (
+    assert FrozenList(map(str, documents(scope_of(FILES, prefix=COMMAND)))) == (
         "GLOSSARY.md",
         "docs/guide.md",
         "docs/figure.svg",
@@ -130,12 +137,12 @@ def test_a_shared_glossary_checks_only_the_docs_its_part_owns() -> None:
     })
     files = (*FILES, "README.md")
     part = scope_of(files, prefix=COMMAND, parts=("", COMMAND))
-    assert run(part, texts=repository).lines == (
+    assert run(part, texts=keyed(repository)).lines == (
         'guide.md:1: "Factory"; fix: use "Core"',
         "Found 1 issues",
     )
     root = scope_of(files, prefix="", parts=("", COMMAND))
-    assert run(root, texts=repository).lines == (
+    assert run(root, texts=keyed(repository)).lines == (
         'README.md:1: "Factory"; fix: use "Core"',
         "Found 1 issues",
     )
@@ -149,8 +156,12 @@ def test_a_folder_glossary_without_a_gate_governs_its_documents() -> None:
         "docs/a.md": "# Factory",
     })
     root = scope_of(files, prefix="", parts=("",))
-    assert documents(root) == ("GLOSSARY.md", "docs/GLOSSARY.md", "docs/a.md")
-    assert run(root, texts=repository).lines == (
+    assert FrozenList(map(str, documents(root))) == (
+        "GLOSSARY.md",
+        "docs/GLOSSARY.md",
+        "docs/a.md",
+    )
+    assert run(root, texts=keyed(repository)).lines == (
         'docs/a.md:1: "Factory"; fix: use "Core"',
         "Found 1 issues",
     )
@@ -169,7 +180,7 @@ def test_a_document_outside_every_part_is_checked_once() -> None:
         line
         for prefix in ("", *parts)
         for line in run(
-            scope_of(files, prefix=prefix, parts=parts), texts=repository
+            scope_of(files, prefix=prefix, parts=parts), texts=keyed(repository)
         ).lines
     ) == (
         'README.md:1: "Factory"; fix: use "Core"',
@@ -292,7 +303,7 @@ def test_an_avoid_line_outside_the_glossary_is_checked() -> None:
 def test_docs_pass_without_a_glossary_or_without_avoided_terms() -> None:
     files = ("docs/guide.md",)
     texts = FrozenOrderedDict({"docs/guide.md": "x"})
-    assert documents(scope_of(files, prefix="")) == ()
+    assert FrozenList(map(str, documents(scope_of(files, prefix="")))) == ()
     assert checked("", texts, files=files).lines == ("All checks passed",)
     assert flagged("A factory.", "## Core\n") == ("All checks passed",)
 

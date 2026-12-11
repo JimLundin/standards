@@ -1,107 +1,45 @@
-from typing import Final, Protocol, TypedDict, assert_never
-lazy from collections.abc import Mapping, Sequence
+from functools import partial
+from typing import Final, Literal, Protocol, assert_never
+lazy from collections.abc import Callable, Sequence
 
 from std.collections import FrozenOrderedDict
-from std.decode import Recoverable, decode_json, decode_toml
-from std.result import Err
-from std.schema import JsonValue, Malformed, TomlValue
+from std.decode import decode_json, decode_toml
+from std.result import Err, Result
+from std.schema import JsonValue, Malformed
 
-from checks.base.ast_grep import (
-    AST_GREP_RECORD,
-    ITEM_RECORD,
-    AstGrepRecord,
-    ItemRecord,
-)
-from checks.base.exceptions import (
-    EXCEPTION_DOCUMENT,
-    RULE_DEFINITION,
-    RuleDefinition,
-)
-from checks.base.package_json import PackageStandards, WorkspacePackages
+from checks.base.ast_grep import AST_GREP_RECORD, ITEM_RECORD
+from checks.base.exceptions import EXCEPTION_DOCUMENT, RULE_DEFINITION
 from checks.base.schema import JSON_TABLE
-from checks.rules.repository.run_steps import STEP_FILE, StepFile
+from checks.rules.repository.run_steps import STEP_FILE
 from checks.rules.repository.workflows import ACTIONLINT_ERROR, ActionlintError
-from checks.runtime.decoder import Decode, decode_data, decode_yaml
-lazy from checks.base.schema import Form, Records, Schema, Wanted
+from checks.runtime import payloads
+from checks.runtime.decoder import Reader, decode_data, decode_yaml
+from checks.runtime.payloads import (
+    AstGrepRecord,
+    ChecksDocument,
+    ExceptionDocument,
+    ItemRecord,
+    PackageDocument,
+    PartDocument,
+    RuleDefinition,
+    StepFile,
+)
+lazy from checks.base.exceptions import ExceptionsFile
+lazy from checks.base.package_json import PackageManifest
+lazy from checks.base.schema import Records, Schema, Wanted
+lazy from checks.plan.command_checks import ChecksFile
+lazy from checks.plan.parts import PartsFile
 
-type Kinds = FrozenOrderedDict[str, type[object]]
-
-
-class ExceptionFields(TypedDict, total=False, extra_items=TomlValue):
-    path: Recoverable[str]
-    rule: Recoverable[str]
-    reason: Recoverable[str]
-    names: Recoverable[Sequence[str]]
-    binaries: Recoverable[Sequence[str]]
-    dependencies: Recoverable[Sequence[str]]
-
-
-class ExceptionDocument(TypedDict, total=False, extra_items=TomlValue):
-    exception: Sequence[Recoverable[ExceptionFields]]
-
-
-class PartFields(TypedDict, total=False, extra_items=TomlValue):
-    language: Recoverable[str]
-    path: Recoverable[str]
-    checks: Recoverable[Sequence[str]]
-
-
-class PartDocument(TypedDict, total=False, extra_items=TomlValue):
-    part: Sequence[Recoverable[PartFields]]
-
-
-class CommandCheckFields(TypedDict, total=False, extra_items=TomlValue):
-    name: Recoverable[str]
-    command: Recoverable[Sequence[str]]
-    tools: Recoverable[Sequence[str]]
-    owns: Recoverable[Sequence[str]]
-    reads: Recoverable[Sequence[str]]
-    paths: Recoverable[Sequence[str]]
-    packages: Recoverable[Sequence[str]]
-
-
-class EndToEndFields(TypedDict, total=False, extra_items=TomlValue):
-    path: Recoverable[str]
-
-
-class ChecksDocument(TypedDict, total=False, extra_items=TomlValue):
-    check: Sequence[Recoverable[CommandCheckFields]]
-    e2e: Sequence[Recoverable[EndToEndFields]]
-    generated: Recoverable[str]
-
-
-class PackageManifest(TypedDict, total=False, extra_items=JsonValue):
-    name: Recoverable[str]
-    standards: Recoverable[PackageStandards]
-    version: str
-    workspaces: Sequence[str] | WorkspacePackages
-    imports: Recoverable[Mapping[str, JsonValue]]
-    dependencies: Recoverable[Mapping[str, JsonValue]]
-    devDependencies: Recoverable[Mapping[str, JsonValue]]
+type Form = Literal["json", "toml", "yaml", "data"]
+type Decode[T] = Callable[[str], Result[T, Malformed]]
+type Decoders = FrozenOrderedDict[str, Decode[object]]
 
 
 class Want(Protocol):
     def __call__(self, *, records: Records) -> Sequence[Wanted]: ...
 
 
-def declared[T](
-    schema: Schema[T], *, kind: type[T]
-) -> tuple[str, type[object]]:
-    return schema.name, kind
-
-
-KINDS: Final[Kinds] = FrozenOrderedDict((
-    declared(ACTIONLINT_ERROR, kind=ActionlintError),
-    declared(AST_GREP_RECORD, kind=AstGrepRecord),
-    declared(ITEM_RECORD, kind=ItemRecord),
-    declared(EXCEPTION_DOCUMENT, kind=ExceptionDocument),
-    declared(JSON_TABLE, kind=dict[str, JsonValue]),
-    declared(RULE_DEFINITION, kind=RuleDefinition),
-    declared(STEP_FILE, kind=StepFile),
-))
-
-
-def decoder(form: Form) -> Decode:
+def reader(form: Form) -> Reader:
     match form:
         case "json":
             return decode_json
@@ -115,35 +53,101 @@ def decoder(form: Form) -> Decode:
             assert_never(form)
 
 
-def decode(kinds: Kinds, *, wanted: Wanted) -> object:
-    match kinds.get(wanted.schema.name):
+def unconverted[P](form: Form, *, payload: type[P]) -> Decode[P]:
+    return partial(reader(form), schema=payload)
+
+
+def payload[P, T](
+    form: Form, *, payload: type[P], into: Callable[[P], T]
+) -> Decode[T]:
+    read = unconverted(form, payload=payload)
+
+    def decode(text: str) -> Result[T, Malformed]:
+        return read(text) >> into
+
+    return decode
+
+
+def declared[T](
+    schema: Schema[T], *, decode: Decode[T]
+) -> tuple[str, Decode[object]]:
+    return schema.name, decode
+
+
+decode_exceptions: Final[Decode[ExceptionsFile]] = payload(
+    "toml", payload=ExceptionDocument, into=payloads.exceptions_file
+)
+decode_checks: Final[Decode[ChecksFile]] = payload(
+    "toml", payload=ChecksDocument, into=payloads.checks_file
+)
+decode_parts: Final[Decode[PartsFile]] = payload(
+    "toml", payload=PartDocument, into=payloads.parts_file
+)
+decode_package: Final[Decode[PackageManifest]] = payload(
+    "json", payload=PackageDocument, into=payloads.package_manifest
+)
+DECODERS: Final[Decoders] = FrozenOrderedDict((
+    declared(
+        ACTIONLINT_ERROR, decode=unconverted("json", payload=ActionlintError)
+    ),
+    declared(
+        AST_GREP_RECORD,
+        decode=payload(
+            "json", payload=AstGrepRecord, into=payloads.ast_grep_match
+        ),
+    ),
+    declared(
+        ITEM_RECORD,
+        decode=payload("json", payload=ItemRecord, into=payloads.ast_grep_item),
+    ),
+    declared(EXCEPTION_DOCUMENT, decode=decode_exceptions),
+    declared(
+        JSON_TABLE, decode=unconverted("json", payload=dict[str, JsonValue])
+    ),
+    declared(
+        RULE_DEFINITION,
+        decode=payload(
+            "yaml", payload=RuleDefinition, into=payloads.ast_grep_rule
+        ),
+    ),
+    declared(
+        STEP_FILE,
+        decode=payload("yaml", payload=StepFile, into=payloads.workflow),
+    ),
+))
+
+
+def decode(decoders: Decoders, *, wanted: Wanted) -> object:
+    match decoders.get(wanted.schema.name):
         case None:
             return Err(
                 error=Malformed(
                     message=f"no schema is declared for {wanted.schema.name}"
                 )
             )
-        case kind:
-            return decoder(wanted.schema.form)(wanted.text, schema=kind)
+        case found:
+            return found(wanted.text)
 
 
 def decoded(
-    kinds: Kinds, *, wanted: Sequence[Wanted], held: Records
+    decoders: Decoders, *, wanted: Sequence[Wanted], held: Records
 ) -> Records:
     return held | FrozenOrderedDict(
-        (item, decode(kinds, wanted=item))
+        (item, decode(decoders, wanted=item))
         for item in wanted
         if item not in held
     )
 
 
-def known(kinds: Kinds, *, wanted: Sequence[Wanted]) -> Records:
-    return decoded(kinds, wanted=wanted, held=FrozenOrderedDict())
+def known(decoders: Decoders, *, wanted: Sequence[Wanted]) -> Records:
+    return decoded(decoders, wanted=wanted, held=FrozenOrderedDict())
 
 
-def staged(kinds: Kinds, *, want: Want, held: Records | None = None) -> Records:
+def staged(
+    decoders: Decoders, *, want: Want, held: Records | None = None
+) -> Records:
     before = held if held is not None else FrozenOrderedDict[Wanted, object]()
-    found = decoded(kinds, wanted=want(records=before), held=before)
+    found = decoded(decoders, wanted=want(records=before), held=before)
     if len(found) == len(before):
         return before
-    return staged(kinds, want=want, held=found)
+    return staged(decoders, want=want, held=found)

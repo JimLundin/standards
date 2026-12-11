@@ -22,9 +22,9 @@ from standards_typescript.rules.drift import (
     typescript_wanted,
     vitest_runs,
 )
-from tests.texts import KINDS, refusal
+from tests.texts import DECODERS, refusal
 
-snapshot: Final = Snapshots(kinds=KINDS, want=typescript_wanted)
+snapshot: Final = Snapshots(decoders=DECODERS, want=typescript_wanted)
 
 
 STANDARD_OXLINT_SOURCE: Final = """import cloudflare from "@cloudflare/oxlint-config";

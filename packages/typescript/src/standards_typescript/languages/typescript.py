@@ -64,8 +64,8 @@ from checks.languages.shared import (
     scanned,
     volume,
 )
-from checks.plan.command_checks import CHECKS_TOML
-from checks.plan.declaration import Check, UnreadableError
+from checks.plan.command_checks import CHECKS_TOML, ChecksFile
+from checks.plan.declaration import Check, Context, Selected, UnreadableError
 from checks.plan.digests import digest, fingerprint
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
@@ -77,13 +77,12 @@ from checks.runtime.runner import log_of
 from pydantic import ConfigDict, with_config
 from pydantic.alias_generators import to_camel
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_json, decode_toml
+from std.decode import decode_json
 from std.record import record
 from std.result import Err, Ok, Result
 from std.schema import JsonValue, Malformed
 lazy from checks.base.git_index import File
-lazy from checks.plan.declaration import Context, Selected
-lazy from checks.runtime.schemas import Kinds
+lazy from checks.runtime.schemas import Decoders
 
 from standards_typescript.rules import (
     format_scopes,
@@ -184,13 +183,26 @@ def vitest_findings(
             return failed
 
 
-KINDS: Final[Kinds] = schemas.KINDS | FrozenOrderedDict((
-    schemas.declared(KNIP_FIELDS, kind=KnipFields),
-    schemas.declared(OXLINT_INSPECTION, kind=OxlintInspection),
-    schemas.declared(OXLINT_SETTINGS, kind=OxlintConfig),
-    schemas.declared(PACKAGE_MANIFEST, kind=schemas.PackageManifest),
-    schemas.declared(STRYKER_FIELDS, kind=StrykerFields),
-    schemas.declared(TSCONFIG, kind=TsConfig),
+DECODERS: Final[Decoders] = schemas.DECODERS | FrozenOrderedDict((
+    schemas.declared(
+        KNIP_FIELDS, decode=schemas.unconverted("data", payload=KnipFields)
+    ),
+    schemas.declared(
+        OXLINT_INSPECTION,
+        decode=schemas.unconverted("json", payload=OxlintInspection),
+    ),
+    schemas.declared(
+        OXLINT_SETTINGS,
+        decode=schemas.unconverted("json", payload=OxlintConfig),
+    ),
+    schemas.declared(PACKAGE_MANIFEST, decode=schemas.decode_package),
+    schemas.declared(
+        STRYKER_FIELDS,
+        decode=schemas.unconverted("json", payload=StrykerFields),
+    ),
+    schemas.declared(
+        TSCONFIG, decode=schemas.unconverted("json", payload=TsConfig)
+    ),
 ))
 STANDARD_POLICY: Final = Standard(
     configuration=TYPESCRIPT,
@@ -351,17 +363,12 @@ def project_tools(project: str) -> Result[FrozenList[Tool], UnreadableError]:
     if isinstance(text, Err):
         return text
     loaded = load_package_json(
-        decode_json(text.value, schema=schemas.PackageManifest)
-        if text.value is not None
-        else None
+        schemas.decode_package(text.value) if text.value is not None else None
     )
     if isinstance(loaded, Err):
         return Ok(value=FrozenList())
     found = loaded.value
-    declared = FrozenOrderedSet((
-        *(found.get("dependencies") or EMPTY_MAPPING),
-        *(found.get("devDependencies") or EMPTY_MAPPING),
-    ))
+    declared = FrozenOrderedSet((*found.dependencies, *found.dev_dependencies))
     return Ok(
         value=FrozenList(
             tool
@@ -650,8 +657,7 @@ def decoded_manifests(
     found: Mapping[str, str],
 ) -> FrozenOrderedDict[str, Result[PackageManifest, Malformed]]:
     return FrozenOrderedDict(
-        (path, decode_json(text, schema=schemas.PackageManifest))
-        for path, text in found.items()
+        (path, schemas.decode_package(text)) for path, text in found.items()
     )
 
 
@@ -675,9 +681,7 @@ def manifests(
     if isinstance(text, Err):
         return text
     manifest = (
-        decode_json(text.value, schema=schemas.PackageManifest)
-        if text.value is not None
-        else None
+        schemas.decode_package(text.value) if text.value is not None else None
     )
     members = format_scopes.member_manifests(listing, manifest=manifest)
     found = readable_texts(
@@ -987,7 +991,7 @@ def resolved(oxlint: OxlintRun, *, paths: Sequence[str]) -> Verdict:
     return checked_policy(
         context,
         standard=STANDARD_POLICY,
-        kinds=KINDS,
+        decoders=DECODERS,
         paths=paths,
         resolved=FrozenOrderedDict({
             OXLINT: project_config.as_posix(),
@@ -1023,7 +1027,7 @@ def excepted(context: Context, **_: Unpack[Selected]) -> Verdict:
     paths = project_paths(context) or listed(context.snapshot, globs=("*",))
     if not project_oxlint(context):
         return checked_policy(
-            context, standard=STANDARD_POLICY, kinds=KINDS, paths=paths
+            context, standard=STANDARD_POLICY, decoders=DECODERS, paths=paths
         )
     return oxlinted(
         context, check="exceptions", judge=partial(resolved, paths=paths)
@@ -1487,7 +1491,7 @@ def knip_written(
         setup,
         texts=found,
         exceptions=exceptions_at(root),
-        records=schemas.staged(KINDS, want=partial(knip.wanted, found)),
+        records=schemas.staged(DECODERS, want=partial(knip.wanted, found)),
     )
 
 
@@ -2032,12 +2036,8 @@ def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
 
 def generated_inputs(context: Context) -> str | None:
     text = read(context.project, path=CHECKS_TOML)
-    match (
-        decode_toml(text, schema=schemas.ChecksDocument)
-        if text is not None
-        else None
-    ):
-        case Ok(value={"generated": str() as given}) if given:
+    match schemas.decode_checks(text) if text is not None else None:
+        case Ok(value=ChecksFile(generated=str() as given)) if given:
             return generated_key(context.project, given=given)
         case _:
             return ""

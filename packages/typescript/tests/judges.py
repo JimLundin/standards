@@ -140,7 +140,7 @@ def scanned(case: Case, project: Project) -> Result[Outcome, Malformed]:
     return ast_grep.run(
         ast_grep.Scanned(report=report, files=scripts(project)),
         exceptions=excepted(project),
-        records=schemas.known(schemas.KINDS, wanted=ast_grep.wanted(report)),
+        records=schemas.known(schemas.DECODERS, wanted=ast_grep.wanted(report)),
     )
 
 
@@ -215,7 +215,7 @@ def policed(case: Case, project: Project) -> Result[Outcome, Malformed]:
     return policy_judged(
         asked,
         standard=typescript.STANDARD_POLICY,
-        kinds=typescript.KINDS,
+        decoders=typescript.DECODERS,
         found=found,
     )
 

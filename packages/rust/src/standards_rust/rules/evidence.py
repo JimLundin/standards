@@ -177,7 +177,7 @@ def flaky_run(
         FrozenList(
             entry
             for entry in exceptions.entries
-            if entry.rule == FLAKY and entry.path in stale
+            if entry.rule == FLAKY and str(entry.path) in stale
         )
     )
     return Ok(value=summarized(FrozenList(map(issue_line, issues))))
@@ -331,7 +331,7 @@ def mutation_run(
         (item, summary)
         for item, summary in trials
         if not any(
-            mutation_path_matches(posix(item.file), glob=entry.path)
+            mutation_path_matches(posix(item.file), glob=str(entry.path))
             for entry in entries
         )
     )
@@ -354,7 +354,7 @@ def mutation_run(
             entry
             for entry in entries
             if not any(
-                mutation_path_matches(file, glob=entry.path)
+                mutation_path_matches(file, glob=str(entry.path))
                 for file in uncertain
             )
         )

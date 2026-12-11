@@ -160,7 +160,7 @@ def listing(lines: Sequence[str]) -> Outcome:
     return Outcome(lines=FrozenList(line for line in lines if line))
 
 
-def text(texts: Mapping[str, str], *, path: str) -> str:
+def text[P](texts: Mapping[P, str], *, path: P) -> str:
     return texts.get(path, "")
 
 

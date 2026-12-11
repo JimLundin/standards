@@ -1,12 +1,13 @@
 import re
+from pathlib import PurePosixPath
 from re import Pattern
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
-from std.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList
 from std.record import record
 
-lazy from checks.rules.repository.run_steps import Job, StepFile
+lazy from checks.rules.repository.run_steps import Workflow, WorkflowJob
 
 RULE: Final = "workflows/verify-only"
 SKIPPED: Final = "workflows/skipped-check"
@@ -26,15 +27,8 @@ PLACEHOLDER: Final = (
 )
 
 
-def events(file: StepFile) -> FrozenList[str]:
-    on = file.get("on", ())
-    if isinstance(on, str):
-        return FrozenList((on,))
-    return FrozenList(on)
-
-
-def allowed(job: Job, *, every: Sequence[str]) -> FrozenList[str]:
-    condition = job.get("if")
+def allowed(job: WorkflowJob, *, every: Sequence[str]) -> FrozenList[str]:
+    condition = job.condition
     if condition is False:
         return FrozenList()
     found = FrozenList(
@@ -50,43 +44,38 @@ def allowed(job: Job, *, every: Sequence[str]) -> FrozenList[str]:
     )
 
 
-def runs(job: Job, *, command: Pattern[str]) -> bool:
-    return any(
-        command.search(run)
-        for step in job.get("steps", ())
-        if (run := step.get("run"))
-    )
+def runs(job: WorkflowJob, *, command: Pattern[str]) -> bool:
+    return any(command.search(run) for step in job.steps if (run := step.run))
 
 
-def ran(path: str, *, file: StepFile) -> FrozenList[str]:
+def ran(path: str, *, file: Workflow) -> FrozenList[str]:
     return FrozenList(
         (
             f"{path}: job `{name}` runs `checks run`, so CI runs the checks"
             f" [{RULE}]; {FIX}, or, if it can't apply, a `{RULE}` exception"
             " with its reason"
         )
-        for name, job in file.get("jobs", FrozenOrderedDict[str, Job]()).items()
+        for name, job in file.jobs.items()
         if runs(job, command=RUN)
     )
 
 
-def placeholders(path: str, *, file: StepFile) -> FrozenList[str]:
-    every = events(file)
-    jobs = file.get("jobs", FrozenOrderedDict[str, Job]())
+def placeholders(path: str, *, file: Workflow) -> FrozenList[str]:
+    every = file.events
     checks = FrozenList(
-        f"{job.get('name', name)} / "
-        for name, job in jobs.items()
+        f"{job.name or name} / "
+        for name, job in file.jobs.items()
         if runs(job, command=VERIFY)
     )
     return FrozenList(
         skipped(path, job=name, title=title)
-        for name, job in jobs.items()
-        if (title := job.get("name", "")).startswith(checks)
+        for name, job in file.jobs.items()
+        if (title := job.name or "").startswith(checks)
         and is_placeholder(job, every=every)
     )
 
 
-def is_placeholder(job: Job, *, every: Sequence[str]) -> bool:
+def is_placeholder(job: WorkflowJob, *, every: Sequence[str]) -> bool:
     return (
         MERGE_GROUP in every
         and not runs(job, command=VERIFY)
@@ -107,19 +96,19 @@ def skipped(path: str, *, job: str, title: str) -> str:
 @record
 class StepFinding:
     rule: str
-    path: str
+    path: PurePosixPath
     line: str
 
 
-def findings(files: Mapping[str, StepFile]) -> FrozenList[StepFinding]:
+def findings(files: Mapping[str, Workflow]) -> FrozenList[StepFinding]:
     return FrozenList((
         *(
-            StepFinding(rule=RULE, path=path, line=found)
+            StepFinding(rule=RULE, path=PurePosixPath(path), line=found)
             for path, file in files.items()
             for found in ran(path, file=file)
         ),
         *(
-            StepFinding(rule=SKIPPED, path=path, line=found)
+            StepFinding(rule=SKIPPED, path=PurePosixPath(path), line=found)
             for path, file in files.items()
             for found in placeholders(path, file=file)
         ),

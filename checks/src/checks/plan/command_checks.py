@@ -2,15 +2,16 @@ import re
 from dataclasses import field
 from functools import partial
 from itertools import chain
+from pathlib import PurePosixPath
 from re import Match
 from shlex import join
-from typing import Final, TypedDict, final
-lazy from collections.abc import Iterator, Mapping, Sequence
+from typing import Final, final
+lazy from collections.abc import Iterator, Sequence
 
 from std.collections import FrozenList, FrozenOrderedSet, OrderedSet
 from std.record import record
 from std.result import Err, Result
-from std.schema import Malformed, TomlValue
+from std.schema import Malformed
 
 from checks.base.pins import PinName, is_pin
 lazy from checks.base.pins import Pins
@@ -61,10 +62,52 @@ class CommandChecks:
     problems: FrozenList[str]
 
 
-def unknown_keys(
-    fields: Mapping[str, object], *, known: OrderedSet[str]
-) -> str:
-    return ", ".join(sorted(key for key in fields if key not in known))
+@final
+@record
+class CommandCheckTable:
+    name: str | None = None
+    command: FrozenList[str] | None = None
+    tools: FrozenList[str] | None = field(default_factory=FrozenList)
+    owns: FrozenList[str] | None = field(default_factory=FrozenList)
+    reads: FrozenList[str] | None = field(default_factory=FrozenList)
+    paths: FrozenList[str] | None = field(default_factory=FrozenList)
+    packages: FrozenList[str] | None = field(default_factory=FrozenList)
+    unknown: FrozenList[str] = field(default_factory=FrozenList)
+
+
+@final
+@record
+class EndToEndTable:
+    path: PurePosixPath | None = None
+    unknown: FrozenList[str] = field(default_factory=FrozenList)
+
+
+@final
+@record
+class ChecksFile:
+    checks: FrozenList[CommandCheckTable | None] = field(
+        default_factory=FrozenList
+    )
+    e2e: FrozenList[EndToEndTable | None] = field(default_factory=FrozenList)
+    tables: FrozenList[str] = field(default_factory=FrozenList)
+    generated: str | None = None
+
+
+def unknown_keys(keys: Sequence[str], *, known: OrderedSet[str]) -> str:
+    return ", ".join(sorted(key for key in keys if key not in known))
+
+
+def relative_path(path: str | None) -> PurePosixPath | None:
+    if path is None:
+        return None
+    pure = PurePosixPath(path)
+    fits = (
+        not pure.is_absolute()
+        and ".." not in pure.parts
+        and "\\" not in path
+        and str(pure) == path
+    )
+    return pure if fits else None
 
 
 def unknown_problem(where: str, *, unknown: str, known: str) -> str:
@@ -78,11 +121,11 @@ def texts(value: Sequence[str] | None) -> FrozenList[str] | None:
 def package_problems(
     where: str,
     *,
-    fields: CommandCheckFields,
+    fields: CommandCheckTable,
     language: str,
     packages: Sequence[str] | None,
 ) -> Iterator[str]:
-    named = texts(fields.get("packages")) or FrozenList()
+    named = texts(fields.packages) or FrozenList()
     if not named:
         return
     if packages is None:
@@ -137,28 +180,28 @@ def command_problems(
 def command_check_problems(
     where: str,
     *,
-    fields: CommandCheckFields,
+    fields: CommandCheckTable,
     language: str,
     packages: Sequence[str] | None,
 ) -> Iterator[str]:
-    if unknown := unknown_keys(fields, known=COMMAND_CHECK_KEYS):
+    if unknown := unknown_keys(fields.unknown, known=COMMAND_CHECK_KEYS):
         yield unknown_problem(
             where, unknown=unknown, known=COMMAND_CHECK_KEY_NAMES
         )
         return
-    name, command = fields.get("name"), fields.get("command")
+    name, command = fields.name, fields.command
     if name is None or not NAME.fullmatch(name):
         yield (
             f"{where} has no name of lowercase letters, digits and -; fix: set"
             ' `name`, such as `name = "ip-scrub"`'
         )
     yield from command_problems(where, command=command)
-    yield from tool_problems(where, value=fields.get("tools", ()))
+    yield from tool_problems(where, value=fields.tools)
     for key, value, example in (
-        ("owns", fields.get("owns", ()), "web/**"),
-        ("reads", fields.get("reads", ()), "shared/**"),
-        ("paths", fields.get("paths", ()), "src/**"),
-        ("packages", fields.get("packages", ()), "core"),
+        ("owns", fields.owns, "web/**"),
+        ("reads", fields.reads, "shared/**"),
+        ("paths", fields.paths, "src/**"),
+        ("packages", fields.packages, "core"),
     ):
         if texts(value) is None:
             yield f'{where} {key} {STRINGS}, such as `{key} = ["{example}"]`'
@@ -167,52 +210,32 @@ def command_check_problems(
     )
 
 
-def parse_command_check(fields: CommandCheckFields) -> CommandCheck:
+def parse_command_check(fields: CommandCheckTable) -> CommandCheck:
     return CommandCheck(
-        name=str(fields.get("name")),
-        command=texts(fields.get("command")) or FrozenList(),
+        name=str(fields.name),
+        command=texts(fields.command) or FrozenList(),
         tools=FrozenList(
-            tool for tool in texts(fields.get("tools")) or () if is_pin(tool)
+            tool for tool in texts(fields.tools) or () if is_pin(tool)
         ),
-        owns=texts(fields.get("owns")) or FrozenList(),
-        reads=texts(fields.get("reads")) or FrozenList(),
-        paths=texts(fields.get("paths")) or FrozenList(),
-        packages=texts(fields.get("packages")) or FrozenList(),
+        owns=texts(fields.owns) or FrozenList(),
+        reads=texts(fields.reads) or FrozenList(),
+        paths=texts(fields.paths) or FrozenList(),
+        packages=texts(fields.packages) or FrozenList(),
     )
-
-
-class CommandCheckFields(TypedDict, total=False, extra_items=TomlValue):
-    name: str | None
-    command: Sequence[str] | None
-    tools: Sequence[str] | None
-    owns: Sequence[str] | None
-    reads: Sequence[str] | None
-    paths: Sequence[str] | None
-    packages: Sequence[str] | None
-
-
-class EndToEndFields(TypedDict, total=False, extra_items=TomlValue):
-    path: str | None
-
-
-class ChecksDocument(TypedDict, total=False, extra_items=TomlValue):
-    check: Sequence[CommandCheckFields | None]
-    e2e: Sequence[EndToEndFields | None]
-    generated: str | None
 
 
 def repeats(
-    where: str, *, fields: CommandCheckFields, earlier: Sequence[str]
+    where: str, *, fields: CommandCheckTable, earlier: Sequence[str]
 ) -> FrozenList[str]:
     repeat = (
-        f"{where} repeats the name `{fields.get('name')}`; fix:"
+        f"{where} repeats the name `{fields.name}`; fix:"
         " give each check its own name"
     )
-    return FrozenList((repeat,) if fields.get("name") in earlier else ())
+    return FrozenList((repeat,) if fields.name in earlier else ())
 
 
 def load(
-    document: Result[ChecksDocument, Malformed] | None,
+    document: Result[ChecksFile, Malformed] | None,
     *,
     language: str,
     packages: Sequence[str] | None,
@@ -222,16 +245,17 @@ def load(
         return CommandChecks(
             entries=FrozenList(), problems=FrozenList((problem,))
         )
-    data = document.value if document is not None else ChecksDocument()
+    data = document.value if document is not None else ChecksFile()
+    tables = data.tables
     problems = FrozenList(
         f"{CHECKS_TOML}: unknown table `{key}`; fix: remove it, or make it a {CHECK_TABLE}"
-        for key in data
+        for key in tables
         if key not in TABLES
-    ) + FrozenList((PART_E2E,) if "e2e" in data and "part" not in data else ())
-    entries = FrozenList(
-        entry or CommandCheckFields() for entry in data.get("check", ())
+    ) + FrozenList(
+        (PART_E2E,) if "e2e" in tables and "part" not in tables else ()
     )
-    names = FrozenList(str(fields.get("name")) for fields in entries)
+    entries = FrozenList(entry or CommandCheckTable() for entry in data.checks)
+    names = FrozenList(str(fields.name) for fields in entries)
     checked = FrozenList(
         (
             fields,

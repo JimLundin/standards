@@ -1,6 +1,7 @@
 from dataclasses import field
 from hashlib import sha256
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Container, Mapping, Sequence
 
@@ -16,6 +17,7 @@ from checks.base.imports import edges_of, importable, parsings, paths_of
 from checks.base.sides import OTHER, Languages, Side, side_of
 from checks.base.values import any_match, reach
 lazy from checks.base.git_index import File
+lazy from checks.base.globs import Glob
 lazy from checks.base.imports import Module
 lazy from checks.plan.command_checks import CommandCheck
 
@@ -235,10 +237,10 @@ def command_check_inputs(
 
 
 def belongs(
-    path: str, *, excluded: Side, shared: Sequence[str], languages: Languages
+    path: str, *, excluded: Side, shared: Sequence[Glob], languages: Languages
 ) -> bool:
-    return side_of(path, languages=languages) != excluded or any_match(
-        path, globs=shared
+    return side_of(path, languages=languages) != excluded or any(
+        glob.matches(PurePosixPath(path)) for glob in shared
     )
 
 
@@ -246,7 +248,7 @@ def project_inputs(
     files: Sequence[File],
     *,
     side: Side | None,
-    shared: Sequence[str],
+    shared: Sequence[Glob],
     languages: Languages,
 ) -> str:
     excluded = OTHER.get(side) if side is not None else None

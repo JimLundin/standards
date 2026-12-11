@@ -12,7 +12,7 @@ from checks.base import ast_grep
 from checks.base.items import UNNAMED
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Finding, Outcome
-from checks.runtime.schemas import KINDS, known
+from checks.runtime.schemas import DECODERS, known
 
 RULE: Final = "pub-field-private-struct"
 MESSAGE: Final = "a `pub` field on a private struct reaches no further"
@@ -52,7 +52,7 @@ def without(key: str) -> str:
 def parsed_result(*lines: str) -> Result[FrozenList[ast_grep.Match], Malformed]:
     report = "".join(f"{line}\n" for line in lines)
     return ast_grep.parsed(
-        report, records=known(KINDS, wanted=ast_grep.wanted(report))
+        report, records=known(DECODERS, wanted=ast_grep.wanted(report))
     )
 
 
@@ -87,7 +87,7 @@ def judged_result(
             items=listed,
         ),
         exceptions=load(exceptions),
-        records=known(KINDS, wanted=ast_grep.wanted(report, items=listed)),
+        records=known(DECODERS, wanted=ast_grep.wanted(report, items=listed)),
     )
 
 
