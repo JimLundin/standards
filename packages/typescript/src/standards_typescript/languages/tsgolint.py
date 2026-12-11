@@ -1,23 +1,76 @@
 import sys
-from pathlib import Path
-from typing import TextIO
-lazy from collections.abc import Sequence
+from pathlib import Path, PurePosixPath
+from typing import Literal, NotRequired, TextIO, TypedDict
+lazy from collections.abc import Mapping, Sequence
 
+from checks.base.schema import EMPTY_MAPPING
 from checks.runtime import process
 from std.collections import FrozenList
 from std.decode import decode_json
 from std.result import Err, Ok, Result
-from std.schema import Malformed
+from std.schema import JsonValue, Malformed
 
 from standards_typescript.languages.typescript import COMPILER, TSGOLINT
 from standards_typescript.rules.tsgolint import (
-    HeadlessPayload,
+    FileRules,
+    Headless,
     Launch,
-    MergedConfig,
+    Merged,
     Overlay,
-    ResolvedConfig,
     overlay,
 )
+
+
+class CompilerOptions(TypedDict, extra_items=JsonValue):
+    typeRoots: Sequence[str]
+
+
+class MergedConfig(TypedDict, extra_items=JsonValue):
+    extends: tuple[str, str]
+    compilerOptions: CompilerOptions
+
+
+class Rule(TypedDict, extra_items=JsonValue):
+    name: str
+    options: NotRequired[JsonValue]
+
+
+class RulesPayload(TypedDict, extra_items=JsonValue):
+    file_paths: Sequence[str]
+    rules: Sequence[Rule]
+
+
+class HeadlessPayload(TypedDict, extra_items=JsonValue):
+    version: Literal[2]
+    configs: Sequence[RulesPayload]
+    source_overrides: Mapping[str, str] | None
+
+
+class ResolvedConfig(TypedDict, extra_items=JsonValue):
+    files: NotRequired[Sequence[str]]
+
+
+def merged_of(config: MergedConfig) -> Merged:
+    return Merged(extends=config.get("extends"), document=config)
+
+
+def file_rules(rules: RulesPayload) -> FileRules:
+    return FileRules(
+        files=FrozenList(map(PurePosixPath, rules.get("file_paths"))),
+        document=rules,
+    )
+
+
+def headless_of(payload: HeadlessPayload) -> Headless:
+    return Headless(
+        configs=FrozenList(map(file_rules, payload.get("configs"))),
+        source_overrides=payload.get("source_overrides") or EMPTY_MAPPING,
+        document=payload,
+    )
+
+
+def resolved_files(config: ResolvedConfig) -> FrozenList[PurePosixPath]:
+    return FrozenList(map(PurePosixPath, config.get("files", ())))
 
 
 def read(path: str) -> str | None:
@@ -39,11 +92,13 @@ def overlaid(
         ):
             return Ok(
                 value=Overlay(
-                    merged_path=launch.merged,
-                    merged=decode_json(merged, schema=MergedConfig),
+                    merged_path=PurePosixPath(launch.merged),
+                    merged=decode_json(merged, schema=MergedConfig)
+                    >> merged_of,
                     original=compiler,
                     included=included,
-                    resolved=decode_json(resolved, schema=ResolvedConfig),
+                    resolved=decode_json(resolved, schema=ResolvedConfig)
+                    >> resolved_files,
                     cwd=cwd,
                 )
             )
@@ -64,7 +119,9 @@ def tsgolint(
     if isinstance(found, Err):
         return refused(found.error)
     outcome = overlay(
-        found.value, headless=decode_json(stdin.read(), schema=HeadlessPayload)
+        found.value,
+        headless=decode_json(stdin.read(), schema=HeadlessPayload)
+        >> headless_of,
     )
     if isinstance(outcome, Err):
         return refused(outcome.error)

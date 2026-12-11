@@ -1,4 +1,5 @@
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -204,7 +205,7 @@ CASES: Final = FrozenList((
         "api",
         library(),
         FrozenOrderedDict({RUSTDOC: rustdoc(is_async=True)}),
-        Found(rule="api", path=LIBRARY, line=3),
+        Found(rule="api", path=PurePosixPath(LIBRARY), line=3),
     ),
     case("api", "api", library(), FrozenOrderedDict({RUSTDOC: DATA_ONLY})),
     case(
@@ -212,7 +213,7 @@ CASES: Final = FrozenList((
         "core",
         library(),
         FrozenOrderedDict({METADATA_JSON: METADATA, DIAGNOSTICS: BOXED}),
-        Found(rule="box", path=LIBRARY, line=3),
+        Found(rule="box", path=PurePosixPath(LIBRARY), line=3),
     ),
     case(
         "box",
@@ -225,7 +226,7 @@ CASES: Final = FrozenList((
         "exceptions",
         library(INEQUALITY),
         NO_OUTPUT,
-        Found(rule="assert-comparison", path=LIBRARY, line=2),
+        Found(rule="assert-comparison", path=PurePosixPath(LIBRARY), line=2),
     ),
     case("assert-comparison", "exceptions", library(SHOWN), NO_OUTPUT),
     case(
@@ -233,7 +234,9 @@ CASES: Final = FrozenList((
         "lint",
         library(),
         FrozenOrderedDict({LINT: SHADOWED}),
-        Found(rule="clippy::shadow_unrelated", path=LIBRARY, line=4),
+        Found(
+            rule="clippy::shadow_unrelated", path=PurePosixPath(LIBRARY), line=4
+        ),
     ),
     case(
         "clippy::shadow_unrelated",
@@ -258,7 +261,7 @@ CASES: Final = FrozenList((
             RUSTDOC: DATA_ONLY,
             INDEX: scip(),
         }),
-        Found(rule="unused-public:tally", path=LIBRARY, line=3),
+        Found(rule="unused-public:tally", path=PurePosixPath(LIBRARY), line=3),
     ),
     case(
         "unused-public:tally",
@@ -275,7 +278,7 @@ CASES: Final = FrozenList((
         "rules",
         library(FLAG),
         FrozenOrderedDict({SCAN: scanned("bool-literal")}),
-        Found(rule="bool-literal", path=LIBRARY, line=2),
+        Found(rule="bool-literal", path=PurePosixPath(LIBRARY), line=2),
     ),
     case(
         "bool-literal",

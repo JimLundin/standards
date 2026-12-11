@@ -7,22 +7,19 @@ from checks.languages.shared import standard_run, standard_wanted
 from checks.runtime import schemas
 from standards_testkit.helpers import ok
 from std.collections import FrozenList, FrozenOrderedDict
-from std.decode import decode_json, decode_toml, validate
-from std.result import Err, Result
-from std.schema import JsonValue
+from std.decode import decode_toml
+from std.result import Result
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.values import Finding, Outcome
+lazy from checks.base.values import Outcome
 lazy from checks.rules.repository.policy import Policy
 lazy from std.schema import Malformed
 
 from standards_python.languages import python
-from standards_python.rules import (
-    banned,
-    dependencies,
-    purity,
-    tool_config,
-    tool_output,
+from standards_python.languages.tool_reports import (
+    ruff_scanned,
+    ruff_violations,
 )
+from standards_python.rules import banned, dependencies, purity, tool_config
 from standards_python.rules.items import sources_items
 from standards_python.rules.pyproject import Pyproject, load_pyproject
 
@@ -36,27 +33,6 @@ def pyproject(text: str | None) -> Result[Pyproject, Malformed] | None:
 
 def loaded(text: str | None) -> Pyproject:
     return ok(load_pyproject(pyproject(text)))
-
-
-def ruff_findings(
-    report: str, root: str
-) -> Result[FrozenList[Finding], Malformed]:
-    return tool_output.ruff_findings(
-        decode_json(report, schema=list[tool_output.RuffFinding]), root=root
-    )
-
-
-def type_findings(
-    report: str, root: str
-) -> Result[FrozenList[Finding], Malformed]:
-    decoded = decode_json(report, schema=Mapping[str, JsonValue])
-    diagnostics = tool_output.diagnostics_of(decoded)
-    if isinstance(diagnostics, Err):
-        return diagnostics
-    return tool_output.type_findings(
-        validate(diagnostics.value, schema=list[tool_output.Diagnostic]),
-        root=root,
-    )
 
 
 def banned_run(
@@ -141,9 +117,8 @@ def basedpyright_config(
 
 def ruff_run(files: str, report: str, cwd: str) -> tool_config.RuffRun:
     return tool_config.RuffRun(
-        files=files,
-        report=decode_json(report, schema=list[tool_output.RuffFinding]),
-        cwd=cwd,
+        scanned=ruff_scanned(files, root=cwd),
+        report=ruff_violations(report, root=cwd),
     )
 
 

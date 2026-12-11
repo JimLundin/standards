@@ -71,7 +71,7 @@ def qualified(found: Sequence[Item], *, line: int, name: str) -> ItemName:
 @record
 class Finding:
     line: str
-    file: str
+    file: PurePosixPath
     kind: str
     item: FindingItem
     number: int | None = None
@@ -89,7 +89,7 @@ def finding_of(line: str, *, texts: Mapping[str, str]) -> Finding:
     if not number.isdigit():
         return Finding(
             line=line,
-            file=path,
+            file=PurePosixPath(path),
             kind=kind,
             item=item_at((name,) if name else ()),
             message=message.strip(),
@@ -97,7 +97,7 @@ def finding_of(line: str, *, texts: Mapping[str, str]) -> Finding:
     if text is None:
         return Finding(
             line=line,
-            file=path,
+            file=PurePosixPath(path),
             kind=kind,
             item=item_at((name,) if name else ()),
             number=int(number),
@@ -105,7 +105,7 @@ def finding_of(line: str, *, texts: Mapping[str, str]) -> Finding:
         )
     return Finding(
         line=line,
-        file=path,
+        file=PurePosixPath(path),
         kind=kind,
         item=qualified(
             python_items(path, text=text), line=int(number), name=name
@@ -153,11 +153,11 @@ def collected_by_pytest(finding: Finding, *, segments: Sequence[str]) -> bool:
             )
         case _:
             named = False
-    return named and any_match(finding.file, globs=PYTEST_MODULES)
+    return named and any_match(finding.file.as_posix(), globs=PYTEST_MODULES)
 
 
 def drops(entry: ExceptionEntry, *, finding: Finding) -> bool:
-    return entry.covers(UNUSED, path=finding.file, item=finding.item)
+    return entry.covers(UNUSED, path=finding.file.as_posix(), item=finding.item)
 
 
 def bound(node: AST) -> FrozenList[tuple[int, str]]:
@@ -194,7 +194,7 @@ def items(path: str, *, text: str) -> FrozenList[ItemName]:
 @record
 class Swept:
     side: Side
-    paths: FrozenList[str]
+    paths: FrozenList[PurePosixPath]
     report: str
     other: FrozenList[str] | None = None
 
@@ -207,9 +207,7 @@ def stale(
     texts: Mapping[str, str],
 ) -> FrozenList[str]:
     covered = FrozenList(
-        path
-        for file in swept.paths
-        if entry.path.matches(PurePosixPath(path := posix(file)))
+        file.as_posix() for file in swept.paths if entry.path.matches(file)
     )
     here = FrozenList(
         path for path in covered if PYTHON_CODE.side(path) == swept.side
@@ -235,7 +233,7 @@ def stale(
         if (name in defined_here or name not in defined)
         and not any(
             listed(finding.item, names=(name,))
-            and entry.path.matches(PurePosixPath(finding.file))
+            and entry.path.matches(finding.file)
             for finding in findings
         )
     )
@@ -270,7 +268,7 @@ def filter_vulture(
         for finding in findings
         if not any(drops(entry, finding=finding) for entry in entries)
     )
-    paths = FrozenList(posix(path) for path in swept.paths)
+    paths = FrozenList(path.as_posix() for path in swept.paths)
     checked = FrozenList(
         path for path in paths if PYTHON_CODE.side(path) == swept.side
     )
@@ -286,7 +284,7 @@ def filter_vulture(
         broad,
         found=FrozenList(
             checks.base.stale.Finding(
-                path=finding.file, rule=UNUSED, item=finding.item
+                path=finding.file.as_posix(), rule=UNUSED, item=finding.item
             )
             for finding in complete
         ),
@@ -309,7 +307,7 @@ def filter_vulture(
                 values.Finding(
                     rule=UNUSED,
                     message=finding.message,
-                    path=finding.file,
+                    path=finding.file.as_posix(),
                     line=finding.number,
                 )
                 for finding in kept

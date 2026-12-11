@@ -8,7 +8,15 @@ from os.path import realpath
 from pathlib import Path, PurePosixPath
 from sys import executable
 from tempfile import mkdtemp
-from typing import Final, Literal, Unpack, assert_never, final
+from typing import (
+    Final,
+    Literal,
+    NotRequired,
+    TypedDict,
+    Unpack,
+    assert_never,
+    final,
+)
 lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from checks.base import package_json
@@ -20,6 +28,7 @@ from checks.base.package_json import (
     load_package_json,
 )
 from checks.base.pins import PinName, Pins
+from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import (
     Failed,
     Finding,
@@ -28,6 +37,7 @@ from checks.base.values import (
     Reason,
     Skipped,
     Verdict,
+    normalized,
 )
 from checks.languages.judging import (
     applied,
@@ -70,7 +80,7 @@ from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.decode import decode_json
 from std.record import record
 from std.result import Err, Ok, Result
-from std.schema import Malformed
+from std.schema import JsonValue, Malformed
 lazy from checks.base.git_index import File
 lazy from checks.runtime.schemas import Decoders
 
@@ -118,7 +128,6 @@ from standards_typescript.rules.policy import parse
 from standards_typescript.rules.reports import StrykerFile, VitestFile
 from standards_typescript.rules.staleness import (
     Audit,
-    KnipReport,
     LintAudit,
     LintReport,
     LintRule,
@@ -135,8 +144,13 @@ from standards_typescript.rules.tool_config import (
     stryker_config,
     stryker_config_of,
 )
-from standards_typescript.rules.tool_lock import ToolsLock, lock_mismatch
-from standards_typescript.rules.tool_output import KnipJson, OxlintReport
+from standards_typescript.rules.tool_lock import Lock, lock_mismatch
+from standards_typescript.rules.tool_output import (
+    KnipRow,
+    KnipSymbol,
+    OxlintDiagnostic,
+    Span,
+)
 from standards_typescript.rules.tsgolint import Launch, merged
 from standards_typescript.rules.tsx import tsx_twin
 
@@ -207,6 +221,7 @@ STRYKER: Final = (
 TOOLS: Final = f"{CONFIG}/tools"
 MANIFEST: Final = package_json.MANIFEST
 LOCK: Final = "package-lock.json"
+NODE_MODULES: Final = "node_modules/"
 STANDARD: Final = CONFIG
 OWN_PARTS: Final = ("fixtures/",)
 LOCKS: Final = FrozenOrderedSet((
@@ -389,6 +404,129 @@ def tools(
             assert_never(found)
 
 
+class LockedPackage(TypedDict, total=False, extra_items=JsonValue):
+    version: str
+    dependencies: Mapping[str, str]
+
+
+class ToolsLock(TypedDict, extra_items=JsonValue):
+    packages: Mapping[str, LockedPackage]
+
+
+def lock_of(document: ToolsLock) -> Lock:
+    packages = document.get("packages")
+    root = packages.get("", LockedPackage())
+    return Lock(
+        declared=root.get("dependencies", EMPTY_MAPPING),
+        resolved=FrozenOrderedDict(
+            (path.removeprefix(NODE_MODULES), version)
+            for path, package in packages.items()
+            if path.startswith(NODE_MODULES)
+            and (version := package.get("version")) is not None
+        ),
+    )
+
+
+class OxlintSpan(TypedDict, extra_items=JsonValue):
+    line: int
+    column: int
+
+
+class OxlintLabel(TypedDict, extra_items=JsonValue):
+    span: OxlintSpan
+
+
+class OxlintItem(TypedDict, extra_items=JsonValue):
+    message: str
+    code: NotRequired[str]
+    severity: str
+    filename: str
+    labels: NotRequired[Sequence[OxlintLabel]]
+
+
+class OxlintReport(TypedDict, extra_items=JsonValue):
+    diagnostics: Sequence[OxlintItem]
+
+
+def span_of(label: OxlintLabel) -> Span:
+    span = label.get("span")
+    return Span(line=span.get("line"), column=span.get("column"))
+
+
+def oxlint_diagnostics(report: OxlintReport) -> FrozenList[OxlintDiagnostic]:
+    return FrozenList(
+        OxlintDiagnostic(
+            message=item.get("message"),
+            code=item.get("code") or "oxlint",
+            severity=item.get("severity"),
+            filename=item.get("filename"),
+            span=next(map(span_of, item.get("labels", ())), None),
+        )
+        for item in report.get("diagnostics")
+    )
+
+
+def decoded_oxlint(
+    text: str,
+) -> Result[FrozenList[OxlintDiagnostic], Malformed]:
+    return decode_json(text, schema=OxlintReport) >> oxlint_diagnostics
+
+
+class KnipItem(TypedDict, extra_items=JsonValue):
+    name: str
+    namespace: NotRequired[str]
+    line: NotRequired[int]
+
+
+type KnipIssues = Sequence[KnipItem] | Sequence[Sequence[KnipItem]]
+
+
+class KnipFile(TypedDict, extra_items=KnipIssues):
+    file: str
+
+
+class KnipJson(TypedDict, extra_items=JsonValue):
+    issues: Sequence[KnipFile]
+
+
+def knip_group(item: KnipItem | Sequence[KnipItem]) -> FrozenList[KnipSymbol]:
+    return FrozenList(
+        KnipSymbol(
+            name=symbol.get("name"),
+            namespace=symbol.get("namespace"),
+            line=symbol.get("line"),
+        )
+        for symbol in ((item,) if isinstance(item, Mapping) else item)
+    )
+
+
+def knip_groups(
+    kind: str, *, items: str | KnipIssues
+) -> FrozenList[FrozenList[KnipSymbol]]:
+    if isinstance(items, str) or kind == "owners":
+        return FrozenList()
+    return FrozenList(group for item in items if (group := knip_group(item)))
+
+
+def knip_row(row: KnipFile) -> KnipRow:
+    return KnipRow(
+        file=PurePosixPath(normalized(row.get("file"))),
+        issues=FrozenOrderedDict(
+            (kind, groups)
+            for kind, items in row.items()
+            if (groups := knip_groups(kind, items=items))
+        ),
+    )
+
+
+def knip_rows(report: KnipJson) -> FrozenList[KnipRow]:
+    return FrozenList(map(knip_row, report.get("issues")))
+
+
+def decoded_knip(text: str) -> Result[FrozenList[KnipRow], Malformed]:
+    return decode_json(text, schema=KnipJson) >> knip_rows
+
+
 def unlocked(standards: str, *, pins: Pins) -> str | None:
     source = Path(standards, "tools.env")
     lock = Path(standards, TOOLS, LOCK)
@@ -399,7 +537,7 @@ def unlocked(standards: str, *, pins: Pins) -> str | None:
     decoded = decode_json(text, schema=ToolsLock)
     if isinstance(decoded, Err):
         return f"{lock}: {decoded.error.message}"
-    mismatch = lock_mismatch(decoded.value, pins=pins)
+    mismatch = lock_mismatch(lock_of(decoded.value), pins=pins)
     fix = (
         f"set the version in {TOOLS}/{MANIFEST} and run npm install"
         f" --package-lock-only --prefix {TOOLS}"
@@ -1044,7 +1182,7 @@ def configured_oxlint(
     read = OxlintRead(
         texts=found,
         manifests=manifests_at(
-            context.project, paths=layering.manifests(setup.files)
+            context.project, paths=layering.manifests(setup.scripts())
         ),
     )
     return oxlint_config(
@@ -1075,9 +1213,7 @@ def oxlint_report(
     if status == NOT_STARTED:
         return NO_NODE
     found = tool_output.oxlint(
-        decode_json(
-            output.read_bytes().decode(errors="replace"), schema=OxlintReport
-        ),
+        decoded_oxlint(output.read_bytes().decode(errors="replace")),
         status=status,
     )
     if isinstance(found, Err):
@@ -1141,11 +1277,17 @@ class AuditPaths:
     rules: str | None
 
 
+def listed_paths(text: str) -> FrozenOrderedSet[PurePosixPath]:
+    return FrozenOrderedSet(
+        PurePosixPath(normalized(line)) for line in text.splitlines() if line
+    )
+
+
 def audit_of(root: str, *, paths: tuple[str, str]) -> Audit:
     report, scope = paths
     return Audit(
         report=decode_json(read_or_empty(root, path=report), schema=LintReport),
-        scope=read_or_empty(root, path=scope),
+        scope=listed_paths(read_or_empty(root, path=scope)),
     )
 
 
@@ -1261,7 +1403,7 @@ def lint_run(oxlint: OxlintRun, *, scripts: Sequence[str]) -> Verdict:
         config=(folder / OXLINT).as_posix(),
         cwd=context.project,
         standard=(oxlint.run / OXLINT).as_posix(),
-        files=FrozenList(scripts),
+        files=FrozenList(map(PurePosixPath, scripts)),
         untyped=not typed,
     )
     configs = lint_configs(context, setup=setup)
@@ -1439,8 +1581,7 @@ def knip_reported(
     if isinstance(status, Verdict):
         return status
     found = tool_output.knip(
-        decode_json(report.read_text(encoding="utf-8"), schema=KnipJson),
-        status=status,
+        decoded_knip(report.read_text(encoding="utf-8")), status=status
     )
     if isinstance(found, Err):
         return undecoded(context, check=knip_run.check, error=found.error)
@@ -1476,11 +1617,10 @@ def knip_audited(knip_run: KnipRun) -> Outcome | Verdict:
         check=knip_run.check,
         judge=lambda: staleness.knip(
             FrozenList(
-                decode_json(
+                decoded_knip(
                     read_or_empty(
                         root, path=Path(context.logs, name).as_posix()
-                    ),
-                    schema=KnipReport,
+                    )
                 )
                 for name in KNIP_AUDITS
             ),
@@ -1681,7 +1821,7 @@ def stryker_audited(
                 ),
                 cwd=root,
                 layer_maps=FrozenList(setup.layer_maps.values()),
-                files=FrozenList(setup.skipped),
+                files=FrozenList(map(PurePosixPath, setup.skipped)),
             ),
             exceptions=exceptions_at(root),
         ),
