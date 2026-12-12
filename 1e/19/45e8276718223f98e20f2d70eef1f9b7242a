@@ -1,0 +1,1 @@
+python immutability packages/typescript/tests/test_typescript_language.py::test_knip_reads_the_fallback_stryker_config_when_the_project_has_none
