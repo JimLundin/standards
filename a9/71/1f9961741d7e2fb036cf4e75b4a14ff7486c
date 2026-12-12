@@ -1,0 +1,1 @@
+python structure packages/rust/tests/test_rust_test_evidence.py::test_mutation_ignores_path_coverage_omitted_by_the_tool_scope
