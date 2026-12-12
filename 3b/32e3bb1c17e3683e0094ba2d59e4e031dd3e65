@@ -1,0 +1,1 @@
+python lint packages/rust/tests/test_attribution.py::test_a_finding_without_a_path_records_nothing
