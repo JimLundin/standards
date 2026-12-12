@@ -1,0 +1,1 @@
+python types checks/tests/test_ast_grep.py::test_an_exception_covers_a_match_by_its_rule_id

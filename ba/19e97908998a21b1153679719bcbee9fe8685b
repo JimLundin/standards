@@ -1,0 +1,1 @@
+python types checks/tests/test_glossary.py::test_svg_labels_are_whole_text_elements
