@@ -1,0 +1,1 @@
+python lint checks/tests/test_ast_grep.py::test_an_impl_s_trait_is_named_under_the_impl_s_type

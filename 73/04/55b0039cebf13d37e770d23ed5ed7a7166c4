@@ -1,0 +1,1 @@
+python lint checks/tests/test_glossary.py::test_malformed_svg_reports_its_location
