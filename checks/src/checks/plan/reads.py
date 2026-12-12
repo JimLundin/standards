@@ -13,6 +13,8 @@ lazy from librarian.core.settings import ConfigKey, KeyPath
 lazy from librarian.core.symbols import Symbol
 lazy from librarian.core.tree import File, RepoPath, Segment
 
+from checks.base.exceptions import EXCEPTIONS
+
 
 @final
 @record
@@ -27,6 +29,16 @@ class AtRoot:
 
 
 type ConfigFile = Nearest | AtRoot
+
+
+def nearest(name: str) -> Nearest:
+    return Nearest(name=Segment(name))
+
+
+def named_path(*names: str) -> KeyPath:
+    return KeyPath(
+        parts=FrozenList(Named(name=ConfigKey(name)) for name in names)
+    )
 
 
 @final
@@ -72,6 +84,26 @@ class FieldKeyed:
     file: ConfigFile
     under: KeyPath
     field: ConfigKey
+
+
+@final
+@record
+class FieldKeyed:
+    file: ConfigFile
+    under: KeyPath
+    field: ConfigKey
+
+
+@final
+@record
+class ConfigText:
+    file: ConfigFile
+
+
+@final
+@record
+class EverySetting:
+    under: KeyPath
 
 
 @final
@@ -141,6 +173,8 @@ type Reading = (
     | Config
     | PathKeyed
     | FieldKeyed
+    | ConfigText
+    | EverySetting
     | LockedImports
     | Presence
     | WholeTree
@@ -206,6 +240,18 @@ class Corpus:
 
 
 type Keying = Claims | TestRuns | Covered | Corpus
+
+EXCEPTED: Final = FieldKeyed(
+    file=nearest(EXCEPTIONS),
+    under=named_path("exception"),
+    field=ConfigKey("path"),
+)
+TYPED: Final = FrozenOrderedSet((
+    EdgeKind.CALL,
+    EdgeKind.TYPE,
+    EdgeKind.MEMBER,
+    EdgeKind.IMPLEMENTS,
+))
 
 CORPUS: Final = Corpus(readings=FrozenList((WholeTree(),)))
 
