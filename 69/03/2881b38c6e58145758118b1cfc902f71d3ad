@@ -1,0 +1,1 @@
+python lint packages/rust/tests/test_cargo.py::test_a_package_is_publishable_unless_its_registries_are_empty
