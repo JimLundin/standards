@@ -1,0 +1,1 @@
+python structure packages/typescript/tests/test_typescript_language.py::test_lint_passes_a_project_without_scripts_without_node

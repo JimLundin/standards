@@ -1,0 +1,1 @@
+python structure packages/typescript/tests/test_rule_behaviour.py::test_lint_reports_a_purity_exception_after_its_import_is_removed
