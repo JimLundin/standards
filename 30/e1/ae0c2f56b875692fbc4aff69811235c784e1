@@ -1,0 +1,1 @@
+python purity packages/python/tests/test_python_language.py::test_rules_with_no_python_files_passes_without_ast_grep

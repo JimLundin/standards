@@ -1,0 +1,1 @@
+python purity packages/python/tests/test_vulture.py::test_items_name_every_binding_by_its_enclosing_scopes
