@@ -1,0 +1,1 @@
+python lint checks/src/checks/rules/repository/record_formats.py::record_format_issues

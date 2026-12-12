@@ -1,0 +1,1 @@
+python lint checks/tests/test_glossary.py::test_lines_follow_breaks_and_code_links_and_html_that_span_lines
