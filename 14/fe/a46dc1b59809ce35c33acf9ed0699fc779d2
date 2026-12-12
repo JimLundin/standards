@@ -1,0 +1,1 @@
+python immutability packages/rust/tests/test_keyings.py::test_a_format_key_reads_its_file_and_the_nearest_rustfmt_config
