@@ -1,0 +1,1 @@
+python unused-tests packages/rust/tests/test_cargo.py::test_metadata_without_a_cargo_path_is_malformed
