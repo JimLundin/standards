@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_drift.py::test_an_oxlint_config_that_only_adds_or_raises_rules_has_no_drift

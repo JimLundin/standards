@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_rule_behaviour.py::test_a_browser_global_finding_keeps_its_lint_exception_live
