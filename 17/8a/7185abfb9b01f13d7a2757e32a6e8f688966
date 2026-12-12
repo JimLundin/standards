@@ -1,0 +1,1 @@
+python structure packages/python/tests/test_dependencies.py::test_a_dependent_uses_a_folder_its_sources_reach
