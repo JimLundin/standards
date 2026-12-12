@@ -67,6 +67,17 @@ def resolved(directory: str, *, revision: str) -> str | None:
     return str(found.id)
 
 
+def shown(directory: str, *, revision: str, path: str) -> bytes | None:
+    repo = repository(directory)
+    if isinstance(repo, Err):
+        return None
+    try:
+        found = repo.value.revparse_single(f"{revision}:{path}")
+    except KeyError, ValueError, pygit2.GitError:
+        return None
+    return found.data if isinstance(found, pygit2.Blob) else None
+
+
 def index_paths(index: Iterable[pygit2.IndexEntry]) -> FrozenList[str]:
     return FrozenList(FrozenOrderedSet(str(entry.path) for entry in index))
 

@@ -2,6 +2,7 @@ import re
 from dataclasses import replace
 from pathlib import PurePosixPath
 from typing import Final, Literal
+from urllib.parse import parse_qs, urlsplit
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import source
@@ -14,7 +15,12 @@ lazy from checks.base.sides import Side
 lazy from std.schema import Malformed
 
 from standards_python.rules.catalog import PYTHON_CODE
-from standards_python.rules.pyproject import Pyproject, UvSource, load_pyproject
+from standards_python.rules.pyproject import (
+    GitPin,
+    Pyproject,
+    UvSource,
+    load_pyproject,
+)
 
 type Use = Literal["runtime", "dev"]
 
@@ -49,6 +55,26 @@ def dependency_roots(
         for entry in sourced(pyproject)
         for root in source_root(entry, member=named.get(entry.name))
     )
+
+
+def git_sourced(pyproject: Pyproject) -> FrozenList[str]:
+    return FrozenList(entry.name for entry in sourced(pyproject) if entry.git)
+
+
+def pinned(name: str, *, source: str) -> GitPin | None:
+    found = urlsplit(source)
+    if not found.fragment:
+        return None
+    subdirectory = parse_qs(found.query).get("subdirectory", ("",))
+    return GitPin(
+        name=distribution(name),
+        commit=found.fragment,
+        subdirectory=subdirectory[0],
+    )
+
+
+def git_manifest(pin: GitPin) -> str:
+    return (PurePosixPath(pin.subdirectory) / MANIFEST).as_posix()
 
 
 def workspace_sourced(pyproject: Pyproject) -> bool:

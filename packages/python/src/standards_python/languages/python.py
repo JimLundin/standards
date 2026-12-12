@@ -53,7 +53,7 @@ from checks.plan.verdicts import FAILED, NOT_STARTED, exited, stopped
 from checks.runtime import schemas
 from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package, Readers
-from checks.runtime.process import appended, invoked, removed
+from checks.runtime.process import appended, removed
 from checks.runtime.runner import log_of
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.decode import decode_json
@@ -87,6 +87,7 @@ from standards_python.languages.tool_reports import (
 )
 from standards_python.languages.workspace import (
     dependencies,
+    lock_of,
     pure,
     purity_inputs,
     python_inputs,
@@ -179,7 +180,6 @@ STANDARD_POLICY: Final = Standard(
 )
 
 
-LOCK: Final = "uv.lock"
 CONTRACTS: Final = ".importlinter"
 NO_LOCK: Final = Verdict(status=Skipped(reason=Reason(text="no uv.lock")))
 NO_UV: Final = Verdict(
@@ -245,17 +245,6 @@ def configured(context: Context, *, section: str) -> bool:
         line.startswith(section)
         for line in found.read_bytes().decode(errors="replace").splitlines()
     )
-
-
-def workspace(context: Context) -> str:
-    found = invoked(context, argv=("uv", "workspace", "dir"))
-    root = found.stdout.decode().strip()
-    return root if found.status == 0 and root else context.project
-
-
-def lock_of(context: Context) -> Path:
-    own = Path(context.project, LOCK)
-    return own if own.is_file() else Path(workspace(context), LOCK)
 
 
 def locked(context: Context) -> bool:

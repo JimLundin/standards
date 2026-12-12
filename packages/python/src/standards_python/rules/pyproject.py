@@ -79,6 +79,15 @@ class UvSource:
     name: str
     path: PurePosixPath | None = None
     workspace: bool = False
+    git: bool = False
+
+
+@final
+@record
+class GitPin:
+    name: str
+    commit: str
+    subdirectory: str = ""
 
 
 @final
