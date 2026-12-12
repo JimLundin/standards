@@ -1,0 +1,23 @@
+id: typeddict-in-shell
+language: python
+severity: error
+message: the core declares a `TypedDict`, so an external service's payload shape reaches the core
+note: declare the `TypedDict` in the shell, where the effect that receives the payload decodes it into a domain type, and pass that domain type into the core
+metadata:
+  category: banned
+utils:
+  typeddict:
+    regex: "^((typing|typing_extensions)[.])?TypedDict$"
+rule:
+  any:
+    - kind: class_definition
+      has:
+        field: superclasses
+        has:
+          any:
+            - { kind: identifier, matches: typeddict }
+            - { kind: attribute, matches: typeddict }
+    - kind: call
+      has:
+        field: function
+        matches: typeddict
