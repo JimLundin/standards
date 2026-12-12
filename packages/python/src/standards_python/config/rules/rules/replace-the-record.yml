@@ -1,7 +1,7 @@
 id: replace-the-record
 language: python
 severity: error
-message: a write to an attribute of something other than the method's own object changes a record that others hold
+message: a write to a field of a `@record` changes a record that others hold
 note: "build a new record with `replace(record, field=value)`"
 metadata:
   category: banned
@@ -18,24 +18,43 @@ utils:
       - inside:
           kind: expression_list
           inside: { kind: delete_statement }
-  in-a-class:
-    inside: { kind: block, inside: { kind: class_definition } }
-  instance-method:
-    kind: function_definition
-    has:
-      field: parameters
-      has: { nthChild: 1, pattern: $SUBJECT }
+  named-class:
+    has: { field: type, has: { kind: identifier, pattern: $CLASS } }
+  bound-to-a-class:
     any:
-      - matches: in-a-class
-      - inside:
-          kind: decorated_definition
-          matches: in-a-class
-          not:
-            has: { kind: decorator, regex: "^@(staticmethod|classmethod)$" }
+      - kind: typed_parameter
+        all:
+          - has: { kind: identifier, pattern: $HOLDER }
+          - matches: named-class
+      - kind: typed_default_parameter
+        all:
+          - has: { field: name, pattern: $HOLDER }
+          - matches: named-class
+      - kind: assignment
+        all:
+          - has: { field: left, kind: identifier, pattern: $HOLDER }
+          - any:
+              - matches: named-class
+              - has:
+                  field: right
+                  kind: call
+                  has: { field: function, kind: identifier, pattern: $CLASS }
+  record-class:
+    kind: class_definition
+    has: { field: name, pattern: $CLASS }
+    inside:
+      kind: decorated_definition
+      has: { kind: decorator, has: { matches: record-name } }
 rule:
   kind: attribute
-  matches: written
-  not:
-    all:
-      - has: { field: object, kind: identifier, pattern: $SUBJECT }
-      - inside: { stopBy: end, matches: instance-method }
+  all:
+    - matches: written
+    - has: { field: object, kind: identifier, pattern: $HOLDER }
+    - inside:
+        kind: function_definition
+        stopBy: end
+        has: { stopBy: end, matches: bound-to-a-class }
+    - inside:
+        kind: module
+        stopBy: end
+        has: { stopBy: end, matches: record-class }

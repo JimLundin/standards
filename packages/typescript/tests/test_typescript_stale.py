@@ -289,7 +289,7 @@ def test_only_a_layer_exception_is_kept_live_by_the_imports_audit() -> None:
 
 def test_knip_counts_only_an_issue_listing_something_besides_owners() -> None:
     texts = FrozenOrderedDict({EXCEPTIONS: entry(PATH, rule="unused")})
-    issues: FrozenList[Mapping[str, JsonValue]] = FrozenList((
+    issues = FrozenList[Mapping[str, JsonValue]]((
         FrozenOrderedDict({
             "file": PATH,
             "owners": FrozenList((FrozenOrderedDict({"name": "team"}),)),

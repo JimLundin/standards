@@ -291,7 +291,13 @@ def type_argument(node: expr, *, bindings: Bindings) -> bool:
         return is_type_reference(reference(node.value, bindings=bindings))
     if isinstance(node, Name) and node.id not in bindings:
         return node.id in TYPE_ARGUMENT_BUILTINS
-    return is_type_reference(reference(node, bindings=bindings))
+    name = reference(node, bindings=bindings)
+    return is_type_reference(name) or imported_class(name)
+
+
+def imported_class(name: str) -> bool:
+    module, _, last = name.rpartition(".")
+    return bool(module) and last[:1].isupper() and not last.isupper()
 
 
 def imported_generic(node: Subscript, *, bindings: Bindings) -> bool:

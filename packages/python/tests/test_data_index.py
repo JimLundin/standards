@@ -294,6 +294,8 @@ def test_scope_binds_type_parameters_and_parameters() -> None:
         ("value[int]", EMPTY_MAPPING, False),
         ("typing.List", MODULES, True),
         ("value.List", EMPTY_MAPPING, False),
+        ("Path", FrozenOrderedDict({"Path": "pathlib.Path"}), True),
+        ("KEY", FrozenOrderedDict({"KEY": "handlers.KEY"}), False),
     )),
 )
 def test_type_argument(
