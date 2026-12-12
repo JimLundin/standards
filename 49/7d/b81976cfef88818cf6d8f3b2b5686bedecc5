@@ -1,0 +1,1 @@
+python types checks/tests/test_language.py::test_a_part_runs_the_checks_of_its_language
