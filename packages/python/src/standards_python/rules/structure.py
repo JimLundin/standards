@@ -33,6 +33,7 @@ lazy from collections.abc import Container, Iterator, Mapping, Sequence
 from checks.base.exceptions import STR001, STR002
 from checks.base.imports import Source, resolve, source
 from checks.base.items import UNNAMED
+from checks.base.modules import module_name
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 lazy from checks.base.exceptions import Exceptions
@@ -84,7 +85,7 @@ def names_imported(
 ) -> Iterator[tuple[str, str]]:
     resolved = resolve(statement, origin=origin)
     for alias in statement.names:
-        name = f"{resolved}.{alias.name}" if resolved else alias.name
+        name = str(resolved.child(module_name(alias.name)))
         yield alias.asname or alias.name, name
 
 
@@ -140,7 +141,7 @@ def parsed(path: str, *, text: str) -> Module:
     tree = parse(text, filename=path)
     origin = source(path)
     imports = imports_bound(tree.body, origin=origin)
-    name = origin.module
+    name = str(origin.module)
     return Module(
         name=name,
         imports=imports,

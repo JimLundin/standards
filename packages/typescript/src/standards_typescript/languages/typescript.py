@@ -8,14 +8,7 @@ from os.path import realpath
 from pathlib import Path, PurePosixPath
 from sys import executable
 from tempfile import mkdtemp
-from typing import (
-    Final,
-    Literal,
-    NotRequired,
-    TypedDict,
-    assert_never,
-    final,
-)
+from typing import Final, Literal, NotRequired, TypedDict, assert_never, final
 lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from checks.base import package_json

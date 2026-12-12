@@ -166,7 +166,9 @@ def supported_kind(
     known = catalog.known is None or catalog.known(rule, defined=defined)
     kind = catalog.kind(rule) if known else ""
     return (
-        "" if kind == RULES and RuleKey(rule_id=RuleId(rule)) not in defined else kind
+        ""
+        if kind == RULES and RuleKey(rule_id=RuleId(rule)) not in defined
+        else kind
     )
 
 
@@ -283,7 +285,8 @@ def validate(
 ) -> FrozenList[Issue]:
     return exceptions.problems + FrozenList(
         Issue(
-            location=f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message=message
+            location=f"{EXCEPTIONS} ({entry.path}, {entry.rule})",
+            message=message,
         )
         for entry in exceptions.entries
         if (

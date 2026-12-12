@@ -16,9 +16,9 @@ from checks.base.ast_grep import (
 )
 from checks.base.exceptions import (
     AstGrepRule,
-    RuleId,
     ExceptionsFile,
     ExceptionTable,
+    RuleId,
     known_field,
     table_path,
     trimmed,

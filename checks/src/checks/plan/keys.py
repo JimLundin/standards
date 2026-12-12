@@ -11,6 +11,7 @@ lazy from std.schema import Malformed
 from checks.base import ast_grep
 from checks.base.exceptions import UNUSED, load, mixed_unused, unused_by_name
 from checks.base.git_index import File, project, project_entries
+from checks.base.modules import module_name
 from checks.base.sides import side_of
 from checks.base.values import Verdict
 from checks.plan import digests
@@ -20,6 +21,7 @@ from checks.plan.selection import COMMAND_CHECK
 lazy from checks.base.exceptions import ExceptionsFile
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.globs import Glob
+lazy from checks.base.modules import ModuleName
 lazy from checks.base.sides import Languages, Side
 lazy from checks.plan.command_checks import CommandChecks
 lazy from checks.plan.declaration import Check, Context
@@ -41,7 +43,7 @@ class Facts:
     packages: FrozenOrderedDict[str, str]
     exceptions: Result[ExceptionsFile, Malformed] | None
     code: digests.Code = field(default_factory=digests.Code)
-    language_modules: FrozenList[str] = field(default_factory=FrozenList)
+    language_modules: FrozenList[ModuleName] = field(default_factory=FrozenList)
     claimed: FrozenOrderedSet[str] = field(default_factory=FrozenOrderedSet)
     config: FrozenList[File] = field(default_factory=FrozenList)
 
@@ -125,9 +127,9 @@ def inputs_of(context: Context, *, check: Check, found: Listed) -> str | None:
     )
 
 
-def modules_of(found: object) -> Iterator[str]:
+def modules_of(found: object) -> Iterator[ModuleName]:
     if not isinstance(found, partial):
-        yield found.__module__
+        yield module_name(found.__module__)
         return
     yield from modules_of(found.func)
     given = FrozenList[object]((*found.args, *found.keywords.values()))
@@ -136,7 +138,7 @@ def modules_of(found: object) -> Iterator[str]:
             yield from modules_of(argument)
 
 
-def code_modules(facts: Facts, *, check: Check) -> Iterator[str]:
+def code_modules(facts: Facts, *, check: Check) -> Iterator[ModuleName]:
     if isinstance(check.run, Command):
         yield from facts.language_modules
     for found in callables(check):

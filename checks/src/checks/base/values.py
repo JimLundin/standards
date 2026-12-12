@@ -141,12 +141,6 @@ def relative(path: str, *, cwd: str) -> str:
     )
 
 
-def within(module: str, *, roots: Sequence[str]) -> bool:
-    return any(
-        module == root or module.startswith(f"{root}.") for root in roots
-    )
-
-
 def summarized(
     lines: Sequence[str], *, passing: str = "All checks passed"
 ) -> Outcome:

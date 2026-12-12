@@ -11,9 +11,9 @@ from std.schema import Malformed
 
 from checks.base.globs import Glob, InvalidGlob, parse_glob
 from checks.base.items import listed
+from checks.base.modules import module_name, within
 from checks.base.schema import Records, Schema, Wanted, decoded
 from checks.base.sides import SIDES
-from checks.base.values import within
 lazy from checks.base.items import FindingItem
 lazy from checks.base.sides import Side
 
@@ -131,7 +131,8 @@ def purity_covers(excepted: str, *, found: str) -> bool:
     code, _, qualifier = excepted.partition(":")
     found_code, _, found_qualifier = found.partition(":")
     return code == found_code and (
-        not qualifier or within(found_qualifier, roots=(qualifier,))
+        not qualifier
+        or within(module_name(found_qualifier), roots=(module_name(qualifier),))
     )
 
 
@@ -382,7 +383,10 @@ def load(document: Result[ExceptionsFile, Malformed] | None) -> Exceptions:
         result.error for result in results if isinstance(result, Err)
     )
     unknown = FrozenList(
-        Issue(location=EXCEPTIONS, message=f"unknown table `{key}`; fix: remove it")
+        Issue(
+            location=EXCEPTIONS,
+            message=f"unknown table `{key}`; fix: remove it",
+        )
         for key in data.unknown
     )
     return Exceptions(

@@ -834,9 +834,7 @@ def rules_fixed(
     return next(filter(None, stops), Verdict(status=Passed()))
 
 
-def scanned(
-    context: Context, *, scans: Scans, **_: Sequence[str]
-) -> Verdict:
+def scanned(context: Context, *, scans: Scans, **_: Sequence[str]) -> Verdict:
     suites = end_to_end_at(context)
     if suites.problems:
         return told(context, check=RULES, outcome=summarized(suites.problems))

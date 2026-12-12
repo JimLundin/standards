@@ -4,6 +4,7 @@ lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import PurePosixPath
 
 from checks.base import ast_grep
+from checks.base.modules import module_name
 from checks.languages.shared import standard_run, standard_wanted
 from checks.runtime import schemas
 from standards_testkit.helpers import ok
@@ -60,7 +61,10 @@ def purity_run(
     trusted: Sequence[str] = (),
 ) -> Outcome:
     return purity.run(
-        loaded(text), sources=sources, exceptions=exceptions, trusted=trusted
+        loaded(text),
+        sources=sources,
+        exceptions=exceptions,
+        trusted=FrozenList(map(module_name, trusted)),
     )
 
 
@@ -91,7 +95,7 @@ def entry_points(text: str | None) -> FrozenList[tuple[str, str]]:
 
 
 def core_modules(text: str | None) -> FrozenList[str]:
-    return purity.core_modules(loaded(text))
+    return FrozenList(map(str, purity.core_modules(loaded(text))))
 
 
 def core_paths(text: str | None, paths: Sequence[str]) -> FrozenList[str]:

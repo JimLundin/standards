@@ -29,6 +29,7 @@ from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks import cli
 from checks.base.imports import Module, Source, scanned, source
+from checks.base.modules import module_name
 from checks.base.values import Passed, Reason, Skipped, Verdict
 from checks.plan import digests
 from checks.plan.declaration import Check, Context, Sources, UnreadableError
@@ -539,7 +540,7 @@ def coded(
         ): "r",
         Module(
             path=RULE,
-            origin=Source(module=ruled.__module__),
+            origin=Source(module=module_name(ruled.__module__)),
             text=IMPORTS_SHARED,
         ): "u",
         Module(
@@ -558,13 +559,15 @@ def coded(
             Module(path=TEST, origin=source(TEST), text=test),
         )),
         tests=FrozenOrderedSet((TEST,)),
-        always=("checks.runtime.runner",),
+        always=(module_name("checks.runtime.runner"),),
     )
     rule = Check(name="rule", scope="project", run=TRUE, inputs=ruled)
     tool = Check(name="tool", scope="project", run=TRUE)
     found = keys(
         replace(
-            facts(), code=code, language_modules=FrozenList((ruled.__module__,))
+            facts(),
+            code=code,
+            language_modules=FrozenList((module_name(ruled.__module__),)),
         ),
         context=context(PYTHON_FILES),
         declared=(rule, tool),
@@ -611,10 +614,12 @@ def reaching(_: Context) -> Mapping[str, FrozenList[str]] | None:
 
 
 def test_a_callable_s_modules_are_those_of_the_function_it_wraps() -> None:
-    assert FrozenList(modules_of(ruled)) == (__name__,)
-    assert FrozenList(modules_of(partial(ruled))) == (__name__,)
-    assert FrozenList(modules_of(partial(partial(ruled)))) == (__name__,)
-    assert FrozenList(modules_of(Verdict)) == ("checks.base.values",)
+    assert FrozenList(map(str, modules_of(ruled))) == (__name__,)
+    assert FrozenList(map(str, modules_of(partial(ruled)))) == (__name__,)
+    assert FrozenList(map(str, modules_of(partial(partial(ruled))))) == (
+        __name__,
+    )
+    assert FrozenList(map(str, modules_of(Verdict))) == ("checks.base.values",)
 
 
 def adapted(*given: object, **named: object) -> object:
@@ -623,9 +628,12 @@ def adapted(*given: object, **named: object) -> object:
 
 def test_a_partial_s_modules_include_the_functions_it_is_given() -> None:
     judge = partial(adapted, "check", Verdict, FrozenList(("a",)))
-    assert FrozenList(modules_of(judge)) == (__name__, "checks.base.values")
+    assert FrozenList(map(str, modules_of(judge))) == (
+        __name__,
+        "checks.base.values",
+    )
     given = partial(adapted, judge=partial(escape, "x"))
-    assert FrozenList(modules_of(given)) == (__name__, "re")
+    assert FrozenList(map(str, modules_of(given))) == (__name__, "re")
 
 
 def test_a_check_s_callables_are_its_step_and_every_function_it_names() -> None:
@@ -709,7 +717,7 @@ def mutation_keys(
             Module(path=TEST, origin=source(TEST), text=IMPORTS_SHARED),
         )),
         tests=FrozenOrderedSet((TEST,)),
-        always=("checks.runtime.runner",),
+        always=(module_name("checks.runtime.runner"),),
     )
     mutation = Check(
         name="mutation",

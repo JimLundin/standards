@@ -434,6 +434,6 @@ def test_a_finding_s_line_is_split_from_the_last_colon() -> None:
     assert found_in(issue) == Finding(
         rule="rule", message="bad", path="c:d/a.src", line=3
     )
-    assert found_in(Issue(location="c:d", message="bad", rule="rule")) == Finding(
-        rule="rule", message="bad", path="c:d"
-    )
+    assert found_in(
+        Issue(location="c:d", message="bad", rule="rule")
+    ) == Finding(rule="rule", message="bad", path="c:d")

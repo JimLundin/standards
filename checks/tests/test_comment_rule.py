@@ -79,7 +79,11 @@ def test_record_format_lines_are_reported_once_in_order() -> None:
         "b": FrozenList((2,)),
     })
     issues = record_format_issues(lines)
-    assert FrozenList(issue.location for issue in issues) == ("a:1", "a:3", "b:2")
+    assert FrozenList(issue.location for issue in issues) == (
+        "a:1",
+        "a:3",
+        "b:2",
+    )
 
 
 def test_a_marker_names_the_tool_it_silences() -> None:

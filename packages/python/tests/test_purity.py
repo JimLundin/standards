@@ -146,7 +146,7 @@ def test_a_test_support_part_is_neither_core_nor_shell() -> None:
 )
 def test_source(path: str, module: str, *, package: bool) -> None:
     found = source(path)
-    assert (found.module, found.package) == (module, package)
+    assert (str(found.module), found.package) == (module, package)
 
 
 def test_only_core_files_are_checked() -> None:

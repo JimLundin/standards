@@ -41,19 +41,28 @@ def top_of(module: str) -> str:
 
 def own_packages(pyproject: Pyproject) -> FrozenOrderedSet[str]:
     linter = pyproject.tools.import_linter
+    roots = (linter.root_package,) if linter.root_package is not None else ()
     return FrozenOrderedSet(
-        top_of(module)
-        for module in (
-            linter.root_package,
-            *linter.root_packages,
+        top
+        for top in (
             *(
-                container
-                for contract in linter.contracts
-                for container in contract.containers
+                module.top()
+                for module in (
+                    *roots,
+                    *linter.root_packages,
+                    *(
+                        container
+                        for contract in linter.contracts
+                        for container in contract.containers
+                    ),
+                )
             ),
-            *(entry.name.replace("-", "_") for entry in sourced(pyproject)),
+            *(
+                top_of(entry.name.replace("-", "_"))
+                for entry in sourced(pyproject)
+            ),
         )
-        if module
+        if top
     )
 
 

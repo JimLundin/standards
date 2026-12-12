@@ -2,6 +2,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import PurePosixPath
 from typing import Final, TypedDict
 
+from checks.base.modules import module_name
 from checks.base.schema import EMPTY_MAPPING
 from checks.runtime import schemas
 from std.collections import FrozenList, FrozenOrderedDict
@@ -189,15 +190,19 @@ def import_contract(table: ImportContractTable) -> ImportContract:
     return ImportContract(
         kind=table.get("type"),
         exhaustive=table.get("exhaustive", False),
-        containers=FrozenList(table.get("containers", ())),
+        containers=FrozenList(map(module_name, table.get("containers", ()))),
         layers=FrozenList(table.get("layers", ())),
     )
 
 
 def import_linter(table: ImportLinterTable) -> ImportLinter:
     return ImportLinter(
-        root_package=table.get("root_package", ""),
-        root_packages=FrozenList(table.get("root_packages", ())),
+        root_package=(
+            module_name(root) if (root := table.get("root_package")) else None
+        ),
+        root_packages=FrozenList(
+            map(module_name, table.get("root_packages", ()))
+        ),
         contracts=FrozenList(map(import_contract, table.get("contracts", ()))),
     )
 
@@ -226,7 +231,9 @@ def python_tools(tables: ToolTables) -> PythonTools:
     found_basedpyright = tables.get("basedpyright")
     standards = tables.get("standards", StandardsTable())
     return PythonTools(
-        interfaces=FrozenList(standards.get("interfaces", ())),
+        interfaces=FrozenList(
+            map(module_name, standards.get("interfaces", ()))
+        ),
         ruff=ruff(found_ruff) if found_ruff else None,
         basedpyright=(
             basedpyright(found_basedpyright)
