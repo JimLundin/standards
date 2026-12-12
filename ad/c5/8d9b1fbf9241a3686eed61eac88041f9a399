@@ -1,0 +1,1 @@
+python unused-tests packages/testkit/tests/test_helpers.py::test_a_failing_outcome_checks_each_line_but_its_summary
