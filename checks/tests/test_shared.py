@@ -89,6 +89,7 @@ def test_the_core_lists_the_repository_checks_after_the_policy(
         "markdown",
         "mode",
         "parts",
+        "skills",
     )
     first, scan, *_ = declared
     assert first == Check(

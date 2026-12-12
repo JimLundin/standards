@@ -1,0 +1,122 @@
+from pathlib import PurePosixPath
+from typing import Final
+
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+
+from checks.base.exceptions import RuleId
+from checks.base.guidance import Guided, Topic
+from checks.base.values import Finding
+from checks.plan.skills import (
+    Guidance,
+    Linter,
+    Missing,
+    Profile,
+    RuleSource,
+    Snippet,
+    Unguided,
+    drifted,
+    rendered,
+    skills,
+    unguided,
+)
+
+FAILING: Final = Snippet(code="items = []\n")
+PASSING: Final = Snippet(code="items = ()\n")
+NAMED: Final = RuleSource(
+    rule=RuleId("name-it"),
+    language="python",
+    origin="rules/name-it.yml",
+    guide=Guided(note="name what it holds", topic=Topic.NAMING),
+)
+FROZEN: Final = RuleSource(
+    rule=RuleId("freeze-it"),
+    language="python",
+    origin="rules/freeze-it.yml",
+    guide=Guided(note="use a tuple", topic=Topic.IMMUTABILITY),
+    failing=FAILING,
+    passing=PASSING,
+)
+BARE: Final = RuleSource(
+    rule=RuleId("bare"),
+    language="python",
+    origin="rules/bare.yml",
+    guide=Unguided(missing=FrozenOrderedSet((Missing.TOPIC,))),
+)
+SKILL_MD: Final = PurePosixPath(".agents/skills/standards-python/SKILL.md")
+EXAMPLES_MD: Final = PurePosixPath(
+    ".agents/skills/standards-python/examples.md"
+)
+HEAD: Final = (
+    "---\nname: standards-python\ndescription: The standards' rules for"
+    " Python code."
+)
+FROZEN_EXAMPLE: Final = (
+    "## `freeze-it`\n\nFails:\n\n```python\nitems = []\n```\n\n"
+    "Passes:\n\n```python\nitems = ()\n```\n"
+)
+
+
+def test_a_skill_lists_each_guided_rule_once_under_its_topic_in_topic_order() -> (
+    None
+):
+    (skill,) = skills((NAMED, FROZEN, BARE, NAMED), profiles={})
+    assert skill.name == "standards-python"
+    assert FrozenList(skill.guidance) == (Topic.NAMING, Topic.IMMUTABILITY)
+    assert skill.guidance[Topic.IMMUTABILITY] == (
+        Guidance(
+            rule=RuleId("freeze-it"),
+            topic=Topic.IMMUTABILITY,
+            instruction="use a tuple",
+            failing=FAILING,
+            passing=PASSING,
+        ),
+    )
+    assert len(skill.guidance[Topic.NAMING]) == 1
+
+
+def test_a_language_with_only_a_profile_still_gets_a_skill() -> None:
+    profile = Profile(tool=Linter.CLIPPY, summary=FrozenList(("deny all",)))
+    (skill,) = skills((), profiles={"rust": (profile,)})
+    assert skill.name == "standards-rust"
+    assert skill.profiles == (profile,)
+    assert (
+        "## The clippy profile\n\n- deny all\n"
+        in rendered(skill)[
+            PurePosixPath(".agents/skills/standards-rust/SKILL.md")
+        ]
+    )
+
+
+def test_the_skill_file_holds_each_note_and_the_examples_its_snippets() -> None:
+    (skill,) = skills((NAMED, FROZEN), profiles={})
+    files = rendered(skill)
+    assert FrozenList(files) == (SKILL_MD, EXAMPLES_MD)
+    assert files[SKILL_MD].startswith(HEAD)
+    assert "## Naming\n\n- name what it holds (`name-it`)\n" in files[SKILL_MD]
+    assert "## Immutability\n\n- use a tuple (`freeze-it`)\n" in files[SKILL_MD]
+    assert files[EXAMPLES_MD].endswith(FROZEN_EXAMPLE)
+    assert "name-it" not in files[EXAMPLES_MD]
+
+
+def test_a_rule_without_a_note_or_topic_is_named_with_what_it_lacks() -> None:
+    assert unguided((NAMED, BARE)) == (
+        "rules/bare.yml: bare has no topic; fix: give it a topic",
+    )
+
+
+def test_drift_names_each_skill_file_that_differs_or_is_missing() -> None:
+    wanted = FrozenOrderedDict({SKILL_MD: "new\n", EXAMPLES_MD: "same\n"})
+    committed = FrozenOrderedDict({SKILL_MD: "old\n", EXAMPLES_MD: "same\n"})
+    outcome = drifted(wanted, committed=committed)
+    assert outcome.status == 1
+    assert outcome.findings == (
+        Finding(
+            rule="skills",
+            message=(
+                "differs from what `checks skills` writes; fix: run"
+                " `checks skills`"
+            ),
+            path=SKILL_MD,
+        ),
+    )
+    assert drifted(wanted, committed=wanted).status == 0

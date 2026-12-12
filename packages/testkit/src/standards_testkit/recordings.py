@@ -12,6 +12,7 @@ from checks import cli
 from checks.plan.declaration import Finished, Invocation, Tools
 from checks.plan.parts import Part
 from checks.plan.selection import Selection
+from checks.runtime import package
 from checks.runtime.shell import Shell
 from checks.runtime.stream import RunResult
 from std.collections import FrozenList, FrozenOrderedDict
@@ -160,7 +161,7 @@ def check_run(language: str) -> CheckRun:
             environment=FrozenOrderedDict(os.environ),
             tools=tools,
             home=STANDARDS,
-            languages=cli.languages(),
+            languages=package.languages(),
             clock=monotonic,
             write=printed.write,
             tell=sys.stderr.write,

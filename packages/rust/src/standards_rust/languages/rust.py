@@ -49,6 +49,7 @@ lazy from checks.base.schema import Wanted
 lazy from checks.plan.declaration import Context
 
 import standards_rust.rules.cargo
+from standards_rust.languages import profiles
 from standards_rust.languages.keyings import API, CORE, CRATES, FORMAT, LINT
 from standards_rust.languages.manifests import described
 from standards_rust.languages.payloads import (
@@ -99,6 +100,7 @@ from standards_rust.rules.config import (
     nextest_config,
 )
 from standards_rust.rules.drift import (
+    CARGO_FRAGMENT,
     CLIPPY_STANDARD,
     CONFIG,
     RUST,
@@ -1187,4 +1189,10 @@ LANGUAGE: Final = Package(
     toolchain=toolchain,
     packages=workspace_packages,
     command_check_packages=True,
+    teaching=partial(
+        profiles.teaching,
+        configs=(RULES_CONFIG, RULES_CORE_CONFIG),
+        fragment=CARGO_FRAGMENT,
+        clippy=CLIPPY_STANDARD,
+    ),
 )

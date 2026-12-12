@@ -21,7 +21,7 @@ from std.result import Result
 from std.schema import Malformed
 
 from checks.base.values import Failed, Reason, Skipped, Verdict
-from checks.cli import every, loaded
+from checks.cli import every
 from checks.plan.declaration import (
     NO_TOOLS,
     Check,
@@ -34,6 +34,7 @@ from checks.plan.tools import Tool, probe
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime import notes
 from checks.runtime.git import IDENTITY, git, resolved
+from checks.runtime.package import loaded
 from checks.runtime.pins import (
     RUNTIME,
     installed,

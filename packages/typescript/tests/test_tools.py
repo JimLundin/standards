@@ -3,7 +3,7 @@ from re import search
 from typing import Final, final
 
 import pytest
-from checks.cli import languages
+from checks.runtime.package import languages
 from checks.plan.declaration import Finished, Invocation
 from checks.runtime.pins import RUNTIME, unpinned
 from standards_testkit import shells

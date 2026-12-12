@@ -18,7 +18,7 @@ from checks.base.values import (
     Skipped,
     Verdict,
 )
-from checks.cli import languages
+from checks.runtime.package import languages
 from checks.plan.declaration import (
     Command,
     Context,

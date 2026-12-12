@@ -3,26 +3,26 @@ import sys
 from argparse import ArgumentParser
 from dataclasses import replace
 from functools import partial
-from importlib.metadata import entry_points
 from pathlib import Path
 from tempfile import mkdtemp
 from time import monotonic
-from typing import Final, Literal, Protocol, final
+from typing import Final, Literal, final
 lazy from collections.abc import Mapping, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict
-from std.result import Err, Ok, Result
-from std.schema import Malformed
+from std.result import Err, Ok
 
 import checks.plan.parts
 from checks.base.values import Passed, reason_of, status_name
+from checks.languages import skills
+from checks.languages.judging import exceptions_at
 from checks.plan.command_checks import CHECKS_TOML
 from checks.plan.parts import failures
 from checks.plan.selection import Selection, stages_of
 from checks.runtime.fixing import fixes
 from checks.runtime.forks import UNFINISHED, concurrently
 from checks.runtime.holds import warmed
-from checks.runtime.package import Loader, Package, Run
+from checks.runtime.package import Loader, Package, Run, languages
 from checks.runtime.pins import (
     RUNTIME,
     interpreter,
@@ -43,35 +43,9 @@ lazy from checks.runtime.fixing import Fixed
 lazy from checks.runtime.forks import Task
 lazy from checks.runtime.notes import Failure
 
-type Verb = Literal["run", "verify", "fix"]
+type Verb = Literal["run", "verify", "fix", "skills"]
 
-LANGUAGES: Final = "standards.languages"
 ROOT: Final = "."
-
-
-class EntryPoint(Protocol):
-    @property
-    def value(self) -> str: ...
-
-    def load(self) -> object: ...
-
-
-def declared(found: object, *, source: str) -> Result[Package, Malformed]:
-    if isinstance(found, Package):
-        return Ok(found)
-    message = f"{source} is no language package; fix: register a Package under {LANGUAGES}"
-    return Err(Malformed(message=message))
-
-
-def loaded(point: EntryPoint) -> Result[Package, Malformed]:
-    return declared(point.load(), source=point.value)
-
-
-def languages() -> FrozenOrderedDict[str, Loader]:
-    points = sorted(entry_points(group=LANGUAGES), key=lambda found: found.name)
-    return FrozenOrderedDict(
-        (point.name, partial(loaded, point)) for point in points
-    )
 
 
 def told(text: str) -> None:
@@ -396,6 +370,22 @@ def all_checked(shell: Shell, *, mode: Mode, parts: Sequence[Part]) -> int:
     )
 
 
+def skills_written(shell: Shell) -> int:
+    if read_parts(shell) is None:
+        return 2
+    found = skills.taught(
+        shell.folder,
+        standards=shell.home.as_posix(),
+        loaders=shell.languages,
+        exceptions=exceptions_at(shell.folder),
+    )
+    changed = skills.written(shell.folder, wanted=skills.wanted(found))
+    for path in changed:
+        _ = shell.write(f"checks skills: wrote {path}\n")
+    complain(skills.unguided_lines(found, folder=shell.folder))
+    return 0
+
+
 def parser() -> ArgumentParser:
     found = ArgumentParser(
         prog="checks",
@@ -420,6 +410,13 @@ def parser() -> ArgumentParser:
     _ = fixing.add_argument(
         "parts", nargs="*", metavar="PART", help="the parts to fix, all if none"
     )
+    _ = commands.add_parser(
+        "skills",
+        help=(
+            "write the agent skills the enabled rules teach into"
+            " .agents/skills and name each rule without a note or topic"
+        ),
+    )
     return found
 
 
@@ -434,6 +431,8 @@ def commanded(shell: Shell, *, given: Sequence[str]) -> int:
     match command.command:
         case "fix":
             return fixed(shell, given=command.parts)
+        case "skills":
+            return skills_written(shell)
         case mode:
             return every(shell, mode=mode, given=command.parts)
 

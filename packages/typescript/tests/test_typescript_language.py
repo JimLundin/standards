@@ -12,7 +12,7 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Failed, Finding, Passed, Skipped, Verdict
-from checks.cli import languages
+from checks.runtime.package import languages
 from checks.plan.declaration import (
     NO_TOOLS,
     Context,

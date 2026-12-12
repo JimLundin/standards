@@ -1,0 +1,204 @@
+from dataclasses import replace
+from functools import partial
+from pathlib import Path
+from typing import Final
+
+import pytest
+from standards_testkit.runner import FakeLanguage, packaged
+from standards_testkit.shells import context, log, shell
+from standards_testkit.worktrees import repository, tracked, write
+from std.collections import FrozenList, FrozenOrderedDict
+from std.result import Ok, Result
+from std.schema import Malformed
+
+from checks.base.exceptions import RuleId
+from checks.base.guidance import Guided, Topic
+from checks.base.values import Failed, Passed
+from checks.cli import commanded
+from checks.languages import skills
+from checks.languages.judging import exceptions_at
+from checks.languages.shared import skills_drifted
+from checks.plan.skills import Linter, Profile
+from checks.runtime.package import Package, Teaching
+
+KEEP: Final = """\
+id: keep
+language: python
+severity: error
+note: "keep it short"
+metadata:
+  category: banned
+  topic: naming
+"""
+UNTOPICED: Final = """\
+id: untopiced
+language: python
+severity: error
+note: "say what to do"
+"""
+CASES: Final = """\
+id: keep
+valid:
+  - |
+    short = 1
+invalid:
+  - |
+    very_long_name = 1
+  - |
+    another_long_name = 2
+"""
+CHECKS: Final = '[[part]]\nlanguage = "python"\npath = "."\n'
+SKILL_MD: Final = ".agents/skills/standards-python/SKILL.md"
+EXAMPLES_MD: Final = ".agents/skills/standards-python/examples.md"
+
+
+def rules_home(home: Path) -> str:
+    write(
+        home,
+        files=FrozenOrderedDict({
+            "rules/sgconfig.yml": "ruleDirs:\n  - rules\n",
+            "rules/rules/keep.yml": KEEP,
+            "rules/rules/drop.yml": KEEP.replace("keep", "drop"),
+            "rules/rules/item.yml": KEEP.replace("keep", "item").replace(
+                "error", "hint"
+            ),
+            "rules/rules/untopiced.yml": UNTOPICED,
+            "rules/tests/keep-test.yml": CASES,
+        }),
+    )
+    return (home / "rules" / "sgconfig.yml").as_posix()
+
+
+def teaching(_standards: str, *, config: str) -> Teaching:
+    return Teaching(
+        configs=FrozenList((config,)),
+        guided=FrozenOrderedDict({
+            RuleId("PUR001"): Guided(
+                note="keep the core pure", topic=Topic.LAYERS
+            )
+        }),
+    )
+
+
+def rust_teaching(_standards: str) -> Teaching:
+    return Teaching(
+        profiles=FrozenList((
+            Profile(tool=Linter.CLIPPY, summary=FrozenList(("deny all",))),
+        ))
+    )
+
+
+def loaded(package: Package) -> Result[Package, Malformed]:
+    return Ok(package)
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    root = repository(tmp_path)
+    _ = rules_home(tmp_path / "home")
+    write(
+        root,
+        files=FrozenOrderedDict({
+            "checks.toml": CHECKS,
+            "exceptions.toml": (
+                '[[exception]]\npath = "**"\nrule = "drop"\nreason = "off"\n'
+            ),
+        }),
+    )
+    tracked(root)
+    return root
+
+
+def loaders(
+    tmp_path: Path,
+) -> FrozenOrderedDict[str, partial[Result[Package, Malformed]]]:
+    config = (tmp_path / "home" / "rules" / "sgconfig.yml").as_posix()
+    base = packaged(FakeLanguage(declared=FrozenList()))
+    return FrozenOrderedDict({
+        "python": partial(
+            loaded, replace(base, teaching=partial(teaching, config=config))
+        ),
+        "rust": partial(
+            loaded, replace(base, language="rust", teaching=rust_teaching)
+        ),
+    })
+
+
+def generate(root: Path, *, tmp_path: Path) -> skills.Taught:
+    found = skills.taught(
+        str(root),
+        standards=str(tmp_path / "home"),
+        loaders=loaders(tmp_path),
+        exceptions=exceptions_at(str(root)),
+    )
+    _ = skills.written(str(root), wanted=skills.wanted(found))
+    return found
+
+
+def test_the_command_writes_a_skill_per_enabled_language_with_its_rules(
+    project: Path, tmp_path: Path
+) -> None:
+    found = generate(project, tmp_path=tmp_path)
+    written = (project / SKILL_MD).read_text(encoding="utf-8")
+    assert "## Naming\n\n- keep it short (`keep`)\n" in written
+    assert "## Layers\n\n- keep the core pure (`PUR001`)\n" in written
+    assert "`drop`" not in written
+    assert "`item`" not in written
+    assert "`untopiced`" not in written
+    examples = (project / EXAMPLES_MD).read_text(encoding="utf-8")
+    assert "```python\nvery_long_name = 1\n```" in examples
+    assert "```python\nshort = 1\n```" in examples
+    assert "another_long_name" not in examples
+    assert not (project / ".agents/skills/standards-rust").exists()
+    assert (project / ".agents/skills/standards-repository/SKILL.md").is_file()
+    assert skills.unguided_lines(found, folder=str(tmp_path)) == (
+        (
+            "home/rules/rules/untopiced.yml: untopiced has no topic; fix:"
+            " give it a topic"
+        ),
+    )
+
+
+def test_the_drift_check_names_a_skill_file_a_changed_note_left_behind(
+    project: Path, tmp_path: Path
+) -> None:
+    _ = generate(project, tmp_path=tmp_path)
+    tracked(project)
+    given = replace(context(project), standards=str(tmp_path / "home"))
+    known = loaders(tmp_path)
+    assert skills_drifted(given, loaders=known).status == Passed()
+    rule = tmp_path / "home" / "rules" / "rules" / "keep.yml"
+    _ = rule.write_text(KEEP.replace("keep it short", "be brief"))
+    assert isinstance(skills_drifted(given, loaders=known).status, Failed)
+    assert log(given, check="skills").splitlines()[-2:] == [
+        (
+            f"{SKILL_MD}: differs from what `checks skills` writes; fix: run"
+            " `checks skills`"
+        ),
+        "Found 1 issues",
+    ]
+
+
+def test_a_project_without_parts_wants_no_skills(tmp_path: Path) -> None:
+    root = repository(tmp_path)
+    found = skills.taught(
+        str(root),
+        standards=str(tmp_path),
+        loaders=loaders(tmp_path),
+        exceptions=exceptions_at(str(root)),
+    )
+    assert skills.wanted(found) == FrozenOrderedDict()
+
+
+def test_checks_skills_writes_the_skills_and_names_rules_without_a_topic(
+    project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    given = replace(
+        shell(project, known=loaders(tmp_path)), home=tmp_path / "home"
+    )
+    assert commanded(given, given=("skills",)) == 0
+    captured = capsys.readouterr()
+    assert f"checks skills: wrote {SKILL_MD}\n" in captured.out
+    assert "untopiced has no topic" in captured.err
+    assert commanded(given, given=("skills",)) == 0
+    assert "wrote" not in capsys.readouterr().out

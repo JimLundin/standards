@@ -1,17 +1,22 @@
-from typing import Protocol, TypedDict, Unpack, final
+from dataclasses import field
+from functools import partial
+from importlib.metadata import entry_points
+from typing import Final, Protocol, TypedDict, Unpack, final
 lazy from collections.abc import Callable, Iterable, Mapping
 
 from std.collections import FrozenList, FrozenOrderedDict
 from std.record import record
-lazy from std.result import Result
-lazy from std.schema import Malformed
+from std.result import Err, Ok, Result
+from std.schema import Malformed
 
 lazy from checks.base.comments import Source
-lazy from checks.base.exceptions import ExceptedSources, Issue
+lazy from checks.base.exceptions import ExceptedSources, Issue, RuleId
+lazy from checks.base.guidance import Guided
 lazy from checks.base.pins import Pins
 lazy from checks.base.sides import Files
 lazy from checks.plan.declaration import Check, Context, Tools
 lazy from checks.plan.selection import Selection
+lazy from checks.plan.skills import Profile
 lazy from checks.plan.tools import Tool
 lazy from checks.rules.repository.drift import Snapshot
 
@@ -57,6 +62,21 @@ def always_ready(_standards: str, **_: Unpack[Pinned]) -> None:
 
 @final
 @record
+class Teaching:
+    configs: FrozenList[str] = field(default_factory=FrozenList)
+    guided: FrozenOrderedDict[RuleId, Guided] = field(
+        default_factory=FrozenOrderedDict
+    )
+    profiles: FrozenList[Profile] = field(default_factory=FrozenList)
+    sources: FrozenList[str] = field(default_factory=FrozenList)
+
+
+def untaught(_standards: str) -> Teaching:
+    return Teaching()
+
+
+@final
+@record
 class Readers:
     parse: Parse
     findings: Findings
@@ -74,9 +94,37 @@ class Package:
     packages: Callable[[Context], FrozenList[str]] = lambda _: FrozenList()
     unready: Unready = always_ready
     command_check_packages: bool = False
+    teaching: Callable[[str], Teaching] = untaught
 
 
 type Loader = Callable[[], Result[Package, Malformed]]
+
+LANGUAGES: Final = "standards.languages"
+
+
+class EntryPoint(Protocol):
+    @property
+    def value(self) -> str: ...
+
+    def load(self) -> object: ...
+
+
+def declared(found: object, *, source: str) -> Result[Package, Malformed]:
+    if isinstance(found, Package):
+        return Ok(found)
+    message = f"{source} is no language package; fix: register a Package under {LANGUAGES}"
+    return Err(Malformed(message=message))
+
+
+def loaded(point: EntryPoint) -> Result[Package, Malformed]:
+    return declared(point.load(), source=point.value)
+
+
+def languages() -> FrozenOrderedDict[str, Loader]:
+    points = sorted(entry_points(group=LANGUAGES), key=lambda found: found.name)
+    return FrozenOrderedDict(
+        (point.name, partial(loaded, point)) for point in points
+    )
 
 
 @final

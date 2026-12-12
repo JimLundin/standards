@@ -1,7 +1,7 @@
 from typing import Final
 lazy from pathlib import Path
 
-from checks.cli import languages
+from checks.runtime.package import languages
 from checks.plan.tools import Tool
 from checks.runtime.pins import RUNTIME
 from standards_testkit.helpers import PINS, STANDARDS, ok, pinned
