@@ -1,0 +1,1 @@
+python purity packages/testkit/tests/test_cases.py::test_an_entry_is_named_for_each_case_it_lacks
