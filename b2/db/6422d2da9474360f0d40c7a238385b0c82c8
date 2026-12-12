@@ -1,0 +1,1 @@
+python purity packages/python/tests/test_vulture.py::test_filter_vulture_drops_a_test_class_pytest_collects_in_a_test_class
