@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "consecutive `d[k] = f(...)` statements build an object one key at a time"
 note: "build it in one expression, such as `Object.fromEntries(keys.map((key) => [key, f(key)]))` or an object literal"
+metadata:
+  topic: collections
 utils:
   keyed:
     any:

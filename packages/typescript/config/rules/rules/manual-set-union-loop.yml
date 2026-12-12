@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: an empty set filled in a loop is mutable state built one member at a time
 note: "build the set in one expression, such as `new Set(rows.flatMap((row) => row.tags))`"
+metadata:
+  topic: collections
 utils:
   empty:
     kind: new_expression

@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: a mutable array or collection type lets any holder change the value
 note: "use `readonly T[]`, `ReadonlyArray`, `ReadonlyMap` or `ReadonlySet`"
+metadata:
+  topic: immutability
 rule:
   pattern: $TYPE
   any:

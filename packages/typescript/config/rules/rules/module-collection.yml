@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: a module-level collection is mutable, so every importer can change it
 note: "add `as const` or a readonly type such as `ReadonlyMap`, or build it inside a function"
+metadata:
+  topic: immutability
 utils:
   in-scope:
     inside:

@@ -3,5 +3,7 @@ language: typescript
 severity: error
 message: "`f(a) || f(b) || f(c) || f(d)` repeats one call per value"
 note: "test the values in one call: `[a, b, c, d].some(f)`"
+metadata:
+  topic: control-flow
 rule:
   pattern: $F($$$A) || $F($$$B) || $F($$$C) || $F($$$D)

@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "a loop whose only statement sets one key builds an object entry by entry"
 note: "build it in one expression: `Object.fromEntries(rows.map((row) => [row.key, row.value]))` or `new Map(rows.map(…))`"
+metadata:
+  topic: collections
 utils:
   set-entry:
     kind: expression_statement

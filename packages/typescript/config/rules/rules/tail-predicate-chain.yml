@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "consecutive `if (!x) return false` guards before a final return spell out a conjunction"
 note: "return the conjunction: `return a && b && …`"
+metadata:
+  topic: control-flow
 utils:
   returns-false:
     any:

@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "pushing a token and advancing a cursor field tokenizes one character branch at a time"
 note: "map each character to its token through a `ReadonlyMap` and build the tokens in one pass, such as `Array.from(text, (char) => tokens.get(char))`"
+metadata:
+  topic: text
 rule:
   kind: expression_statement
   has: { pattern: $O.tokens.push($$$) }

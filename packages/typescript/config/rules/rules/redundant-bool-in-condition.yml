@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "`Boolean(value)` as an operand of `&&` or `||` in a condition casts what the condition already tests"
 note: "compare the value explicitly, such as `value !== undefined`, and drop the `Boolean` call"
+metadata:
+  topic: control-flow
 rule:
   kind: call_expression
   pattern: Boolean($X)

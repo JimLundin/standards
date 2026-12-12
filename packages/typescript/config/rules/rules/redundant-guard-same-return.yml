@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: a guard that returns what the next statement returns anyway changes nothing
 note: drop the guard and keep the one `return`
+metadata:
+  topic: control-flow
 utils:
   returns-it:
     any:

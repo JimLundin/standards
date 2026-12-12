@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "`vi.mock`, `vi.spyOn` and `vi.stubGlobal` patch a module or a global in place, which hides what the code depends on"
 note: pass the collaborator or the environment in as a parameter, and hand the test a fake of it
+metadata:
+  topic: tests
 rule:
   kind: member_expression
   all:

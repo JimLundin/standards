@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "`String(x) + String(y)` converts each part by hand to join them"
 note: "use a template literal: `` `${x}${y}` ``"
+metadata:
+  topic: text
 rule:
   any:
     - pattern: String($X) + String($Y)

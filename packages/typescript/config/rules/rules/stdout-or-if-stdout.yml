@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "`x ? (x || fallback) : fallback` tests `x` twice; the inner fallback already covers it"
 note: "keep only the fallback: `x ?? fallback`, or `x || fallback` when an empty value also falls back"
+metadata:
+  topic: control-flow
 rule:
   kind: ternary_expression
   any:

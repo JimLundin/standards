@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: a mutable property lets any holder change the value
 note: mark the property `readonly`, and return a new value instead of changing it
+metadata:
+  topic: immutability
 rule:
   pattern: $NAME
   any:

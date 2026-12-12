@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "consecutive `typeof` or `instanceof` checks on one value probe its type branch by branch"
 note: "dispatch once with effect's `Match`, or model the value as a tagged union and `switch` on `_tag`"
+metadata:
+  topic: control-flow
 utils:
   probe:
     kind: if_statement

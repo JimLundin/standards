@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: comparing text to `"true"` and then `"false"` parses a boolean by hand
 note: 'decode the text at the boundary with `Schema.Literals(["true", "false"])` and derive the boolean from the decoded value'
+metadata:
+  topic: types
 utils:
   is-true:
     kind: binary_expression

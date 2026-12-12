@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "copying a collection into an array only to loop over it"
 note: "iterate the collection itself: `for (const item of items)`"
+metadata:
+  topic: collections
 rule:
   kind: for_in_statement
   has:

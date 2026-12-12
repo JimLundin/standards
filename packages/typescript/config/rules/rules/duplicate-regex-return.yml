@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: two regex tests in a row return the same value
 note: "join the patterns into one with `|`, or test a readonly array of patterns with `.some`"
+metadata:
+  topic: control-flow
 utils:
   earlier-test:
     kind: if_statement

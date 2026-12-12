@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "`.json()` on a request or response returns `any`, so nothing checks the payload's shape"
 note: read the body with `.text()` and decode it with `Schema.fromJsonString` and a declared payload schema
+metadata:
+  topic: types
 utils:
   body-type:
     any:

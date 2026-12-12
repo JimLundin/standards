@@ -3,6 +3,8 @@ language: typescript
 severity: hint
 message: "an item an exception's `names` can list"
 note: "name a finding by the dotted path of the items around it, outermost first, such as `Listener.socket`"
+metadata:
+  topic: naming
 rule:
   any:
     - kind: function_declaration

@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: appending to a string in a loop builds it one piece at a time
 note: 'map the parts to strings and join them in one expression, such as `parts.join(" ")`'
+metadata:
+  topic: text
 rule:
   kind: augmented_assignment_expression
   all:
