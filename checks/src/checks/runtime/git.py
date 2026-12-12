@@ -171,10 +171,6 @@ def planted(
     return built.write()
 
 
-def parent_ids(parent: pygit2.Commit | None) -> list[str]:
-    return (str(parent.id) if parent is not None else "").split()
-
-
 def noted(
     repo: Repository,
     *,
@@ -198,9 +194,8 @@ def noted(
     tree = planted(
         repo, tree=parent.tree if parent is not None else None, blobs=blobs
     )
-    return repo.create_commit(
-        None, who, who, notes.message, tree, parent_ids(parent)
-    )
+    parents = (str(parent.id) if parent is not None else "").split()
+    return repo.create_commit(None, who, who, notes.message, tree, parents)
 
 
 def swap(repo: Repository, *, who: pygit2.Signature, notes: Notes) -> None:
