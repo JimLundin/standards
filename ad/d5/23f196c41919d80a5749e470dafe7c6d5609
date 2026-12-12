@@ -1,0 +1,1 @@
+python purity checks/tests/test_notes.py::test_a_failed_merge_is_named_with_its_diagnostic
