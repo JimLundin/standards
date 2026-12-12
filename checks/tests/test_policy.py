@@ -429,11 +429,11 @@ def test_a_snapshot_holds_the_texts_the_policy_reads_and_the_records() -> None:
 
 
 def test_a_finding_s_line_is_split_from_the_last_colon() -> None:
-    issue = Issue(path="c:d/a.src:3", message="bad", rule="rule")
+    issue = Issue(location="c:d/a.src:3", message="bad", rule="rule")
     assert source_path(issue) == "c:d/a.src"
     assert found_in(issue) == Finding(
         rule="rule", message="bad", path="c:d/a.src", line=3
     )
-    assert found_in(Issue(path="c:d", message="bad", rule="rule")) == Finding(
+    assert found_in(Issue(location="c:d", message="bad", rule="rule")) == Finding(
         rule="rule", message="bad", path="c:d"
     )

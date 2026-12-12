@@ -390,7 +390,7 @@ def test_a_pyw_script_s_all_and_aliases_are_drift() -> None:
         "tools/run.pyw": "import os as os\n__all__ = ()\n",
     })
     found = drifted(snapshot(project, PYTHON_STANDARDS))
-    assert FrozenList(issue.path for issue in found) == (
+    assert FrozenList(issue.location for issue in found) == (
         "tools/run.pyw",
         "tools/run.pyw",
     )

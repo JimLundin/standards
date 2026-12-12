@@ -170,7 +170,7 @@ class ExceptionEntry:
 @final
 @record
 class Issue:
-    path: str
+    location: str
     message: str
     rule: str = ""
     entry: str = ""
@@ -212,7 +212,7 @@ def parse_names(
         return Ok(texts)
     return Err(
         Issue(
-            path=EXCEPTIONS,
+            location=EXCEPTIONS,
             message=(
                 f"{where} needs `names` as a list of dotted item paths such as"
                 " `Class.method` or `Type.Trait`; fix: give each name as an"
@@ -230,7 +230,7 @@ def parse_manifest_names(
         return Ok(texts)
     return Err(
         Issue(
-            path=EXCEPTIONS,
+            location=EXCEPTIONS,
             message=(
                 f"{where} needs `{key}` as a list of the package.json's {key}"
                 f" such as `wasm-pack`; fix: give each as a non-empty string,"
@@ -242,7 +242,7 @@ def parse_manifest_names(
 
 def invalid_path(where: str, *, glob: InvalidGlob) -> Issue:
     return Issue(
-        path=EXCEPTIONS,
+        location=EXCEPTIONS,
         message=(
             f"{where} has the path `{glob.text}`, which {glob.reason}; fix:"
             " give a relative glob of `/`-separated names, such as `src/**`"
@@ -296,7 +296,7 @@ def required(
             keys = ", ".join(sorted(unknown))
             return Err(
                 Issue(
-                    path=EXCEPTIONS,
+                    location=EXCEPTIONS,
                     message=(
                         f"{where} has unknown keys: {keys}; fix: remove them,"
                         " leaving only path, rule, reason, names, binaries and"
@@ -315,7 +315,7 @@ def required(
         case _:
             return Err(
                 Issue(
-                    path=EXCEPTIONS,
+                    location=EXCEPTIONS,
                     message=(
                         f"{where} needs a path, a rule and a reason; fix: give"
                         " it a non-empty `path`, `rule` and `reason`"
@@ -366,7 +366,7 @@ EXCEPTION_DOCUMENT: Final[Schema[ExceptionsFile]] = Schema(
 def load(document: Result[ExceptionsFile, Malformed] | None) -> Exceptions:
     if isinstance(document, Err):
         problem = Issue(
-            path=EXCEPTIONS,
+            location=EXCEPTIONS,
             message=f"invalid TOML: {document.error.message}; fix: correct the TOML where the error points",
         )
         return Exceptions(entries=FrozenList(), problems=FrozenList((problem,)))
@@ -382,7 +382,7 @@ def load(document: Result[ExceptionsFile, Malformed] | None) -> Exceptions:
         result.error for result in results if isinstance(result, Err)
     )
     unknown = FrozenList(
-        Issue(path=EXCEPTIONS, message=f"unknown table `{key}`; fix: remove it")
+        Issue(location=EXCEPTIONS, message=f"unknown table `{key}`; fix: remove it")
         for key in data.unknown
     )
     return Exceptions(
@@ -394,7 +394,7 @@ def repeated(entries: Sequence[ExceptionEntry]) -> FrozenList[Issue]:
     rules = FrozenList(entry.rule for entry in entries)
     return FrozenList(
         Issue(
-            path=EXCEPTIONS,
+            location=EXCEPTIONS,
             message=(
                 f"rule `{rule}` has {rules.count(rule)} exceptions, so the rule"
                 " is shaped wrong; fix: reshape the rule or the code until it"

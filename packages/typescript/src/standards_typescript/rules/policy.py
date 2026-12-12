@@ -261,7 +261,7 @@ def failure(comment: Comment) -> str:
 def tag_issues(file: str, *, source: Source) -> Iterator[Issue]:
     yield from (
         Issue(
-            path=f"{file}:{comment.line}",
+            location=f"{file}:{comment.line}",
             message=(
                 f"knip tag `{tag}` takes the code after it out of the"
                 " dead-code checks; fix: remove it"

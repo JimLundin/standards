@@ -72,10 +72,10 @@ def test_a_message_without_the_fix_fails_with_the_message() -> None:
 
 def test_each_issue_must_name_the_fix() -> None:
     assert_each_names_the_fix((
-        Issue(path="a.py", message="comment; fix: remove it"),
+        Issue(location="a.py", message="comment; fix: remove it"),
     ))
     with pytest.raises(AssertionError):
-        assert_each_names_the_fix((Issue(path="a.py", message="comment"),))
+        assert_each_names_the_fix((Issue(location="a.py", message="comment"),))
 
 
 def test_each_line_must_name_the_fix() -> None:

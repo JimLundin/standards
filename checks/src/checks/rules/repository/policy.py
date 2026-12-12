@@ -151,7 +151,7 @@ def paths(policy: Policy, *, exceptions: Exceptions) -> FrozenList[str]:
 def ignored(policy: Policy) -> FrozenList[Issue]:
     return FrozenList(
         Issue(
-            path=path,
+            location=path,
             message=(
                 "git ignores this tracked file, which hides it from the checks;"
                 " fix: stop ignoring it, or remove it from git"
@@ -166,13 +166,13 @@ def stale_drift(
 ) -> FrozenList[Issue]:
     return FrozenList(
         Issue(
-            path=f"{EXCEPTIONS} ({entry.path}, {entry.rule})",
+            location=f"{EXCEPTIONS} ({entry.path}, {entry.rule})",
             message="matches no drift; fix: remove the entry",
         )
         for entry in exceptions.entries
         if entry.rule.startswith("drift:")
         and not any(
-            entry.covers(issue.rule, path=issue.path, item=UNNAMED)
+            entry.covers(issue.rule, path=issue.location, item=UNNAMED)
             for issue in found
         )
     )
@@ -181,7 +181,7 @@ def stale_drift(
 def debug_tag_issues(sources: Mapping[str, Source]) -> Iterator[Issue]:
     yield from (
         Issue(
-            path=f"{file}:{line}",
+            location=f"{file}:{line}",
             message=f"leftover debug tag {tag.group()}; fix: remove the temporary instrumentation",
         )
         for file, source in sources.items()
@@ -202,15 +202,15 @@ def parsed_whole(source: Source | None) -> bool:
 
 
 def source_path(issue: Issue) -> str:
-    path, _, _ = issue.path.rpartition(":")
+    path, _, _ = issue.location.rpartition(":")
     return path
 
 
 def found_in(issue: Issue) -> values.Finding:
-    path, _, line = issue.path.rpartition(":")
+    path, _, line = issue.location.rpartition(":")
     if not line.isdecimal():
         return values.Finding(
-            rule=issue.rule, message=issue.message, path=issue.path
+            rule=issue.rule, message=issue.message, path=issue.location
         )
     return values.Finding(
         rule=issue.rule, message=issue.message, path=path, line=int(line)
@@ -264,7 +264,7 @@ def run(
     drifted = FrozenList(
         issue
         for issue in found
-        if not exceptions.covers(issue.rule, path=issue.path, item=UNNAMED)
+        if not exceptions.covers(issue.rule, path=issue.location, item=UNNAMED)
     )
     defined = rule_definitions(
         definition_files(policy, exceptions=exceptions),

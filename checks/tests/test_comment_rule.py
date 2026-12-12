@@ -53,17 +53,17 @@ def failed(found: Source) -> FrozenList[Issue]:
 def test_a_licence_header_and_kept_comments_pass(
     text: str, lines: Sequence[str]
 ) -> None:
-    assert FrozenList(issue.path for issue in failed(source(text))) == lines
+    assert FrozenList(issue.location for issue in failed(source(text))) == lines
 
 
 def test_a_comment_fails_with_the_failure_its_reader_names() -> None:
     (docstring,) = failed(source('"""Copyright 2026 A."""\n', 1))
     (comment,) = failed(source("x\n# Copyright 2026 A\n"))
     assert docstring == Issue(
-        path="a:1", message=f"doc; {RESHAPE}", rule="comment"
+        location="a:1", message=f"doc; {RESHAPE}", rule="comment"
     )
     assert comment == Issue(
-        path="a:2", message=f"comment; {RESHAPE}", rule="comment"
+        location="a:2", message=f"comment; {RESHAPE}", rule="comment"
     )
 
 
@@ -79,7 +79,7 @@ def test_record_format_lines_are_reported_once_in_order() -> None:
         "b": FrozenList((2,)),
     })
     issues = record_format_issues(lines)
-    assert FrozenList(issue.path for issue in issues) == ("a:1", "a:3", "b:2")
+    assert FrozenList(issue.location for issue in issues) == ("a:1", "a:3", "b:2")
 
 
 def test_a_marker_names_the_tool_it_silences() -> None:
@@ -91,7 +91,7 @@ def test_a_marker_names_the_tool_it_silences() -> None:
         "a": FrozenList((Comment(line=2, kind="line", text="# skip"),))
     })
     (issue,) = marker_issues(tools, markers=marked)
-    assert issue.path == "a:2"
+    assert issue.location == "a:2"
     assert issue.message.startswith("`# skip` silences second; fix: ")
 
 

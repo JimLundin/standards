@@ -283,7 +283,7 @@ def validate(
 ) -> FrozenList[Issue]:
     return exceptions.problems + FrozenList(
         Issue(
-            path=f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message=message
+            location=f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message=message
         )
         for entry in exceptions.entries
         if (

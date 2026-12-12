@@ -44,7 +44,7 @@ def recorded[T](
 def drift(path: str, *, key: str, problem: str, fix: str) -> Issue:
     rule = f"drift:{key}"
     return Issue(
-        path=path,
+        location=path,
         message=(
             f"{problem}; fix: {fix}, or, if it can't apply, a `{rule}` exception"
             " with its reason"
@@ -54,7 +54,7 @@ def drift(path: str, *, key: str, problem: str, fix: str) -> Issue:
 
 
 def refusal(path: str, *, problem: str, fix: str) -> Issue:
-    return Issue(path=path, message=f"{problem}; fix: {fix}")
+    return Issue(location=path, message=f"{problem}; fix: {fix}")
 
 
 def missing(

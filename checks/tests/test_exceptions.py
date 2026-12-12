@@ -119,7 +119,7 @@ def test_parse_entry_rejects_unknown_keys_in_order() -> None:
         "alpha": 2,
     })
     issue = Issue(
-        path="exceptions.toml",
+        location="exceptions.toml",
         message=(
             "exception 3 has unknown keys: alpha, zeta; fix: remove them,"
             " leaving only path, rule, reason, names, binaries and"
@@ -137,7 +137,7 @@ def test_parse_entry_reports_a_path_that_is_no_glob() -> None:
         "reason": "c",
     })
     issue = Issue(
-        path="exceptions.toml",
+        location="exceptions.toml",
         message=(
             "exception 1 has the path `../a.py`, which has an empty, `.` or"
             " `..` segment; fix: give a relative glob of `/`-separated names,"
@@ -185,7 +185,7 @@ def test_names_must_be_a_list_of_item_paths(names: TomlValue) -> None:
         "names": names,
     })
     issue = Issue(
-        path="exceptions.toml",
+        location="exceptions.toml",
         message=(
             "exception 2 needs `names` as a list of dotted item paths such as"
             " `Class.method` or `Type.Trait`; fix: give each name as an"
@@ -224,7 +224,7 @@ def test_manifest_names_must_be_a_list_of_names(key: str) -> None:
         key: FrozenList(("a", " ")),
     })
     issue = Issue(
-        path="exceptions.toml",
+        location="exceptions.toml",
         message=(
             f"exception 1 needs `{key}` as a list of the package.json's {key}"
             f" such as `wasm-pack`; fix: give each as a non-empty string, or"
@@ -266,7 +266,7 @@ def test_any_rule_s_exception_keeps_the_names_it_covers() -> None:
     )),
 )
 def test_parse_entry_needs_all_fields(fields: TomlValue) -> None:
-    issue = Issue(path="exceptions.toml", message=f"exception 1 {NEEDS}")
+    issue = Issue(location="exceptions.toml", message=f"exception 1 {NEEDS}")
     assert parse_entry(0, fields) == Err(issue)
     assert_names_the_fix(issue.message)
 
@@ -281,7 +281,7 @@ def test_load_reports_invalid_toml() -> None:
     exceptions = load("[[exception]\n")
     assert exceptions.entries == ()
     (problem,) = exceptions.problems
-    assert problem.path == "exceptions.toml"
+    assert problem.location == "exceptions.toml"
     assert problem.message.startswith("invalid TOML: ")
     assert problem.message.endswith(
         "; fix: correct the TOML where the error points"
@@ -303,13 +303,13 @@ def test_load_keeps_entries_and_reports_problems_in_order() -> None:
     )
     assert isinstance(exceptions.entries, FrozenList)
     assert exceptions.problems == (
-        Issue(path="exceptions.toml", message=f"exception 2 {NEEDS}"),
+        Issue(location="exceptions.toml", message=f"exception 2 {NEEDS}"),
         Issue(
-            path="exceptions.toml",
+            location="exceptions.toml",
             message="unknown table `other`; fix: remove it",
         ),
         Issue(
-            path="exceptions.toml",
+            location="exceptions.toml",
             message="unknown table `more`; fix: remove it",
         ),
     )
@@ -321,7 +321,7 @@ def test_a_rule_excepted_twice_is_shaped_wrong() -> None:
     assert load(once + entry("b.py", rule="E501", reason="y")).problems == ()
     (problem,) = load(once + entry("b.py", rule="unused", reason="z")).problems
     assert problem == Issue(
-        path="exceptions.toml",
+        location="exceptions.toml",
         message=(
             "rule `unused` has 2 exceptions, so the rule is shaped wrong; fix:"
             " reshape the rule or the code until it needs at most one"
@@ -444,7 +444,7 @@ def test_an_entry_naming_a_rule_no_exception_covers_is_refused() -> None:
     )
     assert issues == (
         Issue(
-            path="exceptions.toml (src/a.rs, api)",
+            location="exceptions.toml (src/a.rs, api)",
             message=(
                 "names a rule no exception can cover; fix: change the code to"
                 " pass the rule, and remove the entry"
@@ -473,7 +473,7 @@ def test_names_over_a_file_vulture_does_not_read_are_refused(
     )
     assert issues == (
         Issue(
-            path="exceptions.toml (src/*, unused)",
+            location="exceptions.toml (src/*, unused)",
             message=(
                 f"names items, but `unused` names no item in `{other}`; fix:"
                 " narrow the path to files whose `unused` findings name an"
@@ -500,7 +500,7 @@ def test_binaries_over_several_manifests_are_refused_with_the_fix() -> None:
         UNUSED_RULES, exceptions=exceptions, files=files, attributes=()
     ) == (
         Issue(
-            path="exceptions.toml (*/package.json, unused)",
+            location="exceptions.toml (*/package.json, unused)",
             message=(
                 "lists a package.json's binaries and dependencies, which knip"
                 " ignores in one workspace, and its path covers"
@@ -532,7 +532,7 @@ def test_binaries_on_another_rule_are_refused_with_the_fix() -> None:
         rules, exceptions=exceptions, files=("package.json",), attributes=()
     ) == (
         Issue(
-            path="exceptions.toml (package.json, dupe)",
+            location="exceptions.toml (package.json, dupe)",
             message=(
                 "lists binaries or dependencies, which only `unused` reads;"
                 " fix: remove `binaries` and `dependencies`"
@@ -565,7 +565,7 @@ def test_a_pattern_name_over_one_manifest_is_refused_with_the_fix() -> None:
         attributes=(),
     ) == (
         Issue(
-            path="exceptions.toml (package.json, unused)",
+            location="exceptions.toml (package.json, unused)",
             message=(
                 "lists `@a/*`, which knip reads as a pattern; fix: name the"
                 " binary or dependency exactly"

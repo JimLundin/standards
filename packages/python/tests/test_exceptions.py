@@ -30,11 +30,11 @@ def test_python_rules_validate_against_their_definitions() -> None:
     )
     assert issues == (
         Issue(
-            path="exceptions.toml (src/a.py, no-such-rule)",
+            location="exceptions.toml (src/a.py, no-such-rule)",
             message="unknown rule for python; fix: name a rule the python checks print, or remove the entry",
         ),
         Issue(
-            path="exceptions.toml (src/a.py, STR009)",
+            location="exceptions.toml (src/a.py, STR009)",
             message="unknown rule for python; fix: name a rule the python checks print, or remove the entry",
         ),
     )
@@ -58,7 +58,7 @@ def test_names_on_a_rule_whose_findings_carry_no_item_are_refused() -> None:
     )
     assert issues == (
         Issue(
-            path="exceptions.toml (src/a.py, E501)",
+            location="exceptions.toml (src/a.py, E501)",
             message=(
                 "names items, but only ast-grep rules and `unused` name the"
                 " item of a finding; fix: remove `names`"

@@ -571,7 +571,7 @@ def stale(
     paths = manifests(exceptions)
     issues = FrozenList(
         Issue(
-            path=f"{EXCEPTIONS} ({paths.get(hint.workspace, hint.workspace)})",
+            location=f"{EXCEPTIONS} ({paths.get(hint.workspace, hint.workspace)})",
             message=(
                 f"unused name `{hint.name}` matches no finding; fix: remove it"
                 f" from `{hint.listed_in}`"

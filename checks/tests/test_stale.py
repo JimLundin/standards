@@ -13,7 +13,7 @@ def test_an_unchecked_path_leaves_its_matching_exceptions_undecided() -> None:
     issues = stale_exceptions(
         exceptions.entries, found=(), unchecked=("src/b.py",)
     )
-    assert FrozenList(issue.path for issue in issues) == (
+    assert FrozenList(issue.location for issue in issues) == (
         "exceptions.toml (src/a.py, STR001)",
     )
 

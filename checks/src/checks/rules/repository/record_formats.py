@@ -27,7 +27,7 @@ def record_format_issues(lines: Mapping[str, Sequence[int]]) -> Iterator[Issue]:
     for file, found in lines.items():
         yield from (
             Issue(
-                path=f"{file}:{line}",
+                location=f"{file}:{line}",
                 message=(
                     "[record-format] handwritten delimited file record;"
                     " fix: use a codec with a declared record type"
