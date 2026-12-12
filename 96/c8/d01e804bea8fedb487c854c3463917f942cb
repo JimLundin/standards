@@ -1,0 +1,1 @@
+python purity packages/rust/tests/test_rust_language.py::test_nextest_pins_its_version_and_doctest_needs_a_library

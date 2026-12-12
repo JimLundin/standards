@@ -1,0 +1,1 @@
+python purity packages/rust/tests/test_unused_public.py::test_stopped_names_why_the_check_cannot_run
