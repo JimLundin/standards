@@ -1,7 +1,7 @@
 import re
 from dataclasses import field, replace
 from pathlib import PurePosixPath
-from typing import Final, final
+from typing import Final, NewType, final
 lazy from collections.abc import Mapping, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -78,10 +78,13 @@ class StructureKey:
         )
 
 
+RuleId = NewType("RuleId", str)
+
+
 @final
 @record
 class RuleKey:
-    rule_id: str
+    rule_id: RuleId
 
     def written(self) -> str:
         return self.rule_id
@@ -103,14 +106,14 @@ def read_python_key(rule: str) -> PythonExceptionKey | None:
             return None
         return StructureKey(code=code, qualifier=qualifier)
     if RULE_KEY.fullmatch(rule):
-        return RuleKey(rule_id=rule)
+        return RuleKey(rule_id=RuleId(rule))
     return None
 
 
 def python_finding_key(code: str, *, scope: str) -> ExceptionKey:
     match code:
         case _ if code == RULES:
-            return RuleKey(rule_id=scope)
+            return RuleKey(rule_id=RuleId(scope))
         case _ if code in STRUCTURE_CODES:
             return StructureKey(code=code, qualifier=scope)
         case _:
@@ -434,7 +437,7 @@ def rule_files(
     folders: Sequence[str], *, banned: Sequence[str]
 ) -> FrozenOrderedDict[str, RuleKey]:
     return FrozenOrderedDict(
-        (f"{folder}/{rule}.yml", RuleKey(rule_id=rule))
+        (f"{folder}/{rule}.yml", RuleKey(rule_id=RuleId(rule)))
         for rule in banned
         for folder in folders
     )
@@ -443,7 +446,7 @@ def rule_files(
 @final
 @record
 class AstGrepRule:
-    id: str
+    id: RuleId
 
 
 RULE_DEFINITION: Final[Schema[AstGrepRule]] = Schema(name="RuleDefinition")

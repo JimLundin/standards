@@ -25,6 +25,7 @@ from checks.base.exceptions import (
     ExceptionEntry,
     Exceptions,
     Issue,
+    RuleId,
     RuleKey,
 )
 from checks.base.mutation import MUTATION_SCORE
@@ -165,7 +166,7 @@ def supported_kind(
     known = catalog.known is None or catalog.known(rule, defined=defined)
     kind = catalog.kind(rule) if known else ""
     return (
-        "" if kind == RULES and RuleKey(rule_id=rule) not in defined else kind
+        "" if kind == RULES and RuleKey(rule_id=RuleId(rule)) not in defined else kind
     )
 
 

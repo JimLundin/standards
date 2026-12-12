@@ -2,7 +2,7 @@ from typing import Final
 
 import pytest
 from checks.base.catalog import validate
-from checks.base.exceptions import Issue, RuleKey
+from checks.base.exceptions import Issue, RuleId, RuleKey
 from standards_testkit.helpers import entry, load
 from std.collections import FrozenList, FrozenOrderedDict
 
@@ -20,7 +20,7 @@ def test_python_rules_validate_against_their_definitions() -> None:
         "STR009",
     )
     exceptions = load("".join(entry("src/a.py", rule=rule) for rule in rules))
-    defined = (RuleKey(rule_id="for-range-len"),)
+    defined = (RuleKey(rule_id=RuleId("for-range-len")),)
     issues = validate(
         PYTHON_RULES,
         exceptions=exceptions,
@@ -54,7 +54,7 @@ def test_names_on_a_rule_whose_findings_carry_no_item_are_refused() -> None:
         exceptions=exceptions,
         files=("src/a.py",),
         attributes=(),
-        defined=(RuleKey(rule_id="for-range-len"),),
+        defined=(RuleKey(rule_id=RuleId("for-range-len")),),
     )
     assert issues == (
         Issue(

@@ -20,6 +20,7 @@ from checks.base.exceptions import (
     Exceptions,
     Issue,
     PythonExceptionKey,
+    RuleId,
     RuleKey,
     StructureKey,
     defines_rule,
@@ -345,7 +346,7 @@ def test_kind(language: str, rule: str, expected: str) -> None:
         ("STR001:A.method", StructureKey(code="STR001", qualifier="A.method")),
         ("STR002", StructureKey(code="STR002")),
         ("STR002:A.method", StructureKey(code="STR002", qualifier="A.method")),
-        ("for-range-len", RuleKey(rule_id="for-range-len")),
+        ("for-range-len", RuleKey(rule_id=RuleId("for-range-len"))),
     )),
 )
 def test_python_exception_keys_round_trip(
@@ -392,10 +393,10 @@ def test_typed_findings_match_only_the_named_function_or_the_file() -> None:
         item=UNNAMED,
     )
     assert loaded.covers(
-        RuleKey(rule_id="for-range-len"), path="src/matcher.py", item=UNNAMED
+        RuleKey(rule_id=RuleId("for-range-len")), path="src/matcher.py", item=UNNAMED
     )
     assert not loaded.covers(
-        RuleKey(rule_id="other-rule"), path="src/matcher.py", item=UNNAMED
+        RuleKey(rule_id=RuleId("other-rule")), path="src/matcher.py", item=UNNAMED
     )
 
 
@@ -419,7 +420,7 @@ def test_a_structure_finding_is_keyed_by_its_scope() -> None:
     assert python_finding_key("STR001", scope="C.f") == StructureKey(
         code="STR001", qualifier="C.f"
     )
-    assert python_finding_key("rules", scope="rule") == RuleKey(rule_id="rule")
+    assert python_finding_key("rules", scope="rule") == RuleKey(rule_id=RuleId("rule"))
     assert python_finding_key("E501", scope="") == "E501"
     assert python_finding_key("PUR001", scope="f") == "PUR001:f"
 
@@ -574,12 +575,12 @@ def test_a_pattern_name_over_one_manifest_is_refused_with_the_fix() -> None:
 
 
 def test_a_rule_definition_defines_only_the_rule_it_names() -> None:
-    assert defines_rule(Ok(AstGrepRule(id="tidy")), key=RuleKey(rule_id="tidy"))
+    assert defines_rule(Ok(AstGrepRule(id=RuleId("tidy"))), key=RuleKey(rule_id=RuleId("tidy")))
     assert not defines_rule(
-        Ok(AstGrepRule(id="other")), key=RuleKey(rule_id="tidy")
+        Ok(AstGrepRule(id=RuleId("other"))), key=RuleKey(rule_id=RuleId("tidy"))
     )
     assert not defines_rule(
-        Err(Malformed(message="bad")), key=RuleKey(rule_id="tidy")
+        Err(Malformed(message="bad")), key=RuleKey(rule_id=RuleId("tidy"))
     )
 
 
