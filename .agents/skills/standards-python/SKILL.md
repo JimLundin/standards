@@ -72,7 +72,7 @@ description: The standards' rules for Python code. Use whenever you write or edi
 - have the closure take the value and return the new one, and bind the result: `total = step(total, item)` (`closures-return-values`)
 - delete the `__init__`; the class inherits the default constructor (`empty-init`)
 - write one helper that returns the row or `None`, and call it: `row = fetch_one_or_none(cursor)` (`fetchone-none-check`)
-- keep one positional parameter, after `self` or `cls`, and put a `*` before the rest (`keyword-only-tail`)
+- keep at most two positional parameters, after `self` or `cls`, and put a `*` before the rest (`keyword-only-tail`)
 - write the keywords out after a `*`, annotate the bag `**options: Unpack[Options]` with a `TypedDict`, or forward a `ParamSpec` as `**kwargs: P.kwargs` (`keywords-are-declared`)
 - write a `def` that raises: `def fail() -> Never: raise ValueError` (`lambda-generator-throw`)
 - declare one parameter per value, or unpack the sequence with a pattern: `match args: case [first, second]: ...` (`len-arity-raise`)

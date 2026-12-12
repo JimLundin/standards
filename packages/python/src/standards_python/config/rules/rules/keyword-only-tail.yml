@@ -1,8 +1,8 @@
 id: keyword-only-tail
 language: python
 severity: error
-message: "a second parameter can be passed by position, so a call reads as a row of bare values"
-note: "keep one positional parameter, after `self` or `cls`, and put a `*` before the rest"
+message: "a third parameter can be passed by position, so a call reads as a row of bare values"
+note: "keep at most two positional parameters, after `self` or `cls`, and put a `*` before the rest"
 metadata:
   category: banned
   topic: functions
@@ -39,28 +39,11 @@ utils:
   third:
     matches: second
     follows: { stopBy: end, matches: second }
-  fold-step:
-    not: { has: { field: parameters, has: { matches: third } } }
-    all:
-      - has: { field: name, pattern: $STEP }
-      - inside:
-          kind: module
-          stopBy: end
-          has:
-            stopBy: end
-            any:
-              - pattern: reduce(partial($STEP, $$$), $$$)
-              - pattern: functools.reduce(partial($STEP, $$$), $$$)
-              - pattern: reduce($STEP, $$$)
-              - pattern: functools.reduce($STEP, $$$)
-              - pattern: accumulate($VALUES, $STEP)
-              - pattern: accumulate($VALUES, $STEP, $$$)
-              - pattern: itertools.accumulate($VALUES, $STEP)
-              - pattern: itertools.accumulate($VALUES, $STEP, $$$)
 rule:
-  kind: function_definition
-  has: { field: parameters, has: { matches: second } }
-  not:
-    any:
-      - matches: borrowed-signature
-      - matches: fold-step
+  matches: third
+  not: { follows: { stopBy: end, matches: third } }
+  inside:
+    kind: parameters
+    inside:
+      kind: function_definition
+      not: { matches: borrowed-signature }
