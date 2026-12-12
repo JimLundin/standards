@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_own_program.py::SUITE
