@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_tsgolint_program.py::test_read_normalizes_windows_line_endings
