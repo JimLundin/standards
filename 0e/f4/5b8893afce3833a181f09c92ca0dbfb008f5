@@ -1,0 +1,1 @@
+python lint checks/tests/test_globs.py::test_a_glob_matches_whole_paths

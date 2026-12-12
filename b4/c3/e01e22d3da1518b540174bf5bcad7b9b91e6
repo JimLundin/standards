@@ -1,0 +1,1 @@
+python lint checks/src/checks/rules/repository/script_mode.py::checked
