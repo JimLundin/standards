@@ -1,0 +1,1 @@
+python lint checks/src/checks/runtime/git.py::open_anywhere
