@@ -23,6 +23,7 @@ from checks.languages.shared import (
     Standard,
     duplication,
     logged_text,
+    manifest,
     policed,
     repository_checks,
     scanned,
@@ -48,6 +49,7 @@ lazy from checks.base.schema import Wanted
 lazy from checks.plan.declaration import Context
 
 import standards_rust.rules.cargo
+from standards_rust.languages.keyings import API, CORE, CRATES, FORMAT, LINT
 from standards_rust.languages.manifests import described
 from standards_rust.languages.payloads import (
     DECODERS,
@@ -1062,8 +1064,8 @@ class LibraryStep(Protocol):
 
 
 RULES: Final[FrozenOrderedDict[str, Rule[LibraryStep]]] = FrozenOrderedDict({
-    "core": Rule(judge=cored),
-    "api": Rule(judge=apis),
+    "core": Rule(judge=cored, keying=CORE),
+    "api": Rule(judge=apis, keying=API),
 })
 
 
@@ -1079,6 +1081,7 @@ def rule_check(
                 run=partial(row.judge, libraries=libraries, selected=libraries)
             ),
         ),
+        keying=row.keying,
     )
 
 
@@ -1119,13 +1122,15 @@ def checks(context: Context) -> FrozenList[Check]:
                 policed, standard=STANDARD_POLICY, decoders=DECODERS
             ),
             scan=partial(scanned, scans=rule_scans),
+            rule_reads=manifest(MANIFEST),
         ),
         Check(
             name="format",
             run=rustfmt(context, flags=("--check",)),
+            keying=FORMAT,
             fix=rustfmt(context),
         ),
-        Check(name="lint", run=linted),
+        Check(name="lint", run=linted, keying=LINT),
         *(
             rule_check(check, row=row, layered=layered)
             for check, row in RULES.items()
@@ -1133,17 +1138,26 @@ def checks(context: Context) -> FrozenList[Check]:
         Check(
             name="test",
             run=partial(nextested, check="test"),
+            keying=CRATES,
             tools=FrozenList(("NEXTEST",)),
             parallel=True,
         ),
         *(
-            (Check(name="doctest", run=Whole(run=doctested), parallel=True),)
+            (
+                Check(
+                    name="doctest",
+                    run=Whole(run=doctested),
+                    keying=CRATES,
+                    parallel=True,
+                ),
+            )
             if has_library(context)
             else ()
         ),
         Check(
             name="mutation",
             run=mutated,
+            keying=CRATES,
             tools=FrozenList(("CARGO_MUTANTS",)),
             parallel=True,
         ),

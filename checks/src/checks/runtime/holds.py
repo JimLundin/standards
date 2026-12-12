@@ -1,3 +1,4 @@
+from dataclasses import field, replace
 from functools import partial
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import PurePosixPath
@@ -16,7 +17,10 @@ lazy from pathlib import Path
 from librarian.core.holds import Aspect, CheckRun, Claimed, Read
 from librarian.core.keys import CheckName, Part, Scope, Tool, Version
 from librarian.core.selection import (
+    ByField,
     ByPath,
+    Closure,
+    Dependencies,
     Exactly,
     Locked,
     Minus,
@@ -29,6 +33,7 @@ from librarian.core.selection import (
 )
 from librarian.core.symbols import TopLevel
 from librarian.core.tree import (
+    ROOT,
     SEPARATOR,
     Directory,
     File,
@@ -45,24 +50,33 @@ from std.schema import JsonValue
 lazy from librarian.core.keys import Key
 lazy from librarian.core.packages import DuplicatePackage
 lazy from librarian.core.selection import Defines, Selection
+lazy from librarian.core.settings import KeyPath
 lazy from librarian.core.symbols import Symbol
 lazy from librarian.core.tree import FileTree, InvalidPath
 
 from checks.plan import attribution, reads
 from checks.plan.reads import (
     AtRoot,
+    Base,
     Body,
     Claims,
     Companions,
     Config,
+    ConfigCompanion,
+    ConfigText,
     Corpus,
     Covered,
+    DependencyClosure,
+    EverySetting,
+    FieldKeyed,
     Grain,
     Held,
     Keyed,
     LockedImports,
     ModuleBody,
+    Named,
     PathKeyed,
+    Presence,
     Signatures,
     TestFile,
     TestRuns,
@@ -74,13 +88,27 @@ from checks.plan.reads import (
 )
 lazy from checks.base.pins import Pins
 lazy from checks.plan.attribution import Owner
-lazy from checks.plan.reads import ConfigFile, Keying, Reading, Subject
+lazy from checks.plan.reads import (
+    ConfigFile,
+    Found,
+    Keying,
+    Locate,
+    Reading,
+    Subject,
+)
 
 Revision = NewType("Revision", str)
 DIRECT_URL: Final = "direct_url.json"
 IN_TREE: Final = Version("in-tree")
 STANDARDS: Final = "checks"
 LIBRARIAN: Final = "librarian"
+SOURCE: Final = "src"
+SHIPPED: Final = ("packages/*/src", "packages/*/config")
+UNTRACKED_NAMED: Final = (
+    "is no folder or file Git tracks; fix: name a tracked folder or file,"
+    " by its path from the part's folder in `paths` or from the repository"
+    " root in `reads`"
+)
 
 
 class Library(Protocol):
@@ -156,6 +184,56 @@ def origins() -> Origins:
     return Origins(
         standards=origin_of(STANDARDS), librarian=origin_of(LIBRARIAN)
     )
+
+
+def standards_home() -> Path | None:
+    return next(
+        (
+            folder
+            for folder in Path(__file__).resolve().parents
+            if Path(folder, STANDARDS, SOURCE).is_dir()
+        ),
+        None,
+    )
+
+
+def checker_folders(root: Path, *, home: Path) -> FrozenList[PurePosixPath]:
+    inside = root.resolve()
+    if not home.is_relative_to(inside):
+        return FrozenList()
+    found = (
+        home / STANDARDS / SOURCE,
+        *(
+            folder
+            for shipped in SHIPPED
+            for folder in sorted(home.glob(shipped))
+        ),
+    )
+    return FrozenList(
+        PurePosixPath(folder.relative_to(inside).as_posix())
+        for folder in found
+        if folder.is_dir()
+    )
+
+
+def checker_readings(
+    origin: Origin, *, root: Path, home: Path
+) -> FrozenList[Reading]:
+    match origin:
+        case InTree():
+            paths = checker_folders(root, home=home)
+            return FrozenList((Named(base=Base.ROOT, paths=paths),))
+        case _:
+            return FrozenList()
+
+
+def with_checker(keying: Keying, *, checker: Sequence[Reading]) -> Keying:
+    match keying:
+        case Claims() | Covered() | Corpus() if checker:
+            readings = FrozenList((*keying.readings, *checker))
+            return replace(keying, readings=readings)
+        case _:
+            return keying
 
 
 @final
@@ -343,29 +421,45 @@ def config_of(
             )
 
 
+def settings_at(file: File, *, under: KeyPath) -> Settings:
+    return Settings(of=Exactly(file=file), under=under)
+
+
 def configured(
-    reading: Config | PathKeyed, *, file: File, place: Selection
+    reading: Config | PathKeyed | FieldKeyed | ConfigText,
+    *,
+    file: File,
+    place: Selection,
 ) -> Selection:
-    settings = Settings(of=Exactly(file=file), under=reading.under)
     match reading:
-        case PathKeyed():
-            return ByPath(of=settings, files=place)
-        case Config(without=[]):
-            return settings
-        case _:
+        case ConfigText():
+            return Exactly(file=file)
+        case PathKeyed(under=under):
+            return ByPath(of=settings_at(file, under=under), files=place)
+        case FieldKeyed(under=under, field=field):
+            return ByField(
+                of=settings_at(file, under=under), field=field, files=place
+            )
+        case Config(under=under, without=[]):
+            return settings_at(file, under=under)
+        case Config(under=under, without=without):
             return Minus(
-                base=settings,
+                base=settings_at(file, under=under),
                 without=Union(
                     parts=FrozenList(
-                        Settings(of=Exactly(file=file), under=each)
-                        for each in reading.without
+                        settings_at(file, under=each) for each in without
                     )
                 ),
             )
+        case _:
+            assert_never(reading)
 
 
 def config_reads(
-    reading: Config | PathKeyed, *, subject: Subject, keys: Library
+    reading: Config | PathKeyed | FieldKeyed | ConfigText,
+    *,
+    subject: Subject,
+    keys: Library,
 ) -> FrozenList[Read]:
     place = placed(subject, tree=keys.tree)
     return FrozenList(
@@ -398,23 +492,134 @@ def aspect_of(aspect: reads.Aspect) -> Aspect:
             return Aspect.PRESENCE
 
 
-def companion_reads(
-    companions: Companions, *, subject: Subject, tree: FileTree
-) -> FrozenList[Read]:
-    match file_of(subject):
+def selection_at(tree: FileTree, *, path: RepoPath) -> Selection | None:
+    match tree.nodes.get(path):
+        case Directory() as directory:
+            return Under(directory=directory)
         case File() as file:
-            listed = companions.find(file)
+            return Exactly(file=file)
         case _:
-            listed = FrozenList[reads.Companion]()
+            return None
+
+
+def companion_read(found: Found, *, tree: FileTree) -> Read | None:
+    match found, tree.nodes.get(found.path):
+        case ConfigCompanion(under=under), File() as file:
+            return Read(
+                selection=settings_at(file, under=under), aspect=Aspect.BODY
+            )
+        case reads.Companion(aspect=aspect), File() as file:
+            return Read(selection=Exactly(file=file), aspect=aspect_of(aspect))
+        case reads.Companion(aspect=aspect), Directory() as directory:
+            return Read(
+                selection=Under(directory=directory), aspect=aspect_of(aspect)
+            )
+        case _:
+            return None
+
+
+def companion_reads(
+    found: Sequence[Found], *, tree: FileTree
+) -> FrozenList[Read]:
     return FrozenList(
-        Read(selection=Exactly(file=found), aspect=aspect_of(each.aspect))
-        for each in listed
-        if (found := tracked(tree, path=each.path)) is not None
+        read
+        for each in found
+        if (read := companion_read(each, tree=tree)) is not None
     )
 
 
+def base_of(base: Base, *, subject: Subject) -> RepoPath:
+    match base, subject:
+        case Base.PART, WholePart(part=part):
+            return part.path
+        case _:
+            return ROOT
+
+
+def joined(base: RepoPath, *, path: PurePosixPath) -> RepoPath | None:
+    match parse_path(SEPARATOR.join((*base.parts, *path.parts))):
+        case RepoPath() as found:
+            return found
+        case _:
+            return None
+
+
+def named_at(
+    tree: FileTree, *, base: RepoPath, path: PurePosixPath
+) -> Selection | None:
+    match joined(base, path=path):
+        case RepoPath() as at:
+            return selection_at(tree, path=at)
+        case _:
+            return None
+
+
+def named_reads(
+    reading: Named, *, subject: Subject, tree: FileTree
+) -> FrozenList[Read]:
+    base = base_of(reading.base, subject=subject)
+    return FrozenList(
+        Read(selection=found, aspect=Aspect.BODY)
+        for path in reading.paths
+        if (found := named_at(tree, base=base, path=path)) is not None
+    )
+
+
+def untracked_named(
+    keying: Keying, *, check: str, tree: FileTree, part: Part
+) -> FrozenList[str]:
+    match keying:
+        case (
+            Claims(readings=readings)
+            | Covered(readings=readings)
+            | Corpus(readings=readings)
+        ):
+            pass
+        case _:
+            return FrozenList()
+    subject = WholePart(part=part)
+    return FrozenList(
+        f"{check}: `{path}` {UNTRACKED_NAMED}"
+        for reading in readings
+        if isinstance(reading, Named)
+        for path in reading.paths
+        if named_at(
+            tree, base=base_of(reading.base, subject=subject), path=path
+        )
+        is None
+    )
+
+
+def located(
+    keying: Keying, *, subject: Subject, locates: Sequence[Locate]
+) -> FrozenList[Found]:
+    match keying, file_of(subject):
+        case Claims() | Covered() | Corpus(), File() as file:
+            return FrozenList(
+                found for locate in locates for found in locate(file)
+            )
+        case _:
+            return FrozenList()
+
+
+def locates_of(keying: Keying) -> FrozenList[Locate]:
+    match keying:
+        case (
+            Claims(readings=readings)
+            | Covered(readings=readings)
+            | Corpus(readings=readings)
+        ):
+            return FrozenList(
+                reading.find()
+                for reading in readings
+                if isinstance(reading, Companions)
+            )
+        case _:
+            return FrozenList()
+
+
 def related_read(
-    reading: Body | Signatures | Users | LockedImports | WholeTree,
+    reading: Body | Signatures | Users | LockedImports | Presence,
     *,
     own: Selection,
     keys: Library,
@@ -430,9 +635,28 @@ def related_read(
             return Read(selection=users, aspect=Aspect.PRESENCE)
         case LockedImports():
             return Read(selection=Locked(of=own), aspect=Aspect.BODY)
+        case Presence():
+            return Read(selection=own, aspect=Aspect.PRESENCE)
+        case _:
+            assert_never(reading)
+
+
+def wide_read(
+    reading: WholeTree | EverySetting | DependencyClosure,
+    *,
+    subject: Subject,
+    tree: FileTree,
+) -> Read:
+    whole = Under(directory=tree.root)
+    match reading:
         case WholeTree():
-            whole = Under(directory=keys.tree.root)
             return Read(selection=whole, aspect=Aspect.BODY)
+        case EverySetting(under=under):
+            every = Settings(of=whole, under=under)
+            return Read(selection=every, aspect=Aspect.BODY)
+        case DependencyClosure():
+            depended = Dependencies(of=placed(subject, tree=tree))
+            return Read(selection=Closure(step=depended), aspect=Aspect.BODY)
         case _:
             assert_never(reading)
 
@@ -441,25 +665,39 @@ def reading_reads(
     reading: Reading, *, subject: Subject, keys: Library
 ) -> FrozenList[Read]:
     match reading:
-        case Body() | Signatures() | Users() | LockedImports() | WholeTree():
+        case Body() | Signatures() | Users() | LockedImports() | Presence():
             own = selected(subject, tree=keys.tree)
             return FrozenList((related_read(reading, own=own, keys=keys),))
+        case WholeTree() | EverySetting() | DependencyClosure():
+            wide = wide_read(reading, subject=subject, tree=keys.tree)
+            return FrozenList((wide,))
         case ModuleBody():
             return module_reads(subject, keys=keys)
-        case Config() | PathKeyed():
+        case Config() | PathKeyed() | FieldKeyed() | ConfigText():
             return config_reads(reading, subject=subject, keys=keys)
+        case Named():
+            return named_reads(reading, subject=subject, tree=keys.tree)
+        case Companions():
+            return FrozenList()
         case _:
-            return companion_reads(reading, subject=subject, tree=keys.tree)
+            assert_never(reading)
 
 
 def reads_of(
-    keying: Claims | Covered | Corpus, *, subject: Subject, keys: Library
+    keying: Claims | Covered | Corpus,
+    *,
+    subject: Subject,
+    keys: Library,
+    found: Sequence[Found] = (),
 ) -> FrozenList[Read]:
-    return FrozenList(
-        read
-        for reading in keying.readings
-        for read in reading_reads(reading, subject=subject, keys=keys)
-    )
+    return FrozenList((
+        *(
+            read
+            for reading in keying.readings
+            for read in reading_reads(reading, subject=subject, keys=keys)
+        ),
+        *companion_reads(found, tree=keys.tree),
+    ))
 
 
 @final
@@ -468,6 +706,7 @@ class Claim:
     keying: Keying
     subject: Subject
     run: CheckRun
+    found: FrozenList[Found] = field(default_factory=FrozenList)
 
 
 def claimed_of(claim: Claim, *, keys: Library) -> Claimed | Key:
@@ -477,7 +716,9 @@ def claimed_of(claim: Claim, *, keys: Library) -> Claimed | Key:
         case (Claims() | Covered() | Corpus()) as declared, subject:
             return Claimed(
                 run=claim.run,
-                reads=reads_of(declared, subject=subject, keys=keys),
+                reads=reads_of(
+                    declared, subject=subject, keys=keys, found=claim.found
+                ),
             )
         case _:
             return Claimed(run=claim.run, reads=FrozenList())
@@ -559,6 +800,17 @@ def owner_in(keys: Library, *, grain: Grain) -> Owner[Subject]:
     return partial(owned_at, keys=keys, grain=grain)
 
 
+def repo_path(path: Path, *, root: Path) -> RepoPath | None:
+    resolved = path.resolve()
+    if not resolved.is_relative_to(root):
+        return None
+    match parse_path(resolved.relative_to(root).as_posix()):
+        case RepoPath() as found:
+            return found
+        case _:
+            return None
+
+
 def part_at(project: Path, *, root: Path) -> Part | InvalidPath:
     inside = project.resolve().relative_to(root.resolve()).parts
     if not inside:
@@ -598,11 +850,13 @@ def claims_of(
     pins: Mapping[Tool, Version],
 ) -> FrozenList[Claim]:
     part = library.part
+    locates = locates_of(keying)
     return FrozenList(
         Claim(
             keying=keying,
             subject=subject,
             run=run_of(check, subject=subject, part=part, pins=pins),
+            found=located(keying, subject=subject, locates=locates),
         )
         for subject in subjects_of(
             keying, keys=library.keys, files=files, part=part

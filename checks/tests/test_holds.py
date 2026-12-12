@@ -1,6 +1,7 @@
 from collections.abc import Mapping
 from functools import partial
 from importlib.metadata import version
+from itertools import accumulate, pairwise
 from operator import contains
 from pathlib import Path, PurePosixPath
 from typing import Final
@@ -9,7 +10,10 @@ from librarian.core.edges import EdgeKind
 from librarian.core.holds import Aspect, CheckRun, Read
 from librarian.core.keys import CheckName, Part, Scope, Tool, Version
 from librarian.core.selection import (
+    ByField,
     ByPath,
+    Closure,
+    Dependencies,
     Exactly,
     Locked,
     Minus,
@@ -20,7 +24,7 @@ from librarian.core.selection import (
     UsedBy,
     Uses,
 )
-from librarian.core.settings import KeyPath, key_path
+from librarian.core.settings import ConfigKey, KeyPath, key_path
 from librarian.core.symbols import Function, TopLevel
 from librarian.core.tree import Directory, File, RepoPath, Segment, parse_path
 from librarian.shell.interfaces.library import Keys
@@ -33,19 +37,26 @@ from checks.plan import reads
 from checks.plan.attribution import Untracked
 from checks.plan.reads import (
     CORPUS,
+    EXCEPTED,
     AtRoot,
+    Base,
     Body,
     Claims,
     Companion,
     Companions,
     Config,
+    ConfigCompanion,
+    ConfigText,
     Corpus,
     Covered,
+    DependencyClosure,
+    FieldKeyed,
     Grain,
     Held,
     Keyed,
     LockedImports,
     ModuleBody,
+    Named,
     Nearest,
     PathKeyed,
     Signatures,
@@ -54,6 +65,7 @@ from checks.plan.reads import (
     Users,
     WholeFile,
     WholePart,
+    nearest,
 )
 from checks.runtime.holds import (
     IN_TREE,
@@ -67,6 +79,8 @@ from checks.runtime.holds import (
     claims_of,
     files_in,
     keyed,
+    located,
+    locates_of,
     opened,
     origin_of,
     origins,
@@ -76,6 +90,7 @@ from checks.runtime.holds import (
     reads_of,
     run_of,
     subjects_of,
+    untracked_named,
 )
 
 
@@ -136,6 +151,7 @@ SOURCES: Final = FrozenOrderedDict({
     "src/inner/pyproject.toml": "[tool.ruff]\nline-length = 90\n",
     "src/inner/c.py": "def k():\n    return 4\n",
     "README.md": "# r\n",
+    "src/exceptions.toml": '[[exception]]\npath = "src/a.py"\n',
 })
 FAKE: Final = FakeKeys.of(SOURCES)
 PINNED: Final = Origins(
@@ -296,6 +312,30 @@ def test_a_part_reads_the_config_in_its_own_folder() -> None:
     )
 
 
+def test_exceptions_and_config_text_read_the_nearest_file() -> None:
+    subject = WholeFile(file=file_at(FAKE, "src/a.py"))
+    exceptions = file_at(FAKE, "src/exceptions.toml")
+    readings = FrozenList((
+        EXCEPTED,
+        ConfigText(file=nearest("pyproject.toml")),
+    ))
+
+    assert reads_of(Corpus(readings=readings), subject=subject, keys=FAKE) == (
+        Read(
+            selection=ByField(
+                of=settings(exceptions, EXCEPTED.under),
+                field=EXCEPTED.field,
+                files=Exactly(file=subject.file),
+            ),
+            aspect=Aspect.BODY,
+        ),
+        Read(
+            selection=Exactly(file=file_at(FAKE, "pyproject.toml")),
+            aspect=Aspect.BODY,
+        ),
+    )
+
+
 def test_a_missing_config_file_reads_nothing() -> None:
     subject = WholeFile(file=file_at(FAKE, "src/a.py"))
     readings = FrozenList((
@@ -337,16 +377,60 @@ def test_edges_and_locks_read_around_the_subject() -> None:
     )
 
 
-def test_a_whole_part_reads_everything_under_its_folder() -> None:
+def test_field_keyed_settings_read_the_entries_naming_the_file() -> None:
+    subject = WholeFile(file=file_at(FAKE, "src/a.py"))
+    reading = FieldKeyed(
+        file=Nearest(name=PYPROJECT), under=RUFF, field=ConfigKey("path")
+    )
+
+    assert reads_of(
+        Claims(grain=Grain.FILE, readings=FrozenList((reading,))),
+        subject=subject,
+        keys=FAKE,
+    ) == (
+        Read(
+            selection=ByField(
+                of=Settings(
+                    of=Exactly(file=file_at(FAKE, "pyproject.toml")), under=RUFF
+                ),
+                field=ConfigKey("path"),
+                files=Exactly(file=subject.file),
+            ),
+            aspect=Aspect.BODY,
+        ),
+    )
+
+
+def test_a_dependency_closure_walks_from_the_subjects_place() -> None:
     folder = FAKE.tree.directory(SRC.path)
     assert isinstance(folder, Directory)
 
     assert reads_of(
-        Corpus(
-            readings=FrozenList((Body(), ModuleBody(), Companions(find=linked)))
-        ),
+        Corpus(readings=FrozenList((DependencyClosure(),))),
         subject=WholePart(part=SRC),
         keys=FAKE,
+    ) == (
+        Read(
+            selection=Closure(step=Dependencies(of=Under(directory=folder))),
+            aspect=Aspect.BODY,
+        ),
+    )
+
+
+def test_a_whole_part_reads_everything_under_its_folder() -> None:
+    folder = FAKE.tree.directory(SRC.path)
+    assert isinstance(folder, Directory)
+    keying = Corpus(
+        readings=FrozenList((Body(), ModuleBody(), Companions(find=linking)))
+    )
+    subject = WholePart(part=SRC)
+    locates = locates_of(keying)
+
+    assert reads_of(
+        keying,
+        subject=subject,
+        keys=FAKE,
+        found=located(keying, subject=subject, locates=locates),
     ) == (Read(selection=Under(directory=folder), aspect=Aspect.BODY),)
 
 
@@ -358,28 +442,44 @@ def test_an_untracked_part_reads_nothing() -> None:
     ) == (Read(selection=Union(parts=FrozenList()), aspect=Aspect.BODY),)
 
 
-def linked(file: File) -> FrozenList[Companion]:
+def linked(file: File) -> FrozenList[reads.Found]:
     assert file == file_at(FAKE, "src/a.py")
     return FrozenList((
         Companion(path=ok_path("src/b.py"), aspect=reads.Aspect.PRESENCE),
         Companion(path=ok_path("README.md"), aspect=reads.Aspect.CONTENT),
         Companion(path=ok_path("gone.md"), aspect=reads.Aspect.CONTENT),
+        ConfigCompanion(path=ok_path("pyproject.toml"), under=RUFF),
+        ConfigCompanion(path=ok_path("gone.toml"), under=RUFF),
     ))
 
 
-def test_companions_read_each_tracked_file_they_name() -> None:
+def linking() -> reads.Locate:
+    return linked
+
+
+def test_companions_read_each_tracked_file_and_setting_they_name() -> None:
     subject = WholeFile(file=file_at(FAKE, "src/a.py"))
     keying = Claims(
-        grain=Grain.FILE, readings=FrozenList((Companions(find=linked),))
+        grain=Grain.FILE, readings=FrozenList((Companions(find=linking),))
     )
+    locates = locates_of(keying)
 
-    assert reads_of(keying, subject=subject, keys=FAKE) == (
+    assert reads_of(
+        keying,
+        subject=subject,
+        keys=FAKE,
+        found=located(keying, subject=subject, locates=locates),
+    ) == (
         Read(
             selection=Exactly(file=file_at(FAKE, "src/b.py")),
             aspect=Aspect.PRESENCE,
         ),
         Read(
             selection=Exactly(file=file_at(FAKE, "README.md")),
+            aspect=Aspect.BODY,
+        ),
+        Read(
+            selection=settings(file_at(FAKE, "pyproject.toml"), RUFF),
             aspect=Aspect.BODY,
         ),
     )
@@ -542,6 +642,99 @@ def test_a_body_edit_or_an_ignore_edit_changes_only_the_keys_it_reaches(
     assert (changed(before, body), changed(body, ignore)) == (
         FrozenList(("src/a.py::f",)),
         FrozenList(("src/b.py::<toplevel>", "src/b.py::h")),
+    )
+
+
+NAMED: Final = Corpus(
+    readings=FrozenList((
+        Named(
+            base=Base.PART,
+            paths=FrozenList(
+                PurePosixPath(path) for path in ("inner", "a.py", "absent")
+            ),
+        ),
+        Named(base=Base.ROOT, paths=FrozenList((PurePosixPath("README.md"),))),
+    ))
+)
+
+
+def test_named_folders_and_files_read_under_the_part_or_the_root() -> None:
+    inner = FAKE.tree.directory(ok_path("src/inner"))
+    assert isinstance(inner, Directory)
+
+    assert reads_of(NAMED, subject=WholePart(part=SRC), keys=FAKE) == (
+        Read(selection=Under(directory=inner), aspect=Aspect.BODY),
+        Read(
+            selection=Exactly(file=file_at(FAKE, "src/a.py")),
+            aspect=Aspect.BODY,
+        ),
+        Read(
+            selection=Exactly(file=file_at(FAKE, "README.md")),
+            aspect=Aspect.BODY,
+        ),
+    )
+
+
+UNTRACKED: Final = (
+    "is no folder or file Git tracks; fix: name a tracked folder or file, by"
+    " its path from the part's folder in `paths` or from the repository root"
+    " in `reads`"
+)
+
+
+def test_only_named_paths_that_are_not_tracked_are_reported() -> None:
+    assert (
+        untracked_named(NAMED, check="python scrub", tree=FAKE.tree, part=SRC),
+        untracked_named(LINT, check="python lint", tree=FAKE.tree, part=SRC),
+    ) == (FrozenList((f"python scrub: `absent` {UNTRACKED}",)), FrozenList())
+
+
+def command_key(keys: Keys) -> str:
+    (found,) = keyed(
+        claims_of(
+            NAMED,
+            check="python ip-scrub",
+            library=Opened(keys=keys, part=SRC),
+            files=(),
+            pins=run_at(WholePart(part=SRC)).pins,
+        ),
+        keys=keys,
+    )
+    return found.key
+
+
+def edited(keys: Keys, edit: tuple[str, str], *, root: Path) -> Keys:
+    path, text = edit
+    write(root, files=FrozenOrderedDict({path: text}))
+    return refreshed(keys)
+
+
+def test_a_command_check_rekeys_only_on_an_edit_to_what_it_names(
+    tmp_path: Path,
+) -> None:
+    root = tracked_project(tmp_path, files=SOURCES)
+    first = opened(root, root=root)
+    assert isinstance(first, Opened)
+    edits = (
+        ("src/b.py", "def h():\n    return 30\n"),
+        ("pyproject.toml", ROOT_CONFIG.replace("80", "88")),
+        ("src/inner/c.py", "def k():\n    return 40\n"),
+        ("src/a.py", A_SOURCE.replace("return 1", "return 10")),
+        ("README.md", "# readme\n"),
+    )
+    found = FrozenList(
+        map(
+            command_key,
+            accumulate(edits, partial(edited, root=root), initial=first.keys),
+        )
+    )
+
+    assert FrozenList(old != new for old, new in pairwise(found)) == (
+        False,
+        False,
+        True,
+        True,
+        True,
     )
 
 

@@ -22,7 +22,7 @@ from checks.base.values import (
 )
 from checks.plan.attribution import Attributed, attributed, passed
 from checks.plan.budget import CEILING, budget_of, lasted_after, over_budget
-from checks.plan.command_checks import argv
+from checks.plan.command_checks import argv, keying_of
 from checks.plan.declaration import (
     Command,
     ProgramLookup,
@@ -30,7 +30,7 @@ from checks.plan.declaration import (
     Whole,
     program_path,
 )
-from checks.plan.reads import CORPUS, Claims, Covered, Grain, named
+from checks.plan.reads import Claims, Covered, Grain, Matching, named
 from checks.plan.results import (
     PASSING,
     CheckResult,
@@ -66,6 +66,7 @@ from checks.runtime.holds import (
     Claim,
     NoLibrarian,
     Opened,
+    checker_readings,
     claims_of,
     files_in,
     keyed,
@@ -74,6 +75,9 @@ from checks.runtime.holds import (
     owner_in,
     pins_of,
     refreshed,
+    standards_home,
+    untracked_named,
+    with_checker,
 )
 from checks.runtime.keying import context_of, declared, project_of
 from checks.runtime.stream import RunResult, check_line, emit
@@ -83,11 +87,19 @@ lazy from checks.base.sides import Files, Side
 lazy from checks.plan.attribution import Owner, Untracked
 lazy from checks.plan.command_checks import CommandCheck
 lazy from checks.plan.declaration import Check, Context, Tools, WholeStep
-lazy from checks.plan.reads import Keyed, Keying, Passes, Subject, Unit
+lazy from checks.plan.reads import (
+    Keyed,
+    Keying,
+    Passes,
+    Reading,
+    Subject,
+    Unit,
+    Wanted,
+)
 lazy from checks.plan.results import Status
 lazy from checks.plan.selection import Mode, Project, Scoped
 lazy from checks.runtime.git import Repository
-lazy from checks.runtime.holds import Origins
+lazy from checks.runtime.holds import Origin, Origins
 lazy from checks.runtime.keying import Declared
 lazy from checks.runtime.notes import Failure
 lazy from checks.runtime.package import Run
@@ -148,6 +160,7 @@ class Session:
     recorded: FrozenOrderedSet[str]
     durations: Path
     origins: Origins
+    checker: FrozenList[Reading]
 
 
 @final
@@ -218,7 +231,7 @@ def claiming_of(check: Check, *, language: str) -> Claiming:
 def command_claiming(check: CommandCheck, *, language: str) -> Claiming:
     return Claiming(
         check=command_check_name(language, check=check),
-        keying=CORPUS,
+        keying=keying_of(check),
         tools=check.tools,
     )
 
@@ -227,18 +240,29 @@ def covered(path: str, /, *, files: Files, side: Side | None) -> bool:
     return files.side(path) == side if side is not None else files.holds(path)
 
 
+def wanted_of(keying: Keying, *, otherwise: Wanted) -> Wanted:
+    match keying:
+        case Claims(files=Matching(wanted=wanted)):
+            return wanted
+        case _:
+            return otherwise
+
+
 def claims(
     session: Session, *, library: Opened, claiming: Claiming
 ) -> FrozenList[Claim]:
     return claims_of(
-        claiming.keying,
+        with_checker(claiming.keying, checker=session.checker),
         check=claiming.check,
         library=library,
         files=files_in(
             library.keys.tree,
             part=library.part,
-            wanted=partial(
-                covered, files=session.run.package.files, side=claiming.side
+            wanted=wanted_of(
+                claiming.keying,
+                otherwise=partial(
+                    covered, files=session.run.package.files, side=claiming.side
+                ),
             ),
         ),
         pins=pins_of(
@@ -828,16 +852,36 @@ def initial(
     )
     match library_of(started, repo=session.repo):
         case Opened() as library:
+            claimings = claimings_of(session, project=project)
+            untracked = FrozenOrderedDict(
+                (
+                    claiming.check,
+                    untracked_named(
+                        claiming.keying,
+                        check=claiming.check,
+                        tree=library.keys.tree,
+                        part=library.part,
+                    ),
+                )
+                for claiming in claimings
+            )
             units = batch_keyed(
                 session,
                 library=library,
-                claimings=claimings_of(session, project=project),
+                claimings=FrozenList(
+                    claiming
+                    for claiming in claimings
+                    if not untracked.get(claiming.check)
+                ),
             )
             return State(
                 project=project,
                 library=library,
                 units=units,
-                errors=FrozenList(errors),
+                errors=FrozenList((
+                    *errors,
+                    *(line for lines in untracked.values() for line in lines),
+                )),
                 lasted=lasted,
             )
         case NoLibrarian() if mode == "run":
@@ -862,6 +906,17 @@ def initial(
     )
 
 
+def checker_of(
+    origin: Origin, *, repo: Result[Repository, GitFailure]
+) -> FrozenList[Reading]:
+    match repo, standards_home():
+        case Ok(found), Path() as home:
+            root = Path(top(found))
+            return checker_readings(origin, root=root, home=home)
+        case _:
+            return FrozenList()
+
+
 def run(started: Run, *, host: Host, unfetched: Failure | None = None) -> int:
     repo = repository(started.project)
     found = (
@@ -870,6 +925,7 @@ def run(started: Run, *, host: Host, unfetched: Failure | None = None) -> int:
         else Lookup(keys=None)
     )
     context = context_of(started)
+    found_origins = origins()
     session = Session(
         run=started,
         host=host,
@@ -877,7 +933,8 @@ def run(started: Run, *, host: Host, unfetched: Failure | None = None) -> int:
         repo=repo,
         recorded=FrozenOrderedSet(found.keys or ()),
         durations=durations.location(repo, run=started),
-        origins=origins(),
+        origins=found_origins,
+        checker=checker_of(found_origins.standards, repo=repo),
     )
     state = initial(
         session,
