@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/python/tests/test_keyings.py::test_the_pure_list_reaches_purity_but_not_structure
