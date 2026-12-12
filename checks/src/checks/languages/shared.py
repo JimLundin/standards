@@ -56,7 +56,7 @@ lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.base.git_index import Entry, GitFailure, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Language
-lazy from checks.plan.declaration import Context, Fingerprint
+lazy from checks.plan.declaration import Context, Fingerprint, WholeStep
 lazy from checks.plan.end_to_end import EndToEndSuite
 lazy from checks.rules.docs.doc_links import Scope
 lazy from checks.rules.repository import drift
@@ -371,9 +371,7 @@ def unworked(failure: GitFailure) -> Verdict:
     return Verdict(status=Skipped(reason=Reason(text=failure.message)))
 
 
-def worktree_step(
-    context: Context, *, step: Callable[[Context], Verdict]
-) -> Whole | Verdict:
+def worktree_step(context: Context, *, step: WholeStep) -> Whole | Verdict:
     match context.snapshot:
         case Ok():
             return Whole(run=step)
@@ -992,14 +990,12 @@ def into(
 def repository_checks(
     context: Context,
     *,
-    policy: Callable[[Context], Verdict],
-    scan: Callable[[Context], Verdict],
+    policy: WholeStep,
+    scan: WholeStep,
     rules: Sequence[str],
     reads: ConfigReads = NO_READS,
 ) -> FrozenList[Check]:
-    worktree_checks = FrozenOrderedDict[
-        str, tuple[Callable[[Context], Verdict], Fingerprint]
-    ]({
+    worktree_checks = FrozenOrderedDict[str, tuple[WholeStep, Fingerprint]]({
         "doc-links": (
             partial(documented, check="doc-links", judge=linked),
             links_key,

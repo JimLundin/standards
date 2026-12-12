@@ -67,7 +67,13 @@ from checks.runtime.keying import context_of, declared, keyed
 from checks.runtime.stream import RunResult, check_line, emit
 lazy from checks.base.git_index import GitFailure
 lazy from checks.plan.command_checks import CommandCheck
-lazy from checks.plan.declaration import Check, Context, Sources, Tools
+lazy from checks.plan.declaration import (
+    Check,
+    Context,
+    Sources,
+    Tools,
+    WholeStep,
+)
 lazy from checks.plan.results import Status
 lazy from checks.plan.selection import Mode
 lazy from checks.runtime.git import Repository
@@ -241,13 +247,7 @@ def commanded(
     )
 
 
-def stepped(
-    host: Host,
-    *,
-    context: Context,
-    name: str,
-    run: Callable[[Context], Verdict],
-) -> Ran:
+def stepped(host: Host, *, context: Context, name: str, run: WholeStep) -> Ran:
     log = log_of(context, name=name)
     Path(log).touch()
     started = host.clock()

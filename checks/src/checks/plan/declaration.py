@@ -18,6 +18,7 @@ type Reach = Callable[[Context], Mapping[str, FrozenList[str]] | None]
 type Probe = Callable[[Context], bool]
 type Launch = Callable[[Invocation], Finished]
 type Locate = Callable[[ProgramLookup], str | None]
+type WholeStep = Callable[[Context], Verdict]
 
 
 @final
@@ -44,7 +45,7 @@ class Step(Protocol):
 @final
 @record
 class Whole:
-    run: Callable[[Context], Verdict]
+    run: WholeStep
 
 
 @final
