@@ -1,0 +1,1 @@
+python structure checks/tests/test_parts.py::test_load_reads_parts_in_order
