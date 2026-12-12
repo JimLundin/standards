@@ -8,9 +8,9 @@ from checks.rules.repository.drift import (
     Snapshot,
     ceilings,
     extra,
+    hidden_settings,
     intensity,
     missing,
-    present,
     recorded,
     refusal,
 )
@@ -36,14 +36,10 @@ def test_extra_names_each_item_the_standard_lacks() -> None:
     )
 
 
-def test_present_names_each_set_key_that_hides_code() -> None:
-    data = FrozenOrderedDict({
-        "exclude": FrozenList(("x",)),
-        "ignore": FrozenList(),
-        "other": True,
-    })
+def test_hidden_settings_names_each_set_key_that_hides_code() -> None:
+    settings = (("exclude", FrozenList(("x",))), ("ignore", FrozenList()))
     assert FrozenList(
-        present("p.toml", data=data, keys=("exclude", "ignore"), prefix="lint")
+        hidden_settings("p.toml", prefix="lint", settings=settings)
     ) == (
         drifted(
             "p.toml",

@@ -87,16 +87,6 @@ def extra(
     )
 
 
-def present(
-    path: str, *, data: Mapping[str, object], keys: Sequence[str], prefix: str
-) -> Iterator[Issue]:
-    yield from hidden_settings(
-        path,
-        prefix=prefix,
-        settings=FrozenList((key, data.get(key)) for key in keys),
-    )
-
-
 def hidden_settings(
     path: str, *, prefix: str, settings: Sequence[tuple[str, object]]
 ) -> Iterator[Issue]:
