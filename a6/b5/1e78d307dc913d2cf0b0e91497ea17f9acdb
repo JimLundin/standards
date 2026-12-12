@@ -1,0 +1,1 @@
+python unused-tests checks/tests/test_catalog.py::test_a_catalog_knows_every_rule_its_entries_accept_by_default
