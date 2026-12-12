@@ -32,6 +32,12 @@ def nearest(name: str) -> Nearest:
     return Nearest(name=Segment(name))
 
 
+def named_path(*names: str) -> KeyPath:
+    return KeyPath(
+        parts=FrozenList(Named(name=ConfigKey(name)) for name in names)
+    )
+
+
 @final
 @record
 class Body: ...
@@ -84,6 +90,12 @@ class ConfigText:
 
 @final
 @record
+class EverySetting:
+    under: KeyPath
+
+
+@final
+@record
 class LockedImports: ...
 
 
@@ -122,6 +134,7 @@ type Reading = (
     | PathKeyed
     | FieldKeyed
     | ConfigText
+    | EverySetting
     | LockedImports
     | WholeTree
     | Companions
@@ -161,7 +174,7 @@ type Keying = Claims | TestRuns | Covered | Corpus
 
 EXCEPTED: Final = FieldKeyed(
     file=nearest(EXCEPTIONS),
-    under=KeyPath(parts=FrozenList((Named(name=ConfigKey("exception")),))),
+    under=named_path("exception"),
     field=ConfigKey("path"),
 )
 TYPED: Final = FrozenOrderedSet((

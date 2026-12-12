@@ -66,12 +66,14 @@ from checks.plan.reads import (
     Body,
     Claims,
     ConfigText,
+    EverySetting,
     Grain,
     LockedImports,
     ModuleBody,
     Signatures,
     TestRuns,
     Users,
+    named_path,
     nearest,
 )
 from checks.plan.tools import Tool
@@ -767,6 +769,10 @@ FORMAT: Final = Claims(
 )
 COMPILED: Final = ConfigText(file=nearest(COMPILER))
 MANIFESTED: Final = ConfigText(file=nearest(MANIFEST))
+LAYERS: Final = FrozenList(
+    EverySetting(under=under)
+    for under in (named_path("name"), named_path(*layering.LAYER.split(".")))
+)
 LINT: Final = Claims(
     grain=Grain.SYMBOL,
     readings=FrozenList((
@@ -776,6 +782,7 @@ LINT: Final = Claims(
         ConfigText(file=nearest(OXLINT)),
         COMPILED,
         MANIFESTED,
+        *LAYERS,
         EXCEPTED,
     )),
 )

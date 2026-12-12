@@ -60,6 +60,7 @@ from checks.plan.reads import (
     ConfigText,
     Corpus,
     Covered,
+    EverySetting,
     FieldKeyed,
     Grain,
     Held,
@@ -434,7 +435,12 @@ def companion_reads(
 
 
 def related_read(
-    reading: Body | Signatures | Users | LockedImports | WholeTree,
+    reading: Body
+    | Signatures
+    | Users
+    | LockedImports
+    | WholeTree
+    | EverySetting,
     *,
     own: Selection,
     keys: Library,
@@ -453,6 +459,9 @@ def related_read(
         case WholeTree():
             whole = Under(directory=keys.tree.root)
             return Read(selection=whole, aspect=Aspect.BODY)
+        case EverySetting(under=under):
+            every = Settings(of=Under(directory=keys.tree.root), under=under)
+            return Read(selection=every, aspect=Aspect.BODY)
         case _:
             assert_never(reading)
 
@@ -461,7 +470,14 @@ def reading_reads(
     reading: Reading, *, subject: Subject, keys: Library
 ) -> FrozenList[Read]:
     match reading:
-        case Body() | Signatures() | Users() | LockedImports() | WholeTree():
+        case (
+            Body()
+            | Signatures()
+            | Users()
+            | LockedImports()
+            | WholeTree()
+            | EverySetting()
+        ):
             own = selected(subject, tree=keys.tree)
             return FrozenList((related_read(reading, own=own, keys=keys),))
         case ModuleBody():
