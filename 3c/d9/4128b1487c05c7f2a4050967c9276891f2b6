@@ -1,0 +1,1 @@
+python lint checks/tests/test_catalog.py::test_a_package_can_refuse_a_rule_its_entries_accept

@@ -1,0 +1,1 @@
+python lint checks/tests/test_exceptions.py::test_any_rule_s_exception_keeps_the_names_it_covers

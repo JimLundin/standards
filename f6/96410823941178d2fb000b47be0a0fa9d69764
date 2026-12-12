@@ -1,0 +1,1 @@
+python lint checks/tests/test_language.py::test_tools_env_without_python_stops_the_run

@@ -1,0 +1,1 @@
+python lint checks/tests/test_exceptions.py::test_a_manifest_exception_covers_no_finding_on_its_path
