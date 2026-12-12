@@ -1,0 +1,1 @@
+python purity packages/typescript/tests/test_policy.py::test_a_binary_knip_would_read_as_a_pattern_fails_exceptions
