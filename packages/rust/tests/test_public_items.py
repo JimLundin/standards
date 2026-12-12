@@ -1,15 +1,15 @@
 from json import dumps
+from pathlib import PurePosixPath
 lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING, Records, Wanted
 from standards_testkit.helpers import ok
 from std.collections import FrozenList, FrozenOrderedDict
-from std.decode import decode_json
 from std.result import Ok
 
+from standards_rust.languages.payloads import decode_public
 from standards_rust.rules.public_items import (
-    PublicDocument,
     PublicItem,
     UnreadDocument,
     public_items,
@@ -37,12 +37,11 @@ def entry(
 
 def listed(index: Mapping[str, object]) -> Sequence[PublicItem]:
     document = ok(
-        decode_json(
+        decode_public(
             dumps(
                 FrozenOrderedDict({"index": FrozenOrderedDict({**index})}),
                 default=dict,
-            ),
-            schema=PublicDocument,
+            )
         )
     )
     return FrozenList(public_items(document.index))
@@ -73,7 +72,9 @@ def test_an_item_outside_the_crate_s_files_is_not_listed(span: object) -> None:
 def test_an_item_names_its_file_and_lines() -> None:
     assert listed(
         FrozenOrderedDict({"1": entry("function", EMPTY_MAPPING)})
-    ) == (PublicItem(name="", path="src/lib.rs", begin=3, end=5),)
+    ) == (
+        PublicItem(name="", path=PurePosixPath("src/lib.rs"), begin=3, end=5),
+    )
 
 
 def test_members_are_listed_under_their_owner() -> None:

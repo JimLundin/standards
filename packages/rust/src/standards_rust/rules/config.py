@@ -1,146 +1,132 @@
-from collections.abc import Mapping, Sequence
 from json import dumps
-from typing import Final, Literal, NotRequired, TypedDict
+from pathlib import PurePosixPath
+from typing import Final, Literal, final
+lazy from collections.abc import Iterator
 
 from checks.base.exceptions import FLAKY
-from checks.base.schema import EMPTY_MAPPING, Schema
+from checks.base.globs import Glob, InvalidGlob
+from checks.base.schema import Schema
 from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
 from std.result import Err, Ok, Result
-from std.schema import JsonValue, Malformed, TomlValue
+from std.schema import Malformed
 lazy from checks.base.exceptions import Exceptions
+
+from standards_rust.rules.cargo import StandardsMetadata
 
 type LintLevel = Literal["allow", "warn", "expect", "deny", "forbid"]
 
 
-class LintOptions(TypedDict, extra_items=TomlValue):
+@final
+@record
+class LintSetting:
     level: LintLevel
-    priority: NotRequired[int]
+    priority: int = 0
 
 
-type Lint = LintLevel | LintOptions
+type Lints = FrozenOrderedDict[str, LintSetting]
 
 
-class CargoLints(TypedDict, total=False, extra_items=TomlValue):
-    rust: Mapping[str, Lint]
-    clippy: Mapping[str, Lint]
-    workspace: bool
+@final
+@record
+class CargoLints:
+    rust: Lints = FrozenOrderedDict()
+    clippy: Lints = FrozenOrderedDict()
+    workspace: bool = False
+
+    def declares(self) -> bool:
+        return bool(self.rust or self.clippy)
 
 
-class DependencySpec(TypedDict, total=False, extra_items=TomlValue):
-    path: str
-    workspace: bool
+NO_LINTS: Final = CargoLints()
 
 
-type CargoDependencies = Mapping[str, str | DependencySpec]
+@final
+@record
+class Dependency:
+    path: PurePosixPath | None = None
+    workspace: bool = False
 
 
-class CargoInherited(TypedDict, extra_items=TomlValue):
-    workspace: bool
+type Dependencies = FrozenOrderedDict[str, Dependency]
 
 
-class CargoStandards(TypedDict, total=False, extra_items=TomlValue):
-    layer: JsonValue
+@final
+@record
+class FromWorkspace: ...
 
 
-class CargoMetadataTable(TypedDict, total=False, extra_items=TomlValue):
-    standards: CargoStandards
+type Publish = bool | FrozenList[str]
 
 
-class CargoPackageTable(TypedDict, total=False, extra_items=TomlValue):
-    name: str
-    publish: bool | Sequence[str] | CargoInherited
-    build: bool | str
-    autolib: bool
-    autobins: bool
-    autoexamples: bool
-    autotests: bool
-    autobenches: bool
-    metadata: CargoMetadataTable
+@final
+@record
+class CargoTarget:
+    name: str | None = None
+    path: PurePosixPath | None = None
+    crate_types: FrozenList[str] = FrozenList()
+    proc_macro: bool = False
 
 
-CargoTarget: Final = TypedDict(
-    "CargoTarget",
-    {"name": str, "path": str, "crate-type": Sequence[str], "proc-macro": bool},
-    total=False,
-    extra_items=TomlValue,
-)
+@final
+@record
+class CargoPackageTable:
+    name: str | None = None
+    publish: Publish | FromWorkspace = True
+    build: bool | PurePosixPath | None = None
+    automatic: FrozenOrderedDict[str, bool] = FrozenOrderedDict()
+    standards: StandardsMetadata | None = None
 
 
-CargoPlatform: Final = TypedDict(
-    "CargoPlatform",
-    {
-        "dependencies": CargoDependencies,
-        "dev-dependencies": CargoDependencies,
-        "build-dependencies": CargoDependencies,
-    },
-    total=False,
-    extra_items=TomlValue,
-)
+@final
+@record
+class CargoWorkspace:
+    lints: CargoLints | None = None
+    members: FrozenList[str] = FrozenList()
+    dependencies: Dependencies = FrozenOrderedDict()
+    publish: Publish = True
 
 
-class CargoSharedPackage(TypedDict, total=False, extra_items=TomlValue):
-    publish: bool | Sequence[str]
+@final
+@record
+class CargoManifest:
+    lints: CargoLints | None = None
+    workspace: CargoWorkspace | None = None
+    package: CargoPackageTable | None = None
+    lib: CargoTarget | None = None
+    targets: FrozenOrderedDict[str, FrozenList[CargoTarget]] = (
+        FrozenOrderedDict()
+    )
+    dependencies: FrozenList[Dependencies] = FrozenList()
 
 
-class CargoWorkspace(TypedDict, total=False, extra_items=TomlValue):
-    lints: CargoLints
-    members: Sequence[str]
-    dependencies: CargoDependencies
-    package: CargoSharedPackage
+@final
+@record
+class CargoConfig:
+    proptest_cases: str | int | None = None
 
 
-CargoManifest: Final = TypedDict(
-    "CargoManifest",
-    {
-        "lints": CargoLints,
-        "workspace": CargoWorkspace,
-        "package": CargoPackageTable,
-        "lib": CargoTarget,
-        "bin": Sequence[CargoTarget],
-        "example": Sequence[CargoTarget],
-        "test": Sequence[CargoTarget],
-        "bench": Sequence[CargoTarget],
-        "dependencies": CargoDependencies,
-        "dev-dependencies": CargoDependencies,
-        "build-dependencies": CargoDependencies,
-        "target": Mapping[str, CargoPlatform],
-    },
-    total=False,
-    extra_items=TomlValue,
-)
+@final
+@record
+class MutantsConfig:
+    exclude_globs: FrozenList[Glob | InvalidGlob] = FrozenList()
+    exclude_re: FrozenList[str] = FrozenList()
+    examine_globs: FrozenList[Glob | InvalidGlob] = FrozenList()
+    examine_re: FrozenList[str] = FrozenList()
 
 
-class CargoEnvValue(TypedDict, extra_items=TomlValue):
-    value: str | int
+@final
+@record
+class NextestProfile:
+    retries: bool = False
+    overrides: FrozenList[bool] = FrozenList()
 
 
-class CargoEnv(TypedDict, total=False, extra_items=TomlValue):
-    PROPTEST_CASES: str | int | CargoEnvValue
-
-
-class CargoConfig(TypedDict, total=False, extra_items=TomlValue):
-    env: CargoEnv
-
-
-class MutantsConfig(TypedDict, total=False, extra_items=TomlValue):
-    exclude_globs: Sequence[str]
-    exclude_re: Sequence[str]
-    examine_globs: Sequence[str]
-    examine_re: Sequence[str]
-
-
-class NextestOverride(TypedDict, total=False, extra_items=TomlValue):
-    retries: TomlValue
-
-
-class NextestProfile(TypedDict, total=False, extra_items=TomlValue):
-    retries: TomlValue
-    overrides: Sequence[NextestOverride]
-
-
-class NextestConfig(TypedDict, total=False, extra_items=TomlValue):
-    profile: Mapping[str, NextestProfile]
-    retries: TomlValue
+@final
+@record
+class NextestConfig:
+    retries: bool = False
+    profiles: FrozenList[NextestProfile] = FrozenList()
 
 
 CARGO_MANIFEST: Final[Schema[CargoManifest]] = Schema(name="CargoManifest")
@@ -150,11 +136,12 @@ MUTANTS_CONFIG: Final[Schema[MutantsConfig]] = Schema(name="MutantsConfig")
 
 
 def cargo_lints(manifest: CargoManifest) -> CargoLints:
-    package = manifest.get("lints")
-    workspace = manifest.get("workspace", CargoWorkspace())
-    if package and not package.get("workspace"):
+    package = manifest.lints
+    if package is not None and package.declares() and not package.workspace:
         return package
-    return workspace.get("lints", CargoLints())
+    workspace = manifest.workspace
+    shared = workspace.lints if workspace is not None else None
+    return shared if shared is not None else NO_LINTS
 
 
 UNCOUNTED: Final = Malformed(
@@ -163,9 +150,7 @@ UNCOUNTED: Final = Malformed(
 
 
 def proptest_cases(config: CargoConfig) -> Result[int | None, Malformed]:
-    env = config.get("env", CargoEnv())
-    setting = env.get("PROPTEST_CASES")
-    match setting.get("value") if isinstance(setting, Mapping) else setting:
+    match config.proptest_cases:
         case None:
             return Ok(None)
         case int() as cases if cases >= 0:
@@ -177,10 +162,8 @@ def proptest_cases(config: CargoConfig) -> Result[int | None, Malformed]:
 
 
 def nextest_retries(config: NextestConfig) -> bool:
-    return "retries" in config or any(
-        "retries" in profile
-        or any("retries" in entry for entry in profile.get("overrides", ()))
-        for profile in config.get("profile", EMPTY_MAPPING).values()
+    return config.retries or any(
+        profile.retries or any(profile.overrides) for profile in config.profiles
     )
 
 
@@ -221,30 +204,24 @@ FLAGS: Final = FrozenOrderedDict({
 
 
 def declares_lints(manifest: CargoManifest) -> bool:
-    return "lints" in manifest or "lints" in manifest.get(
-        "workspace", EMPTY_MAPPING
+    workspace = manifest.workspace
+    return manifest.lints is not None or (
+        workspace is not None and workspace.lints is not None
     )
+
+
+def lint_flags(section: Lints, *, prefix: str) -> Iterator[str]:
+    for name, setting in section.items():
+        match FLAGS.get(setting.level):
+            case None:
+                continue
+            case flag:
+                yield from (flag, f"{prefix}{name}")
 
 
 def fragment_lints(fragment: CargoManifest) -> FrozenList[str]:
-    lints = fragment.get("lints", CargoLints())
-    sections = (
-        ("", lints.get("rust", EMPTY_MAPPING)),
-        ("clippy::", lints.get("clippy", EMPTY_MAPPING)),
-    )
-    settings = (
-        (prefix, name, setting)
-        for prefix, section in sections
-        for name, setting in section.items()
-    )
-    return FrozenList(
-        word
-        for prefix, name, setting in settings
-        if (
-            flag := FLAGS.get(
-                setting if isinstance(setting, str) else setting.get("level")
-            )
-        )
-        is not None
-        for word in (flag, f"{prefix}{name}")
-    )
+    lints = fragment.lints if fragment.lints is not None else NO_LINTS
+    return FrozenList((
+        *lint_flags(lints.rust, prefix=""),
+        *lint_flags(lints.clippy, prefix="clippy::"),
+    ))

@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final
 
 import pytest
@@ -31,13 +32,13 @@ def test_index_reads_each_document_and_its_occurrences() -> None:
     )
     assert documents(data) == (
         Document(
-            path="a/src/lib.rs",
+            path=PurePosixPath("a/src/lib.rs"),
             occurrences=FrozenList((
                 Occurrence(line=3, column=7, symbol="s", roles=1),
             )),
         ),
         Document(
-            path="b/src/lib.rs",
+            path=PurePosixPath("b/src/lib.rs"),
             occurrences=FrozenList((
                 Occurrence(line=30, column=2, symbol="t", roles=2),
             )),
@@ -66,7 +67,7 @@ FIXED: Final = tagged(9, 1) + b"\xff" * 8 + tagged(9, 5) + b"\xff" * 4
             )
             + FIXED,
             Document(
-                path="x.rs",
+                path=PurePosixPath("x.rs"),
                 occurrences=FrozenList((
                     Occurrence(line=500, column=9, symbol="s", roles=0),
                 )),
@@ -75,7 +76,7 @@ FIXED: Final = tagged(9, 1) + b"\xff" * 8 + tagged(9, 5) + b"\xff" * 4
         (
             sized(1, b"metadata") + sized(2, sized(2, b"")),
             Document(
-                path="",
+                path=PurePosixPath(),
                 occurrences=FrozenList((
                     Occurrence(line=0, column=0, symbol="", roles=0),
                 )),

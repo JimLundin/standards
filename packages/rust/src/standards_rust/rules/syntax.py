@@ -44,9 +44,14 @@ def type_issues(
     sources: Mapping[str, Source], *, bans: Sequence[ClippyBan]
 ) -> Iterator[Issue]:
     messages = FrozenOrderedDict(
-        (ban.path, explain_ban(ban))
+        (str(ban.path), explain_ban(ban))
         for ban in bans
-        if ban.path.startswith(("serde_", "toml::", "ciborium::", "rmpv::"))
+        if str(ban.path).startswith((
+            "serde_",
+            "toml::",
+            "ciborium::",
+            "rmpv::",
+        ))
     )
     for file, syntax in rust_trees(sources):
         yield from (

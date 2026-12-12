@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from typing import Final, NotRequired, TypedDict, final
+from typing import Final, final
 
 import tomli_w
 from checks.base.schema import Schema
@@ -7,13 +7,20 @@ from std.collections import FrozenList, FrozenOrderedDict
 from std.record import record
 from std.schema import TomlValue
 
-POINTERS: Final = FrozenList((
-    "alloc::boxed::Box",
-    "alloc::rc::Rc",
-    "alloc::rc::Weak",
-    "alloc::sync::Arc",
-    "alloc::sync::Weak",
-))
+from standards_rust.rules.rust_paths import RustPath, rust_path
+
+POINTERS: Final = FrozenList(
+    map(
+        rust_path,
+        (
+            "alloc::boxed::Box",
+            "alloc::rc::Rc",
+            "alloc::rc::Weak",
+            "alloc::sync::Arc",
+            "alloc::sync::Weak",
+        ),
+    )
+)
 KEEP_PLAIN: Final = (
     "keep a recursive type's parts in a `Vec` and refer to them by index"
 )
@@ -25,43 +32,17 @@ BAN_KEYS: Final = FrozenList((
 ))
 
 
-BanOptions: Final = TypedDict(
-    "BanOptions",
-    {
-        "path": str,
-        "reason": NotRequired[str],
-        "replacement": NotRequired[str],
-        "allow-invalid": NotRequired[bool],
-    },
-    extra_items=TomlValue,
-)
-
-
-type BanSetting = str | BanOptions
-
-ClippyPayload: Final = TypedDict(
-    "ClippyPayload",
-    {
-        "disallowed-types": Sequence[BanSetting],
-        "disallowed-methods": Sequence[BanSetting],
-        "disallowed-macros": Sequence[BanSetting],
-    },
-    total=False,
-    extra_items=TomlValue,
-)
-
-
 @final
 @record
 class ClippyBan:
-    path: str
+    path: RustPath
     options: FrozenOrderedDict[str, TomlValue]
 
     def setting(self) -> FrozenOrderedDict[str, TomlValue] | str:
         return (
-            FrozenOrderedDict({"path": self.path, **self.options})
+            FrozenOrderedDict({"path": str(self.path), **self.options})
             if self.options
-            else self.path
+            else str(self.path)
         )
 
 
@@ -71,36 +52,10 @@ class ClippyConfig:
     disallowed_types: FrozenList[ClippyBan]
     disallowed_methods: FrozenList[ClippyBan]
     disallowed_macros: FrozenList[ClippyBan]
-    settings: FrozenOrderedDict[str, TomlValue | Sequence[BanSetting]]
+    settings: FrozenOrderedDict[str, TomlValue]
 
 
-def ban(value: BanSetting) -> ClippyBan:
-    if isinstance(value, str):
-        return ClippyBan(path=value, options=FrozenOrderedDict())
-    return ClippyBan(
-        path=value.get("path"),
-        options=FrozenOrderedDict(
-            (key, option) for key, option in value.items() if key != "path"
-        ),
-    )
-
-
-CLIPPY: Final[Schema[ClippyPayload]] = Schema(name="ClippyPayload")
-
-
-def clippy_config(raw: ClippyPayload) -> ClippyConfig:
-    return ClippyConfig(
-        disallowed_types=FrozenList(map(ban, raw.get("disallowed-types", ()))),
-        disallowed_methods=FrozenList(
-            map(ban, raw.get("disallowed-methods", ()))
-        ),
-        disallowed_macros=FrozenList(
-            map(ban, raw.get("disallowed-macros", ()))
-        ),
-        settings=FrozenOrderedDict(
-            (key, value) for key, value in raw.items() if key not in BAN_KEYS
-        ),
-    )
+CLIPPY: Final[Schema[ClippyConfig]] = Schema(name="ClippyConfig")
 
 
 def merged_bans(

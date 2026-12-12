@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Sequence
 
@@ -15,7 +16,7 @@ from standards_rust.rules.cargo import (
 from standards_rust.rules.inputs import Reads, command_check_files, unresolved
 
 LIBRARY: Final = "crates/core/src/lib.rs"
-PACKAGES: Final = (Package(name="core", path="crates/core"),)
+PACKAGES: Final = (Package(name="core", path=PurePosixPath("crates/core")),)
 OUTSIDE: Final = "outside/lib.rs"
 READS: Final = Reads(
     inputs=("inputs/**",),

@@ -24,7 +24,7 @@ LIBRARY_KINDS: Final = FrozenOrderedSet(("lib", "rlib"))
 @record
 class Package:
     name: str
-    path: str
+    path: PurePosixPath
     dependencies: FrozenList[str] = field(default_factory=FrozenList)
 
 
@@ -41,8 +41,8 @@ class Library:
         )
 
 
-def relative(path: str, *, root: str) -> str:
-    whole, base = PurePosixPath(normalized(path)), normalized(root)
+def relative(path: PurePosixPath | str, *, root: str) -> str:
+    whole, base = PurePosixPath(normalized(str(path))), normalized(root)
     if not whole.is_relative_to(base):
         return whole.as_posix()
     inner = whole.relative_to(base).as_posix()
@@ -57,14 +57,14 @@ def folder(path: str) -> str:
 @record
 class TargetPayload:
     name: str | None = None
-    src_path: str
+    src_path: PurePosixPath
     kind: Sequence[str] = ()
 
 
 @final
 @record
 class CargoDependency:
-    path: str | None = None
+    path: PurePosixPath | None = None
 
 
 @final
@@ -83,7 +83,7 @@ class PackageMetadata:
 @record
 class PackagePayload:
     name: str
-    manifest_path: str
+    manifest_path: PurePosixPath
     targets: Sequence[TargetPayload] = ()
     dependencies: Sequence[CargoDependency] = ()
     metadata: PackageMetadata | None = None
@@ -112,7 +112,7 @@ class CargoPackage:
     name: str
     manifest: str
     targets: FrozenList[Target]
-    dependency_paths: FrozenList[str]
+    dependency_paths: FrozenList[PurePosixPath]
     shell: bool
     layer_problem: str | None
     publishable: bool = True
@@ -130,11 +130,11 @@ def package_of(payload: PackagePayload) -> CargoPackage:
     declared = payload.metadata.standards.layer if payload.metadata else None
     return CargoPackage(
         name=payload.name,
-        manifest=payload.manifest_path,
+        manifest=str(payload.manifest_path),
         targets=FrozenList(
             Target(
                 name=target.name,
-                source=target.src_path,
+                source=str(target.src_path),
                 kinds=FrozenList(target.kind),
             )
             for target in payload.targets
@@ -236,11 +236,11 @@ def members_of(
     return FrozenList(
         Package(
             name=member.name,
-            path=relative(found, root=root),
+            path=PurePosixPath(relative(found, root=root)),
             dependencies=FrozenList(
                 name
                 for source in member.dependency_paths
-                if (name := names.get(normalized(source))) is not None
+                if (name := names.get(normalized(str(source)))) is not None
             ),
         )
         for member, found in folders
@@ -278,7 +278,7 @@ class Diagnostic:
 @final
 @record
 class DiagnosticTarget:
-    src_path: str
+    src_path: PurePosixPath
 
 
 @final
@@ -290,7 +290,7 @@ class CargoRecord:
 @final
 @record
 class Artifact:
-    manifest_path: str
+    manifest_path: PurePosixPath
 
 
 @final
@@ -355,9 +355,11 @@ def owner(file: str, *, packages: Sequence[Package]) -> Package | None:
     owners = FrozenList(
         package
         for package in packages
-        if not package.path or file.startswith(f"{package.path}/")
+        if not package.path.parts or package.path in PurePosixPath(file).parents
     )
-    return max(owners, key=lambda package: len(package.path), default=None)
+    return max(
+        owners, key=lambda package: len(package.path.parts), default=None
+    )
 
 
 def owned(file: str, *, packages: Sequence[Package]) -> str:

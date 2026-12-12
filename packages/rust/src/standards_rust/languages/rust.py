@@ -44,17 +44,23 @@ from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, captured, invoked
 from checks.runtime.runner import log_of
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_json, decode_toml
 from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Wanted
 lazy from checks.plan.declaration import Context, Selected
-lazy from checks.runtime.schemas import Decoders
 
 import standards_rust.rules.cargo
 from standards_rust.languages.manifests import described
+from standards_rust.languages.payloads import (
+    DECODERS,
+    decode_clippy,
+    decode_manifest,
+    decode_mutants,
+    decode_mutation_report,
+    decode_nextest_list,
+)
 from standards_rust.rules import (
     api,
     cargo_commands,
@@ -70,12 +76,6 @@ from standards_rust.rules.attribution import (
     unfinished,
 )
 from standards_rust.rules.cargo import (
-    ARTIFACT,
-    CARGO_RECORD,
-    COMPILER_MESSAGE,
-    Artifact,
-    CargoRecord,
-    CompilerMessage,
     cargo_wanted,
     package_roots,
     unpublished_libraries,
@@ -93,22 +93,9 @@ from standards_rust.rules.cargo_commands import (
     wraps_sccache,
 )
 from standards_rust.rules.catalog import RUST_CODE, UNUSED_PUBLIC
-from standards_rust.rules.clippy import (
-    CLIPPY,
-    ClippyPayload,
-    clippy_config,
-    rendered,
-)
+from standards_rust.rules.clippy import rendered
 from standards_rust.rules.config import (
     BANS,
-    CARGO_CONFIG,
-    CARGO_MANIFEST,
-    MUTANTS_CONFIG,
-    NEXTEST_CONFIG,
-    CargoConfig,
-    CargoManifest,
-    MutantsConfig,
-    NextestConfig,
     declares_lints,
     fragment_lints,
     nextest_config,
@@ -122,10 +109,7 @@ from standards_rust.rules.drift import (
     rust_wanted,
 )
 from standards_rust.rules.evidence import (
-    Mutant,
     MutantsRun,
-    MutationReport,
-    NextestList,
     NextestRun,
     flaky_run,
     mutation_run,
@@ -133,22 +117,7 @@ from standards_rust.rules.evidence import (
 )
 from standards_rust.rules.inputs import ProjectFiles, workspace_files
 from standards_rust.rules.policy import suppressions
-from standards_rust.rules.public_items import (
-    PUBLIC_DOCUMENT,
-    PublicDocument,
-    public_wanted,
-    read_public,
-)
-from standards_rust.rules.rustdoc import (
-    BOUND_PAYLOAD,
-    OBJECT_PAYLOAD,
-    RUSTDOC_ENVELOPE,
-    RUSTDOC_PAYLOAD,
-    BoundPayload,
-    ObjectPayload,
-    RustdocEnvelope,
-    RustdocPayload,
-)
+from standards_rust.rules.public_items import public_wanted, read_public
 from standards_rust.rules.sources import parse
 from standards_rust.rules.tool_output import (
     clippy_findings,
@@ -165,55 +134,6 @@ from standards_rust.rules.verdicts import (
 lazy from standards_rust.rules.cargo import CargoMetadata
 lazy from standards_rust.rules.layering import Layers
 
-DECODERS: Final[Decoders] = schemas.DECODERS | FrozenOrderedDict((
-    schemas.declared(
-        ARTIFACT, decode=schemas.unconverted("json", payload=Artifact)
-    ),
-    schemas.declared(
-        BOUND_PAYLOAD, decode=schemas.unconverted("data", payload=BoundPayload)
-    ),
-    schemas.declared(
-        CARGO_CONFIG, decode=schemas.unconverted("toml", payload=CargoConfig)
-    ),
-    schemas.declared(
-        CARGO_MANIFEST,
-        decode=schemas.unconverted("toml", payload=CargoManifest),
-    ),
-    schemas.declared(
-        CARGO_RECORD, decode=schemas.unconverted("json", payload=CargoRecord)
-    ),
-    schemas.declared(
-        CLIPPY, decode=schemas.unconverted("toml", payload=ClippyPayload)
-    ),
-    schemas.declared(
-        COMPILER_MESSAGE,
-        decode=schemas.unconverted("json", payload=CompilerMessage),
-    ),
-    schemas.declared(
-        MUTANTS_CONFIG,
-        decode=schemas.unconverted("toml", payload=MutantsConfig),
-    ),
-    schemas.declared(
-        NEXTEST_CONFIG,
-        decode=schemas.unconverted("toml", payload=NextestConfig),
-    ),
-    schemas.declared(
-        OBJECT_PAYLOAD,
-        decode=schemas.unconverted("data", payload=ObjectPayload),
-    ),
-    schemas.declared(
-        PUBLIC_DOCUMENT,
-        decode=schemas.unconverted("json", payload=PublicDocument),
-    ),
-    schemas.declared(
-        RUSTDOC_ENVELOPE,
-        decode=schemas.unconverted("json", payload=RustdocEnvelope),
-    ),
-    schemas.declared(
-        RUSTDOC_PAYLOAD,
-        decode=schemas.unconverted("json", payload=RustdocPayload),
-    ),
-))
 STANDARD_POLICY: Final = Standard(
     configuration=RUST,
     drift=rust_drift,
@@ -402,15 +322,13 @@ def rustfmt(context: Context, *, flags: Sequence[str] = ()) -> Command:
 
 
 def lints(context: Context) -> Result[FrozenList[str], Malformed]:
-    manifest = decode_toml(
-        read(context.project, path=MANIFEST) or "", schema=CargoManifest
-    )
+    manifest = decode_manifest(read(context.project, path=MANIFEST) or "")
     if isinstance(manifest, Ok) and declares_lints(manifest.value):
         return Ok(BANS)
     fragment = read(
         Path(context.standards, CONFIG).as_posix(), path="Cargo.fragment.toml"
     )
-    decoded = decode_toml(fragment or "", schema=CargoManifest)
+    decoded = decode_manifest(fragment or "")
     if isinstance(decoded, Err):
         return decoded
     return Ok(fragment_lints(decoded.value))
@@ -435,17 +353,13 @@ def configured(
     standard = Path(context.standards, CLIPPY_STANDARD)
     own = existing(context, names=CLIPPY_CONFIGS)
     base = Path(context.project, own) if own else standard
-    based = decode_toml(text_at(base), schema=ClippyPayload)
+    based = decode_clippy(text_at(base))
     if isinstance(based, Err):
         return based
-    wanted = decode_toml(text_at(standard), schema=ClippyPayload)
+    wanted = decode_clippy(text_at(standard))
     if isinstance(wanted, Err):
         return wanted
-    config = rendered(
-        clippy_config(based.value),
-        standard=clippy_config(wanted.value),
-        core=layer == "core",
-    )
+    config = rendered(based.value, standard=wanted.value, core=layer == "core")
     folder.mkdir(parents=True, exist_ok=True)
     rewritten(folder / "clippy.toml", data=config.encode())
     return Ok(None)
@@ -813,12 +727,7 @@ def flaked(
 ) -> Result[Outcome, Malformed]:
     root = context.project
     listings = FrozenOrderedDict(
-        (
-            glob,
-            decode_json(
-                read(root, path=report.as_posix()) or "", schema=NextestList
-            ),
-        )
+        (glob, decode_nextest_list(read(root, path=report.as_posix()) or ""))
         for glob, report in reports
     )
     report = decode_xml(read(root, path=junit.as_posix()) or "")
@@ -946,16 +855,13 @@ def mutation_outcome(
     listed = read(root, path=eligible.as_posix())
     return mutation_run(
         MutantsRun(
-            mutants=decode_json(
-                read(root, path=(report / "mutants.json").as_posix()) or "",
-                schema=Sequence[Mutant],
+            mutants=decode_mutants(
+                read(root, path=(report / "mutants.json").as_posix()) or ""
             ),
-            outcomes=decode_json(outcomes, schema=MutationReport)
+            outcomes=decode_mutation_report(outcomes)
             if outcomes is not None
             else None,
-            eligible=decode_json(listed, schema=Sequence[Mutant])
-            if listed is not None
-            else None,
+            eligible=decode_mutants(listed) if listed is not None else None,
         ),
         exceptions=exceptions_at(root),
     )
@@ -1132,7 +1038,10 @@ def public_of(
                 index.value,
                 roots=roots,
                 texts=texts(
-                    root, paths=(document.path for document in index.value)
+                    root,
+                    paths=(
+                        document.path.as_posix() for document in index.value
+                    ),
                 ),
             ),
             libraries=placed.value,

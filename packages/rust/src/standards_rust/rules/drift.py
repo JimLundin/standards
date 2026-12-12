@@ -2,14 +2,14 @@ from typing import Final, assert_never
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.exceptions import Issue
-from checks.base.schema import EMPTY_MAPPING, Wanted, decoded
+from checks.base.schema import Wanted, decoded
 from checks.base.values import text
 from checks.rules.repository.drift import (
     Configuration,
     Snapshot,
     drift,
+    hidden_settings,
     missing,
-    present,
     refusal,
 )
 from std.collections import FrozenList
@@ -18,7 +18,7 @@ from std.schema import Malformed
 lazy from checks.base.comments import Source
 
 from standards_rust.rules.catalog import RUST_RULES
-from standards_rust.rules.clippy import CLIPPY, ClippyPayload, clippy_config
+from standards_rust.rules.clippy import CLIPPY, ClippyConfig
 from standards_rust.rules.config import (
     CARGO_CONFIG,
     CARGO_MANIFEST,
@@ -30,7 +30,7 @@ from standards_rust.rules.config import (
 )
 from standards_rust.rules.policy import source_issues, test_module_issues
 from standards_rust.rules.syntax import assertion_issues, type_issues
-lazy from standards_rust.rules.config import CargoLints, Lint, LintLevel
+lazy from standards_rust.rules.config import CargoLints, LintLevel, LintSetting
 
 ALLOW_RANK: Final = 0
 DENY_RANK: Final = 2
@@ -44,10 +44,6 @@ RUST_FILES: Final = FrozenList((
     ".cargo/config.toml",
     ".config/nextest.toml",
 ))
-
-
-def level(value: Lint) -> LintLevel:
-    return value if isinstance(value, str) else value.get("level")
 
 
 def rank(level: LintLevel) -> int:
@@ -64,22 +60,22 @@ def rank(level: LintLevel) -> int:
             assert_never(level)
 
 
-def priority(value: Lint) -> int:
-    return value.get("priority", 0) if isinstance(value, Mapping) else 0
-
-
-def overridden(lints: Mapping[str, Lint], *, value: Lint) -> bool:
+def overridden(lints: Mapping[str, LintSetting], *, value: LintSetting) -> bool:
     return any(
-        rank(level(other)) > ALLOW_RANK and priority(other) > priority(value)
+        rank(other.level) > ALLOW_RANK and other.priority > value.priority
         for other in lints.values()
     )
 
 
 def rust_lint_problem(
-    key: str, *, value: Lint, setting: Lint | None, actual: Mapping[str, Lint]
+    key: str,
+    *,
+    value: LintSetting,
+    setting: LintSetting | None,
+    actual: Mapping[str, LintSetting],
 ) -> Iterator[Issue]:
-    needed = rank(level(value))
-    current = rank(level(setting)) if setting is not None else None
+    needed = rank(value.level)
+    current = rank(setting.level) if setting is not None else None
     if needed == ALLOW_RANK and (
         setting is None
         or current != needed
@@ -95,8 +91,8 @@ def rust_lint_problem(
         yield drift(
             "Cargo.toml",
             key=key,
-            problem=f"{key} is weaker than `{level(value)}`",
-            fix=f"set it to `{level(value)}`",
+            problem=f"{key} is weaker than `{value.level}`",
+            fix=f"set it to `{value.level}`",
         )
 
 
@@ -104,16 +100,8 @@ def rust_lint_drift(
     standard: CargoLints, *, project: CargoLints
 ) -> Iterator[Issue]:
     for group, wanted, actual in (
-        (
-            "rust",
-            standard.get("rust", EMPTY_MAPPING),
-            project.get("rust", EMPTY_MAPPING),
-        ),
-        (
-            "clippy",
-            standard.get("clippy", EMPTY_MAPPING),
-            project.get("clippy", EMPTY_MAPPING),
-        ),
+        ("rust", standard.rust, project.rust),
+        ("clippy", standard.clippy, project.clippy),
     ):
         key = f"lints.{group}"
         for name, value in wanted.items():
@@ -131,37 +119,35 @@ def rust_lint_drift(
                 fix="remove it",
             )
             for name, value in actual.items()
-            if name not in wanted and rank(level(value)) < DENY_RANK
+            if name not in wanted and rank(value.level) < DENY_RANK
         )
 
 
 def clippy_drift(
-    standard: ClippyPayload, *, project: ClippyPayload
+    standard: ClippyConfig, *, project: ClippyConfig
 ) -> Iterator[Issue]:
-    wanted_config = clippy_config(standard)
-    actual_config = clippy_config(project)
     for key, wanted, actual in (
         (
             "disallowed-types",
-            wanted_config.disallowed_types,
-            actual_config.disallowed_types,
+            standard.disallowed_types,
+            project.disallowed_types,
         ),
         (
             "disallowed-methods",
-            wanted_config.disallowed_methods,
-            actual_config.disallowed_methods,
+            standard.disallowed_methods,
+            project.disallowed_methods,
         ),
         (
             "disallowed-macros",
-            wanted_config.disallowed_macros,
-            actual_config.disallowed_macros,
+            standard.disallowed_macros,
+            project.disallowed_macros,
         ),
     ):
         yield from missing(
             "clippy.toml",
             key=key,
-            standard=FrozenList(entry.path for entry in wanted),
-            project=FrozenList(entry.path for entry in actual),
+            standard=FrozenList(str(entry.path) for entry in wanted),
+            project=FrozenList(str(entry.path) for entry in actual),
         )
 
 
@@ -222,7 +208,7 @@ def lint_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
     return Ok(
         FrozenList(
             rust_lint_drift(cargo_lints(fragment.value), project=lints)
-            if lints
+            if lints.declares()
             else ()
         )
     )
@@ -255,16 +241,15 @@ def mutants_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
         return mutants
     return Ok(
         FrozenList(
-            present(
+            hidden_settings(
                 MUTANTS,
-                data=mutants.value,
-                keys=FrozenList((
-                    "exclude_globs",
-                    "exclude_re",
-                    "examine_globs",
-                    "examine_re",
-                )),
                 prefix="mutants",
+                settings=FrozenList((
+                    ("exclude_globs", mutants.value.exclude_globs),
+                    ("exclude_re", mutants.value.exclude_re),
+                    ("examine_globs", mutants.value.examine_globs),
+                    ("examine_re", mutants.value.examine_re),
+                )),
             )
         )
     )
@@ -355,7 +340,7 @@ def rust_sources(
     )
     if isinstance(standard, Err):
         return
-    bans = clippy_config(standard.value)
+    bans = standard.value
     yield from source_issues(parsed)
     yield from type_issues(parsed, bans=bans.disallowed_types)
     yield from assertion_issues(parsed)

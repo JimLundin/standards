@@ -1,5 +1,6 @@
 import re
 from dataclasses import field, replace
+from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
@@ -27,6 +28,7 @@ from standards_rust.rules.cargo import (
 )
 from standards_rust.rules.catalog import BOX
 from standards_rust.rules.clippy import KEEP_PLAIN, POINTERS
+from standards_rust.rules.rust_paths import rust_path
 
 NO_POINTER: Final = (
     f"{KEEP_PLAIN}, or, if it can't apply, a `box` exception with its reason"
@@ -86,7 +88,9 @@ def std_findings(path: str, *, source: str) -> Iterator[Finding]:
             and not line.startswith(TEST_ONLY)
             and TEST_ONLY not in before
         ):
-            yield Finding(path=path, line=number, message=TESTS_ONLY)
+            yield Finding(
+                path=PurePosixPath(path), line=number, message=TESTS_ONLY
+            )
 
 
 def source_findings(
@@ -97,7 +101,9 @@ def source_findings(
         if root is not None and not any(
             NO_STD.fullmatch(line) for line in code_lines(root)
         ):
-            yield Finding(path=library.root, line=1, message=UNCONDITIONAL)
+            yield Finding(
+                path=PurePosixPath(library.root), line=1, message=UNCONDITIONAL
+            )
     for file in core_files(found, files=files):
         yield from std_findings(file, source=text(texts, path=file))
 
@@ -106,7 +112,8 @@ def primary(message: Diagnostic, *, root: str) -> Finding | None:
     span = next((span for span in message.spans if span.is_primary), None)
     return (
         Finding(
-            path=relative(span.file_name, root=root), line=span.line_start or 0
+            path=PurePosixPath(relative(span.file_name, root=root)),
+            line=span.line_start or 0,
         )
         if span is not None
         else None
@@ -120,7 +127,7 @@ def pointer_of(message: Diagnostic) -> str:
         code is None
         or code.code != DISALLOWED
         or named is None
-        or named.group(1) not in POINTERS
+        or rust_path(named.group(1)) not in POINTERS
     ):
         return ""
     return named.group(1)
@@ -129,8 +136,8 @@ def pointer_of(message: Diagnostic) -> str:
 def sourceless_at_target_root(where: Finding, *, target_root: str) -> Finding:
     return (
         where
-        if where.path.endswith(".rs")
-        else Finding(path=target_root, line=1)
+        if where.path.suffix == ".rs"
+        else Finding(path=PurePosixPath(target_root), line=1)
     )
 
 
@@ -150,7 +157,7 @@ def diagnostic_finding(
             located, message=f"{message.message}; fix: {BUILDS_NO_STD}"
         )
     pointer = pointer_of(message)
-    source = normalized(target)
+    source = normalized(str(target))
     if not pointer or source not in sources:
         return None
     return replace(
@@ -216,7 +223,9 @@ def run(
         *diagnosed.value,
     ))
     pointers = FrozenList(
-        checks.base.stale.Finding(path=finding.path, rule=BOX, item=UNNAMED)
+        checks.base.stale.Finding(
+            path=finding.path.as_posix(), rule=BOX, item=UNNAMED
+        )
         for finding in findings
         if finding.rule == BOX
     )
@@ -235,7 +244,7 @@ def run(
                     key=lambda f: (f.path, f.line, f.message),
                 )
                 if not exceptions.covers(
-                    finding.rule, path=finding.path, item=UNNAMED
+                    finding.rule, path=finding.path.as_posix(), item=UNNAMED
                 )
             ),
             stale=stale,

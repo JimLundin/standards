@@ -1,13 +1,14 @@
 from collections.abc import Mapping
 from dataclasses import field, replace
 from pathlib import PurePosixPath
-from typing import Final, Literal, TypedDict, final
+from typing import Final, Literal, final
 lazy from collections.abc import Sequence
 
 from checks.base.exceptions import FLAKY, MUTATION, Exceptions
+from checks.base.globs import Glob
 from checks.base.mutation import Fate, Tally, tallied
 from checks.base.stale import issue_line, stale_exceptions, stale_finding
-from checks.base.values import Finding, Outcome, matches, posix, summarized
+from checks.base.values import Finding, Outcome, summarized
 from std.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -16,7 +17,7 @@ from std.collections import (
 )
 from std.record import record
 from std.result import Err, Ok, Result, collected
-from std.schema import JsonValue, Malformed
+from std.schema import Malformed
 lazy from checks.base.markup import XmlElement
 
 FLAKY_RUNS: Final = FrozenOrderedSet(("flakyFailure", "flakyError"))
@@ -46,23 +47,17 @@ class FilterMatch:
     status: Literal["matches", "mismatch"]
 
 
-ListedTest: Final = TypedDict(
-    "ListedTest", {"filter-match": FilterMatch}, extra_items=JsonValue
-)
-
-
 @final
 @record
 class TestSuite:
     status: str
-    testcases: Mapping[str, ListedTest]
+    testcases: FrozenOrderedDict[str, FilterMatch]
 
 
-NextestList: Final = TypedDict(
-    "NextestList",
-    {"rust-suites": Mapping[str, TestSuite]},
-    extra_items=JsonValue,
-)
+@final
+@record
+class NextestList:
+    suites: FrozenOrderedDict[str, TestSuite]
 
 
 def no_retry_needed(
@@ -71,14 +66,14 @@ def no_retry_needed(
     finished: OrderedSet[tuple[str, str]],
     retried: OrderedSet[tuple[str, str]],
 ) -> bool:
-    suites = report.get("rust-suites")
+    suites = report.suites
     if any(suite.status != "listed" for suite in suites.values()):
         return False
     matched = FrozenOrderedSet(
         (binary, test)
         for binary, suite in suites.items()
         for test, details in suite.testcases.items()
-        if details.get("filter-match").status == "matches"
+        if details.status == "matches"
     )
     return matched <= finished and not (matched & retried)
 
@@ -198,34 +193,28 @@ class Span:
 @final
 @record
 class Mutant:
-    file: str
+    file: PurePosixPath
     name: str
     package: str
     span: Span | None = None
 
 
-class Mutated(TypedDict, extra_items=JsonValue):
-    Mutant: Mutant
+type Summary = Literal[
+    "Success", "Failure", "MissedMutant", "CaughtMutant", "Timeout", "Unviable"
+]
 
 
 @final
 @record
 class Trial:
-    scenario: Literal["Baseline"] | Mutated
-    summary: Literal[
-        "Success",
-        "Failure",
-        "MissedMutant",
-        "CaughtMutant",
-        "Timeout",
-        "Unviable",
-    ]
+    mutant: Mutant | None
+    summary: Summary
 
 
 @final
 @record
 class MutationReport:
-    outcomes: Sequence[Trial]
+    outcomes: FrozenList[Trial]
 
 
 @final
@@ -240,16 +229,16 @@ def mutation_trials(
     discovered: Sequence[Mutant], *, report: MutationReport
 ) -> FrozenList[tuple[Mutant, str]] | None:
     trials = FrozenList(
-        (trial.scenario.get("Mutant"), trial.summary)
+        (trial.mutant, trial.summary)
         for trial in report.outcomes
-        if trial.scenario != "Baseline"
+        if trial.mutant is not None
     )
     if (
         sorted((item.file, item.name) for item in discovered)
         != sorted((item.file, item.name) for item, _ in trials)
         or any(trial.summary == "Failure" for trial in report.outcomes)
         or any(
-            trial.scenario == "Baseline" and trial.summary != "Success"
+            trial.mutant is None and trial.summary != "Success"
             for trial in report.outcomes
         )
     ):
@@ -257,18 +246,18 @@ def mutation_trials(
     return trials
 
 
-def mutation_path_matches(path: str, *, glob: str) -> bool:
+def mutation_path_matches(path: PurePosixPath, *, glob: Glob) -> bool:
     return (
-        matches(path, glob=glob)
-        if "/" in glob
-        else any(matches(part, glob=glob) for part in PurePosixPath(path).parts)
+        glob.matches(path)
+        if len(glob.parts) > 1
+        else any(glob.matches(PurePosixPath(part)) for part in path.parts)
     )
 
 
 def mutant_finding(item: Mutant) -> Finding:
     line = item.span.start.line if item.span else None
     return Finding(
-        rule=MISSED, message=item.name, path=posix(item.file), line=line
+        rule=MISSED, message=item.name, path=item.file.as_posix(), line=line
     )
 
 
@@ -307,7 +296,7 @@ def mutation_run(
     report = (
         ran.outcomes
         if ran.outcomes is not None
-        else Ok(MutationReport(outcomes=()))
+        else Ok(MutationReport(outcomes=FrozenList()))
     )
     if isinstance(report, Err):
         return report
@@ -331,7 +320,7 @@ def mutation_run(
         (item, summary)
         for item, summary in trials
         if not any(
-            mutation_path_matches(posix(item.file), glob=str(entry.path))
+            mutation_path_matches(item.file, glob=entry.path)
             for entry in entries
         )
     )
@@ -342,9 +331,9 @@ def mutation_run(
         item for item, summary in counted if summary == "MissedMutant"
     )
     uncertain = (
-        *(posix(item.file) for item in omitted),
+        *(item.file for item in omitted),
         *(
-            posix(item.file)
+            item.file
             for item, summary in trials
             if summary == "MissedMutant" and item.package in unexcused
         ),
@@ -354,7 +343,7 @@ def mutation_run(
             entry
             for entry in entries
             if not any(
-                mutation_path_matches(file, glob=str(entry.path))
+                mutation_path_matches(file, glob=entry.path)
                 for file in uncertain
             )
         )
@@ -380,7 +369,7 @@ def mutation_run(
                     for package, tally in scores.items()
                 ),
                 *(
-                    f"{posix(item.file)}: {item.name}: missed"
+                    f"{item.file}: {item.name}: missed"
                     for item in missed
                     if item.package not in failing
                 ),

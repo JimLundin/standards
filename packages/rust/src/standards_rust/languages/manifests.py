@@ -1,11 +1,11 @@
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 lazy from collections.abc import Mapping
 
 from std.collections import FrozenList, FrozenOrderedSet
-from std.decode import decode_toml
 from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
 
+from standards_rust.languages.payloads import decode_manifest
 from standards_rust.rules.config import CargoManifest
 from standards_rust.rules.manifests import (
     LAYOUT,
@@ -19,7 +19,7 @@ lazy from standards_rust.rules.cargo import MetadataPayload
 
 def manifest_at(folder: Path) -> Result[CargoManifest, Malformed]:
     path = folder / MANIFEST
-    match decode_toml(path.read_text(encoding="utf-8"), schema=CargoManifest):
+    match decode_manifest(path.read_text(encoding="utf-8")):
         case Err(error):
             return Err(error.at(str(path)))
         case found:
@@ -31,7 +31,7 @@ def member_at(folder: Path) -> Result[Member, Malformed]:
     if isinstance(manifest, Err):
         return manifest
     files = (
-        found.relative_to(folder).as_posix()
+        PurePosixPath(found.relative_to(folder).as_posix())
         for glob in LAYOUT
         for found in folder.glob(glob)
     )

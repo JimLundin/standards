@@ -1,4 +1,5 @@
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -72,10 +73,10 @@ def members() -> FrozenList[Package]:
 
 def test_workspace_reads_members_and_their_path_dependencies() -> None:
     assert members()[:2] == (
-        Package(name="proto", path="crates/proto"),
+        Package(name="proto", path=PurePosixPath("crates/proto")),
         Package(
             name="client",
-            path="crates/client",
+            path=PurePosixPath("crates/client"),
             dependencies=FrozenList(("proto",)),
         ),
     )
@@ -99,15 +100,15 @@ def test_a_root_package_and_an_outside_member() -> None:
     })
     packages = workspace(read_metadata(dumps(metadata, default=dict)))
     assert packages == (
-        Package(name="root", path=""),
-        Package(name="far", path="/elsewhere/far"),
+        Package(name="root", path=PurePosixPath()),
+        Package(name="far", path=PurePosixPath("/elsewhere/far")),
     )
     root, far = packages
     assert owner("src/main.rs", packages=(root, far)) == root
     assert owner(
         "crates/x/src/lib.rs",
-        packages=(root, Package(name="x", path="crates/x")),
-    ) == (Package(name="x", path="crates/x"))
+        packages=(root, Package(name="x", path=PurePosixPath("crates/x"))),
+    ) == (Package(name="x", path=PurePosixPath("crates/x")))
     assert owner("src/main.rs", packages=(far,)) is None
 
 
@@ -166,7 +167,7 @@ def test_cargo_records_accept_artifacts_amid_mixed_output() -> None:
         '  {"reason":"compiler-artifact","manifest_path":"/work/Cargo.toml","target":{"kind":["lib"]}}',
     )
     assert FrozenList(cargo_records(lines)) == (
-        Artifact(manifest_path="/work/Cargo.toml"),
+        Artifact(manifest_path=PurePosixPath("/work/Cargo.toml")),
     )
 
 
@@ -200,6 +201,10 @@ def test_a_package_is_publishable_unless_its_registries_are_empty(
     publish: Sequence[str] | None, *, publishable: bool
 ) -> None:
     package = package_of(
-        PackagePayload(name="p", manifest_path="/p/Cargo.toml", publish=publish)
+        PackagePayload(
+            name="p",
+            manifest_path=PurePosixPath("/p/Cargo.toml"),
+            publish=publish,
+        )
     )
     assert package.publishable is publishable
