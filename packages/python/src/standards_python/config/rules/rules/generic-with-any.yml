@@ -2,7 +2,7 @@ id: generic-with-any
 language: python
 severity: error
 message: "`<Container>[..., Any, ...]` - specify concrete element types or use a `TypedDict`/`@record`/`Protocol`"
-note: "name the element type, `dict[str, int]`, or a `TypedDict`, `@record` or `Protocol` that spells the shape"
+note: "name the element type, `dict[str, int]`, or spell the shape as a `@record` or a `Protocol`"
 metadata:
   category: banned
   topic: types

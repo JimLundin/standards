@@ -2,7 +2,7 @@ id: implicit-type-alias
 language: python
 severity: error
 message: "This assignment names a type without saying so; readers and type checkers can't tell it from a value"
-note: "Declare it with the type keyword: `type Name = ...`."
+note: "declare it with the type keyword: `type Name = ...`"
 metadata:
   category: banned
   topic: types

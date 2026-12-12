@@ -11,7 +11,7 @@ from std.schema import JsonValue
 from checks.base import ast_grep
 from checks.base.exceptions import RuleId
 from checks.base.globs import ANY_DEPTH
-from checks.base.guidance import Guided, Reach, Topic, topic_named
+from checks.base.guidance import Guided, Reach, topic_named
 from checks.plan import skills
 from checks.plan.command_checks import CHECKS_TOML
 from checks.plan.parts import load
@@ -73,19 +73,44 @@ def text_of(path: Path) -> str:
     return path.read_bytes().decode() if path.is_file() else ""
 
 
-def guide_of(note: str | None, *, topic: Topic | None, reach: Reach) -> Guide:
-    if note and topic is not None:
-        return Guided(note=note, topic=topic, reach=reach)
+def guide_of(note: str | None, *, topic: str, reach: Reach) -> Guide:
+    named = topic_named(topic)
+    if note and named is not None:
+        return Guided(note=note, topic=named, reach=reach)
     return Unguided(
         missing=FrozenOrderedSet(
             missing
             for missing, absent in (
                 (Missing.NOTE, not note),
-                (Missing.TOPIC, topic is None),
+                (Missing.TOPIC, named is None),
             )
             if absent
-        )
+        ),
+        unknown="" if named is not None else topic,
     )
+
+
+def shown_rule(rule: Path) -> GuidedRule | None:
+    match decode_yaml(text_of(rule), schema=GuidedRule):
+        case Ok(found) if found.get("severity", "error") not in HIDDEN:
+            return found
+        case _:
+            return None
+
+
+def guide_in(found: GuidedRule, *, reach: Reach) -> Guide:
+    metadata = found.get("metadata", RuleMetadata())
+    return guide_of(
+        found.get("note"), topic=metadata.get("topic", ""), reach=reach
+    )
+
+
+def rule_guide(rule: Path) -> Unguided | None:
+    found = shown_rule(rule)
+    if found is None:
+        return None
+    guide = guide_in(found, reach=Reach.EVERYWHERE)
+    return guide if isinstance(guide, Unguided) else None
 
 
 def first(cases: Sequence[str] | None) -> Snippet | None:
@@ -108,23 +133,18 @@ def cases_of(rule: Path) -> RuleCases:
 def rule_source(
     rule: Path, *, language: Language, reach: Reach
 ) -> RuleSource | None:
-    match decode_yaml(text_of(rule), schema=GuidedRule):
-        case Ok(found) if found.get("severity", "error") not in HIDDEN:
-            cases = cases_of(rule)
-            metadata = found.get("metadata", RuleMetadata())
-            topic = metadata.get("topic", "")
-            return RuleSource(
-                rule=RuleId(found["id"]),
-                language=language,
-                origin=rule.as_posix(),
-                guide=guide_of(
-                    found.get("note"), topic=topic_named(topic), reach=reach
-                ),
-                failing=first(cases.get("invalid")),
-                passing=first(cases.get("valid")),
-            )
-        case _:
-            return None
+    found = shown_rule(rule)
+    if found is None:
+        return None
+    cases = cases_of(rule)
+    return RuleSource(
+        rule=RuleId(found["id"]),
+        language=language,
+        origin=rule.as_posix(),
+        guide=guide_in(found, reach=reach),
+        failing=first(cases.get("invalid")),
+        passing=first(cases.get("valid")),
+    )
 
 
 def rule_files(configs: Sequence[str]) -> FrozenList[Path]:
@@ -143,7 +163,9 @@ def guided_sources(
             rule=rule,
             language=language,
             origin=f"the {language} checks",
-            guide=guide,
+            guide=guide
+            if guide.note
+            else Unguided(missing=FrozenOrderedSet((Missing.NOTE,))),
         )
         for rule, guide in guided.items()
     )

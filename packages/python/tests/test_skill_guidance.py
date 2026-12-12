@@ -58,7 +58,5 @@ def test_the_python_skill_names_the_core_modules_and_the_pure_list(
 ) -> None:
     assert (
         "- In `app`, the layer contracts in `app/pyproject.toml` make"
-        " `app.core` core. A core module imports only core modules and the"
-        " pure standard library modules, and what `[tool.standards] pure`"
-        " lists: `yaml`.\n"
+        " `app.core` core, and `[tool.standards] pure` lists `yaml`.\n"
     ) in generated(tmp_path)

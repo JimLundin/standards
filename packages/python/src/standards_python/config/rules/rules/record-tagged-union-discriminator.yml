@@ -2,7 +2,7 @@ id: record-tagged-union-discriminator
 language: python
 severity: error
 message: "A record with a kind tag beside `X | None` fields holds several shapes in one, and its kind decides which fields are set"
-note: "Make it a union of one frozen record per kind, each with only its own fields, and `match` on the record. A tag is `kind`, `type` or `tag` typed `str`, which needs two `X | None` fields beside it, or a `Literal` of two or more values or an enum, which needs one: a class in this file subclassing `Enum`, `StrEnum`, `IntEnum`, `Flag` or `IntFlag`, or a PascalCase name ending in `Kind`, `State`, `Status`, `Mode` or `Type`. A `@closed_record` class is skipped: it declares a decoded wire shape, which keeps the layout its format fixes, so convert it to and from the per-kind records at one seam"
+note: "make it a union of one frozen record per kind, each with only its own fields, and `match` on the record. A tag is `kind`, `type` or `tag` typed `str`, which needs two `X | None` fields beside it, or a `Literal` of two or more values or an enum, which needs one: a class in this file subclassing `Enum`, `StrEnum`, `IntEnum`, `Flag` or `IntFlag`, or a PascalCase name ending in `Kind`, `State`, `Status`, `Mode` or `Type`. A `@closed_record` class is skipped: it declares a decoded wire shape, which keeps the layout its format fixes, so convert it to and from the per-kind records at one seam"
 metadata:
   category: banned
   topic: types

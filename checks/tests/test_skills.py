@@ -161,13 +161,13 @@ def test_a_core_rule_renders_under_core_modules_with_the_settings_that_name_them
     assert FrozenList(skill.guidance) == (Topic.NAMING,)
     text = rendered(skill)[SKILL_MD]
     assert (
-        "## In core modules\n\nThese rules apply only to core modules. The"
-        " project's settings say which modules are core and what a core may"
-        " import:\n\n- In `app`, the layer contracts in `app/pyproject.toml`"
-        " make `app.core` and `app.model` core. A core module imports only core"
-        " modules and the pure standard library modules, and what"
-        " `[tool.standards] pure` lists: `yaml`.\n\n### Imports\n\n- import"
-        " only core modules (`PUR001`)\n"
+        "## In core modules\n\nThese rules apply only to core modules. A core"
+        " module imports only core modules, the pure standard library modules"
+        " and what its part's `[tool.standards] pure` lists. The project's"
+        " settings say which modules are core:\n\n- In `app`, the layer"
+        " contracts in `app/pyproject.toml` make `app.core` and `app.model`"
+        " core, and `[tool.standards] pure` lists `yaml`.\n\n### Imports\n\n-"
+        " import only core modules (`PUR001`)\n"
     ) in text
     assert text.index("## Naming") < text.index("## In core modules")
 
@@ -187,9 +187,8 @@ def test_a_part_with_no_declared_pure_modules_says_so() -> None:
         }),
     )
     assert (
-        "make `app.core` core. A core module imports only core modules and the"
-        " pure standard library modules; `[tool.standards] pure` lists no"
-        " other module.\n"
+        "- In `app`, the layer contracts in `app/pyproject.toml` make"
+        " `app.core` core.\n"
     ) in rendered(skill)[SKILL_MD]
 
 
@@ -198,3 +197,12 @@ def test_a_skill_without_core_rules_or_settings_has_no_core_section() -> None:
         (NAMED,), profiles=FrozenOrderedDict(), settings=FrozenOrderedDict()
     )
     assert "In core modules" not in rendered(skill)[SKILL_MD]
+
+
+def test_a_skill_without_examples_writes_no_examples_file() -> None:
+    (skill,) = skills(
+        (NAMED,), profiles=FrozenOrderedDict(), settings=FrozenOrderedDict()
+    )
+    files = rendered(skill)
+    assert FrozenList(files) == (SKILL_MD,)
+    assert "examples.md" not in files[SKILL_MD]

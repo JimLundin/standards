@@ -2,7 +2,7 @@ id: bind-the-match-subject
 language: python
 severity: error
 message: "A name bound directly above a `match` and read nowhere after it belongs in the match's head"
-note: "Write the value in the head: `match parse(raw):` when no arm reads it, `match (parsed := parse(raw)):` when one does"
+note: "write the value in the head: `match parse(raw):` when no arm reads it, `match (parsed := parse(raw)):` when one does"
 metadata:
   category: banned
   topic: control-flow

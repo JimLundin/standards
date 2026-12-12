@@ -8,7 +8,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 
-from checks.base.guidance import Guided, Reach, Topic
+from checks.base.guidance import Guided, Reach, Topic, spelled
 from checks.base.stale import reported
 from checks.base.values import Finding
 lazy from checks.base.exceptions import RuleId
@@ -30,10 +30,19 @@ TITLES: Final = FrozenOrderedDict({
     REPOSITORY: "repository",
 })
 SUBJECTS: Final = FrozenOrderedDict({REPOSITORY: "the repository's files"})
+WRITTEN_BY: Final = (
+    "`checks skills` writes this file from the rules the project enables;"
+    " change a rule, then rerun it."
+)
+EXAMPLES_IN: Final = (
+    " Each rule's failing and passing example is in"
+    f" [{EXAMPLES_FILE}]({EXAMPLES_FILE})."
+)
 ONLY_CORE: Final = "These rules apply only to core modules."
 SETTINGS_SAY: Final = (
-    " The project's settings say which modules are core and what a core may"
-    " import:"
+    " A core module imports only core modules, the pure standard library"
+    " modules and what its part's `[tool.standards] pure` lists. The"
+    " project's settings say which modules are core:"
 )
 ORDER: Final = FrozenOrderedDict(
     (topic, place) for place, topic in enumerate(Topic)
@@ -64,6 +73,7 @@ class Missing(StrEnum):
 @record
 class Unguided:
     missing: FrozenOrderedSet[Missing]
+    unknown: str = ""
 
 
 type Guide = Guided | Unguided
@@ -196,13 +206,30 @@ def skill_of(
     )
 
 
+def lacking(guide: Unguided) -> Iterator[tuple[str, str]]:
+    if Missing.NOTE in guide.missing:
+        yield "no note", "a note"
+    if Missing.TOPIC in guide.missing and guide.unknown:
+        topics = ", ".join(spelled(topic) for topic in Topic)
+        yield (
+            f"the topic {guide.unknown}, which is not a topic",
+            f"one of the topics {topics}",
+        )
+    elif Missing.TOPIC in guide.missing:
+        yield "no topic", "a topic"
+
+
+def unguided_line(origin: str, *, rule: str, guide: Unguided) -> str:
+    found = FrozenList(lacking(guide))
+    return (
+        f"{origin}: {rule} has {' and '.join(lack for lack, _ in found)};"
+        f" fix: give it {' and '.join(fix for _, fix in found)}"
+    )
+
+
 def unguided(rules: Sequence[RuleSource]) -> FrozenList[str]:
     return FrozenList(
-        (
-            f"{source.origin}: {source.rule} has no"
-            f" {' or '.join(source.guide.missing)}; fix: give it"
-            f" {' and '.join(f'a {each}' for each in source.guide.missing)}"
-        )
+        unguided_line(source.origin, rule=source.rule, guide=source.guide)
         for source in rules
         if isinstance(source.guide, Unguided)
     )
@@ -235,14 +262,13 @@ def code_names(names: Sequence[str]) -> str:
 
 def settings_line(settings: CoreSettings) -> str:
     declared = (
-        f", and what `[tool.standards] pure` lists: {code_names(settings.pure)}."
+        f", and `[tool.standards] pure` lists {code_names(settings.pure)}"
         if settings.pure
-        else "; `[tool.standards] pure` lists no other module."
+        else ""
     )
     return (
         f"- In `{settings.part}`, the layer contracts in `{settings.source}`"
-        f" make {code_names(settings.modules)} core. A core module imports"
-        f" only core modules and the pure standard library modules{declared}"
+        f" make {code_names(settings.modules)} core{declared}."
     )
 
 
@@ -279,11 +305,7 @@ def skill_text(skill: Skill) -> str:
         "",
         f"# The {title(skill.language)} standards",
         "",
-        (
-            "`checks skills` writes this file from the rules the project"
-            " enables; change a rule, then rerun it. Each rule's failing and"
-            f" passing example is in [{EXAMPLES_FILE}]({EXAMPLES_FILE})."
-        ),
+        WRITTEN_BY + (EXAMPLES_IN if examples(skill) else ""),
         "",
         *(
             line
@@ -327,16 +349,19 @@ def every_guidance(skill: Skill) -> Iterator[Guidance]:
         yield from members
 
 
-def examples_text(skill: Skill) -> str:
-    found = FrozenList(
+def examples(skill: Skill) -> FrozenList[str]:
+    return FrozenList(
         line
         for guidance in every_guidance(skill)
         for line in example_lines(guidance, language=skill.language)
     )
+
+
+def examples_text(skill: Skill) -> str:
     lines = (
         f"# Examples of the {title(skill.language)} standards",
         "",
-        *(found or ("No rule here has an example.",)),
+        *examples(skill),
     )
     return "\n".join(lines).rstrip("\n") + "\n"
 
@@ -345,12 +370,15 @@ def folder_of(skill: Skill) -> PurePosixPath:
     return SKILLS / skill.name
 
 
-def rendered(skill: Skill) -> FrozenOrderedDict[PurePosixPath, str]:
+def written_files(skill: Skill) -> Iterator[tuple[PurePosixPath, str]]:
     folder = folder_of(skill)
-    return FrozenOrderedDict({
-        folder / SKILL_FILE: skill_text(skill),
-        folder / EXAMPLES_FILE: examples_text(skill),
-    })
+    yield folder / SKILL_FILE, skill_text(skill)
+    if examples(skill):
+        yield folder / EXAMPLES_FILE, examples_text(skill)
+
+
+def rendered(skill: Skill) -> FrozenOrderedDict[PurePosixPath, str]:
+    return FrozenOrderedDict(written_files(skill))
 
 
 def generated(path: PurePosixPath) -> bool:

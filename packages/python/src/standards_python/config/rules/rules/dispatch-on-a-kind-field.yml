@@ -2,7 +2,7 @@ id: dispatch-on-a-kind-field
 language: python
 severity: error
 message: "Branching on a record's kind field: the record's kind decides its fields and behaviour"
-note: "Make it a union of one frozen record per kind, each with only its own fields, and `match` on the record: `match symbol: case Function(): ...`. An enum member is a PascalCase name dotted with an UPPER_CASE one, `SymbolKind.CLASS`; a set of them is a literal of members or an UPPER_CASE constant this file assigns from members"
+note: "make it a union of one frozen record per kind, each with only its own fields, and `match` on the record: `match symbol: case Function(): ...`. An enum member is a PascalCase name dotted with an UPPER_CASE one, `SymbolKind.CLASS`; a set of them is a literal of members or an UPPER_CASE constant this file assigns from members"
 metadata:
   category: banned
   topic: types

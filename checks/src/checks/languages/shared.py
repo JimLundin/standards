@@ -70,7 +70,7 @@ from checks.plan.reads import (
     every_file,
     setting_path,
 )
-from checks.plan.skills import drifted, generated
+from checks.plan.skills import Unguided, drifted, generated, unguided_line
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, stopped
 from checks.rules.docs import doc_links, glossary
@@ -1088,6 +1088,16 @@ def failing(
     return Ok(config if status else None)
 
 
+def unguided_rules(
+    context: Context, *, selected: Sequence[str]
+) -> FrozenOrderedDict[str, Unguided]:
+    return FrozenOrderedDict(
+        (rule, guide)
+        for rule in selected
+        if (guide := skills.rule_guide(Path(context.project, rule))) is not None
+    )
+
+
 def cased(context: Context, *, selected: Sequence[str]) -> Verdict:
     configs = ruled_files(context).configs
     grouped = FrozenOrderedDict(
@@ -1106,8 +1116,15 @@ def cased(context: Context, *, selected: Sequence[str]) -> Verdict:
     )
     if isinstance(found, Err):
         return found.error
+    unguided = unguided_rules(context, selected=selected)
+    lines = FrozenList(
+        unguided_line(path, rule=PurePosixPath(path).stem, guide=guide)
+        for path, guide in unguided.items()
+    )
+    with Path(log_of(context, name=RULE_CASES)).open("ab") as log:
+        _ = log.write("".join(f"{line}\n" for line in lines).encode())
     failed = FrozenList(config for config in found.value if config is not None)
-    if not failed:
+    if not failed and not unguided:
         return Verdict(status=Passed())
     return Verdict(
         status=Failed(),
@@ -1116,6 +1133,7 @@ def cased(context: Context, *, selected: Sequence[str]) -> Verdict:
             for config, rules in grouped.items()
             if config not in failed
             for rule in rules
+            if rule not in unguided
         ),
     )
 
