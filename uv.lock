@@ -99,7 +99,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "defusedxml", specifier = ">=0.7.1" },
-    { name = "librarian", git = "https://github.com/orchestra-dev/librarian.git?rev=58be00533aacd8cf15f1647723cc0836da5fb5d4" },
+    { name = "librarian", git = "https://github.com/orchestra-dev/librarian.git?rev=6d234442ee125680f7018694ab5fa99186f6136c" },
     { name = "markdown-it-py" },
     { name = "pydantic", specifier = ">=2.13" },
     { name = "pygit2", specifier = ">=1.21.0" },
@@ -310,7 +310,7 @@ wheels = [
 [[package]]
 name = "librarian"
 version = "0.3.0"
-source = { git = "https://github.com/orchestra-dev/librarian.git?rev=58be00533aacd8cf15f1647723cc0836da5fb5d4#58be00533aacd8cf15f1647723cc0836da5fb5d4" }
+source = { git = "https://github.com/orchestra-dev/librarian.git?rev=6d234442ee125680f7018694ab5fa99186f6136c#6d234442ee125680f7018694ab5fa99186f6136c" }
 dependencies = [
     { name = "pydantic" },
     { name = "pygit2" },
