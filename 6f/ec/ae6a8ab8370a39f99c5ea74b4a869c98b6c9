@@ -1,0 +1,1 @@
+python lint packages/python/src/standards_python/rules/data_index.py::imported_generic
