@@ -15,6 +15,7 @@ from checks.base.catalog import Family, catalog
 from checks.base.comments import Attribute, Comment, Source
 from checks.base.exceptions import (
     EXCEPTION_DOCUMENT,
+    ExceptedSources,
     Issue,
     RuleKey,
     read_python_key,
@@ -37,7 +38,6 @@ from checks.rules.repository.record_formats import record_format_issues
 from checks.rules.repository.suppressions import marker_issues
 from checks.runtime import schemas
 from checks.runtime.package import Readers
-lazy from checks.base.exceptions import Exceptions
 
 STD: Final = "/standards"
 TOOLS: Final = FrozenOrderedDict({re.compile(r"# allow"): "linter"})
@@ -102,10 +102,8 @@ def findings(
     )
 
 
-def suppressions(
-    parsed: Mapping[str, Source], **_: Exceptions
-) -> Iterator[Issue]:
-    yield from marker_issues(TOOLS, markers=suppressed(parsed))
+def suppressions(excepted: ExceptedSources) -> Iterator[Issue]:
+    yield from marker_issues(TOOLS, markers=suppressed(excepted.parsed))
 
 
 def defined(rule: str, defined: Container[RuleKey]) -> bool:

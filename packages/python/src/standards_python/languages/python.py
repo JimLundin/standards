@@ -46,7 +46,7 @@ from checks.languages.shared import (
     rules_fixed,
     volume,
 )
-from checks.plan.declaration import Check, Command, Rule
+from checks.plan.declaration import Check, Command, Rule, Whole
 from checks.plan.digests import digest, fingerprint
 from checks.plan.end_to_end import started
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited, stopped
@@ -62,7 +62,7 @@ from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.sides import Side
-lazy from checks.plan.declaration import Context, Selected
+lazy from checks.plan.declaration import Context
 lazy from checks.plan.tools import Tool
 lazy from checks.runtime.package import Project
 lazy from checks.runtime.schemas import Decoders
@@ -312,9 +312,7 @@ def executed(context: Context, *, check: str, argv: Sequence[str]) -> int:
     return appended(context, argv=argv, log=log_of(context, name=check))
 
 
-def formatted(
-    context: Context, *, flags: Sequence[str], **_: Unpack[Selected]
-) -> Verdict:
+def formatted(context: Context, *, flags: Sequence[str]) -> Verdict:
     excepted = config_line(context)
     if isinstance(excepted, Err):
         return undecoded(context, check="format", error=excepted.error)
@@ -424,9 +422,7 @@ def lint_judged(
     return lint_outcome(found.value, status=status, stale=stale)
 
 
-def relinted(
-    context: Context, *, sources: Sequence[str], **_: Unpack[Selected]
-) -> Verdict:
+def relinted(context: Context, *, sources: Sequence[str]) -> Verdict:
     configs = lint_configs(context, sources=sources)
     if isinstance(configs, Err):
         return undecoded(context, check="lint", error=configs.error)
@@ -443,9 +439,7 @@ def relinted(
     return exited(status, missing=NO_UVX)
 
 
-def linted(
-    context: Context, *, sources: Sequence[str], **_: Unpack[Selected]
-) -> Verdict:
+def linted(context: Context, *, sources: Sequence[str]) -> Verdict:
     configs = lint_configs(context, sources=sources)
     if isinstance(configs, Err):
         return undecoded(context, check="lint", error=configs.error)
@@ -499,9 +493,7 @@ def type_report(context: Context) -> Result[FrozenList[Finding], Malformed]:
     )
 
 
-def typed(
-    context: Context, *, files: Sequence[str], **_: Unpack[Selected]
-) -> Verdict:
+def typed(context: Context, *, files: Sequence[str]) -> Verdict:
     config = types_config(context)
     if config is None:
         return FAILED
@@ -545,7 +537,9 @@ def types(context: Context, *, files: Sequence[str]) -> Check:
     return Check(
         name="types",
         scope="project",
-        run=partial(typed, files=files) if locked(context) else NO_LOCK,
+        run=Whole(run=partial(typed, files=files))
+        if locked(context)
+        else NO_LOCK,
         tools=FrozenList(("BASEDPYRIGHT",)),
         config=PROFILE,
     )
@@ -609,7 +603,7 @@ def pytested(
     return None
 
 
-def measured(context: Context, **_: Unpack[Selected]) -> Verdict:
+def measured(context: Context) -> Verdict:
     failed = pytested(
         context,
         check="test",
@@ -629,7 +623,9 @@ def measured(context: Context, **_: Unpack[Selected]) -> Verdict:
 def tests(context: Context) -> FrozenList[Check]:
     if not locked(context):
         return FrozenList((Check(name="test", scope="project", run=NO_LOCK),))
-    return FrozenList((Check(name="test", scope="project", run=measured),))
+    return FrozenList((
+        Check(name="test", scope="project", run=Whole(run=measured)),
+    ))
 
 
 def survived(
@@ -860,9 +856,7 @@ def rule_scans(
     ))
 
 
-def scanned(
-    context: Context, *, files: Sequence[str], **_: Unpack[Selected]
-) -> Verdict:
+def scanned(context: Context, *, files: Sequence[str]) -> Verdict:
     loaded = pyproject_loaded(context.project)
     if isinstance(loaded, Err):
         return undecoded(context, check="rules", error=loaded.error)
@@ -877,9 +871,7 @@ def scanned(
     )
 
 
-def rules_rewritten(
-    context: Context, *, files: Sequence[str], **_: Unpack[Selected]
-) -> Verdict:
+def rules_rewritten(context: Context, *, files: Sequence[str]) -> Verdict:
     loaded = pyproject_loaded(context.project)
     if isinstance(loaded, Err):
         return undecoded(context, check="rules", error=loaded.error)
@@ -896,7 +888,7 @@ def rules_rewritten(
 def rewriting(check: Check, *, files: Sequence[str]) -> Check:
     if check.name != "rules":
         return check
-    return replace(check, fix=partial(rules_rewritten, files=files))
+    return replace(check, fix=Whole(run=partial(rules_rewritten, files=files)))
 
 
 def banned_judged(
@@ -1094,7 +1086,11 @@ def rule_check(check: str, *, row: Rule[SourceJudge], found: Sides) -> Check:
     return Check(
         name=check,
         scope=row.scope,
-        run=partial(checked, check=check, judge=row.judge, files=found.files()),
+        run=Whole(
+            run=partial(
+                checked, check=check, judge=row.judge, files=found.files()
+            )
+        ),
         tools=row.tools,
         side=row.side,
         inputs=row.inputs,
@@ -1146,18 +1142,18 @@ def checks(context: Context) -> FrozenList[Check]:
         Check(
             name="format",
             scope="project",
-            run=partial(formatted, flags=("--check",)),
+            run=Whole(run=partial(formatted, flags=("--check",))),
             tools=FrozenList(("RUFF",)),
             config=PROFILE,
-            fix=partial(formatted, flags=()),
+            fix=Whole(run=partial(formatted, flags=())),
         ),
         Check(
             name="lint",
             scope="project",
-            run=partial(linted, sources=found.files()),
+            run=Whole(run=partial(linted, sources=found.files())),
             tools=FrozenList(("RUFF",)),
             config=PROFILE,
-            fix=partial(relinted, sources=found.files()),
+            fix=Whole(run=partial(relinted, sources=found.files())),
         ),
         types(context, files=found.files()),
         *tests(context),

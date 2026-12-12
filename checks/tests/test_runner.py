@@ -41,8 +41,10 @@ from checks.plan.declaration import (
     Command,
     Finished,
     Invocation,
+    ProgramLookup,
     Tools,
     UnreadableError,
+    Whole,
 )
 from checks.plan.digests import package_inputs
 from checks.plan.results import Logged
@@ -242,7 +244,7 @@ def test_a_missing_tool_fails_the_check(work: Path) -> None:
     assert not calls(work)
 
 
-def unable(*_: object, **_options: object) -> Verdict:
+def unable(_: Context) -> Verdict:
     return Verdict(
         status=Skipped(
             reason=Reason(text="mutmut needs os.fork", fix="run it on Linux")
@@ -250,7 +252,7 @@ def unable(*_: object, **_options: object) -> Verdict:
     )
 
 
-def nothing(*_: object, **_options: object) -> Verdict:
+def nothing(_: Context) -> Verdict:
     return Verdict(status=Skipped(reason=Reason(text="no sources")))
 
 
@@ -258,8 +260,8 @@ def test_a_step_that_cannot_run_here_fails_when_it_names_a_fix(
     work: Path,
 ) -> None:
     checks = (
-        Check(name="mutation", scope="project", run=unable),
-        Check(name="unused", scope="project", run=nothing),
+        Check(name="mutation", scope="project", run=Whole(run=unable)),
+        Check(name="unused", scope="project", run=Whole(run=nothing)),
     )
     in_ci = run_fake(work, fake=checks)
     assert in_ci.statuses() == (
@@ -661,9 +663,9 @@ def test_a_program_is_looked_for_on_its_path_or_in_its_folder(
     )
     asked: Spy[tuple[str, str]] = Spy()
 
-    def asking(program: str, environment: Mapping[str, str]) -> str:
-        asked.record((program, environment.get("PATH", "")))
-        return program
+    def asking(lookup: ProgramLookup) -> str:
+        asked.record((lookup.program, lookup.environment.get("PATH", "")))
+        return lookup.program
 
     local = Command(argv=FrozenList(("bin/pass",)), cwd="a")
     fake = FakeLanguage(declared=FrozenList((check("lint", command=local),)))
@@ -880,7 +882,7 @@ def test_verifying_an_unknown_check_ends_the_run_as_an_error(
     assert_lines_name_the_fix(found.run.errors)
 
 
-def absent(_program: str, **_: Mapping[str, str]) -> None:
+def absent(_lookup: ProgramLookup) -> None:
     return None
 
 
@@ -1013,7 +1015,7 @@ def test_a_nested_project_catches_a_mode_dropped_at_the_root(
     assert mode_run(work, nested).status == 1
 
 
-def sleeping(context: Context, **_: Sequence[str]) -> Verdict:
+def sleeping(context: Context) -> Verdict:
     argv = FrozenList((executable, "-c", "import time; time.sleep(30)"))
     log = str(Path(context.logs, "slow.log"))
     done = logged(SUBPROCESSES, command=Command(argv=argv), log=log)
@@ -1023,7 +1025,7 @@ def sleeping(context: Context, **_: Sequence[str]) -> Verdict:
 def test_a_check_past_its_budget_fails_with_its_time_and_log(
     work: Path,
 ) -> None:
-    slow = Check(name="slow", scope="project", run=sleeping)
+    slow = Check(name="slow", scope="project", run=Whole(run=sleeping))
     found = run_fake(work, fake=(slow,), ceiling=1)
     (result,) = found.of("slow")
     assert result.status == "failed"
@@ -1072,7 +1074,7 @@ def test_a_separate_check_keeps_each_scope_it_finished_within_its_budget(
     assert given.seen() == (("a",), ("b",), ("c",), ("b",))
 
 
-def unreadable(_: Context, **_options: Sequence[str]) -> Verdict:
+def unreadable(_: Context) -> Verdict:
     cause = UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid start byte")
     raise UnreadableError(path="app.py", cause=cause)
 
@@ -1081,7 +1083,8 @@ def test_a_check_that_meets_a_file_not_in_utf8_fails_naming_it(
     work: Path,
 ) -> None:
     found = run_fake(
-        work, fake=(Check(name="read", scope="project", run=unreadable),)
+        work,
+        fake=(Check(name="read", scope="project", run=Whole(run=unreadable)),),
     )
     (result,) = found.of("read")
     assert result.status == "failed"
@@ -1144,11 +1147,15 @@ def linted(_: Context, *, selected: Sequence[str]) -> Verdict:
     return Verdict(status=Passed() if selected else Failed())
 
 
+def whole(_: Context) -> Verdict:
+    return Verdict(status=Passed())
+
+
 def mode(context: Context) -> Check:
     return next(
         check
         for check in repository_checks(
-            context, policy=linted, scan=linted, rules=()
+            context, policy=whole, scan=whole, rules=()
         )
         if check.name == "mode"
     )
@@ -1222,13 +1229,13 @@ def test_a_parallel_check_is_given_its_part_slot_and_every_free_one(
 ) -> None:
     given: Spy[int] = Spy()
 
-    def seen(context: Context, **_: Sequence[str]) -> Verdict:
+    def seen(context: Context) -> Verdict:
         given.record(context.jobs)
         return Verdict(status=Passed())
 
     checks = (
-        Check(name="test", scope="project", run=seen, parallel=True),
-        Check(name="lint", scope="project", run=seen),
+        Check(name="test", scope="project", run=Whole(run=seen), parallel=True),
+        Check(name="lint", scope="project", run=Whole(run=seen)),
     )
     assert run_fake(work, fake=checks).status == 0
     assert given.seen() == (pool.cores(), 1)
@@ -1239,7 +1246,10 @@ def test_a_parallel_check_is_given_its_part_slot_and_every_free_one(
                 work,
                 fake=(
                     Check(
-                        name="format", scope="project", run=seen, parallel=True
+                        name="format",
+                        scope="project",
+                        run=Whole(run=seen),
+                        parallel=True,
                     ),
                 ),
             ).status

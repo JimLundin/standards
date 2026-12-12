@@ -2,7 +2,7 @@ from functools import partial
 from os import fdopen
 from pathlib import Path
 from tempfile import mkdtemp, mkstemp
-from typing import Final, Protocol, Unpack
+from typing import Final, Protocol
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import FLAKY
@@ -33,7 +33,7 @@ from checks.languages.shared import (
     written_in,
 )
 from checks.plan.command_checks import CHECKS_TOML, load
-from checks.plan.declaration import Check, Command, Rule
+from checks.plan.declaration import Check, Command, ProgramLookup, Rule, Whole
 from checks.plan.digests import fingerprint
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
@@ -49,7 +49,7 @@ from std.schema import Malformed
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Wanted
-lazy from checks.plan.declaration import Context, Selected
+lazy from checks.plan.declaration import Context
 
 import standards_rust.rules.cargo
 from standards_rust.languages.manifests import described
@@ -232,7 +232,9 @@ def installed(context: Context, *programs: str) -> Verdict | None:
     absent = (
         program
         for program in ("cargo", *programs)
-        if context.tools.locate(program, environment=context.environment)
+        if context.tools.locate(
+            ProgramLookup(program=program, environment=context.environment)
+        )
         is None
     )
     return next(
@@ -258,7 +260,10 @@ def environment(
     current = context.environment
     if (
         not wraps_sccache(current)
-        or context.tools.locate("sccache", environment=current) is None
+        or context.tools.locate(
+            ProgramLookup(program="sccache", environment=current)
+        )
+        is None
     ):
         return FrozenOrderedDict(extra)
     _ = invoked(context, argv=("sccache", "--start-server"))
@@ -791,7 +796,7 @@ def nextested(
     return nextest_verdict(run.findings, stale=stale, retried=run.flaky)
 
 
-def doctested(context: Context, **_: Unpack[Selected]) -> Verdict:
+def doctested(context: Context) -> Verdict:
     status = appended(
         context,
         argv=(
@@ -936,7 +941,7 @@ def mutated(context: Context, *, selected: Sequence[str]) -> Verdict:
     )
 
 
-def unused_dependencies(context: Context, **_: Unpack[Selected]) -> Verdict:
+def unused_dependencies(context: Context) -> Verdict:
     absent = installed(context, MACHETE)
     if absent is not None:
         return absent
@@ -1051,7 +1056,7 @@ def public_of(
     )
 
 
-def unused_public_items(context: Context, **_: Unpack[Selected]) -> Verdict:
+def unused_public_items(context: Context) -> Verdict:
     absent = installed(context)
     if absent is not None:
         return absent
@@ -1179,7 +1184,7 @@ def checks(context: Context) -> FrozenList[Check]:
                 Check(
                     name="doctest",
                     scope="project",
-                    run=doctested,
+                    run=Whole(run=doctested),
                     parallel=True,
                 ),
             )
@@ -1196,10 +1201,14 @@ def checks(context: Context) -> FrozenList[Check]:
         Check(
             name="unused-dependencies",
             scope="project",
-            run=unused_dependencies,
+            run=Whole(run=unused_dependencies),
             tools=FrozenList(("CARGO_MACHETE",)),
         ),
-        Check(name=UNUSED_PUBLIC, scope="project", run=unused_public_items),
+        Check(
+            name=UNUSED_PUBLIC,
+            scope="project",
+            run=Whole(run=unused_public_items),
+        ),
         duplication(context, formats="rust"),
         volume("rs"),
     ))

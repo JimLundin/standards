@@ -2,7 +2,6 @@ from pathlib import Path
 lazy from collections.abc import Sequence
 
 import pytest
-from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Failed, Reason, Skipped, Verdict
 from checks.plan.declaration import (
     Check,
@@ -10,6 +9,7 @@ from checks.plan.declaration import (
     Context,
     Finished,
     Invocation,
+    ProgramLookup,
 )
 from checks.plan.tools import Tool
 from checks.runtime.git import worktree
@@ -112,8 +112,13 @@ def test_printed_answers_with_the_text_on_stderr_and_the_status() -> None:
 
 def test_faked_tools_locate_every_program_but_the_missing() -> None:
     tools = faked(printed(), "gone")
-    assert tools.locate("here", environment=EMPTY_MAPPING) == "here"
-    assert tools.locate("gone", environment=EMPTY_MAPPING) is None
+    empty = FrozenOrderedDict[str, str]()
+    assert tools.locate(ProgramLookup(program="here", environment=empty)) == (
+        "here"
+    )
+    assert (
+        tools.locate(ProgramLookup(program="gone", environment=empty)) is None
+    )
 
 
 def test_at_pins_every_tool_reports_the_pinned_versions(tmp_path: Path) -> None:

@@ -1,7 +1,7 @@
 lazy from collections.abc import Mapping
 
 import pytest
-from checks.base.exceptions import Exceptions, Issue
+from checks.base.exceptions import ExceptedSources, Exceptions, Issue
 from checks.languages.shared import sources_of
 from standards_testkit.fixes import assert_each_names_the_fix
 from standards_testkit.helpers import load
@@ -24,7 +24,10 @@ def found(
 ) -> FrozenList[Issue]:
     issues = FrozenList(
         suppressions(
-            sources_of(STANDARD_POLICY, texts=texts), exceptions=exceptions
+            ExceptedSources(
+                parsed=sources_of(STANDARD_POLICY, texts=texts),
+                exceptions=exceptions,
+            )
         )
     )
     assert_each_names_the_fix(issues)

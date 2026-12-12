@@ -1,6 +1,6 @@
 from dataclasses import field
 from pathlib import PurePosixPath
-from typing import Final, Literal, Protocol, TypedDict, Unpack, final, override
+from typing import Final, Literal, Protocol, final, override
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict
@@ -17,6 +17,7 @@ type Fingerprint = Callable[[Context], str | None]
 type Reach = Callable[[Context], Mapping[str, FrozenList[str]] | None]
 type Probe = Callable[[Context], bool]
 type Launch = Callable[[Invocation], Finished]
+type Locate = Callable[[ProgramLookup], str | None]
 
 
 @final
@@ -33,26 +34,24 @@ class UnreadableError(Exception):
         )
 
 
-class Selected(TypedDict, closed=True):
-    selected: Sequence[str]
-
-
 class Step(Protocol):
     @staticmethod
     def __call__(
-        context: Context, /, **selected: Unpack[Selected]
+        context: Context, /, *, selected: Sequence[str]
     ) -> Verdict: ...
 
 
-class Environment(TypedDict, closed=True):
-    environment: Mapping[str, str]
+@final
+@record
+class Whole:
+    run: Callable[[Context], Verdict]
 
 
-class Locate(Protocol):
-    @staticmethod
-    def __call__(
-        program: str, /, **environment: Unpack[Environment]
-    ) -> str | None: ...
+@final
+@record
+class ProgramLookup:
+    program: str
+    environment: FrozenOrderedDict[str, str]
 
 
 @final
@@ -81,7 +80,7 @@ class Tools:
     locate: Locate
 
 
-def unlocated(_program: str, **_: Unpack[Environment]) -> None:
+def unlocated(_lookup: ProgramLookup) -> None:
     return None
 
 
@@ -147,7 +146,7 @@ class Rule[Judge]:
 class Check:
     name: str
     scope: Scope
-    run: Command | Step | Verdict
+    run: Command | Step | Whole | Verdict
     tools: FrozenList[PinName] = field(default_factory=FrozenList)
     version: Fingerprint | None = None
     side: Side | None = None
@@ -159,4 +158,4 @@ class Check:
     parallel: bool = False
     separate: bool = False
     config: FrozenList[str] = field(default_factory=FrozenList)
-    fix: Command | Step | None = None
+    fix: Command | Whole | None = None

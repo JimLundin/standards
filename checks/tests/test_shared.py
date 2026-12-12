@@ -2,7 +2,7 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Final
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Mapping
 
 import pygit2
 import pytest
@@ -45,6 +45,7 @@ from checks.plan.declaration import (
     Finished,
     Invocation,
     UnreadableError,
+    Whole,
 )
 from checks.plan.digests import digest, read_by_globs
 from checks.plan.keys import claimed, keys
@@ -84,7 +85,7 @@ def root(tmp_path: Path) -> Path:
     return repository(tmp_path)
 
 
-def unpoliced(_context: Context, **_: Sequence[str]) -> Verdict:
+def unpoliced(_context: Context) -> Verdict:
     return Verdict(status=Passed())
 
 
@@ -98,7 +99,7 @@ def repository_check(name: str, given: Context) -> Check:
     )
 
 
-def unscanned(_context: Context, **_: Sequence[str]) -> Verdict:
+def unscanned(_context: Context) -> Verdict:
     return Verdict(status=Passed())
 
 
@@ -119,11 +120,13 @@ def test_the_core_lists_the_repository_checks_after_the_policy(
         "parts",
     )
     first, scan, *_ = declared
-    assert first == Check(name="exceptions", scope="project", run=unpoliced)
+    assert first == Check(
+        name="exceptions", scope="project", run=Whole(run=unpoliced)
+    )
     assert scan == Check(
         name="rules",
         scope="project",
-        run=unscanned,
+        run=Whole(run=unscanned),
         tools=FrozenList(("AST_GREP",)),
         paths=FrozenList(("exceptions.toml", "checks.toml")),
     )
@@ -1082,11 +1085,11 @@ def tree_key(
         *repository_checks(
             given, policy=unpoliced, scan=unscanned, rules=("**/*.py",)
         ),
-        Check(name="test", scope="project", run=unpoliced),
+        Check(name="test", scope="project", run=Whole(run=unpoliced)),
         Check(
             name="mutation",
             scope="modules",
-            run=unpoliced,
+            run=Whole(run=unpoliced),
             packages=FrozenList(("src/app.py",)),
         ),
     )

@@ -21,7 +21,13 @@ from checks.base.values import (
 )
 from checks.plan.budget import CEILING, budget_of, lasted_after, over_budget
 from checks.plan.command_checks import argv
-from checks.plan.declaration import Command, UnreadableError, program_path
+from checks.plan.declaration import (
+    Command,
+    ProgramLookup,
+    UnreadableError,
+    Whole,
+    program_path,
+)
 from checks.plan.digests import SOURCE_CANDIDATE
 from checks.plan.results import (
     PASSING,
@@ -61,7 +67,7 @@ from checks.runtime.keying import context_of, declared, keyed
 from checks.runtime.stream import RunResult, check_line, emit
 lazy from checks.base.git_index import GitFailure
 lazy from checks.plan.command_checks import CommandCheck
-lazy from checks.plan.declaration import Check, Context, Sources, Step, Tools
+lazy from checks.plan.declaration import Check, Context, Sources, Tools
 lazy from checks.plan.results import Status
 lazy from checks.plan.selection import Mode
 lazy from checks.runtime.git import Repository
@@ -204,7 +210,9 @@ def logged(log: str) -> str:
 
 def missing_of(context: Context, *, command: Command) -> str | None:
     program, *_ = command.argv
-    found = context.tools.locate(program_path(command), environment=command.env)
+    found = context.tools.locate(
+        ProgramLookup(program=program_path(command), environment=command.env)
+    )
     return None if found else program
 
 
@@ -238,13 +246,12 @@ def stepped(
     *,
     context: Context,
     name: str,
-    step: Step,
-    selected: Sequence[str],
+    run: Callable[[Context], Verdict],
 ) -> Ran:
     log = log_of(context, name=name)
     Path(log).touch()
     started = host.clock()
-    verdict = step(context, selected=FrozenList(selected))
+    verdict = run(context)
     match verdict.status:
         case Skipped():
             return Ran(verdict=verdict)
@@ -288,13 +295,14 @@ def attempted(
             )
         case Verdict() as verdict:
             return Ran(verdict=verdict)
+        case Whole(run=run):
+            return stepped(host, context=context, name=check.name, run=run)
         case step:
             return stepped(
                 host,
                 context=context,
                 name=check.name,
-                step=step,
-                selected=selected,
+                run=partial(step, selected=FrozenList(selected)),
             )
 
 

@@ -20,6 +20,7 @@ from checks.plan.declaration import (
     Finished,
     Invocation,
     UnreadableError,
+    Whole,
 )
 from checks.runtime.git import git
 from checks.runtime.process import SUBPROCESSES, run
@@ -120,7 +121,7 @@ def test_fix_writes_what_a_failing_format_wants_and_records_nothing(
     assert notes_of(tmp_path / "origin.git")
 
 
-def unreadable(_: Context, **_options: Sequence[str]) -> Verdict:
+def unreadable(_: Context) -> Verdict:
     cause = UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid start byte")
     raise UnreadableError(path="app.py", cause=cause)
 
@@ -134,7 +135,12 @@ def test_fix_reports_a_file_not_in_utf8_naming_it(
             "checks.toml": '[[part]]\nlanguage = "python"\npath = "."\n'
         }),
     )
-    read = Check(name="read", scope="project", run=unreadable, fix=unreadable)
+    read = Check(
+        name="read",
+        scope="project",
+        run=Whole(run=unreadable),
+        fix=Whole(run=unreadable),
+    )
     known = FrozenOrderedDict({
         "python": partial(loadable, FakeLanguage(declared=FrozenList((read,))))
     })
