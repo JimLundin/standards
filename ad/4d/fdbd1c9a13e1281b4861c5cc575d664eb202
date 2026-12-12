@@ -1,0 +1,1 @@
+python types packages/python/tests/test_purity.py::test_each_forbidden_type_is_reported_once

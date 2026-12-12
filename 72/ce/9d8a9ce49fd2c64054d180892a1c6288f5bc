@@ -1,0 +1,1 @@
+python types packages/python/tests/test_vulture.py::test_a_name_of_an_item_in_a_test_file_is_stale_only_on_the_tests_side
