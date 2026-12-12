@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this condition tests several `Option`s for `None` at once, so each absent value is policed here rather than where it arises"
 note: "take the values rather than `Option`s as parameters, so callers settle the absence once; or match them together, `match (left, right) { (Some(left), Some(right)) => .., _ => .. }`"
+metadata:
+  topic: control-flow
 utils:
   held:
     any:

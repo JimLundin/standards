@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `if` has an empty block and does its work in the `else`"
 note: "negate the condition and drop the empty block, `if !ready { wait() }`"
+metadata:
+  topic: control-flow
 rule:
   kind: if_expression
   all:

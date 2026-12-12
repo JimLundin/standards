@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a function pointer type, which dispatches through a value whose cases no `match` names"
 note: "name the cases in an enum of ours and dispatch them with a `match`"
+metadata:
+  topic: types
 rule:
   kind: function_type
   not: { has: { field: trait, pattern: $_ } }

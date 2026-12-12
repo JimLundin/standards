@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: a `pub` field on a private struct reaches no further than the struct
 note: "drop the field's `pub`, or make the struct `pub` if callers need it. A field's visibility then states its real reach, and `pub` keeps its one meaning: the item leaves the crate."
+metadata:
+  topic: modules
 rule:
   kind: visibility_modifier
   inside:

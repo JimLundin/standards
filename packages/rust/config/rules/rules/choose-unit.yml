@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "`Option<()>` is a type here, where it answers yes or no without naming the question"
 note: "return `bool` from a predicate fn whose name asks the question, `fn is_empty(&self) -> bool`, or name the cases in an enum of ours"
+metadata:
+  topic: types
 rule:
   kind: generic_type
   regex: ^(::)?((std|core)::option::)?Option\s*<\s*\(\s*\)\s*>$

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "an async closure, a second form for what an `async fn` already writes"
 note: "write the work as an `async fn` and pass it by name, as `map(fetch)`"
+metadata:
+  topic: functions
 rule:
   kind: closure_expression
   regex: '^(static\s+)?async\b'

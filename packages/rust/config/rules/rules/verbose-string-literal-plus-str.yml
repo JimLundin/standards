@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a string literal is made a `String` and extended with `+`"
 note: "write one `format!` with the literal as its template, `format!(\"port {port}\")`"
+metadata:
+  topic: text
 rule:
   kind: binary_expression
   all:

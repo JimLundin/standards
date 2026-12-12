@@ -3,5 +3,7 @@ language: rust
 severity: error
 message: "an `extern` block, whose foreign items the compiler can't check"
 note: "call a Rust crate that wraps the foreign code"
+metadata:
+  topic: modules
 rule:
   kind: foreign_mod_item

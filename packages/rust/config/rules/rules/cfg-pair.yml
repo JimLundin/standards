@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `cfg` item has no counterpart of the same kind and name under another predicate in this file"
 note: "pair each `cfg` `fn`, `impl` and `use` with one under the other predicate in the same file, `#[cfg(unix)] fn socket` with `#[cfg(not(unix))] fn socket`, so every target builds the same names. `cfg` is a compile-time branch; in pairs, both sides stand next to each other and every target has the same names."
+metadata:
+  topic: modules
 utils:
   paired-item:
     all:

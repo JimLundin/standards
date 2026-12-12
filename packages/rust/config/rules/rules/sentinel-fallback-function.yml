@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `Err(_)` arm drops the error and answers with an empty or fixed value"
 note: "propagate the error with `?`, or match the error variants that have a real fallback by name and propagate the rest, `Err(ReadError::Missing) => Ok(Config::default()), Err(other) => Err(other)`"
+metadata:
+  topic: errors
 rule:
   kind: match_arm
   all:

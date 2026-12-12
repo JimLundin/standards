@@ -3,5 +3,7 @@ language: rust
 severity: error
 message: "a `where` clause, which bounds a type parameter away from where the parameter is declared"
 note: "take the concrete type in place of the bounded parameter, `fn show(value: Code)`, so no bound is needed"
+metadata:
+  topic: types
 rule:
   kind: where_clause

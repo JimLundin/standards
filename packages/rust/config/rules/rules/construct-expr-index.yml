@@ -3,5 +3,7 @@ language: rust
 severity: error
 message: "an index expression, which panics out of bounds"
 note: "call `get` and match the `Option`, or destructure with a slice pattern"
+metadata:
+  topic: collections
 rule:
   kind: index_expression

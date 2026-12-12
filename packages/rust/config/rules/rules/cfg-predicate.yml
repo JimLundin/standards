@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `cfg` builds the code only under a predicate other than `test`"
 note: "build the same code on every target, and branch at run time on `std::env::consts::OS` where behaviour differs by platform"
+metadata:
+  topic: modules
 rule:
   any:
     - kind: attribute_item

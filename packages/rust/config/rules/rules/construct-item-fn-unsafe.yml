@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "an `unsafe fn`, whose callers must keep rules the compiler doesn't check"
 note: "write the function without `unsafe`"
+metadata:
+  topic: functions
 rule:
   kind: function_modifiers
   regex: '\bunsafe\b'

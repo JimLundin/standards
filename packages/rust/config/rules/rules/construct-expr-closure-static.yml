@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a `static` closure, an unstable coroutine form that builds only on nightly"
 note: "write a plain closure"
+metadata:
+  topic: functions
 rule:
   kind: closure_expression
   regex: '^static\b'

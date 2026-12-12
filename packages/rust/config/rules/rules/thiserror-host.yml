@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "`thiserror::Error` is derived on a type that is no error: a tuple or unit struct, or a type whose name doesn't end in `Error` and that no `Result` in this file holds as its error"
 note: "name the type for the failure it reports, as in `LoadError`, or return it as a `Result`'s error, and give a struct named fields; a type that reports no failure derives no `thiserror::Error`"
+metadata:
+  topic: errors
 rule:
   all:
     - any:

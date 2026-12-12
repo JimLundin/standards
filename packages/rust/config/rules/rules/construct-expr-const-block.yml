@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a `const` block, which computes a value inside an expression without naming it"
 note: "name the value in a `const` item"
+metadata:
+  topic: naming
 rule:
   kind: const_block
   not: { matches: in-pattern }

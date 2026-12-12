@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "`unwrap_or` computes its default here, even when the value is present"
 note: "pass `unwrap_or` a literal, a constant or a path, `unwrap_or(Retry::FIRST)`; for a computed default write a `match` whose arm computes it"
+metadata:
+  topic: control-flow
 rule:
   pattern: $VALUE.unwrap_or($DEFAULT)
 constraints:

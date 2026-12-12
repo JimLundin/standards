@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this type derives `Clone`, and an `impl` of it in this file has a `&mut self` method"
 note: "keep state single: drop the `Clone` derive and share the state through its owner, or make the type data by replacing its `&mut self` methods with ones that take `self` and return the changed value"
+metadata:
+  topic: immutability
 utils:
   derives-clone:
     kind: attribute_item

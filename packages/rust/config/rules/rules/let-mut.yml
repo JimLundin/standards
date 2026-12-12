@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `let mut` holds a std collection or `String`, which is then filled in place"
 note: "build the collection in one expression: an adapter chain ending in `collect`, a literal such as `Vec::from([a, b])`, or `format!` for a `String`"
+metadata:
+  topic: immutability
 utils:
   collection:
     regex: ^(::)?((std|alloc)::(vec|string|collections)::)?(Vec|String|VecDeque|LinkedList|HashMap|HashSet|BTreeMap|BTreeSet|BinaryHeap)\b

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this parse falls back to a default when it fails, so a malformed input passes as if it held the default"
 note: "propagate the parse error with `?`, or match it and name the case, `Err(error) => Err(ConfigError::Port(error))`"
+metadata:
+  topic: errors
 utils:
   parse:
     kind: call_expression

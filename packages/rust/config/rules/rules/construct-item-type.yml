@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a type alias, a second name that hides what the type is"
 note: "write the type out, or wrap it in a newtype of ours"
+metadata:
+  topic: types
 rule:
   kind: type_item
   not:

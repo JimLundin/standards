@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "each optional value is inserted into the same collection by its own `if let Some`"
 note: "declare a struct with an `Option` field per key and fill it in one literal, `Fields { name, port }`; a map built from items comes from one `collect`, `rows.iter().map(|row| (row.key, row.value)).collect()`"
+metadata:
+  topic: collections
 utils:
   insert:
     any:

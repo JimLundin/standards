@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `std::iter::from_fn` call is not the receiver drain `std::iter::from_fn(|| receiver.try_recv().ok()).find_map(..)`"
 note: "drain a receiver with `std::iter::from_fn(|| receiver.try_recv().ok()).find_map(|event| ..)`, pulling inline and consuming at once; build any other iterator from a list with adapters. Source, end and consumer then stand in one expression the iterator can't escape; a source that is really awaited keeps an async stream."
+metadata:
+  topic: collections
 utils:
   callee:
     regex: ^\(*\s*(::)?((r#)?std::)?(r#)?iter::(r#)?from_fn\s*\)*$
