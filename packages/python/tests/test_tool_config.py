@@ -15,8 +15,8 @@ from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.result import Err, Ok
 from std.schema import JsonValue, Malformed
 
+from standards_python.languages.payloads import RuffTable, ruff
 from standards_python.rules import tool_config
-from standards_python.rules.pyproject import Ruff
 from standards_python.rules.tool_config import ruff_config, ruff_stale
 from tests.texts import basedpyright_config, ruff_run
 
@@ -48,12 +48,9 @@ def ruff_ignores(
     texts: Mapping[str, str], shell: Sequence[str] = ()
 ) -> Mapping[str, FrozenList[str]]:
     line = ruff_config(excepted(texts).entries, shell=shell)
-    config = decode_toml(line, schema=Ruff)
-    lint = config.get("lint", EMPTY_MAPPING)
-    ignores = lint.get("extend-per-file-ignores", EMPTY_MAPPING)
-    return FrozenOrderedDict({
-        glob: FrozenList(rules) for glob, rules in ignores.items()
-    })
+    return ruff(
+        decode_toml(line, schema=RuffTable)
+    ).lint.extend_per_file_ignores
 
 
 def test_ruff_config_groups_rules_by_path() -> None:
@@ -80,11 +77,11 @@ def test_ruff_config_lets_the_companion_skip_its_ruff_rules() -> None:
     line = ruff_config(
         (), skipped=FrozenOrderedSet(("FURB180", "IMM004", "no-dataclass"))
     )
-    lint = decode_toml(line, schema=Ruff).get("lint", EMPTY_MAPPING)
-    ignores = lint.get("extend-per-file-ignores", EMPTY_MAPPING)
-    assert FrozenOrderedDict({
-        glob: FrozenList(rules) for glob, rules in ignores.items()
-    }) == FrozenOrderedDict({**ruff_ignores(EMPTY_MAPPING), "**": ("FURB180",)})
+    ignores = ruff(decode_toml(line, schema=RuffTable)).lint
+    assert ignores.extend_per_file_ignores == FrozenOrderedDict({
+        **ruff_ignores(EMPTY_MAPPING),
+        "**": ("FURB180",),
+    })
 
 
 def ignored_in(path: str) -> FrozenList[str]:

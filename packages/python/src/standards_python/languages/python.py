@@ -56,7 +56,7 @@ from checks.runtime.package import Package, Readers
 from checks.runtime.process import appended, invoked, removed
 from checks.runtime.runner import log_of
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_json, decode_toml
+from std.decode import decode_json
 from std.record import record
 from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
@@ -69,6 +69,7 @@ lazy from checks.runtime.schemas import Decoders
 
 from standards_python.languages import unused
 from standards_python.languages.lexing import reworded_keys
+from standards_python.languages.payloads import decode_pyproject
 from standards_python.languages.sourced import (
     PYPROJECT,
     SourceJudge,
@@ -137,7 +138,7 @@ from standards_python.rules.mutmut import (
     mutmut_outcome,
     passing_modules,
 )
-from standards_python.rules.pyproject import Pyproject, project_name
+from standards_python.rules.pyproject import Pyproject
 from standards_python.rules.reach import Located, located, reached
 from standards_python.rules.tool_config import (
     RUFF_EXCLUDED,
@@ -151,10 +152,7 @@ from standards_python.rules.vulture import pairs_tests
 lazy from standards_python.rules.dependencies import Use
 
 DECODERS: Final[Decoders] = schemas.DECODERS | FrozenOrderedDict((
-    schemas.declared(
-        pyproject.PYPROJECT,
-        decode=schemas.unconverted("toml", payload=Pyproject),
-    ),
+    schemas.declared(pyproject.PYPROJECT, decode=decode_pyproject),
 ))
 HOME: Final = Path(str(files("standards_python"))).as_posix()
 PACKAGE: Final = "packages/python/src/standards_python"
@@ -481,7 +479,7 @@ def types_config(context: Context) -> str | None:
     path = STANDARD
     config = basedpyright_config(
         path,
-        pyproject=decode_toml(Path(path).read_text("utf-8"), schema=Pyproject),
+        pyproject=decode_pyproject(Path(path).read_text("utf-8")),
         extra_paths=(f"{root}/src", root),
     )
     if isinstance(config, Err):
@@ -974,7 +972,7 @@ def caller_entries(
     folders = dependency_folders(context, taken=taken)
     if isinstance(folders, Err):
         return folders
-    name = project_name(declared.value)
+    name = declared.value.name
     return Ok(
         FrozenList((
             *own_callers(taken, side=side),

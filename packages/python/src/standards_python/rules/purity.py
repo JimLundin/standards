@@ -39,11 +39,6 @@ from standards_python.rules.pyproject import (
     TEST_SUPPORT,
     ImportContract,
     Pyproject,
-    contract_containers,
-    import_contracts,
-    import_linter,
-    project_name,
-    tools_of,
 )
 from standards_python.rules.source import (
     Finding,
@@ -151,22 +146,21 @@ ONLY_DATA: Final = (
 
 
 def layer_contracts(pyproject: Pyproject) -> FrozenList[ImportContract]:
-    contracts = import_contracts(import_linter(tools_of(pyproject)))
     return FrozenList(
-        contract for contract in contracts if contract.get("type") == "layers"
+        contract
+        for contract in pyproject.tools.import_linter.contracts
+        if contract.kind == "layers"
     )
 
 
 def contract_cores(contract: ImportContract) -> FrozenList[str]:
     layers = FrozenList(
         found.group()
-        for found in LAYER.finditer(
-            next(reversed(contract.get("layers", ())), "")
-        )
+        for found in LAYER.finditer(next(reversed(contract.layers), ""))
     )
     return FrozenList(
         f"{container}.{layer}"
-        for container in contract_containers(contract)
+        for container in contract.containers
         for layer in layers
     )
 
@@ -182,7 +176,7 @@ def core_modules(pyproject: Pyproject) -> FrozenList[str]:
 def product_paths(
     pyproject: Pyproject, *, paths: Sequence[str]
 ) -> FrozenList[str]:
-    if project_name(pyproject) == TEST_SUPPORT:
+    if pyproject.name == TEST_SUPPORT:
         return FrozenList()
     return FrozenList(
         path for path in paths if PYTHON_CODE.side(path) == "sources"
@@ -196,7 +190,7 @@ def shell_paths(
     containers = FrozenList(
         container
         for contract in layer_contracts(pyproject)
-        for container in contract_containers(contract)
+        for container in contract.containers
     )
     return FrozenList(
         path

@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Sequence
 
@@ -57,9 +58,9 @@ def test_workspace_sourced() -> None:
 
 def test_path_and_workspace_sources_are_listed_by_distribution() -> None:
     assert path_sources(SOURCED) == (
-        ("near", "../near"),
-        ("split", "../split-a"),
-        ("split", "../split-b"),
+        ("near", PurePosixPath("../near")),
+        ("split", PurePosixPath("../split-a")),
+        ("split", PurePosixPath("../split-b")),
     )
     assert workspace_names(SOURCED) == ("member-one", "absent")
 

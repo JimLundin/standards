@@ -14,7 +14,7 @@ from ast import (
     walk,
 )
 from typing import Final
-lazy from collections.abc import Container, Iterator, Mapping, Sequence
+lazy from collections.abc import Container, Iterator
 
 from checks.base.schema import Wanted
 from checks.rules.repository.drift import (
@@ -26,7 +26,6 @@ from checks.rules.repository.drift import (
     hidden_settings,
     intensity,
     missing,
-    present,
     recorded,
     refusal,
 )
@@ -34,23 +33,13 @@ from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.result import Err, Ok, Result
 from std.schema import Malformed
 lazy from checks.base.exceptions import Issue
-lazy from std.schema import TomlValue
 
 from standards_python.rules.catalog import PYTHON_RULES
 from standards_python.rules.pyproject import (
     PYPROJECT,
     Basedpyright,
-    Pylint,
     Ruff,
-    RuffLint,
-    TidyImports,
-    import_contracts,
-    import_linter,
     load_pyproject,
-    mutmut_cli_args,
-    mutmut_of,
-    pytest_addopts,
-    tools_of,
 )
 lazy from standards_python.rules.pyproject import ImportLinter, PythonTools
 
@@ -66,66 +55,59 @@ WEAK: Final = FrozenOrderedSet((
 ))
 
 
-def limits(lint: RuffLint) -> FrozenOrderedDict[str, int]:
-    return FrozenOrderedDict(
-        (name, value)
-        for name, value in lint.get("pylint", Pylint()).items()
-        if isinstance(value, int)
-    )
-
-
 def ruff_drift(standard: Ruff, *, project: Ruff) -> Iterator[Issue]:
     path, key = "pyproject.toml", "tool.ruff.lint"
-    standard_lint = standard.get("lint", RuffLint())
-    project_lint = project.get("lint", RuffLint())
+    standard_lint = standard.lint
+    project_lint = project.lint
     yield from missing(
         path,
         key=f"{key}.select",
-        standard=standard_lint.get("select", ()),
-        project=project_lint.get("select", ()),
+        standard=standard_lint.select,
+        project=project_lint.select,
     )
     yield from extra(
         path,
         key=f"{key}.ignore",
-        project=project_lint.get("ignore", ()),
-        standard=standard_lint.get("ignore", ()),
+        project=project_lint.ignore,
+        standard=standard_lint.ignore,
     )
-    standard_files = standard_lint.get(
-        "per-file-ignores", FrozenOrderedDict[str, Sequence[str]]()
-    )
-    for glob, rules in project_lint.get(
-        "per-file-ignores", FrozenOrderedDict[str, Sequence[str]]()
-    ).items():
+    for glob, rules in project_lint.per_file_ignores.items():
         yield from extra(
             path,
             key=f"{key}.per-file-ignores.{glob}",
             project=rules,
-            standard=standard_files.get(glob, ()),
+            standard=standard_lint.per_file_ignores.get(glob, ()),
         )
-    banned = "flake8-tidy-imports"
-    standard_tidy = standard_lint.get(banned, TidyImports())
-    project_tidy = project_lint.get(banned, TidyImports())
     yield from missing(
         path,
-        key=f"{key}.{banned}.banned-api",
-        standard=FrozenList(standard_tidy.get("banned-api", ())),
-        project=FrozenList(project_tidy.get("banned-api", ())),
+        key=f"{key}.flake8-tidy-imports.banned-api",
+        standard=standard_lint.banned_apis,
+        project=project_lint.banned_apis,
     )
     yield from ceilings(
         path,
         prefix=f"{key}.pylint",
-        standard=limits(standard_lint),
-        project=limits(project_lint),
+        standard=standard_lint.pylint_limits,
+        project=project_lint.pylint_limits,
     )
-    hidden = FrozenList(("extend-ignore", "extend-per-file-ignores", "exclude"))
-    yield from present(path, data=project_lint, keys=hidden, prefix=key)
-    yield from present(
+    yield from hidden_settings(
         path,
-        data=project,
-        keys=FrozenList(("exclude", "extend-exclude")),
-        prefix="tool.ruff",
+        prefix=key,
+        settings=(
+            ("extend-ignore", project_lint.extend_ignore),
+            ("extend-per-file-ignores", project_lint.extend_per_file_ignores),
+            ("exclude", project_lint.exclude),
+        ),
     )
-    if standard.get("preview") is True and project.get("preview") is not True:
+    yield from hidden_settings(
+        path,
+        prefix="tool.ruff",
+        settings=(
+            ("exclude", project.exclude),
+            ("extend-exclude", project.extend_exclude),
+        ),
+    )
+    if standard.preview and not project.preview:
         yield drift(
             path,
             key="tool.ruff.preview",
@@ -139,8 +121,8 @@ def basedpyright_drift(
 ) -> Iterator[Issue]:
     path, key = "pyproject.toml", "tool.basedpyright"
     mode = "typeCheckingMode"
-    if project.get(mode) != standard.get(mode):
-        wanted = standard.get(mode)
+    if project.type_checking_mode != standard.type_checking_mode:
+        wanted = standard.type_checking_mode
         yield drift(
             path,
             key=f"{key}.{mode}",
@@ -154,12 +136,14 @@ def basedpyright_drift(
             problem=f"{key}.{name} weakens a check",
             fix=f"remove {key}.{name}",
         )
-        for name, value in project.items()
-        if name not in standard
+        for name, value in project.settings.items()
+        if name not in standard.settings
         and (value is False or (isinstance(value, str) and value in WEAK))
     )
-    yield from present(
-        path, data=project, keys=FrozenList(("exclude", "ignore")), prefix=key
+    yield from hidden_settings(
+        path,
+        prefix=key,
+        settings=(("exclude", project.exclude), ("ignore", project.ignore)),
     )
 
 
@@ -199,8 +183,8 @@ def hypothesis_profiles(text: str | None) -> FrozenOrderedDict[str, int]:
 
 def layered(data: ImportLinter) -> bool:
     return any(
-        contract.get("type") == "layers" and contract.get("exhaustive", False)
-        for contract in import_contracts(data)
+        contract.kind == "layers" and contract.exhaustive
+        for contract in data.contracts
     )
 
 
@@ -255,11 +239,9 @@ RULE_FOLDERS: Final = FrozenList((
 RULES_CORE_CONFIG: Final = f"{CONFIG}/rules-core/sgconfig.yml"
 
 
-def unused_drift(
-    snapshot: Snapshot, *, vulture: Mapping[str, TomlValue] | None
-) -> Iterator[Issue]:
+def unused_drift(snapshot: Snapshot, *, vulture: bool) -> Iterator[Issue]:
     path = "pyproject.toml"
-    if vulture is not None:
+    if vulture:
         yield refusal(
             path,
             problem="tool.vulture would take code out of unused, and vulture never reads it",
@@ -308,8 +290,8 @@ def python_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
         FrozenList(
             pyproject_drift(
                 snapshot,
-                standard=tools_of(standard.value),
-                project=tools_of(project.value),
+                standard=standard.value.tools,
+                project=project.value.tools,
             )
         )
     )
@@ -319,39 +301,37 @@ def pyproject_drift(
     snapshot: Snapshot, *, standard: PythonTools, project: PythonTools
 ) -> Iterator[Issue]:
     path = "pyproject.toml"
-    if ruff := project.get("ruff"):
-        yield from ruff_drift(standard.get("ruff", Ruff()), project=ruff)
-    if basedpyright := project.get("basedpyright"):
+    if project.ruff is not None:
+        yield from ruff_drift(standard.ruff or Ruff(), project=project.ruff)
+    if project.basedpyright is not None and project.basedpyright.settings:
         yield from basedpyright_drift(
-            standard.get("basedpyright", Basedpyright()), project=basedpyright
+            standard.basedpyright or Basedpyright(),
+            project=project.basedpyright,
         )
-    yield from unused_drift(snapshot, vulture=project.get("vulture"))
+    yield from unused_drift(snapshot, vulture=project.vulture)
     yield from missing(
         path,
         key="tool.pytest.addopts",
-        standard=pytest_addopts(standard),
-        project=pytest_addopts(project),
+        standard=standard.pytest_addopts,
+        project=project.pytest_addopts,
     )
-    mutmut = mutmut_of(project)
+    mutmut = project.mutmut
     yield from hidden_settings(
         path,
         prefix="tool.mutmut",
         settings=(
-            ("do_not_mutate", mutmut.get("do_not_mutate", ())),
-            ("only_mutate", mutmut.get("only_mutate", ())),
-            (
-                "do_not_mutate_patterns",
-                mutmut.get("do_not_mutate_patterns", ()),
-            ),
+            ("do_not_mutate", mutmut.do_not_mutate),
+            ("only_mutate", mutmut.only_mutate),
+            ("do_not_mutate_patterns", mutmut.do_not_mutate_patterns),
         ),
     )
     yield from missing(
         path,
         key="tool.mutmut.pytest_add_cli_args",
-        standard=mutmut_cli_args(mutmut_of(standard)),
-        project=mutmut_cli_args(mutmut),
+        standard=standard.mutmut.pytest_add_cli_args,
+        project=mutmut.pytest_add_cli_args,
     )
-    if layered(import_linter(standard)) and not layered(import_linter(project)):
+    if layered(standard.import_linter) and not layered(project.import_linter):
         yield drift(
             path,
             key="tool.importlinter.layers",
