@@ -1,0 +1,1 @@
+python types checks/tests/test_exceptions.py::test_an_entry_naming_a_rule_no_exception_covers_is_refused
