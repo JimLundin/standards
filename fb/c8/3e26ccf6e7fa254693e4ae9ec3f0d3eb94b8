@@ -1,0 +1,1 @@
+python purity packages/python/tests/test_vulture.py::test_a_name_no_file_defines_is_stale_on_every_side_its_path_covers
