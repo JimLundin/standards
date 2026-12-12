@@ -533,6 +533,8 @@ def base_name(base: Base) -> str:
             return "the part's folder"
         case Base.ROOT:
             return "the repository root"
+        case _:
+            assert_never(base)
 
 
 def base_of(base: Base, *, subject: Subject) -> RepoPath:
