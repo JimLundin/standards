@@ -1,0 +1,1 @@
+python types packages/rust/tests/test_drift.py::test_rust_project_matching_the_standard_has_no_drift
