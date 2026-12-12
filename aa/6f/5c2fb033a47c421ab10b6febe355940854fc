@@ -1,0 +1,1 @@
+python structure packages/rust/tests/test_attribution.py::test_a_dependency_s_artifact_reaches_no_root_package

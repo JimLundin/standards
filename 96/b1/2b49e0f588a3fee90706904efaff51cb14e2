@@ -1,0 +1,1 @@
+python structure packages/rust/tests/test_sources.py::test_imports_drop_the_raw_prefix_of_each_segment
