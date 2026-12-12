@@ -567,3 +567,50 @@ def test_ten_thousand_passes_are_one_commit(origin: Path) -> None:
     assert took < BATCH_SECONDS
     *_, known = keys
     assert message(project.workdir, known) == (f"python lint {known[:8]}",)
+
+
+def recording(directory: str | Path, text: str) -> str:
+    blob = fed(directory, text, "hash-object", "-w", "--stdin").strip()
+    note = ("notes", "--ref=librarian-recordings", "add", "-f", "-m", text)
+    _ = git(directory, *note, blob)
+    return blob
+
+
+def recorded(directory: str | Path, blob: str) -> str:
+    shown = ("notes", "--ref=librarian-recordings", "show", blob)
+    return git(directory, *shown).strip()
+
+
+def test_a_recording_travels_with_the_passes(origin: Path) -> None:
+    first, second = clone(origin, "first"), clone(origin, "second")
+    _ = notes.record(first, message=RUN, passes=((FIRST, "python lint ."),))
+    blob = recording(first.workdir, '{"test": 1}')
+    assert notes.recordings_unpushed(first)
+    assert notes.push(first, environment=GIT) is None
+    assert notes.fetch(second, environment=GIT) is None
+    assert recorded(second.workdir, blob) == '{"test": 1}'
+    assert not notes.recordings_unpushed(second)
+
+
+def test_a_fetched_recording_keeps_the_local_one(origin: Path) -> None:
+    first, second = clone(origin, "first"), clone(origin, "second")
+    _ = notes.record(first, message=RUN, passes=((FIRST, "python lint ."),))
+    blob = recording(first.workdir, "shared")
+    assert notes.push(first, environment=GIT) is None
+    _ = notes.record(second, message=RUN, passes=((SECOND, "python lint ."),))
+    note = ("notes", "--ref=librarian-recordings", "add", "-m", "mine", blob)
+    _ = git(second.workdir, *note)
+    assert notes.fetch(second, environment=GIT) is None
+    assert recorded(second.workdir, blob) == "mine"
+    assert notes.recordings_unpushed(second)
+
+
+def test_an_origin_without_recordings_still_fetches_passes(
+    origin: Path,
+) -> None:
+    first, second = clone(origin, "first"), clone(origin, "second")
+    _ = notes.record(first, message=RUN, passes=((FIRST, "python lint ."),))
+    assert notes.push(first, environment=GIT) is None
+    assert notes.fetch(second, environment=GIT) is None
+    assert notes.lookup(second) == (FIRST,)
+    assert not notes.recordings_unpushed(second)

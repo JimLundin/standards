@@ -759,7 +759,7 @@ def complained(
 
 
 def unstored(repo: Repository, *, remote: Remote) -> int:
-    if not notes.unpushed(repo):
+    if not notes.unpushed(repo) and not notes.recordings_unpushed(repo):
         return 0
     failed = notes.push(
         repo, environment=remote.environment, tools=remote.tools

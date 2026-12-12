@@ -23,6 +23,10 @@ REF: Final = "refs/notes/checks"
 FETCHED: Final = "refs/notes/origin/checks"
 REFSPEC: Final = f"+{REF}:{FETCHED}"
 UNION: Final = "cat_sort_uniq"
+RECORDINGS: Final = "refs/notes/librarian-recordings"
+RECORDINGS_FETCHED: Final = "refs/notes/origin/librarian-recordings"
+RECORDINGS_REFSPEC: Final = f"+{RECORDINGS}:{RECORDINGS_FETCHED}"
+KEEP_LOCAL: Final = "ours"
 PUSH_ATTEMPTS: Final = 3
 REF_ABSENT: Final = 2
 KEY: Final = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
@@ -81,6 +85,16 @@ def unpushed(repo: Repository) -> FrozenList[str]:
     return FrozenList(key for key in lookup(repo) or () if key not in held)
 
 
+def target(repo: Repository, *, ref: str) -> str | None:
+    found = repo.references.get(ref)
+    return str(found.target) if found is not None else None
+
+
+def recordings_unpushed(repo: Repository) -> bool:
+    held = target(repo, ref=RECORDINGS)
+    return held is not None and held != target(repo, ref=RECORDINGS_FETCHED)
+
+
 def described(repo: Repository, *, key: str) -> str:
     return ", ".join(repo.lookup_note(key, REF).message.splitlines())
 
@@ -113,13 +127,14 @@ def probed(
     environment: Mapping[str, str],
     tools: Tools,
     failed: Failure,
+    ref: str = REF,
 ) -> Failure | None:
     probe = git(
         repo,
         "ls-remote",
         "--exit-code",
         "origin",
-        REF,
+        ref,
         environment=environment,
         tools=tools,
     )
@@ -157,12 +172,59 @@ def fetch(
             else failed
         )
     merge = ("notes", f"--ref={REF}", "merge", "-q", "-s", UNION, FETCHED)
+    merged = attempt(
+        repo,
+        *merge,
+        environment=environment,
+        tools=tools,
+        operation="notes merge",
+    )
+    if merged is not None:
+        return merged
+    return recordings_fetched(repo, environment=environment, tools=tools)
+
+
+def recordings_fetched(
+    repo: Repository, *, environment: Mapping[str, str], tools: Tools
+) -> Failure | None:
+    failed = attempt(
+        repo,
+        "fetch",
+        "origin",
+        RECORDINGS_REFSPEC,
+        environment=environment,
+        tools=tools,
+        operation="fetch",
+    )
+    if failed is not None:
+        return probed(
+            repo,
+            environment=environment,
+            tools=tools,
+            failed=failed,
+            ref=RECORDINGS,
+        )
+    merge = (
+        "notes",
+        f"--ref={RECORDINGS}",
+        "merge",
+        "-q",
+        "-s",
+        KEEP_LOCAL,
+        RECORDINGS_FETCHED,
+    )
     return attempt(
         repo,
         *merge,
         environment=environment,
         tools=tools,
         operation="notes merge",
+    )
+
+
+def shared(repo: Repository) -> FrozenList[str]:
+    return FrozenList(
+        ref for ref in (REF, RECORDINGS) if target(repo, ref=ref) is not None
     )
 
 
@@ -177,7 +239,7 @@ def pushed(
         repo,
         "push",
         "origin",
-        REF,
+        *shared(repo),
         environment=environment,
         tools=tools,
         operation="push",
@@ -199,6 +261,6 @@ def push(
     attempts: int = PUSH_ATTEMPTS,
     tools: Tools = SUBPROCESSES,
 ) -> Failure | None:
-    if not has_origin(repo):
+    if not has_origin(repo) or not shared(repo):
         return None
     return pushed(repo, environment=environment, tools=tools, attempts=attempts)
