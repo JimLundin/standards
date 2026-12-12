@@ -1,0 +1,1 @@
+python immutability packages/typescript/tests/test_tsgolint.py::test_an_overlay_without_a_resolved_root_config_is_refused
