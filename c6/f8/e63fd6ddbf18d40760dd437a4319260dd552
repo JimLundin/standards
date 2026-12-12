@@ -1,0 +1,1 @@
+python lint packages/python/tests/test_drift.py::test_a_python_project_s_vulture_config_is_drift
