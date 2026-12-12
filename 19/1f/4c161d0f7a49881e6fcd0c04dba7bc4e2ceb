@@ -1,0 +1,1 @@
+python lint checks/tests/test_holds.py::test_a_part_reads_the_config_in_its_own_folder
