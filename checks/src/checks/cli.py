@@ -21,7 +21,7 @@ from checks.plan.parts import failures
 from checks.plan.selection import Selection, stages_of
 from checks.runtime.fixing import fixes
 from checks.runtime.forks import UNFINISHED, concurrently
-from checks.runtime.keying import warmed
+from checks.runtime.holds import warmed
 from checks.runtime.package import Loader, Package, Run
 from checks.runtime.pins import (
     RUNTIME,
@@ -371,7 +371,7 @@ def concluded(
     unfetched: Failure | None,
 ) -> int:
     placed = replace(shell, unfetched=unfetched)
-    warmed(str(shell.home))
+    warmed(Path(shell.folder))
     statuses = staged(mode, parts=parts, shell=placed, pins=pins)
     complain(failures(mode, statuses=statuses))
     return max(statuses.values(), default=0)

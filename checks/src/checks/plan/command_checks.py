@@ -29,7 +29,7 @@ COMMAND_CHECK_KEYS: Final = FrozenOrderedSet((
 NAME: Final = re.compile(r"[a-z][a-z0-9-]*")
 PIN: Final = re.compile(r"\$([A-Z][A-Z0-9_]*)")
 CHECK_TABLE: Final = "[[check]]"
-TABLES: Final = FrozenOrderedSet(("check", "part", "docs", "generated", "e2e"))
+TABLES: Final = FrozenOrderedSet(("check", "part", "docs", "e2e"))
 PART_E2E: Final = (
     f"{CHECKS_TOML}: a part's own {CHECKS_TOML} declares `[[e2e]]`, which"
     " the gate reads only from the root; fix: move the table to the root"
@@ -90,7 +90,6 @@ class ChecksFile:
     )
     e2e: FrozenList[EndToEndTable | None] = field(default_factory=FrozenList)
     tables: FrozenList[str] = field(default_factory=FrozenList)
-    generated: str | None = None
 
 
 def unknown_keys(keys: Sequence[str], *, known: OrderedSet[str]) -> str:

@@ -1,13 +1,8 @@
-from hashlib import sha256
 from pathlib import Path
 from typing import Final
 lazy from collections.abc import Sequence
 
-from checks.base.exceptions import EXCEPTIONS
-from checks.base.git_index import project_entries
 from checks.languages.judging import texts
-from checks.plan.digests import digest, fingerprint
-from checks.plan.keys import filed
 from checks.runtime.git import shown
 from checks.runtime.process import invoked
 from std.collections import FrozenList, FrozenOrderedDict
@@ -19,12 +14,10 @@ lazy from checks.plan.declaration import Context
 
 from standards_python.languages.payloads import decode_lock, decode_pyproject
 from standards_python.languages.sourced import (
-    PYPROJECT,
     declared_exceptions,
     pyproject_loaded,
 )
 from standards_python.rules import purity
-from standards_python.rules.catalog import PYTHON_CODE
 from standards_python.rules.dependencies import (
     dependency_roots,
     git_manifest,
@@ -172,35 +165,6 @@ def trusted_cores(
             for module in purity.core_modules(declared)
         )
     )
-
-
-def python_inputs(context: Context) -> str:
-    return fingerprint(
-        filed(
-            FrozenList(
-                entry
-                for entry in project_entries(context.snapshot)
-                if PYTHON_CODE.holds(entry.path)
-                or entry.path in {PYPROJECT, EXCEPTIONS}
-            )
-        )
-    )
-
-
-def purity_inputs(context: Context) -> str | None:
-    found = dependencies(context)
-    pins = git_pins(context)
-    if isinstance(found, Err) or isinstance(pins, Err):
-        return None
-    return digest((
-        python_inputs(context),
-        *(
-            sha256(pyproject.read_bytes()).hexdigest()
-            for dependency in found.value
-            if (pyproject := dependency / PYPROJECT).is_file()
-        ),
-        *(f"{pin.name}@{pin.commit}/{git_manifest(pin)}" for pin in pins.value),
-    ))
 
 
 def pure(

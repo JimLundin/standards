@@ -1,5 +1,5 @@
 from enum import StrEnum, auto
-from typing import final
+from typing import Final, assert_never, final
 lazy from collections.abc import Callable, Hashable
 
 from std.collections import FrozenList, FrozenOrderedSet
@@ -10,7 +10,6 @@ lazy from librarian.core.settings import KeyPath
 lazy from librarian.core.symbols import Symbol
 lazy from librarian.core.tree import File, RepoPath, Segment
 
-lazy from checks.plan.declaration import Context
 
 
 @final
@@ -69,6 +68,11 @@ class PathKeyed:
 class LockedImports: ...
 
 
+@final
+@record
+class WholeTree: ...
+
+
 class Aspect(StrEnum):
     CONTENT = auto()
     PRESENCE = auto()
@@ -81,7 +85,7 @@ class Companion:
     aspect: Aspect
 
 
-type Finder = Callable[[Context, File], FrozenList[Companion]]
+type Finder = Callable[[File], FrozenList[Companion]]
 
 
 @final
@@ -98,6 +102,7 @@ type Reading = (
     | Config
     | PathKeyed
     | LockedImports
+    | WholeTree
     | Companions
 )
 
@@ -132,6 +137,8 @@ class Corpus:
 
 
 type Keying = Claims | TestRuns | Covered | Corpus
+
+CORPUS: Final = Corpus(readings=FrozenList((WholeTree(),)))
 
 
 @final
@@ -197,3 +204,15 @@ class Passes:
 
     def standing(self, keyed: Keyed[Subject, Key]) -> Standing:
         return Recorded() if keyed.key in self.recorded else Unrecorded()
+
+
+def named(subject: Subject) -> str:
+    match subject:
+        case WholeFile(file=file) | TestFile(file=file):
+            return str(file.path)
+        case Held(symbol=symbol):
+            return str(symbol.id)
+        case WholePart(part=part):
+            return str(part.path) or "."
+        case _:
+            assert_never(subject)

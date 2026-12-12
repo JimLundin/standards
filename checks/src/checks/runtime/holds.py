@@ -10,11 +10,11 @@ from typing import (
     assert_never,
     final,
 )
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 lazy from pathlib import Path
 
-from librarian.core.holds import Aspect, CheckRun, Read
-from librarian.core.keys import CheckName, Scope, Tool, Version
+from librarian.core.holds import Aspect, CheckRun, Claimed, Read
+from librarian.core.keys import CheckName, Part, Scope, Tool, Version
 from librarian.core.selection import (
     ByPath,
     Exactly,
@@ -28,14 +28,21 @@ from librarian.core.selection import (
     Uses,
 )
 from librarian.core.symbols import TopLevel
-from librarian.core.tree import Directory, File, RepoPath, Untracked, parse_path
+from librarian.core.tree import (
+    SEPARATOR,
+    Directory,
+    File,
+    RepoPath,
+    Untracked,
+    parse_path,
+)
 from librarian.shell.interfaces.library import Keys
 from std.collections import FrozenList, FrozenOrderedDict
 from std.decode import decode_json
 from std.record import record
 from std.result import Ok
 from std.schema import JsonValue
-lazy from librarian.core.keys import Key, Part
+lazy from librarian.core.keys import Key
 lazy from librarian.core.packages import DuplicatePackage
 lazy from librarian.core.selection import Defines, Selection
 lazy from librarian.core.symbols import Symbol
@@ -63,11 +70,10 @@ from checks.plan.reads import (
     Users,
     WholeFile,
     WholePart,
+    WholeTree,
 )
 lazy from checks.base.pins import Pins
-lazy from checks.base.sides import Language
 lazy from checks.plan.attribution import Owner
-lazy from checks.plan.declaration import Check, Context
 lazy from checks.plan.reads import ConfigFile, Keying, Reading, Subject
 
 Revision = NewType("Revision", str)
@@ -88,7 +94,9 @@ class Library(Protocol):
 
     def owner(self, file: File, *, line: int) -> Symbol | Untracked: ...
 
-    def key(self, run: CheckRun, *, reads: Sequence[Read]) -> Key: ...
+    def keys(
+        self, claims: Iterable[Claimed]
+    ) -> FrozenOrderedDict[Claimed, Key]: ...
 
     def test_key(self, run: CheckRun, *, test: File) -> Key: ...
 
@@ -150,14 +158,33 @@ def origins() -> Origins:
     )
 
 
+@final
+@record
+class Opened:
+    keys: Keys
+    part: Part
+
+
 def opened(
-    project: Path,
-) -> Keys | NoLibrarian | InvalidPath | DuplicatePackage:
+    project: Path, *, root: Path
+) -> Opened | NoLibrarian | InvalidPath | DuplicatePackage:
     match Keys.at(project):
         case None:
             return NoLibrarian(project=project)
-        case found:
-            return found
+        case Keys() as found:
+            return opened_at(found, project=project, root=root)
+        case failed:
+            return failed
+
+
+def opened_at(
+    keys: Keys, *, project: Path, root: Path
+) -> Opened | InvalidPath:
+    match part_at(project, root=root):
+        case Part() as part:
+            return Opened(keys=keys, part=part)
+        case invalid:
+            return invalid
 
 
 def version_of(origin: Origin) -> Version:
@@ -186,30 +213,33 @@ def path_of(subject: Subject) -> RepoPath:
             assert_never(subject)
 
 
+TOOLCHAIN: Final = Tool("toolchain")
+
+
 def pins_of(
-    check: Check, *, pins: Pins, origins: Origins
+    tools: Sequence[str], *, pins: Pins, origins: Origins, toolchain: str
 ) -> FrozenOrderedDict[Tool, Version]:
     return FrozenOrderedDict({
         **{
             Tool(tool): Version(version)
             for tool, version in pins.versions().items()
-            if tool in check.tools
+            if tool in tools
         },
+        TOOLCHAIN: Version(toolchain),
         Tool(STANDARDS): version_of(origins.standards),
         Tool(LIBRARIAN): version_of(origins.librarian),
     })
 
 
 def run_of(
-    check: Check,
+    check: str,
     *,
-    language: Language,
     subject: Subject,
     part: Part | None,
     pins: Mapping[Tool, Version],
 ) -> CheckRun:
     return CheckRun(
-        check=CheckName(f"{language} {check.name}"),
+        check=CheckName(check),
         scope=Scope(path=path_of(subject), part=part),
         pins=FrozenOrderedDict(pins),
     )
@@ -375,11 +405,10 @@ def companion_reads(
     *,
     subject: Subject,
     tree: FileTree,
-    context: Context,
 ) -> FrozenList[Read]:
     match file_of(subject):
         case File() as file:
-            listed = companions.find(context, file)
+            listed = companions.find(file)
         case _:
             listed = FrozenList[reads.Companion]()
     return FrozenList(
@@ -390,7 +419,7 @@ def companion_reads(
 
 
 def reading_reads(
-    reading: Reading, *, subject: Subject, keys: Library, context: Context
+    reading: Reading, *, subject: Subject, keys: Library
 ) -> FrozenList[Read]:
     own = selected(subject, tree=keys.tree)
     match reading:
@@ -410,9 +439,13 @@ def reading_reads(
             ))
         case Config() | PathKeyed():
             return config_reads(reading, subject=subject, keys=keys)
+        case WholeTree():
+            return FrozenList((
+                Read(selection=Under(directory=keys.tree.root), aspect=Aspect.BODY),
+            ))
         case _:
             return companion_reads(
-                reading, subject=subject, tree=keys.tree, context=context
+                reading, subject=subject, tree=keys.tree
             )
 
 
@@ -421,54 +454,62 @@ def reads_of(
     *,
     subject: Subject,
     keys: Library,
-    context: Context,
 ) -> FrozenList[Read]:
     return FrozenList(
         read
         for reading in keying.readings
         for read in reading_reads(
-            reading, subject=subject, keys=keys, context=context
+            reading, subject=subject, keys=keys
         )
     )
 
 
-def key_of(
-    keying: Keying,
-    *,
-    subject: Subject,
-    run: CheckRun,
-    keys: Library,
-    context: Context,
-) -> Key:
-    match keying, subject:
+@final
+@record
+class Claim:
+    keying: Keying
+    subject: Subject
+    run: CheckRun
+
+
+def claimed_of(
+    claim: Claim, *, keys: Library
+) -> Claimed | Key:
+    match claim.keying, claim.subject:
         case TestRuns(), TestFile(file=file):
-            return keys.test_key(run, test=file)
-        case (Claims() | Covered() | Corpus()) as declared, _:
-            return keys.key(
-                run,
+            return keys.test_key(claim.run, test=file)
+        case (Claims() | Covered() | Corpus()) as declared, subject:
+            return Claimed(
+                run=claim.run,
                 reads=reads_of(
-                    declared, subject=subject, keys=keys, context=context
+                    declared, subject=subject, keys=keys
                 ),
             )
         case _:
-            return keys.key(run, reads=FrozenList())
+            return Claimed(run=claim.run, reads=FrozenList())
+
+
+def key_in(found: Mapping[Claimed, Key], *, asked: Claimed | Key) -> Key:
+    match asked:
+        case Claimed():
+            return found[asked]
+        case key:
+            return key
 
 
 def keyed(
-    keying: Keying,
-    *,
-    keys: Library,
-    context: Context,
-    runs: Mapping[Subject, CheckRun],
+    claims: Sequence[Claim], *, keys: Library
 ) -> FrozenList[Keyed[Subject, Key]]:
+    asked = FrozenList(
+        claimed_of(claim, keys=keys) for claim in claims
+    )
+    found = keys.keys(each for each in asked if isinstance(each, Claimed))
     return FrozenList(
         Keyed(
-            unit=Unit(check=run.check, subject=subject),
-            key=key_of(
-                keying, subject=subject, run=run, keys=keys, context=context
-            ),
+            unit=Unit(check=claim.run.check, subject=claim.subject),
+            key=key_in(found, asked=each),
         )
-        for subject, run in runs.items()
+        for claim, each in zip(claims, asked, strict=True)
     )
 
 
@@ -511,3 +552,58 @@ def owned_at(
 
 def owner_in(keys: Library, *, grain: Grain) -> Owner[Subject]:
     return partial(owned_at, keys=keys, grain=grain)
+
+
+def part_at(project: Path, *, root: Path) -> Part | InvalidPath:
+    inside = project.resolve().relative_to(root.resolve()).parts
+    if not inside:
+        return Part(path=RepoPath(parts=FrozenList()))
+    match parse_path(SEPARATOR.join(inside)):
+        case RepoPath() as path:
+            return Part(path=path)
+        case invalid:
+            return invalid
+
+
+def files_in(
+    tree: FileTree, *, part: Part, wanted: Callable[[str], bool]
+) -> FrozenList[File]:
+    depth = len(part.path.parts)
+    return FrozenList(
+        node
+        for path, node in tree.nodes.items()
+        if isinstance(node, File)
+        and path.parts[:depth] == part.path.parts
+        and wanted(SEPARATOR.join(path.parts[depth:]))
+    )
+
+
+def claims_of(
+    keying: Keying,
+    *,
+    check: str,
+    keys: Library,
+    part: Part,
+    files: Sequence[File],
+    pins: Mapping[Tool, Version],
+) -> FrozenList[Claim]:
+    return FrozenList(
+        Claim(
+            keying=keying,
+            subject=subject,
+            run=run_of(check, subject=subject, part=part, pins=pins),
+        )
+        for subject in subjects_of(keying, keys=keys, files=files, part=part)
+    )
+
+
+def refreshed(found: Opened) -> Opened | InvalidPath | DuplicatePackage:
+    match found.keys.refreshed():
+        case Keys() as keys:
+            return Opened(keys=keys, part=found.part)
+        case failed:
+            return failed
+
+
+def warmed(folder: Path) -> None:
+    _ = Keys.at(folder)
