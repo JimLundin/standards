@@ -1,0 +1,1 @@
+python purity packages/testkit/tests/test_helpers.py::test_a_passing_outcome_has_no_findings_to_check
