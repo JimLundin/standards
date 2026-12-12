@@ -1,0 +1,1 @@
+python types packages/python/tests/test_tool_config.py::test_basedpyright_names_the_standard_it_cannot_read
