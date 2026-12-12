@@ -225,7 +225,7 @@ def trusted_sources(context: Context) -> FrozenList[Found]:
             for under in DECLARED_CORE
         ),
         *(
-            ConfigCompanion(path=lock, under=item_path("package", name))
+            ConfigCompanion(path=lock, under=item_path("package", item=name))
             for name in git_sourced(own.value)
             if lock is not None
         ),
