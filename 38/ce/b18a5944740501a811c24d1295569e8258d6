@@ -1,0 +1,1 @@
+python lint packages/rust/tests/test_tools.py::test_a_tool_without_a_declaration_is_installed_by_name

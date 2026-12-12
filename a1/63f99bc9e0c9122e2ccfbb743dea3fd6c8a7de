@@ -1,0 +1,1 @@
+python lint packages/rust/tests/test_manifests.py::test_a_folder_without_a_manifest_is_described_by_nothing
