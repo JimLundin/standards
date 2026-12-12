@@ -1,0 +1,1 @@
+python types packages/typescript/tests/test_typescript_config.py::test_a_setting_names_an_oxlint_severity_by_word_or_number
