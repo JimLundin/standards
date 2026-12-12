@@ -16,6 +16,7 @@ lazy from pathlib import Path
 from librarian.core.holds import Aspect, CheckRun, Claimed, Read
 from librarian.core.keys import CheckName, Part, Scope, Tool, Version
 from librarian.core.selection import (
+    ByField,
     ByPath,
     Exactly,
     Locked,
@@ -45,6 +46,7 @@ from std.schema import JsonValue
 lazy from librarian.core.keys import Key
 lazy from librarian.core.packages import DuplicatePackage
 lazy from librarian.core.selection import Defines, Selection
+lazy from librarian.core.settings import KeyPath
 lazy from librarian.core.symbols import Symbol
 lazy from librarian.core.tree import FileTree, InvalidPath
 
@@ -55,8 +57,10 @@ from checks.plan.reads import (
     Claims,
     Companions,
     Config,
+    ConfigText,
     Corpus,
     Covered,
+    FieldKeyed,
     Grain,
     Held,
     Keyed,
@@ -343,29 +347,45 @@ def config_of(
             )
 
 
+def settings_at(file: File, *, under: KeyPath) -> Settings:
+    return Settings(of=Exactly(file=file), under=under)
+
+
 def configured(
-    reading: Config | PathKeyed, *, file: File, place: Selection
+    reading: Config | PathKeyed | FieldKeyed | ConfigText,
+    *,
+    file: File,
+    place: Selection,
 ) -> Selection:
-    settings = Settings(of=Exactly(file=file), under=reading.under)
     match reading:
-        case PathKeyed():
-            return ByPath(of=settings, files=place)
-        case Config(without=[]):
-            return settings
-        case _:
+        case ConfigText():
+            return Exactly(file=file)
+        case PathKeyed(under=under):
+            return ByPath(of=settings_at(file, under=under), files=place)
+        case FieldKeyed(under=under, field=field):
+            return ByField(
+                of=settings_at(file, under=under), field=field, files=place
+            )
+        case Config(under=under, without=[]):
+            return settings_at(file, under=under)
+        case Config(under=under, without=without):
             return Minus(
-                base=settings,
+                base=settings_at(file, under=under),
                 without=Union(
                     parts=FrozenList(
-                        Settings(of=Exactly(file=file), under=each)
-                        for each in reading.without
+                        settings_at(file, under=each) for each in without
                     )
                 ),
             )
+        case _:
+            assert_never(reading)
 
 
 def config_reads(
-    reading: Config | PathKeyed, *, subject: Subject, keys: Library
+    reading: Config | PathKeyed | FieldKeyed | ConfigText,
+    *,
+    subject: Subject,
+    keys: Library,
 ) -> FrozenList[Read]:
     place = placed(subject, tree=keys.tree)
     return FrozenList(
@@ -446,7 +466,7 @@ def reading_reads(
             return FrozenList((related_read(reading, own=own, keys=keys),))
         case ModuleBody():
             return module_reads(subject, keys=keys)
-        case Config() | PathKeyed():
+        case Config() | PathKeyed() | FieldKeyed() | ConfigText():
             return config_reads(reading, subject=subject, keys=keys)
         case _:
             return companion_reads(reading, subject=subject, tree=keys.tree)

@@ -60,6 +60,20 @@ from checks.plan.declaration import (
     UnreadableError,
     Whole,
 )
+from checks.plan.reads import (
+    EXCEPTED,
+    TYPED,
+    Body,
+    Claims,
+    ConfigText,
+    Grain,
+    LockedImports,
+    ModuleBody,
+    Signatures,
+    TestRuns,
+    Users,
+    nearest,
+)
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
 from checks.runtime import schemas
@@ -354,8 +368,7 @@ def tools(
                         pin="NODE",
                         version=FrozenList(("node", "--version")),
                         install=(
-                            "nvm install {}, or another way to put Node {}"
-                            " on PATH"
+                            "nvm install {}, or another way to put Node {} on PATH"
                         ),
                     ),
                     *declared,
@@ -745,6 +758,49 @@ def reformatted(context: Context) -> Verdict:
     return exited(status, missing=NO_NODE)
 
 
+FORMAT: Final = Claims(
+    grain=Grain.FILE,
+    readings=FrozenList((
+        Body(),
+        *(ConfigText(file=nearest(name)) for name in format_scopes.CONFIGS),
+    )),
+)
+COMPILED: Final = ConfigText(file=nearest(COMPILER))
+MANIFESTED: Final = ConfigText(file=nearest(MANIFEST))
+LINT: Final = Claims(
+    grain=Grain.SYMBOL,
+    readings=FrozenList((
+        Body(),
+        ModuleBody(),
+        Signatures(kinds=TYPED),
+        ConfigText(file=nearest(OXLINT)),
+        COMPILED,
+        MANIFESTED,
+        EXCEPTED,
+    )),
+)
+TYPES_KEYING: Final = Claims(
+    grain=Grain.SYMBOL,
+    readings=FrozenList((
+        Body(),
+        ModuleBody(),
+        Signatures(kinds=TYPED),
+        LockedImports(),
+        COMPILED,
+    )),
+)
+UNUSED_KEYING: Final = Claims(
+    grain=Grain.SYMBOL,
+    readings=FrozenList((
+        Body(),
+        Users(),
+        *(ConfigText(file=nearest(name)) for name in knip.CONFIGS),
+        MANIFESTED,
+        EXCEPTED,
+    )),
+)
+
+
 def format_check(context: Context) -> Check:
     found = formatting(context)
     if isinstance(found, Err):
@@ -756,6 +812,7 @@ def format_check(context: Context) -> Check:
     return Check(
         name="format",
         run=partial(formatted, owners=scoped.owners),
+        keying=FORMAT,
         tools=FrozenList(("OXFMT",)),
         fix=Whole(run=reformatted),
     )
@@ -1919,15 +1976,29 @@ def workspace_packages(context: Context) -> FrozenList[str]:
 TYPES: Final = Check(
     name="types",
     run=Whole(run=typed),
+    keying=TYPES_KEYING,
     tools=FrozenList(("TYPESCRIPT", "EFFECT_TSGO")),
 )
 PACKAGE_CHECKS: Final = FrozenList((
-    Check(name="unused", run=Whole(run=unused), tools=KNIP_TOOLS),
-    Check(name="unused-tests", run=Whole(run=unused_tests), tools=KNIP_TOOLS),
+    Check(
+        name="unused",
+        run=Whole(run=unused),
+        keying=UNUSED_KEYING,
+        tools=KNIP_TOOLS,
+        side="sources",
+    ),
+    Check(
+        name="unused-tests",
+        run=Whole(run=unused_tests),
+        keying=UNUSED_KEYING,
+        tools=KNIP_TOOLS,
+    ),
     Check(
         name="test",
         run=Whole(run=partial(vitested, check="test")),
+        keying=TestRuns(),
         tools=VITEST_TOOLS,
+        side="tests",
         parallel=True,
     ),
 ))
@@ -1939,7 +2010,9 @@ def checks(context: Context) -> FrozenList[Check]:
             context, policy=excepted, scan=partial(scanned, scans=rule_scans)
         ),
         format_check(context),
-        Check(name="lint", run=Whole(run=linted), tools=LINT_TOOLS),
+        Check(
+            name="lint", run=Whole(run=linted), keying=LINT, tools=LINT_TOOLS
+        ),
         *((TYPES,) if Path(context.project, COMPILER).is_file() else ()),
         *(PACKAGE_CHECKS if Path(context.project, MANIFEST).is_file() else ()),
         *mutation_checks(context),

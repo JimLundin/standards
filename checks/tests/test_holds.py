@@ -9,6 +9,7 @@ from librarian.core.edges import EdgeKind
 from librarian.core.holds import Aspect, CheckRun, Read
 from librarian.core.keys import CheckName, Part, Scope, Tool, Version
 from librarian.core.selection import (
+    ByField,
     ByPath,
     Exactly,
     Locked,
@@ -33,12 +34,14 @@ from checks.plan import reads
 from checks.plan.attribution import Untracked
 from checks.plan.reads import (
     CORPUS,
+    EXCEPTED,
     AtRoot,
     Body,
     Claims,
     Companion,
     Companions,
     Config,
+    ConfigText,
     Corpus,
     Covered,
     Grain,
@@ -54,6 +57,7 @@ from checks.plan.reads import (
     Users,
     WholeFile,
     WholePart,
+    nearest,
 )
 from checks.runtime.holds import (
     IN_TREE,
@@ -136,6 +140,7 @@ SOURCES: Final = FrozenOrderedDict({
     "src/inner/pyproject.toml": "[tool.ruff]\nline-length = 90\n",
     "src/inner/c.py": "def k():\n    return 4\n",
     "README.md": "# r\n",
+    "src/exceptions.toml": '[[exception]]\npath = "src/a.py"\n',
 })
 FAKE: Final = FakeKeys.of(SOURCES)
 PINNED: Final = Origins(
@@ -291,6 +296,30 @@ def test_a_part_reads_the_config_in_its_own_folder() -> None:
     ) == (
         Read(
             selection=settings(file_at(FAKE, "src/inner/pyproject.toml"), RUFF),
+            aspect=Aspect.BODY,
+        ),
+    )
+
+
+def test_exceptions_and_config_text_read_the_nearest_file() -> None:
+    subject = WholeFile(file=file_at(FAKE, "src/a.py"))
+    exceptions = file_at(FAKE, "src/exceptions.toml")
+    readings = FrozenList((
+        EXCEPTED,
+        ConfigText(file=nearest("pyproject.toml")),
+    ))
+
+    assert reads_of(Corpus(readings=readings), subject=subject, keys=FAKE) == (
+        Read(
+            selection=ByField(
+                of=settings(exceptions, EXCEPTED.under),
+                field=EXCEPTED.field,
+                files=Exactly(file=subject.file),
+            ),
+            aspect=Aspect.BODY,
+        ),
+        Read(
+            selection=Exactly(file=file_at(FAKE, "pyproject.toml")),
             aspect=Aspect.BODY,
         ),
     )

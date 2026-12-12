@@ -2,13 +2,15 @@ from enum import StrEnum, auto
 from typing import Final, assert_never, final
 lazy from collections.abc import Callable, Hashable
 
+from librarian.core.edges import EdgeKind
+from librarian.core.settings import ConfigKey, KeyPath, Named
 from std.collections import FrozenList, FrozenOrderedSet
 from std.record import record
-lazy from librarian.core.edges import EdgeKind
 lazy from librarian.core.keys import CheckName, Key, Part
-lazy from librarian.core.settings import KeyPath
 lazy from librarian.core.symbols import Symbol
 lazy from librarian.core.tree import File, RepoPath, Segment
+
+from checks.base.exceptions import EXCEPTIONS
 
 
 @final
@@ -24,6 +26,10 @@ class AtRoot:
 
 
 type ConfigFile = Nearest | AtRoot
+
+
+def nearest(name: str) -> Nearest:
+    return Nearest(name=Segment(name))
 
 
 @final
@@ -64,6 +70,20 @@ class PathKeyed:
 
 @final
 @record
+class FieldKeyed:
+    file: ConfigFile
+    under: KeyPath
+    field: ConfigKey
+
+
+@final
+@record
+class ConfigText:
+    file: ConfigFile
+
+
+@final
+@record
 class LockedImports: ...
 
 
@@ -100,6 +120,8 @@ type Reading = (
     | Users
     | Config
     | PathKeyed
+    | FieldKeyed
+    | ConfigText
     | LockedImports
     | WholeTree
     | Companions
@@ -136,6 +158,18 @@ class Corpus:
 
 
 type Keying = Claims | TestRuns | Covered | Corpus
+
+EXCEPTED: Final = FieldKeyed(
+    file=nearest(EXCEPTIONS),
+    under=KeyPath(parts=FrozenList((Named(name=ConfigKey("exception")),))),
+    field=ConfigKey("path"),
+)
+TYPED: Final = FrozenOrderedSet((
+    EdgeKind.CALL,
+    EdgeKind.TYPE,
+    EdgeKind.MEMBER,
+    EdgeKind.IMPLEMENTS,
+))
 
 CORPUS: Final = Corpus(readings=FrozenList((WholeTree(),)))
 
