@@ -1,0 +1,1 @@
+python structure checks/tests/test_command_checks.py::test_every_problem_of_a_check_is_reported

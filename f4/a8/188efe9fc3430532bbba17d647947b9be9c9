@@ -1,0 +1,1 @@
+python structure checks/tests/test_pool.py::test_the_pool_is_one_slot_per_core
