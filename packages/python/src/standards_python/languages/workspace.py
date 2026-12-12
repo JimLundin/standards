@@ -4,11 +4,15 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 from checks.languages.judging import texts
-from checks.plan.reads import ConfigCompanion, every_file, setting_path
+from checks.plan.reads import (
+    ConfigCompanion,
+    every_file,
+    item_path,
+    setting_path,
+)
 from checks.runtime.git import shown
+from checks.runtime.holds import repo_path
 from checks.runtime.process import invoked
-from librarian.core.settings import ConfigKey, Item, KeyPath, Named
-from librarian.core.tree import RepoPath, parse_path
 from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
@@ -200,26 +204,6 @@ def pure(
     )
 
 
-def repo_path(path: Path, *, root: Path) -> RepoPath | None:
-    resolved = path.resolve()
-    if not resolved.is_relative_to(root):
-        return None
-    match parse_path(resolved.relative_to(root).as_posix()):
-        case RepoPath() as found:
-            return found
-        case _:
-            return None
-
-
-def locked_entry(name: str) -> KeyPath:
-    return KeyPath(
-        parts=FrozenList((
-            Named(name=ConfigKey("package")),
-            Item(name=ConfigKey(name)),
-        ))
-    )
-
-
 def trusted_sources(context: Context) -> FrozenList[Found]:
     snapshot = context.snapshot
     own = pyproject_loaded(context.project)
@@ -241,7 +225,7 @@ def trusted_sources(context: Context) -> FrozenList[Found]:
             for under in DECLARED_CORE
         ),
         *(
-            ConfigCompanion(path=lock, under=locked_entry(name))
+            ConfigCompanion(path=lock, under=item_path("package", name))
             for name in git_sourced(own.value)
             if lock is not None
         ),

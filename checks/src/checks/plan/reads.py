@@ -41,6 +41,15 @@ def setting_path(*names: str) -> KeyPath:
     )
 
 
+def item_path(table: str, name: str) -> KeyPath:
+    return KeyPath(
+        parts=FrozenList((
+            settings.Named(name=ConfigKey(table)),
+            settings.Item(name=ConfigKey(name)),
+        ))
+    )
+
+
 @final
 @record
 class Body: ...

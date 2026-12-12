@@ -800,6 +800,17 @@ def owner_in(keys: Library, *, grain: Grain) -> Owner[Subject]:
     return partial(owned_at, keys=keys, grain=grain)
 
 
+def repo_path(path: Path, *, root: Path) -> RepoPath | None:
+    resolved = path.resolve()
+    if not resolved.is_relative_to(root):
+        return None
+    match parse_path(resolved.relative_to(root).as_posix()):
+        case RepoPath() as found:
+            return found
+        case _:
+            return None
+
+
 def part_at(project: Path, *, root: Path) -> Part | InvalidPath:
     inside = project.resolve().relative_to(root.resolve()).parts
     if not inside:

@@ -53,6 +53,7 @@ path = "b/src/lib.rs"
 rule = "core"
 reason = "b reason"
 """
+C_MANIFEST: Final = '[package]\nname = "c"\nversion = "0.1.0"\n'
 H_EDITED: Final = "pub fn h() -> u8 {\n    30\n}\n"
 EXCEPTED: Final = "exceptions.toml"
 SOURCES: Final = FrozenOrderedDict({
@@ -62,7 +63,7 @@ SOURCES: Final = FrozenOrderedDict({
     "a/src/lib.rs": A_SOURCE,
     "b/Cargo.toml": '[package]\nname = "b"\nversion = "0.1.0"\n',
     "b/src/lib.rs": "pub fn h() -> u8 {\n    3\n}\n",
-    "c/Cargo.toml": '[package]\nname = "c"\nversion = "0.1.0"\n',
+    "c/Cargo.toml": C_MANIFEST,
     "c/src/lib.rs": "pub fn k() -> u8 {\n    4\n}\n",
 })
 ROOT: Final = Part(path=RepoPath(parts=FrozenList()))
@@ -108,7 +109,7 @@ def changed(
     after = keys_of(keying, keys=refreshed(keys), part=part)
     assert before.keys() == after.keys()
     return FrozenList(
-        sorted(name for name, old in before.items() if after[name] != old)
+        sorted(name for name, old in before.items() if after.get(name) != old)
     )
 
 
@@ -139,7 +140,7 @@ def test_workspace_lints_change_every_lint_key_and_a_description_none(
         LINT,
         root=root,
         path="c/Cargo.toml",
-        text=SOURCES["c/Cargo.toml"] + 'description = "c"\n',
+        text=C_MANIFEST + 'description = "c"\n',
     )
 
     assert (linted, described) == (
