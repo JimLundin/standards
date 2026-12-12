@@ -1,0 +1,1 @@
+python types checks/tests/test_skills.py::test_a_rule_without_a_note_or_topic_is_named_with_what_it_lacks

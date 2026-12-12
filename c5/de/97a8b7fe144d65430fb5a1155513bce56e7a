@@ -1,0 +1,1 @@
+python types checks/tests/test_repository_keys.py::test_a_rule_case_reads_its_rule_its_case_and_the_shared_files
