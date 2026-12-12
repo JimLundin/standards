@@ -1,0 +1,1 @@
+python immutability packages/rust/tests/test_rust_layers.py::test_undeclared_libraries_are_core
