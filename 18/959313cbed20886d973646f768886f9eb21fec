@@ -1,0 +1,1 @@
+python types packages/rust/tests/test_rust_cases.py::test_the_profile_reports_each_case_only_in_its_failing_file

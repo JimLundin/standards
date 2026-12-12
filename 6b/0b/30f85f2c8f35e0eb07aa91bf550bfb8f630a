@@ -1,0 +1,1 @@
+python types packages/rust/tests/test_schemas.py::test_the_language_adds_every_schema_its_rules_declare
