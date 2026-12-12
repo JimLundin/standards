@@ -1,0 +1,1 @@
+python structure packages/python/tests/test_untyped_adapters.py::test_a_record_format_exception_covers_an_untyped_decoder
