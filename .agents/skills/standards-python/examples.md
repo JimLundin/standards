@@ -274,19 +274,33 @@ def f(d, a, b):
 Fails:
 
 ```python
-def applied(order, rate):
+from std.record import record
+
+
+@record
+class Order:
+    total: int
+
+
+def applied(order: Order, rate: int) -> None:
     order.total = order.total * rate
 ```
 
 Passes:
 
 ```python
-class Counted:
-    def __init__(self):
-        self._total = 0
+from dataclasses import replace
 
-    def add(self, amount):
-        self._total = self._total + amount
+from std.record import record
+
+
+@record
+class Order:
+    total: int
+
+
+def applied(order: Order, rate: int) -> Order:
+    return replace(order, total=order.total * rate)
 ```
 
 ## `return-concrete`
