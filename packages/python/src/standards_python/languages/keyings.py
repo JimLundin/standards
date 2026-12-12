@@ -1,3 +1,4 @@
+from functools import partial
 from typing import Final
 
 from checks.base.exceptions import EXCEPTIONS, NAMES
@@ -5,6 +6,7 @@ from checks.plan.reads import (
     TYPED,
     Body,
     Claims,
+    Companions,
     Config,
     Corpus,
     FieldKeyed,
@@ -13,6 +15,7 @@ from checks.plan.reads import (
     ModuleBody,
     Nearest,
     PathKeyed,
+    Reading,
     Signatures,
     Users,
     config_path,
@@ -20,6 +23,9 @@ from checks.plan.reads import (
 from librarian.core.settings import ConfigKey
 from librarian.core.tree import Segment
 from std.collections import FrozenList
+lazy from checks.plan.declaration import Context
+
+from standards_python.languages import workspace
 
 PYPROJECT: Final = Nearest(name=Segment("pyproject.toml"))
 EXCEPTED_FILE: Final = Nearest(name=Segment(EXCEPTIONS))
@@ -99,7 +105,7 @@ UNUSED: Final = Claims(
 )
 
 
-def sourced(*readings: Config) -> Claims:
+def sourced(*readings: Reading) -> Claims:
     return Claims(
         grain=Grain.SYMBOL,
         readings=FrozenList((Body(), ModuleBody(), EXCEPTED, NAMED, *readings)),
@@ -108,5 +114,14 @@ def sourced(*readings: Config) -> Claims:
 
 SOURCED: Final = sourced()
 GUARDED: Final = sourced(CONTRACTS, pyproject("tool", "uv", "sources"))
-PURITY: Final = sourced(PURE, CONTRACTS)
+
+
+def purity(context: Context) -> Claims:
+    return sourced(
+        PURE,
+        CONTRACTS,
+        Companions(find=partial(workspace.trusted_companions, context)),
+    )
+
+
 IMPORTS: Final = Corpus(readings=FrozenList((Body(),)))

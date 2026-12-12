@@ -1,3 +1,4 @@
+from dataclasses import field
 from functools import partial
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import PurePosixPath
@@ -56,6 +57,7 @@ from checks.plan.reads import (
     Claims,
     Companions,
     Config,
+    ConfigCompanion,
     Corpus,
     Covered,
     FieldKeyed,
@@ -76,7 +78,14 @@ from checks.plan.reads import (
 )
 lazy from checks.base.pins import Pins
 lazy from checks.plan.attribution import Owner
-lazy from checks.plan.reads import ConfigFile, Keying, Reading, Subject
+lazy from checks.plan.reads import (
+    ConfigFile,
+    Found,
+    Keying,
+    Locate,
+    Reading,
+    Subject,
+)
 
 Revision = NewType("Revision", str)
 DIRECT_URL: Final = "direct_url.json"
@@ -402,19 +411,53 @@ def aspect_of(aspect: reads.Aspect) -> Aspect:
             return Aspect.PRESENCE
 
 
-def companion_reads(
-    companions: Companions, *, subject: Subject, tree: FileTree
-) -> FrozenList[Read]:
-    match file_of(subject):
-        case File() as file:
-            listed = companions.find(file)
+def companion_read(found: Found, *, file: File) -> Read:
+    match found:
+        case reads.Companion(aspect=aspect):
+            return Read(selection=Exactly(file=file), aspect=aspect_of(aspect))
+        case ConfigCompanion(under=under):
+            settings = Settings(of=Exactly(file=file), under=under)
+            return Read(selection=settings, aspect=Aspect.BODY)
         case _:
-            listed = FrozenList[reads.Companion]()
+            assert_never(found)
+
+
+def companion_reads(
+    found: Sequence[Found], *, tree: FileTree
+) -> FrozenList[Read]:
     return FrozenList(
-        Read(selection=Exactly(file=found), aspect=aspect_of(each.aspect))
-        for each in listed
-        if (found := tracked(tree, path=each.path)) is not None
+        companion_read(each, file=file)
+        for each in found
+        if (file := tracked(tree, path=each.path)) is not None
     )
+
+
+def located(
+    keying: Keying, *, subject: Subject, locates: Sequence[Locate]
+) -> FrozenList[Found]:
+    match keying, file_of(subject):
+        case Claims() | Covered() | Corpus(), File() as file:
+            return FrozenList(
+                found for locate in locates for found in locate(file)
+            )
+        case _:
+            return FrozenList()
+
+
+def locates_of(keying: Keying) -> FrozenList[Locate]:
+    match keying:
+        case (
+            Claims(readings=readings)
+            | Covered(readings=readings)
+            | Corpus(readings=readings)
+        ):
+            return FrozenList(
+                reading.find()
+                for reading in readings
+                if isinstance(reading, Companions)
+            )
+        case _:
+            return FrozenList()
 
 
 def related_read(
@@ -453,17 +496,24 @@ def reading_reads(
         case Config() | PathKeyed() | FieldKeyed():
             return config_reads(reading, subject=subject, keys=keys)
         case _:
-            return companion_reads(reading, subject=subject, tree=keys.tree)
+            return FrozenList()
 
 
 def reads_of(
-    keying: Claims | Covered | Corpus, *, subject: Subject, keys: Library
+    keying: Claims | Covered | Corpus,
+    *,
+    subject: Subject,
+    keys: Library,
+    found: Sequence[Found] = (),
 ) -> FrozenList[Read]:
-    return FrozenList(
-        read
-        for reading in keying.readings
-        for read in reading_reads(reading, subject=subject, keys=keys)
-    )
+    return FrozenList((
+        *(
+            read
+            for reading in keying.readings
+            for read in reading_reads(reading, subject=subject, keys=keys)
+        ),
+        *companion_reads(found, tree=keys.tree),
+    ))
 
 
 @final
@@ -472,6 +522,7 @@ class Claim:
     keying: Keying
     subject: Subject
     run: CheckRun
+    found: FrozenList[Found] = field(default_factory=FrozenList)
 
 
 def claimed_of(claim: Claim, *, keys: Library) -> Claimed | Key:
@@ -481,7 +532,9 @@ def claimed_of(claim: Claim, *, keys: Library) -> Claimed | Key:
         case (Claims() | Covered() | Corpus()) as declared, subject:
             return Claimed(
                 run=claim.run,
-                reads=reads_of(declared, subject=subject, keys=keys),
+                reads=reads_of(
+                    declared, subject=subject, keys=keys, found=claim.found
+                ),
             )
         case _:
             return Claimed(run=claim.run, reads=FrozenList())
@@ -602,11 +655,13 @@ def claims_of(
     pins: Mapping[Tool, Version],
 ) -> FrozenList[Claim]:
     part = library.part
+    locates = locates_of(keying)
     return FrozenList(
         Claim(
             keying=keying,
             subject=subject,
             run=run_of(check, subject=subject, part=part, pins=pins),
+            found=located(keying, subject=subject, locates=locates),
         )
         for subject in subjects_of(
             keying, keys=library.keys, files=files, part=part

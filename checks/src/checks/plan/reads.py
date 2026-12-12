@@ -92,7 +92,16 @@ class Companion:
     aspect: Aspect
 
 
-type Finder = Callable[[File], FrozenList[Companion]]
+@final
+@record
+class ConfigCompanion:
+    path: RepoPath
+    under: KeyPath
+
+
+type Found = Companion | ConfigCompanion
+type Locate = Callable[[File], FrozenList[Found]]
+type Finder = Callable[[], Locate]
 
 
 @final

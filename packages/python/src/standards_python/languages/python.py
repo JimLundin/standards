@@ -943,28 +943,30 @@ def vultured(
     )
 
 
-RULES: Final[FrozenOrderedDict[str, Rule[SourceJudge]]] = FrozenOrderedDict({
-    "immutability": Rule(
-        judge=partial(sourced, judge=immutability.run), keying=keyings.SOURCED
-    ),
-    "purity": Rule(judge=pure, keying=keyings.PURITY),
-    "structure": Rule(
-        judge=partial(sourced, judge=structure.run), keying=keyings.SOURCED
-    ),
-    GUARDED_VENDOR_CALLS: Rule(judge=guarded_calls, keying=keyings.GUARDED),
-    "unused": Rule(
-        judge=partial(vultured, side="sources"),
-        keying=keyings.UNUSED,
-        side="sources",
-        tools=FrozenList(("VULTURE",)),
-    ),
-    "unused-tests": Rule(
-        judge=partial(vultured, side="tests"),
-        keying=keyings.UNUSED,
-        side="tests",
-        tools=FrozenList(("VULTURE",)),
-    ),
-})
+def rules(context: Context) -> FrozenOrderedDict[str, Rule[SourceJudge]]:
+    return FrozenOrderedDict({
+        "immutability": Rule(
+            judge=partial(sourced, judge=immutability.run),
+            keying=keyings.SOURCED,
+        ),
+        "purity": Rule(judge=pure, keying=keyings.purity(context)),
+        "structure": Rule(
+            judge=partial(sourced, judge=structure.run), keying=keyings.SOURCED
+        ),
+        GUARDED_VENDOR_CALLS: Rule(judge=guarded_calls, keying=keyings.GUARDED),
+        "unused": Rule(
+            judge=partial(vultured, side="sources"),
+            keying=keyings.UNUSED,
+            side="sources",
+            tools=FrozenList(("VULTURE",)),
+        ),
+        "unused-tests": Rule(
+            judge=partial(vultured, side="tests"),
+            keying=keyings.UNUSED,
+            side="tests",
+            tools=FrozenList(("VULTURE",)),
+        ),
+    })
 
 
 def rule_check(check: str, *, row: Rule[SourceJudge], found: Sides) -> Check:
@@ -1039,7 +1041,7 @@ def checks(context: Context) -> FrozenList[Check]:
         *tests(context),
         *(
             rule_check(check, row=row, found=found)
-            for check, row in RULES.items()
+            for check, row in rules(context).items()
             if found.has(row.side)
         ),
         *imports(context),
