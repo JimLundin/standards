@@ -1,0 +1,1 @@
+python purity packages/typescript/tests/test_policy.py::test_a_pnpm_workspace_fails_exceptions_naming_it
