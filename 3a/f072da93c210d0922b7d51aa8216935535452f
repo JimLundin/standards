@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_glossary.py::test_docs_pass_without_a_glossary_or_without_avoided_terms

@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_selection.py::test_checks_selects_the_named_checks_in_the_declared_order

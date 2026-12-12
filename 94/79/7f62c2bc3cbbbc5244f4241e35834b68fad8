@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_policy.py::test_an_attribute_exception_needs_an_expect_of_its_lint
