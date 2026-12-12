@@ -1,0 +1,1 @@
+python purity packages/rust/tests/test_drift.py::test_rust_project_that_weakens_every_check
