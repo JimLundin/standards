@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/python/tests/test_data_index.py::test_scope_forgets_bindings_that_disagree_with_earlier_ones
