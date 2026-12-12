@@ -1,0 +1,1 @@
+python purity checks/tests/test_notes.py::test_a_failed_fetch_keeps_the_diagnostic_of_git
