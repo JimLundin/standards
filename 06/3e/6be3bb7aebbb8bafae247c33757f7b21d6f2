@@ -1,0 +1,1 @@
+python immutability packages/rust/tests/test_attribution.py::test_a_passing_run_passes_every_selected_package
