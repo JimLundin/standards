@@ -1,0 +1,1 @@
+python structure packages/rust/tests/test_rust_config.py::test_proptest_cases_reject_anything_else
