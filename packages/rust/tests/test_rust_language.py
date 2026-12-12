@@ -25,6 +25,7 @@ from checks.plan.declaration import (
     Finished,
     Invocation,
     UnreadableError,
+    Whole,
 )
 from checks.plan.end_to_end import E2E_RUNS
 from checks.plan.verdicts import NOT_STARTED
@@ -135,6 +136,8 @@ def ran(given: Context, check: str, selected: Sequence[str] = ()) -> Verdict:
             raise AssertionError(command)
         case Verdict() as verdict:
             return verdict
+        case Whole(run=run):
+            return run(given)
         case step:
             return step(given, selected=FrozenList(selected))
 

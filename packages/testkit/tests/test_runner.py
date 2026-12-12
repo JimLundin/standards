@@ -6,14 +6,14 @@ lazy from pathlib import Path
 import pygit2
 import pytest
 from checks.base.git_index import project
-from checks.base.schema import EMPTY_MAPPING
-from checks.base.values import Passed, Verdict
+from checks.base.values import Failed, Passed, Verdict
 from checks.plan.declaration import (
     Check,
     Command,
     Context,
     Finished,
     Invocation,
+    ProgramLookup,
 )
 from checks.plan.digests import digest
 from checks.plan.selection import Selection
@@ -198,8 +198,12 @@ def test_the_fake_tools_print_the_command_and_its_first_path(
 
 
 def test_an_absent_program_is_the_only_one_not_installed() -> None:
-    assert not installed(ABSENT, environment=EMPTY_MAPPING)
-    assert installed("pass", environment=EMPTY_MAPPING)
+    assert not installed(
+        ProgramLookup(program=ABSENT, environment=FrozenOrderedDict())
+    )
+    assert installed(
+        ProgramLookup(program="pass", environment=FrozenOrderedDict())
+    )
 
 
 def test_a_host_tells_on_a_ticking_clock(work: Path) -> None:
@@ -259,8 +263,8 @@ def test_checks_run_over_the_project() -> None:
     assert check("lint") == Check(name="lint", scope="project", run=PASS)
     assert check("bad", command=FAIL).run == FAIL
 
-    def step(_context: Context, **_: Sequence[str]) -> Verdict:
-        return Verdict(status=Passed())
+    def step(_context: Context, *, selected: Sequence[str]) -> Verdict:
+        return Verdict(status=Passed() if selected else Failed())
 
     assert batch("test", "a", "b", step=step) == Check(
         name="test", scope="packages", run=step, packages=FrozenList(("a", "b"))

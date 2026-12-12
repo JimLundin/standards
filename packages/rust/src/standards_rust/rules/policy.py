@@ -2,7 +2,7 @@ import re
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from checks.base.exceptions import Exceptions, Issue
+from checks.base.exceptions import ExceptedSources, Exceptions, Issue
 from checks.base.items import UNNAMED
 from checks.base.values import matches
 from checks.rules.repository.comment_rule import blocks, file_issues, reshaped
@@ -235,19 +235,17 @@ def attribute_issue(
         yield Issue(location=where, message=f"`#[{name}{arguments}]` {fix}")
 
 
-def suppressions(
-    sources: Mapping[str, Source], *, exceptions: Exceptions
-) -> Iterator[Issue]:
+def suppressions(excepted: ExceptedSources) -> Iterator[Issue]:
     attributes = (
         (file, attribute)
-        for file, source in sources.items()
+        for file, source in excepted.parsed.items()
         for attribute in source.attributes
     )
     yield from (
         issue
         for file, attribute in attributes
         for issue in attribute_issue(
-            file, attribute=attribute, exceptions=exceptions
+            file, attribute=attribute, exceptions=excepted.exceptions
         )
     )
 
