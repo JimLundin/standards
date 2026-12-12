@@ -1,0 +1,1 @@
+python purity packages/rust/tests/test_clippy.py::test_the_standard_settings_win_over_the_project_settings
