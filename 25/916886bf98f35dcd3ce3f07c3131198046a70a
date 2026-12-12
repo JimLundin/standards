@@ -1,0 +1,1 @@
+python types packages/rust/tests/test_drift.py::test_a_clippy_toml_lacking_a_standard_macro_is_drift
