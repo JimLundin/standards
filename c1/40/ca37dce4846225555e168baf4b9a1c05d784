@@ -1,0 +1,1 @@
+python types checks/tests/test_shared.py::test_doc_links_checks_the_documents_of_a_project_in_a_subfolder
