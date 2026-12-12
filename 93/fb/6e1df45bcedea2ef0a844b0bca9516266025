@@ -1,0 +1,1 @@
+python purity packages/python/tests/test_dependencies.py::test_a_locked_git_source_pins_its_commit_and_subdirectory
