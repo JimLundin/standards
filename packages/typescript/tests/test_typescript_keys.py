@@ -42,6 +42,9 @@ export function g(): number {
   return 2;
 }
 """
+A_CALLING_K: Final = 'import { k } from "./c";\n' + A_SOURCE.replace(
+    "return 2", "return k()"
+)
 B_SOURCE: Final = "export function h(): number {\n  return 3;\n}\n"
 C_SOURCE: Final = "export function k(): number {\n  return 4;\n}\n"
 TEST_SOURCE: Final = """\
@@ -236,10 +239,13 @@ def test_unused_keys_follow_the_symbol_and_its_users(tmp_path: Path) -> None:
         keying=UNUSED_KEYING,
         edits=(
             Edit(path="src/b.ts", old="return 3", new="return 30"),
-            Edit(path="src/a.ts", old="return 2", new="return k()"),
+            Edit(path="src/a.ts", old=A_SOURCE, new=A_CALLING_K),
         ),
         subjects=("src/a.ts", "src/b.ts", "src/c.ts"),
-    ) == (("src/b.ts::h",), ("src/a.ts::g", "src/c.ts::k"))
+    ) == (
+        ("src/b.ts::h",),
+        ("src/a.ts::<toplevel>", "src/a.ts::g", "src/c.ts::k"),
+    )
 
 
 def test_test_keys_follow_the_test_file_and_what_it_uses(
