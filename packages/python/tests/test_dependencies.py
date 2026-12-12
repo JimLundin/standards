@@ -10,9 +10,11 @@ from standards_python.rules.dependencies import (
     dependent_use,
     distribution,
     folder_of,
+    git_manifest,
     inside,
     manifest_folders,
     own_callers,
+    pinned,
     python_entries,
     requirement,
 )
@@ -213,3 +215,11 @@ def test_the_project_calls_its_tests_from_its_sources() -> None:
     assert paths(own_callers(snapshot("app/"), side="tests")) == (
         "app/main.py",
     )
+
+
+def test_a_locked_git_source_pins_its_commit_and_subdirectory() -> None:
+    found = pinned("My_Lib", source="https://x.invalid?subdirectory=py#abc")
+    assert found is not None
+    assert (found.name, found.commit) == ("my-lib", "abc")
+    assert git_manifest(found) == "py/pyproject.toml"
+    assert pinned("lib", source="") is None
