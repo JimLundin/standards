@@ -1,0 +1,1 @@
+python types packages/typescript/tests/test_typescript_language.py::test_exceptions_validate_the_inspection_when_oxlint_cannot_load

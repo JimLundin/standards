@@ -1,0 +1,1 @@
+python types packages/typescript/tests/test_typescript_layers.py::test_a_purity_exception_allows_its_module_in_its_core_files
