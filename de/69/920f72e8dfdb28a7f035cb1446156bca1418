@@ -1,0 +1,1 @@
+python purity packages/typescript/tests/test_policy.py::test_a_knip_entry_without_a_production_suffix_fails_exceptions
