@@ -5,6 +5,7 @@ message: a hook class fills the hooks of a class from the project's own package,
 note: "hold the other object in a field and call it, or name the shared shape as a `Protocol` the class satisfies; the check reports this only when the base comes from the file's own package"
 metadata:
   category: banned
+  topic: types
 rule:
   matches: framework-base
   nthChild: 1

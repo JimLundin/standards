@@ -2,7 +2,9 @@ id: for-range-len
 language: python
 severity: error
 message: "`for i in range(len(x))` - use `enumerate(x)` or iterate `x` directly"
+note: "iterate the sequence, `for x in xs:`, or pair each item with its index: `for i, x in enumerate(xs):`"
 metadata:
   category: banned
+  topic: collections
 rule:
   pattern: "for $I in range(len($SEQ)):\n  $$$\n"

@@ -5,6 +5,7 @@ message: "this test starts the whole program, which runs every check and costs s
 note: "call the rule's function, or run its case through the in-process case runner `standards_testkit.cases.ran`; only a test file declared in `[[e2e]]` in checks.toml starts the program, at most 8 times"
 metadata:
   category: banned
+  topic: tests
 files:
   - "**/tests/**"
   - "tests/**"

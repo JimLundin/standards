@@ -2,8 +2,10 @@ id: deep-dict-access
 language: python
 severity: error
 message: "4+ levels of `d[a][b][c][d]` - use a `@record` or `operator.itemgetter`"
+note: "decode the nested data into `@record`s where it enters, and read named fields: `config.build.cache.path`"
 metadata:
   category: banned
+  topic: types
 rule:
   kind: subscript
   has:

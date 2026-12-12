@@ -2,9 +2,11 @@ id: defensive-none-return-heavy
 language: python
 severity: error
 message: "Function body has 3+ `if … is None: return None` / `if not …: return None` guards; plumbing `None` through helpers is defensive code."
+note: "take parameters that are never `None` and resolve missing values once in the caller, or chain the steps through a `Result` from `std.result`"
 metadata:
   category: banned
   min_file_count: 2
+  topic: types
 rule:
   kind: function_definition
   regex: '(if\s+\w[\w.]*\s+is\s+None:\s*\n\s+return\s+None[\s\S]*){3,}'

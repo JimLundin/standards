@@ -2,8 +2,10 @@ id: verbose-missing-remove-loop
 language: python
 severity: error
 message: "Copy-list-then-remove to find missing items - select them in one expression, `FrozenList(x for x in required if x not in present)`"
+note: "select the missing items in one expression: `FrozenList(item for item in required if item not in present)`, with `present = FrozenOrderedSet(target)`"
 metadata:
   category: banned
+  topic: collections
 rule:
   kind: for_statement
   pattern: "for $ITEM in $REQ:\n  if $ITEM in $TARGET:\n    $MISSING.remove($ITEM)\n"

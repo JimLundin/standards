@@ -5,6 +5,7 @@ message: "arithmetic on a domain value is returned as its bare base type, so the
 note: "wrap the result in the domain type: `return Money(total * (1 - rate))`"
 metadata:
   category: banned
+  topic: types
 utils:
   domain-type:
     kind: expression_statement

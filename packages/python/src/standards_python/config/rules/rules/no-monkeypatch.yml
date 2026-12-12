@@ -5,6 +5,7 @@ message: "patching a module, the environment or a collaborator in place hides wh
 note: "pass the collaborator or the environment in as a parameter, and hand the test a fake runner or a temporary folder"
 metadata:
   category: banned
+  topic: tests
 utils:
   environ:
     kind: attribute

@@ -5,5 +5,6 @@ message: "`nonlocal` lets a closure write the scope above it, so the enclosing f
 note: "have the closure take the value and return the new one, and bind the result: `total = step(total, item)`"
 metadata:
   category: banned
+  topic: functions
 rule:
   kind: nonlocal_statement

@@ -5,6 +5,7 @@ message: "this loop carries a value bound above it from one pass to the next, wh
 note: "name the fold: `sum`, `math.prod`, `min`, `max`, `any`, `all`, `str.join`, a union or unpacking, or `functools.reduce` over a generator"
 metadata:
   category: banned
+  topic: collections
 utils:
   carrying-loop:
     any:

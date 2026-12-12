@@ -5,6 +5,7 @@ message: "this comprehension holds more than two `for`s or more than two conditi
 note: "name the idea: move the conditions into a predicate, `if is_selectable(cell, player=player)`, or a nested stream into a function of its own"
 metadata:
   category: banned
+  topic: collections
 utils:
   three-facts:
     any:

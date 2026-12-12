@@ -2,8 +2,10 @@ id: empty-exception-subclass
 language: python
 severity: error
 message: "Empty Error/Exception/Warning subclass - use one base error and pass context in the message"
+note: "declare the fields the error carries, `@final @error class ParseError(Exception): line: int`, or raise an existing error"
 metadata:
   category: banned
+  topic: errors
 rule:
   kind: class_definition
   all:

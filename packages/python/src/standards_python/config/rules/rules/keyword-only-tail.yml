@@ -5,6 +5,7 @@ message: "a second parameter can be passed by position, so a call reads as a row
 note: "keep one positional parameter, after `self` or `cls`, and put a `*` before the rest"
 metadata:
   category: banned
+  topic: functions
 ignores:
   - "**/tests/**"
   - "**/test_*.py"

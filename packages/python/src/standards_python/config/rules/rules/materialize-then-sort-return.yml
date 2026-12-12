@@ -2,8 +2,10 @@ id: materialize-then-sort-return
 language: python
 severity: error
 message: "`tmp = [...]; return sorted(tmp)` - use `return sorted(x for ... in ...)`"
+note: "sort a generator in the return: `return sorted(item.name for item in items)`"
 metadata:
   category: banned
+  topic: collections
 rule:
   kind: return_statement
   pattern: return sorted($TMP)

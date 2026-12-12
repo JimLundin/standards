@@ -2,8 +2,10 @@ id: consecutive-if-same-variable
 language: python
 severity: error
 message: "Consecutive `if` on same variable - use `elif` (or return early after first branch)"
+note: "`match` on the variable, `match x: case 1: ... case 2: ...`, or chain the tests with `elif`"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: if_statement
   has:

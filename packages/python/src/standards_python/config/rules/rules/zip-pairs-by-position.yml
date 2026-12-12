@@ -2,7 +2,9 @@ id: zip-pairs-by-position
 language: python
 severity: error
 message: "`zip` pairs values by position - keep them together in one sequence of records, or iterate a mapping's `.items()`"
+note: "keep each pair together in one sequence of records, `for point in points: f(point.x, point.y)`, or iterate a mapping's `.items()`"
 metadata:
   category: banned
+  topic: collections
 rule:
   pattern: zip($$$)

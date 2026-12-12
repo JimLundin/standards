@@ -5,6 +5,7 @@ message: "a hook runs a test's setup out of sight of the test that depends on it
 note: "call the shared setup from the test as a helper function; build an expensive result that no test mutates once, in a helper cached with `functools.cache`"
 metadata:
   category: banned
+  topic: tests
 files:
   - "**/tests/**"
   - "tests/**"

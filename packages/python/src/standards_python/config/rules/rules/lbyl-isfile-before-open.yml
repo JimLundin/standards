@@ -2,8 +2,10 @@ id: lbyl-isfile-before-open
 language: python
 severity: error
 message: os.path.isfile guard before open is redundant and race-prone; use try/except OSError
+note: "open the file and handle the failure where it happens, `except FileNotFoundError:`, or let it reach the caller"
 metadata:
   category: banned
+  topic: errors
 rule:
   kind: if_statement
   all:

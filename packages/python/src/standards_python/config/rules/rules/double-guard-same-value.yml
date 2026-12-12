@@ -2,8 +2,10 @@ id: double-guard-same-value
 language: python
 severity: error
 message: "`if not isinstance(x, T): raise` + `if not x: raise` - collapse to one guard (`or` the conditions or narrow via schema)"
+note: "test the value in one guard that joins the conditions, `if not isinstance(x, str) or not x: raise ...`, or decode it into a domain type"
 metadata:
   category: banned
+  topic: errors
 rule:
   kind: if_statement
   all:

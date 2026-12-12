@@ -5,6 +5,7 @@ message: "A value bound directly above `if name:` for that `if` alone, or bound 
 note: "Bind the value in the test and test the binding itself: `if found := parse(row):`"
 metadata:
   category: banned
+  topic: control-flow
 utils:
   walrus-against-none:
     kind: comparison_operator

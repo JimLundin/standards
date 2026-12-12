@@ -5,6 +5,7 @@ message: "a `-> bool` function returns `isinstance` of its parameter, so the cal
 note: "annotate it `-> TypeIs[T]`, where `T` is the class it tests or the union of the classes"
 metadata:
   category: banned
+  topic: types
 utils:
   subject:
     kind: identifier

@@ -2,9 +2,11 @@ id: except-return-static-sentinel
 language: python
 severity: error
 message: "`except Exception: return None/False/[]/{}` is bare-exception-to-sentinel; catch something specific or let it propagate."
+note: "catch the exception the call raises, such as `except KeyError:`, or let it reach the caller"
 metadata:
   category: banned
   min_file_count: 2
+  topic: errors
 rule:
   kind: except_clause
   all:

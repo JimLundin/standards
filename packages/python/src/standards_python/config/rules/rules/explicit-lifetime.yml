@@ -5,6 +5,7 @@ message: "`__del__` releases a resource whenever the collector gets to it, if it
 note: "release the resource in a context manager, `with`, or a `try`/`finally` that owns it"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: function_definition
   has:

@@ -3,6 +3,8 @@ language: python
 severity: error
 message: a class holds an `__init__` and one other method, so it is a function with extra steps
 note: "write a function that takes the constructor's arguments with the method's"
+metadata:
+  topic: functions
 utils:
   method:
     any:

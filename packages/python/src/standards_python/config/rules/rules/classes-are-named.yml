@@ -5,6 +5,7 @@ message: "a class called through a lookup of a value's class, swapped onto an ob
 note: "call the class by its name, `Held(...)`, and declare each class with a `class` statement"
 metadata:
   category: banned
+  topic: types
 rule:
   any:
     - pattern: type($VALUE)($$$ARGUMENTS)

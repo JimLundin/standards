@@ -2,8 +2,10 @@ id: empty-init
 language: python
 severity: error
 message: "Empty `__init__` - delete it, Python provides a default constructor"
+note: "delete the `__init__`; the class inherits the default constructor"
 metadata:
   category: banned
+  topic: functions
 rule:
   kind: function_definition
   all:

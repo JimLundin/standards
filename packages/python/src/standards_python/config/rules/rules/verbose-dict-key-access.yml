@@ -2,8 +2,10 @@ id: verbose-dict-key-access
 language: python
 severity: error
 message: "`if k in d: v = d[k]` - use `v = d.get(k)` (or `d.get(k, default)`)"
+note: "read with `d.get(\"name\")`, or `d.get(\"name\", default)`"
 metadata:
   category: banned
+  topic: collections
 rule:
   kind: if_statement
   pattern: "if \"$KEY\" in $DICT:\n    $VAR = $DICT[\"$KEY\"]\n"

@@ -2,8 +2,10 @@ id: tail-predicate-chain
 language: python
 severity: error
 message: "Consecutive `if not x: return False` before a final return - collapse to `return x and y and ...`"
+note: "return the conditions joined in one expression: `return is_open(a) and is_open(b) and a == b`"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: if_statement
   all:

@@ -2,8 +2,10 @@ id: long-tuple-unpacking
 language: python
 severity: error
 message: "Unpacking 5+ values from a tuple - use a `NamedTuple` or `@record`"
+note: "name the fields in a `@record` or a `NamedTuple`, and read them by name: `row.width`"
 metadata:
   category: banned
+  topic: types
 rule:
   kind: assignment
   has:

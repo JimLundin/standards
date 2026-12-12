@@ -2,8 +2,10 @@ id: get-then-none-check
 language: python
 severity: error
 message: "`v = d.get(k); if v is None:` - use `if k in d:` or try/except KeyError"
+note: "test membership, `if key in d:`, and index the mapping: `d[key]`"
 metadata:
   category: banned
+  topic: collections
 rule:
   kind: if_statement
   all:

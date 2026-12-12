@@ -5,6 +5,7 @@ message: "An `else` that only leaves holds the guard below the work it guards"
 note: "Invert the test into a guard that leaves first, `if not ok: raise`, and write the work after it one indent shallower"
 metadata:
   category: banned
+  topic: control-flow
 utils:
   exit:
     any:

@@ -5,6 +5,7 @@ message: "`$NAME` is an iterator, and the second statement that traverses it fin
 note: "collect it once with `FrozenList($NAME)` where it is built, and traverse the collection"
 metadata:
   category: banned
+  topic: collections
 utils:
   traverses:
     any:

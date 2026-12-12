@@ -2,7 +2,9 @@ id: lambda-generator-throw
 language: python
 severity: error
 message: "`(_ for _ in ()).throw(...)` - raise inside a lambda via generator hack; use `def helper(): raise ...`"
+note: "write a `def` that raises: `def fail() -> Never: raise ValueError`"
 metadata:
   category: banned
+  topic: functions
 rule:
   pattern: "(_ for _ in ()).throw($_)"

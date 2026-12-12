@@ -2,8 +2,10 @@ id: isinstance-return-ladder
 language: python
 severity: error
 message: "`isinstance` ladder returning literals - use class patterns in `match` or polymorphism"
+note: "dispatch with class patterns: `match x: case int(): return \"int\" case str(): return \"str\"`"
 metadata:
   category: banned
+  topic: types
 rule:
   any:
   - pattern: "if isinstance($X, $T1):\n  return $V1\nelif isinstance($X, $T2):\n  return\

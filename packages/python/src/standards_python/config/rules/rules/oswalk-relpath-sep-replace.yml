@@ -2,8 +2,10 @@ id: oswalk-relpath-sep-replace
 language: python
 severity: error
 message: "`os.walk` + `os.path.relpath` + `.replace(os.sep, '/')` - use `Path(root).rglob('*')` and `.relative_to(root).as_posix()`"
+note: "walk with `Path(root).rglob(\"*\")` and name each path with `path.relative_to(root).as_posix()`"
 metadata:
   category: banned
+  topic: text
 rule:
   kind: for_statement
   all:

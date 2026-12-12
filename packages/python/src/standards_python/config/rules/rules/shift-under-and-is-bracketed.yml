@@ -5,6 +5,7 @@ message: "`>>` binds tighter than `&`, so `a & b >> f` runs `f` on `b` alone, no
 note: "bracket the group you mean: `(a & b) >> f` to run `f` on the pair, or `a & (b >> f)` to run it on `b`"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: binary_operator
   all:

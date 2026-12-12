@@ -3,6 +3,8 @@ language: python
 severity: error
 message: a property only returns an attribute a reader can already reach or that can't change
 note: "delete the property and read the attribute; name the field for what the property was called"
+metadata:
+  topic: types
 utils:
   passthrough:
     kind: block

@@ -2,8 +2,10 @@ id: guard-return-none
 language: python
 severity: error
 message: "`if x is None: return None` followed by another `return` - drop guard, `None` flows naturally"
+note: "write the result as one expression, `return x.y if x is not None else None`, or take `x` as a value that is never `None`"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: if_statement
   pattern: 'if $X is None: return None'

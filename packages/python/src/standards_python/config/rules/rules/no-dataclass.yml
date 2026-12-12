@@ -5,6 +5,7 @@ message: "`dataclass` leaves each record to pass its own flags, so one can come 
 note: "decorate a record `@record` and an exception `@error`, both from `std.record`"
 metadata:
   category: banned
+  topic: types
 rule:
   matches: dataclass-name
   any:

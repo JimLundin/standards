@@ -2,7 +2,9 @@ id: sorted-dict-keys-wrap
 language: python
 severity: error
 message: "`sorted(d.keys())` - use `sorted(d)`"
+note: "sort the mapping itself, which iterates its keys: `sorted(d)`"
 metadata:
   category: banned
+  topic: collections
 rule:
   pattern: sorted($DICT.keys())

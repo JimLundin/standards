@@ -2,8 +2,10 @@ id: redundant-guard-same-return
 language: python
 severity: error
 message: "`if c: return r; return r` - drop the guard, both paths return the same value"
+note: "return the value once, with no test: `return r`"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: if_statement
   pattern: |

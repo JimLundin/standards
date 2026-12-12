@@ -2,7 +2,9 @@ id: manual-line-continuation-join
 language: python
 severity: error
 message: "`line += ' ' + part` in loop - collect parts into a list then `' '.join(parts)`"
+note: "join the parts in one call: `\" \".join(parts)`"
 metadata:
   category: banned
+  topic: text
 rule:
   pattern: $LINE += " " + $PART

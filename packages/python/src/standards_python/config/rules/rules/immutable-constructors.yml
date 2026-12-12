@@ -5,6 +5,7 @@ message: a call of a mutable container's constructor builds a container that any
 note: "build a `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from std.collections"
 metadata:
   category: banned
+  topic: immutability
 utils:
   frozen-argument:
     inside:

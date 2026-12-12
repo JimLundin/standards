@@ -5,6 +5,7 @@ message: "This assignment names a type without saying so; readers and type check
 note: "Declare it with the type keyword: `type Name = ...`."
 metadata:
   category: banned
+  topic: types
 utils:
   type-name:
     any:

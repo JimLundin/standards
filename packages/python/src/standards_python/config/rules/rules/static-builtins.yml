@@ -5,6 +5,7 @@ message: "`compile` and `__import__` build code or pick a module at run time"
 note: "write the code in the source and import the module with an `import` statement"
 metadata:
   category: banned
+  topic: modules
 utils:
   dynamic-builtin:
     regex: "^(compile|__import__)$"

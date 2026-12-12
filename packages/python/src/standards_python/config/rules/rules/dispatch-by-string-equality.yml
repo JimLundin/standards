@@ -2,9 +2,11 @@ id: dispatch-by-string-equality
 language: python
 severity: error
 message: "Long `if op == \"X\":` / `elif op == \"Y\":` string-equality dispatch is open-coded command routing; use a `{name: handler}` table."
+note: "declare the commands as a `StrEnum` and `match` on the member: `match op: case Op.ADD: ...`"
 metadata:
   category: banned
   min_file_count: 2
+  topic: control-flow
 rule:
   kind: if_statement
   all:

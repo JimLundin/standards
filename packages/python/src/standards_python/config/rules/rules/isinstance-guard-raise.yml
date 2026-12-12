@@ -2,9 +2,11 @@ id: isinstance-guard-raise
 language: python
 severity: error
 message: "Inline `if not isinstance(x, T): raise …` guards police caller types in core logic; validate at the boundary and trust the type."
+note: "annotate the parameter with the type it needs, `def f(x: int)`, and decode untyped input into it in the shell where it enters"
 metadata:
   category: banned
   min_file_count: 2
+  topic: types
 rule:
   kind: if_statement
   any:

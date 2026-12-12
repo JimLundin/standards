@@ -5,6 +5,7 @@ message: "`$X` is bound again after an earlier statement in the same function bo
 note: "give each value a name of its own, such as `stripped` and then `lowered`, or fold a loop's values with a comprehension or `reduce`"
 metadata:
   category: banned
+  topic: naming
 utils:
   bound-name:
     any:

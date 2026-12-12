@@ -2,8 +2,10 @@ id: if-pass-else-action
 language: python
 severity: error
 message: "`if c: pass else: ...` - invert to `if not c: ...`"
+note: "invert the test and write the branch that acts: `if not ready: start()`"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: if_statement
   all:

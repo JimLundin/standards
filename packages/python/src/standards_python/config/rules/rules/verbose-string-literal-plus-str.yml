@@ -2,8 +2,10 @@ id: verbose-string-literal-plus-str
 language: python
 severity: error
 message: "`'...' + str(x)` - use `f'...{x}'`"
+note: "format the value into the literal with an f-string: `f\"n={x}\"`"
 metadata:
   category: banned
+  topic: text
 rule:
   kind: binary_operator
   regex: ^['"].*['"]\s*\+\s*str\(

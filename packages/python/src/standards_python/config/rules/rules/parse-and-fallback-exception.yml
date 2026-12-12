@@ -2,9 +2,11 @@ id: parse-and-fallback-exception
 language: python
 severity: error
 message: "`try: return int/float/json.loads(x) except Exception: return <default>` parse-with-silent-fallback swallows format errors."
+note: "return the parse failure to the caller as `Err(...)` from `std.result`, or let the `ValueError` propagate"
 metadata:
   category: banned
   min_file_count: 2
+  topic: errors
 rule:
   kind: try_statement
   all:
