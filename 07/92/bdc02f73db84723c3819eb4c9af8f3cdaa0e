@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_tool_output.py::test_knip_symbols_are_named_with_their_namespace
