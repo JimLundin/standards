@@ -66,6 +66,7 @@ from checks.runtime.holds import (
     Claim,
     NoLibrarian,
     Opened,
+    checker_readings,
     claims_of,
     files_in,
     keyed,
@@ -74,7 +75,9 @@ from checks.runtime.holds import (
     owner_in,
     pins_of,
     refreshed,
+    standards_home,
     untracked_named,
+    with_checker,
 )
 from checks.runtime.keying import context_of, declared, project_of
 from checks.runtime.stream import RunResult, check_line, emit
@@ -84,11 +87,19 @@ lazy from checks.base.sides import Files, Side
 lazy from checks.plan.attribution import Owner, Untracked
 lazy from checks.plan.command_checks import CommandCheck
 lazy from checks.plan.declaration import Check, Context, Tools, WholeStep
-lazy from checks.plan.reads import Keyed, Keying, Passes, Subject, Unit, Wanted
+lazy from checks.plan.reads import (
+    Keyed,
+    Keying,
+    Passes,
+    Reading,
+    Subject,
+    Unit,
+    Wanted,
+)
 lazy from checks.plan.results import Status
 lazy from checks.plan.selection import Mode, Project, Scoped
 lazy from checks.runtime.git import Repository
-lazy from checks.runtime.holds import Origins
+lazy from checks.runtime.holds import Origin, Origins
 lazy from checks.runtime.keying import Declared
 lazy from checks.runtime.notes import Failure
 lazy from checks.runtime.package import Run
@@ -149,6 +160,7 @@ class Session:
     recorded: FrozenOrderedSet[str]
     durations: Path
     origins: Origins
+    checker: FrozenList[Reading]
 
 
 @final
@@ -240,7 +252,7 @@ def claims(
     session: Session, *, library: Opened, claiming: Claiming
 ) -> FrozenList[Claim]:
     return claims_of(
-        claiming.keying,
+        with_checker(claiming.keying, checker=session.checker),
         check=claiming.check,
         library=library,
         files=files_in(
@@ -894,6 +906,17 @@ def initial(
     )
 
 
+def checker_of(
+    origin: Origin, *, repo: Result[Repository, GitFailure]
+) -> FrozenList[Reading]:
+    match repo:
+        case Ok(found):
+            root = Path(top(found))
+            return checker_readings(origin, root=root, home=standards_home())
+        case _:
+            return FrozenList()
+
+
 def run(started: Run, *, host: Host, unfetched: Failure | None = None) -> int:
     repo = repository(started.project)
     found = (
@@ -902,6 +925,7 @@ def run(started: Run, *, host: Host, unfetched: Failure | None = None) -> int:
         else Lookup(keys=None)
     )
     context = context_of(started)
+    found_origins = origins()
     session = Session(
         run=started,
         host=host,
@@ -909,7 +933,8 @@ def run(started: Run, *, host: Host, unfetched: Failure | None = None) -> int:
         repo=repo,
         recorded=FrozenOrderedSet(found.keys or ()),
         durations=durations.location(repo, run=started),
-        origins=origins(),
+        origins=found_origins,
+        checker=checker_of(found_origins.standards, repo=repo),
     )
     state = initial(
         session,

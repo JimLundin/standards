@@ -94,7 +94,9 @@ UNUSED: Final = Claims(
         pyproject("project", "entry-points"),
         pyproject("tool", "standards", "interfaces"),
         Config(
-            file=nearest(EXCEPTIONS), under=setting_path(NAMES), without=FrozenList()
+            file=nearest(EXCEPTIONS),
+            under=setting_path(NAMES),
+            without=FrozenList(),
         ),
         EXCEPTED,
     )),

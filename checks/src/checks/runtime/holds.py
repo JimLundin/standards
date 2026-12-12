@@ -1,4 +1,4 @@
-from dataclasses import field
+from dataclasses import field, replace
 from functools import partial
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import PurePosixPath
@@ -102,6 +102,9 @@ DIRECT_URL: Final = "direct_url.json"
 IN_TREE: Final = Version("in-tree")
 STANDARDS: Final = "checks"
 LIBRARIAN: Final = "librarian"
+HOME_DEPTH: Final = 4
+SOURCE: Final = "src"
+SHIPPED: Final = ("packages/*/src", "packages/*/config")
 UNTRACKED_NAMED: Final = (
     "is no folder or file Git tracks; fix: name a tracked folder or file,"
     " by its path from the part's folder in `paths` or from the repository"
@@ -182,6 +185,49 @@ def origins() -> Origins:
     return Origins(
         standards=origin_of(STANDARDS), librarian=origin_of(LIBRARIAN)
     )
+
+
+def standards_home() -> Path:
+    return Path(__file__).resolve().parents[HOME_DEPTH]
+
+
+def checker_folders(root: Path, *, home: Path) -> FrozenList[PurePosixPath]:
+    inside = root.resolve()
+    if not home.is_relative_to(inside):
+        return FrozenList()
+    found = (
+        home / STANDARDS / SOURCE,
+        *(
+            folder
+            for shipped in SHIPPED
+            for folder in sorted(home.glob(shipped))
+        ),
+    )
+    return FrozenList(
+        PurePosixPath(folder.relative_to(inside).as_posix())
+        for folder in found
+        if folder.is_dir()
+    )
+
+
+def checker_readings(
+    origin: Origin, *, root: Path, home: Path
+) -> FrozenList[Reading]:
+    match origin:
+        case InTree():
+            paths = checker_folders(root, home=home)
+            return FrozenList((Named(base=Base.ROOT, paths=paths),))
+        case _:
+            return FrozenList()
+
+
+def with_checker(keying: Keying, *, checker: Sequence[Reading]) -> Keying:
+    match keying:
+        case Claims() | Covered() | Corpus() if checker:
+            readings = FrozenList((*keying.readings, *checker))
+            return replace(keying, readings=readings)
+        case _:
+            return keying
 
 
 @final
@@ -613,13 +659,7 @@ def reading_reads(
     reading: Reading, *, subject: Subject, keys: Library
 ) -> FrozenList[Read]:
     match reading:
-        case (
-            Body()
-            | Signatures()
-            | Users()
-            | LockedImports()
-            | Presence()
-        ):
+        case Body() | Signatures() | Users() | LockedImports() | Presence():
             own = selected(subject, tree=keys.tree)
             return FrozenList((related_read(reading, own=own, keys=keys),))
         case WholeTree() | EverySetting() | DependencyClosure():

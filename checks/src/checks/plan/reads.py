@@ -37,9 +37,7 @@ def nearest(name: str) -> Nearest:
 
 def setting_path(*names: str) -> KeyPath:
     return KeyPath(
-        parts=FrozenList(
-            settings.Named(name=ConfigKey(name)) for name in names
-        )
+        parts=FrozenList(settings.Named(name=ConfigKey(name)) for name in names)
     )
 
 

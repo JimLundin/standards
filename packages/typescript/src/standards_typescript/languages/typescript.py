@@ -771,7 +771,10 @@ COMPILED: Final = ConfigText(file=nearest(COMPILER))
 MANIFESTED: Final = ConfigText(file=nearest(MANIFEST))
 LAYERS: Final = FrozenList(
     EverySetting(under=under)
-    for under in (setting_path("name"), setting_path(*layering.LAYER.split(".")))
+    for under in (
+        setting_path("name"),
+        setting_path(*layering.LAYER.split(".")),
+    )
 )
 LINT: Final = Claims(
     grain=Grain.SYMBOL,

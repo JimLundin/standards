@@ -319,8 +319,7 @@ def documents_keyed(
                 Body(),
                 Companions(
                     find=partial(
-                        ready,
-                        partial(glossary_companions, files=scope.files),
+                        ready, partial(glossary_companions, files=scope.files)
                     )
                 ),
             )),
