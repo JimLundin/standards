@@ -1,0 +1,1 @@
+python lint checks/tests/test_shared.py::test_mode_reports_a_shebang_only_the_worktree_holds
