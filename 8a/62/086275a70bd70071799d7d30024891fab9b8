@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_snapshot.py::test_tracked_keeps_the_worktree_entries_the_index_holds
