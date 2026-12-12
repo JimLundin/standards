@@ -1,0 +1,1 @@
+python purity checks/tests/test_command_checks.py::test_load_reports_each_problem
