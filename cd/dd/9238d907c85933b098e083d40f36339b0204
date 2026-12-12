@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_drift.py::test_an_unresolved_oxlint_config_has_no_evidence_of_drift
