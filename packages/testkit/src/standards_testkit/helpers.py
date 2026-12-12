@@ -97,7 +97,7 @@ def pinned(changed: Mapping[PinName, str], *, base: Pins = PINS) -> Pins:
 
 
 def decode_json[T](text: str, *, schema: type[T]) -> T:
-    return ok(decode.decode_json(text, schema=schema))
+    return ok(decode.decoded_json(text, schema=schema))
 
 
 def as_json(value: Mapping[str, object]) -> Mapping[str, JsonValue]:

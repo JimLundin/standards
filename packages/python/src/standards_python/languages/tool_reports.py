@@ -4,7 +4,7 @@ lazy from collections.abc import Mapping
 
 from checks.base.values import Finding, relative
 from std.collections import FrozenList, FrozenOrderedSet
-from std.decode import decode_json, validate
+from std.decode import decoded_json, validated
 from std.result import Err, Ok, Result
 from std.schema import JsonValue, Malformed
 
@@ -56,7 +56,7 @@ def ruff_violation(root: str, *, found: RuffFinding) -> RuffViolation:
 def ruff_violations(
     report: str, *, root: str
 ) -> Result[FrozenList[RuffViolation], Malformed]:
-    decoded = decode_json(report, schema=list[RuffFinding])
+    decoded = decoded_json(report, schema=list[RuffFinding])
     if isinstance(decoded, Err):
         return decoded
     return Ok(
@@ -98,10 +98,10 @@ def diagnosed(root: str, *, found: Diagnostic) -> Finding:
 def type_findings(
     report: str, *, root: str
 ) -> Result[FrozenList[Finding], Malformed]:
-    decoded = decode_json(report, schema=Mapping[str, JsonValue])
+    decoded = decoded_json(report, schema=Mapping[str, JsonValue])
     if isinstance(decoded, Err):
         return decoded
-    diagnostics = validate(
+    diagnostics = validated(
         decoded.value.get(DIAGNOSTICS), schema=list[Diagnostic]
     )
     if isinstance(diagnostics, Err):

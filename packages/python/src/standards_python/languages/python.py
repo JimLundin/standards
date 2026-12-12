@@ -52,7 +52,7 @@ from checks.runtime.package import Package, Readers, Teaching
 from checks.runtime.process import appended, removed
 from checks.runtime.runner import log_of
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
-from std.decode import decode_json
+from std.decode import decoded_json
 from std.record import record
 from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
@@ -594,7 +594,7 @@ def survived(
 ) -> Result[MutmutJudgement, Malformed]:
     diffs = collected(
         FrozenList(
-            decode_json(text, schema=Mapping[str, str])
+            decoded_json(text, schema=Mapping[str, str])
             for text in texts(
                 context.project, paths=map(mutant_diffs, modules)
             ).values()
@@ -605,7 +605,7 @@ def survived(
     ran = MutmutRun(
         log=read(context.project, path=log.as_posix()) or "",
         metadata=FrozenOrderedDict(
-            (path, decode_json(text, schema=MutmutMetadata))
+            (path, decoded_json(text, schema=MutmutMetadata))
             for path, text in texts(
                 context.project, paths=map(mutant_metadata, modules)
             ).items()

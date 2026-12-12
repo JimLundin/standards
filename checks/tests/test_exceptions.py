@@ -8,7 +8,7 @@ from standards_testkit.fixes import (
 )
 from standards_testkit.helpers import entry, load, ok
 from std.collections import FrozenList, FrozenOrderedDict
-from std.decode import decode_json
+from std.decode import decoded_json
 from std.result import Err, Ok, Result
 from std.schema import Malformed, TomlValue
 
