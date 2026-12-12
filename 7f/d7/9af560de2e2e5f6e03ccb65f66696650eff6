@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_rule_behaviour.py::test_a_name_on_package_json_that_matches_no_knip_finding_fails_as_stale

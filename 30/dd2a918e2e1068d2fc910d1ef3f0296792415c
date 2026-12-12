@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_knip.py::test_a_name_on_the_root_package_json_is_ignored_at_the_root
