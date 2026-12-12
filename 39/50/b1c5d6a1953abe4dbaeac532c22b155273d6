@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_policy.py::test_a_knip_rule_turning_an_issue_type_off_fails_exceptions

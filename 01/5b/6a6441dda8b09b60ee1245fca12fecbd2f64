@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_typescript_config.py::test_an_inspection_with_known_severities_is_accepted

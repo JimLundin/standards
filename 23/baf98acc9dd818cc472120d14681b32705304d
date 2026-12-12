@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/src/standards_typescript/rules/format_scopes.py::pattern_supported
