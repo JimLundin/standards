@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_typescript_layers.py::test_each_package_restricts_imports_in_its_files_alone

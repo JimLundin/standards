@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_drift.py::test_oxlint_validate_passes_an_excepted_or_extending_config

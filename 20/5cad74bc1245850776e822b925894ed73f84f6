@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_unreadable_manifest.py::unreadable_project
