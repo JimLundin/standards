@@ -1,0 +1,1 @@
+python purity packages/typescript/tests/test_typescript_stale.py::test_a_mutation_exception_stays_unjudged_when_its_file_is_outside_the_mutate_scope
