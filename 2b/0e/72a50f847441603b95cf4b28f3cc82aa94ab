@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_drift.py::test_oxlint_validate_names_the_standard_config_holding_a_bad_severity

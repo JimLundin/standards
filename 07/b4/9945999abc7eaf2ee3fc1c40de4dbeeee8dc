@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_rule_behaviour.py::CASING

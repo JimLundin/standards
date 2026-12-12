@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_knip.py::test_a_workspace_s_entries_are_read_under_its_folder
