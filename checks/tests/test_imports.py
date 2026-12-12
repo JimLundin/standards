@@ -77,3 +77,7 @@ def test_every_import_yields_its_statement_module_and_members() -> None:
             members=FrozenList(map(module_name, ("app.d.e", "app.d.f"))),
         ),
     )
+
+
+def test_a_name_has_its_first_part_as_its_top() -> None:
+    assert (module_name("a.b.c").top(), module_name("").top()) == ("a", "")

@@ -565,3 +565,19 @@ def test_a_part_holds_the_files_it_wants_by_their_path_inside_it() -> None:
         file_at(FAKE, "src/a.py"),
         file_at(FAKE, "src/inner/c.py"),
     )
+
+
+def test_a_subject_is_named_by_its_file_symbol_or_part() -> None:
+    file = file_at(FAKE, "src/a.py")
+    assert FrozenList(
+        map(
+            reads.named,
+            (
+                WholeFile(file=file),
+                reads.TestFile(file=file),
+                named(FAKE, "src/a.py", name="f"),
+                WholePart(part=SRC),
+                WholePart(part=Part(path=RepoPath(parts=FrozenList()))),
+            ),
+        )
+    ) == ("src/a.py", "src/a.py", "src/a.py::f", "src", ".")
