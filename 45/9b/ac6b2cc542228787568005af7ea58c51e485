@@ -1,0 +1,1 @@
+python types packages/python/tests/test_structure.py::test_a_function_exception_drops_that_function_alone
