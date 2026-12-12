@@ -1,0 +1,1 @@
+python purity packages/typescript/tests/test_typescript_core.py::test_project_entries_are_empty_without_a_snapshot
