@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_holds.py::test_exceptions_and_config_text_read_the_nearest_file
