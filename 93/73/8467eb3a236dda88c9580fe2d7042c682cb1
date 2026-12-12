@@ -1,0 +1,1 @@
+python structure packages/rust/tests/test_unused_public.py::test_settled_fails_when_a_library_was_not_documented
