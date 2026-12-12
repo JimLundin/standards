@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final
 
 from checks.base.values import Finding, Outcome
@@ -60,7 +61,7 @@ def test_unformatted_names_each_path_oxfmt_lists() -> None:
         Finding(
             rule="oxfmt",
             message="not formatted as oxfmt formats it; fix: run oxfmt on it",
-            path=path,
+            path=PurePosixPath(path),
         )
         for path in ("src/a.ts", "b c.ts", "src/d.ts")
     )
@@ -76,7 +77,7 @@ def test_compiled_reads_located_and_global_errors() -> None:
         Finding(
             rule="TS2322",
             message="Type 'x' is not assignable.",
-            path="src/a.ts",
+            path=PurePosixPath("src/a.ts"),
             line=4,
         ),
         Finding(
@@ -87,13 +88,16 @@ def test_compiled_reads_located_and_global_errors() -> None:
 
 def test_an_oxlint_diagnostic_becomes_a_finding_and_a_line() -> None:
     assert oxlint_finding(diagnostic(DIAGNOSTIC)) == Finding(
-        rule="eslint(no-var)", message="no", path="src/a.ts", line=3
+        rule="eslint(no-var)",
+        message="no",
+        path=PurePosixPath("src/a.ts"),
+        line=3,
     )
     assert oxlint_line(diagnostic(DIAGNOSTIC)) == (
         "src/a.ts:3:5: no [Error/eslint(no-var)]"
     )
     assert oxlint_finding(diagnostic(BARE)) == Finding(
-        rule="oxlint", message="bare", path="b.ts", line=None
+        rule="oxlint", message="bare", path=PurePosixPath("b.ts"), line=None
     )
     assert oxlint_line(diagnostic(BARE)) == "b.ts: bare [Warning/oxlint]"
 
@@ -108,9 +112,17 @@ def test_an_oxlint_report_keeps_its_status() -> None:
         status=1,
         findings=FrozenList((
             Finding(
-                rule="eslint(no-var)", message="no", path="src/a.ts", line=3
+                rule="eslint(no-var)",
+                message="no",
+                path=PurePosixPath("src/a.ts"),
+                line=3,
             ),
-            Finding(rule="oxlint", message="bare", path="b.ts", line=None),
+            Finding(
+                rule="oxlint",
+                message="bare",
+                path=PurePosixPath("b.ts"),
+                line=None,
+            ),
         )),
     )
     assert ok(oxlint('{"diagnostics": []}', 0)) == Outcome()
@@ -134,25 +146,25 @@ def test_knip_findings_name_each_kind_of_a_row() -> None:
         Finding(
             rule="knip/exports",
             message="unused export `x`",
-            path="src/a.ts",
+            path=PurePosixPath("src/a.ts"),
             line=4,
         ),
         Finding(
             rule="knip/exports",
             message="unused export `y`",
-            path="src/a.ts",
+            path=PurePosixPath("src/a.ts"),
             line=None,
         ),
         Finding(
             rule="knip/duplicates",
             message="duplicate export `p, q`",
-            path="src/a.ts",
+            path=PurePosixPath("src/a.ts"),
             line=2,
         ),
         Finding(
             rule="knip/newKind",
             message="newKind `z`",
-            path="src/a.ts",
+            path=PurePosixPath("src/a.ts"),
             line=None,
         ),
     )
@@ -168,13 +180,13 @@ def test_a_knip_report_gives_the_findings_of_every_row() -> None:
         Finding(
             rule="knip/files",
             message="unused file `a.ts`",
-            path="a.ts",
+            path=PurePosixPath("a.ts"),
             line=None,
         ),
         Finding(
             rule="knip/types",
             message="unused exported type `T`",
-            path="b.ts",
+            path=PurePosixPath("b.ts"),
             line=1,
         ),
     )

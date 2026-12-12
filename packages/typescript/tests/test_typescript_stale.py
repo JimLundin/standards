@@ -481,7 +481,12 @@ def test_a_selected_script_passes_mutation_when_it_reaches_the_score(
         "src/y.ts": Tally(killed=4, survived=1),
     })
     findings = FrozenList(
-        Finding(rule="stale", message="x", path=path) for path in paths
+        Finding(
+            rule="stale",
+            message="x",
+            path=PurePosixPath(path) if path else None,
+        )
+        for path in paths
     )
     selected = ("src/x.ts", "src/y.ts")
     assert (
@@ -495,7 +500,10 @@ def test_a_selected_script_passes_mutation_when_it_reaches_the_score(
 
 def test_a_script_scores_its_counted_mutants() -> None:
     survivor = Finding(
-        rule="stryker/Survived", message="x", path="src/x.ts", line=1
+        rule="stryker/Survived",
+        message="x",
+        path=PurePosixPath("src/x.ts"),
+        line=1,
     )
     scores = FrozenOrderedDict({"src/x.ts": Tally(killed=4, survived=1)})
     outcome = mutation.scored(scores, survivors=(survivor,), status=0)

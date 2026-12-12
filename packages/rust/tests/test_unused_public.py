@@ -240,7 +240,7 @@ def test_run_honours_exceptions_and_reports_stale_ones() -> None:
     rules = FrozenList(found.rule for found in outcome.findings)
     assert "unused-public:only_tests" not in rules
     assert rules.count("stale-exception") == 1
-    assert LIBRARY in FrozenList(found.path for found in outcome.findings)
+    assert LIBRARY in FrozenList(str(found.path) for found in outcome.findings)
     assert_findings_name_the_fix(
         run(space, libraries=libraries, exceptions=load(None), completed=True)
     )
@@ -280,7 +280,12 @@ def test_stopped_names_why_the_check_cannot_run(
 
 def test_settled_fails_when_a_library_was_not_documented() -> None:
     found = FrozenList((
-        Finding(rule="unused-public", message="unused", path=LIBRARY, line=1),
+        Finding(
+            rule="unused-public",
+            message="unused",
+            path=PurePosixPath(LIBRARY),
+            line=1,
+        ),
     ))
     passed = Verdict(status=Passed(), findings=found)
     assert settled(passed, statuses=FrozenOrderedDict({"a": 0})) == passed

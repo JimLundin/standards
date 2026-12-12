@@ -1,3 +1,5 @@
+from pathlib import PurePosixPath
+
 from standards_testkit.helpers import dotted, entry, load
 from std.collections import FrozenList
 
@@ -54,9 +56,14 @@ def test_a_rule_reports_the_same_findings_as_lines_and_records() -> None:
     stale = stale_exceptions(exceptions.entries, found=())
     found = (
         values.Finding(
-            rule="api", message="exports too much", path="src/a.ts", line=12
+            rule="api",
+            message="exports too much",
+            path=PurePosixPath("src/a.ts"),
+            line=12,
         ),
-        values.Finding(rule="api", message="has no entry", path="src/c.ts"),
+        values.Finding(
+            rule="api", message="has no entry", path=PurePosixPath("src/c.ts")
+        ),
         values.Finding(rule="api", message="nowhere"),
     )
     outcome = reported(found, stale=stale)
@@ -73,7 +80,7 @@ def test_a_rule_reports_the_same_findings_as_lines_and_records() -> None:
         values.Finding(
             rule="stale-exception",
             message="(src/b.ts, api) matches no finding; fix: remove the entry",
-            path="exceptions.toml",
+            path=PurePosixPath("exceptions.toml"),
         ),
     )
 

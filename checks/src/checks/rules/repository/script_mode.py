@@ -180,20 +180,26 @@ def checked(modes: Modes, *, exceptions: Exceptions) -> Outcome:
                         in_index=path in staged,
                         in_worktree=path in unstaged,
                     ),
-                    path=path,
+                    path=PurePosixPath(path),
                 )
                 for path in staged | unstaged
                 if not exceptions.covers(MODE, path=path, item=UNNAMED)
             ),
             *(
                 values.Finding(
-                    rule=SHELL_SCRIPT, message=SHELL_ADVICE, path=path
+                    rule=SHELL_SCRIPT,
+                    message=SHELL_ADVICE,
+                    path=PurePosixPath(path),
                 )
                 for path in shells
                 if not exceptions.covers(SHELL_SCRIPT, path=path, item=UNNAMED)
             ),
             *(
-                values.Finding(rule=YAML_CONFIG, message=YAML_ADVICE, path=path)
+                values.Finding(
+                    rule=YAML_CONFIG,
+                    message=YAML_ADVICE,
+                    path=PurePosixPath(path),
+                )
                 for path in yamls
                 if not exceptions.covers(YAML_CONFIG, path=path, item=UNNAMED)
             ),

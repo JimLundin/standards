@@ -17,7 +17,8 @@ def lines(count: int) -> str:
 
 def found(texts: Mapping[str, str]) -> Sequence[tuple[str | None, str]]:
     return FrozenList(
-        (finding.path, finding.message) for finding in budgeted(texts).findings
+        (str(finding.path) if finding.path else None, finding.message)
+        for finding in budgeted(texts).findings
     )
 
 

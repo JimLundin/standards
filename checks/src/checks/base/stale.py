@@ -76,7 +76,9 @@ def written(entry: ExceptionEntry) -> str:
 
 def stale_finding(issue: Issue) -> values.Finding:
     return values.Finding(
-        rule=STALE, message=f"({issue.entry}) {issue.message}", path=EXCEPTIONS
+        rule=STALE,
+        message=f"({issue.entry}) {issue.message}",
+        path=PurePosixPath(EXCEPTIONS),
     )
 
 

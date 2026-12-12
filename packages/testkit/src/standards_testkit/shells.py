@@ -1,7 +1,7 @@
 import os
 import sys
 from os import defpath
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Final
 lazy from collections.abc import Callable, Container, Mapping
 
@@ -143,5 +143,5 @@ def reported_findings(
     return FrozenList(
         f"{found.path}:{found.line}: {found.rule}"
         for found in verdict.findings
-        if found.rule in rules or found.path == EXCEPTIONS
+        if found.rule in rules or found.path == PurePosixPath(EXCEPTIONS)
     )

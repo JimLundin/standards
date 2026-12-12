@@ -413,7 +413,7 @@ class Finding:
         return values.Finding(
             rule=self.rule,
             message=self.message,
-            path=self.path.as_posix(),
+            path=PurePosixPath(self.path.as_posix()),
             line=self.line,
         )
 

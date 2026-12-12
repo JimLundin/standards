@@ -2,7 +2,7 @@ from collections.abc import Mapping
 from dataclasses import field, replace
 from functools import partial
 from json import dumps
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from shutil import copytree
 from typing import Final, final
 
@@ -68,7 +68,7 @@ FAILED: Final = Verdict(
         Finding(
             rule="pytest:failure",
             message="tests.test_a::test_fails: assert 1 == 2",
-            path="tests/test_a.py",
+            path=PurePosixPath("tests/test_a.py"),
             line=5,
         ),
         Finding(
@@ -423,7 +423,12 @@ def test_lint_reports_the_findings_of_ruff(root: Path) -> None:
     assert ran(given, "lint") == Verdict(
         status=Failed(),
         findings=FrozenList((
-            Finding(rule="E501", message="Line too long", path="a.py", line=3),
+            Finding(
+                rule="E501",
+                message="Line too long",
+                path=PurePosixPath("a.py"),
+                line=3,
+            ),
         )),
     )
     (call,) = calls(root)
@@ -448,7 +453,7 @@ def test_lint_reports_an_exception_no_ruff_finding_needs(root: Path) -> None:
     verdict = ran(faked(root, fake), "lint")
     assert isinstance(verdict.status, Failed)
     (stale,) = verdict.findings
-    assert (stale.rule, stale.path) == ("ruff", "exceptions.toml")
+    assert (stale.rule, str(stale.path)) == ("ruff", "exceptions.toml")
     assert "matches no finding" in stale.message
     assert len(calls(root)) == 3
     found = replace(fake, probed=ruff(root / "a.py", "E501", 1))
@@ -510,7 +515,7 @@ def test_types_reports_the_errors_basedpyright_found(root: Path) -> None:
             Finding(
                 rule="reportArgumentType",
                 message="wrong",
-                path="src/a.py",
+                path=PurePosixPath("src/a.py"),
                 line=5,
             ),
         )),
@@ -565,7 +570,11 @@ def test_the_python_rules_run_in_process_and_report_findings(
     verdict = ran(given, "immutability")
     assert isinstance(verdict.status, Failed)
     (found,) = verdict.findings
-    assert (found.rule, found.path, found.line) == ("IMM004", "src/a.py", 1)
+    assert (found.rule, str(found.path), found.line) == (
+        "IMM004",
+        "src/a.py",
+        1,
+    )
     assert found.message in log(given, check="immutability")
     assert ran(given, "purity") == Verdict(status=Passed())
     assert ran(given, "structure") == Verdict(status=Passed())
@@ -594,7 +603,7 @@ def test_an_adopter_cannot_declare_itself_the_companion(root: Path) -> None:
         }),
     )
     (found,) = ran(context(root), "immutability").findings
-    assert (found.rule, found.path) == ("IMM004", "src/a.py")
+    assert (found.rule, str(found.path)) == ("IMM004", "src/a.py")
 
 
 def test_purity_trusts_the_core_a_path_dependency_declares(root: Path) -> None:
@@ -641,7 +650,10 @@ def test_rules_reports_what_ast_grep_matched(root: Path) -> None:
     verdict = ran(faked(root, fake), "rules")
     assert verdict.findings == (
         Finding(
-            rule="for-range-len", message="use enumerate", path="a.py", line=1
+            rule="for-range-len",
+            message="use enumerate",
+            path=PurePosixPath("a.py"),
+            line=1,
         ),
     )
     (call,) = calls(root)
@@ -709,7 +721,11 @@ def test_unused_reports_what_vulture_found_on_its_side(root: Path) -> None:
     verdict = ran(given, "unused")
     assert isinstance(verdict.status, Failed)
     (found,) = verdict.findings
-    assert (found.rule, found.path, found.line) == ("unused", "src/a.py", 1)
+    assert (found.rule, str(found.path), found.line) == (
+        "unused",
+        "src/a.py",
+        1,
+    )
     assert "forgotten" in found.message
     assert ran(given, "unused-tests") == Verdict(status=Passed())
 
@@ -850,7 +866,7 @@ def test_mutation_reports_the_mutants_that_survived(root: Path) -> None:
     survivor = Finding(
         rule="mutation",
         message="app.core.x_f__mutmut_1: survived",
-        path="src/app/core.py",
+        path=PurePosixPath("src/app/core.py"),
     )
     assert ran(given, "mutation") == Verdict(
         status=Failed(),
@@ -912,9 +928,9 @@ def test_mutation_credits_each_module_without_its_own_survivor(
     track(root / "exceptions.toml")
     verdict = ran(faked(root, Fake(mutants=root / "mocked")), "mutation")
     survivor, unchecked, stale = verdict.findings
-    assert (survivor.path, unchecked.path) == (core, core)
+    assert (str(survivor.path), str(unchecked.path)) == (core, core)
     assert unchecked.message == "app.core.a.x_f__mutmut_2: not checked"
-    assert stale.path == "exceptions.toml"
+    assert stale.path == PurePosixPath("exceptions.toml")
     assert stale.message.startswith(f"exceptions.toml ({other}, mutation):")
     assert isinstance(verdict.status, Failed)
     assert verdict.passed == (clean, shell)
@@ -989,7 +1005,7 @@ def test_mutation_leaves_the_shell_unmutated(root: Path) -> None:
         Finding(
             rule="mutation",
             message="app.core.model.x_f__mutmut_1: survived",
-            path="src/app/core/model.py",
+            path=PurePosixPath("src/app/core/model.py"),
         ),
     )
     _, run, _ = calls(root, "uv")

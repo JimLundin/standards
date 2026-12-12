@@ -1,6 +1,7 @@
 import re
 from dataclasses import replace
 from functools import partial
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
@@ -290,9 +291,20 @@ def test_the_policy_reports_each_kind_of_problem_in_order() -> None:
     )
     assert outcome.status == 1
     assert outcome.findings == (
-        Finding(rule="comment", message=comment, path="a.src", line=3),
-        Finding(rule="record-format", message=record, path="a.src", line=4),
-        Finding(rule="drift:setting", message=differs, path="tool.cfg"),
+        Finding(
+            rule="comment", message=comment, path=PurePosixPath("a.src"), line=3
+        ),
+        Finding(
+            rule="record-format",
+            message=record,
+            path=PurePosixPath("a.src"),
+            line=4,
+        ),
+        Finding(
+            rule="drift:setting",
+            message=differs,
+            path=PurePosixPath("tool.cfg"),
+        ),
     )
 
 
@@ -432,8 +444,8 @@ def test_a_finding_s_line_is_split_from_the_last_colon() -> None:
     issue = Issue(location="c:d/a.src:3", message="bad", rule="rule")
     assert source_path(issue) == "c:d/a.src"
     assert found_in(issue) == Finding(
-        rule="rule", message="bad", path="c:d/a.src", line=3
+        rule="rule", message="bad", path=PurePosixPath("c:d/a.src"), line=3
     )
     assert found_in(
         Issue(location="c:d", message="bad", rule="rule")
-    ) == Finding(rule="rule", message="bad", path="c:d")
+    ) == Finding(rule="rule", message="bad", path=PurePosixPath("c:d"))

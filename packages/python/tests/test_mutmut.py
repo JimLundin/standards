@@ -1,5 +1,5 @@
 from json import dumps
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -276,7 +276,7 @@ def test_an_excepted_module_passes_and_still_lists_its_survivors() -> None:
     assert found == values.Finding(
         rule="mutation",
         message="app.core.z__mutmut_3: survived",
-        path="src/app/core.py",
+        path=PurePosixPath("src/app/core.py"),
     )
 
 
@@ -316,7 +316,9 @@ def test_an_unchecked_mutant_fails_its_module() -> None:
     assert outcome.status == 1
     assert outcome.findings == (
         values.Finding(
-            rule="mutation", message=f"{KEY}: not checked", path=path
+            rule="mutation",
+            message=f"{KEY}: not checked",
+            path=PurePosixPath(path),
         ),
     )
     assert passing_modules(judged, modules=(path,)) == ()
@@ -332,7 +334,9 @@ def test_mutmut_findings_name_the_file_mutmut_mutated() -> None:
     outcome = filter_mutmut(mutmut_run("", texts), (path,), load(None))
     assert outcome.findings == (
         values.Finding(
-            rule="mutation", message="pkg.main.x__mutmut_1: survived", path=path
+            rule="mutation",
+            message="pkg.main.x__mutmut_1: survived",
+            path=PurePosixPath(path),
         ),
     )
 
@@ -364,9 +368,13 @@ def test_an_exception_is_stale_once_its_module_reaches_the_score() -> None:
     assert line.startswith(f"exceptions.toml ({path}, mutation):")
     assert stale.findings == (
         values.Finding(
-            rule="mutation", message="pkg.main.x__mutmut_5: survived", path=path
+            rule="mutation",
+            message="pkg.main.x__mutmut_5: survived",
+            path=PurePosixPath(path),
         ),
-        values.Finding(rule="mutation", message=line, path="exceptions.toml"),
+        values.Finding(
+            rule="mutation", message=line, path=PurePosixPath("exceptions.toml")
+        ),
     )
     assert (
         mutated(FrozenOrderedDict({"pkg.main.x__mutmut_1": None})).status == 0

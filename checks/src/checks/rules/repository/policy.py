@@ -210,10 +210,15 @@ def found_in(issue: Issue) -> values.Finding:
     path, _, line = issue.location.rpartition(":")
     if not line.isdecimal():
         return values.Finding(
-            rule=issue.rule, message=issue.message, path=issue.location
+            rule=issue.rule,
+            message=issue.message,
+            path=PurePosixPath(issue.location),
         )
     return values.Finding(
-        rule=issue.rule, message=issue.message, path=path, line=int(line)
+        rule=issue.rule,
+        message=issue.message,
+        path=PurePosixPath(path),
+        line=int(line),
     )
 
 

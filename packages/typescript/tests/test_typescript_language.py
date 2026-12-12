@@ -5,7 +5,7 @@ from functools import partial
 from hashlib import sha256
 from itertools import pairwise
 from json import dumps
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from re import fullmatch, search
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
@@ -173,30 +173,30 @@ UNUSED_FINDINGS: Final = FrozenList((
     Finding(
         rule="knip/exports",
         message="unused export `lower`",
-        path="src/a.ts",
+        path=PurePosixPath("src/a.ts"),
         line=3,
     ),
     Finding(
         rule="knip/exports",
         message="unused export `shapes.Shape`",
-        path="src/a.ts",
+        path=PurePosixPath("src/a.ts"),
         line=5,
     ),
     Finding(
         rule="knip/duplicates",
         message="duplicate export `a, b`",
-        path="src/a.ts",
+        path=PurePosixPath("src/a.ts"),
         line=1,
     ),
     Finding(
         rule="knip/binaries",
         message="unlisted binary `wasm-pack`",
-        path="package.json",
+        path=PurePosixPath("package.json"),
     ),
     Finding(
         rule="knip/files",
         message="unused file `src/dead.ts`",
-        path="src/dead.ts",
+        path=PurePosixPath("src/dead.ts"),
     ),
 ))
 HINTS_REPORTER: Final = (
@@ -487,7 +487,10 @@ def test_format_checks_the_selected_packages_with_the_standard_config(
     verdict = ran(given(tools, node), "format", FrozenList(("packages/a",)))
     assert isinstance(verdict.status, Failed)
     (finding,) = verdict.findings
-    assert (finding.rule, finding.path) == ("oxfmt", "packages/a/src/x.ts")
+    assert (finding.rule, finding.path) == (
+        "oxfmt",
+        PurePosixPath("packages/a/src/x.ts"),
+    )
     (call,) = calls(tools)
     standard = (
         STANDARDS / "packages/typescript/config/.oxfmtrc.json"
@@ -569,7 +572,7 @@ def test_types_reports_the_errors_effect_tsgo_found(tools: Path) -> None:
             Finding(
                 rule="TS2322",
                 message="Type 'string' is not assignable to type 'number'.",
-                path="src/y.ts",
+                path=PurePosixPath("src/y.ts"),
                 line=1,
             ),
             Finding(rule="TS5083", message="Cannot read file 'missing.json'."),
@@ -783,10 +786,14 @@ def test_lint_reports_the_problems_in_oxlint_json(tools: Path) -> None:
             Finding(
                 rule="eslint(no-bitwise)",
                 message="Unexpected use of '&'.",
-                path="src/masked.ts",
+                path=PurePosixPath("src/masked.ts"),
                 line=2,
             ),
-            Finding(rule="oxlint", message="Parse error", path="src/broken.ts"),
+            Finding(
+                rule="oxlint",
+                message="Parse error",
+                path=PurePosixPath("src/broken.ts"),
+            ),
         )),
     )
     log = (tools.parent / "logs/lint.log").read_text(encoding="utf-8")
@@ -881,7 +888,7 @@ def test_lint_reports_an_exception_no_lint_problem_matches(tools: Path) -> None:
     assert isinstance(verdict.status, Failed)
     (finding,) = verdict.findings
     assert finding.rule == "stale-exception"
-    assert finding.path == "exceptions.toml"
+    assert finding.path == PurePosixPath("exceptions.toml")
     assert "src/a.ts, lint/eslint/no-bitwise" in finding.message
     log = (tools.parent / "logs/lint.log").read_text(encoding="utf-8")
     assert "exceptions.toml (src/a.ts, lint/eslint/no-bitwise)" in log
@@ -1029,7 +1036,7 @@ def test_unused_tests_reports_knip_issues_and_names_no_finding_matches(
             "(package.json) unused name `cargo` matches no finding; fix:"
             " remove it from `binaries`"
         ),
-        path="exceptions.toml",
+        path=PurePosixPath("exceptions.toml"),
     )
     assert verdict == Verdict(
         status=Failed(), findings=FrozenList((*UNUSED_FINDINGS, stale))
@@ -1147,7 +1154,7 @@ def diagnosed(finding: Finding) -> str:
                     "message": finding.message,
                     "code": finding.rule,
                     "severity": "error",
-                    "filename": finding.path,
+                    "filename": str(finding.path),
                     "labels": FrozenList((
                         FrozenOrderedDict({
                             "span": FrozenOrderedDict({"line": 1, "column": 1})
@@ -1183,7 +1190,7 @@ def test_lint_reports_the_layer_imports_the_import_config_finds(
     restricted = Finding(
         rule="eslint(no-restricted-imports)",
         message="'node:fs' import is restricted from being used.",
-        path="packages/core/src/a.ts",
+        path=PurePosixPath("packages/core/src/a.ts"),
         line=1,
     )
     imported = diagnosed(restricted)
@@ -1216,7 +1223,7 @@ def test_lint_passes_an_exception_the_audit_report_finds_a_problem_for(
     found = Finding(
         rule="eslint(no-bitwise)",
         message="Unexpected use of '&'.",
-        path="src/a.ts",
+        path=PurePosixPath("src/a.ts"),
         line=1,
     )
     texts = FrozenOrderedDict({
@@ -1300,13 +1307,13 @@ TEST_FINDINGS: Final = FrozenList((
     Finding(
         rule="vitest",
         message="greet names the guest: AssertionError: expected 'Hi' to be 'Hello'",
-        path="src/a.test.ts",
+        path=PurePosixPath("src/a.test.ts"),
         line=3,
     ),
     Finding(
         rule="vitest",
         message="Failed to load url ./missing.ts",
-        path="src/b.test.ts",
+        path=PurePosixPath("src/b.test.ts"),
     ),
 ))
 
@@ -1503,13 +1510,13 @@ def test_mutation_reports_the_mutants_the_stryker_report_shows(
         Finding(
             rule="stryker/Survived",
             message="EqualityOperator mutant survived: b !== 1",
-            path="src/a.ts",
+            path=PurePosixPath("src/a.ts"),
             line=1,
         ),
         Finding(
             rule="stryker/NoCoverage",
             message="EqualityOperator mutant ran under no test",
-            path="src/a.ts",
+            path=PurePosixPath("src/a.ts"),
             line=2,
         ),
     ))
@@ -1563,7 +1570,7 @@ def test_mutation_passes_a_file_at_its_kill_score_naming_its_survivor(
     survivor = Finding(
         rule="stryker/Survived",
         message="EqualityOperator mutant survived",
-        path="src/a.ts",
+        path=PurePosixPath("src/a.ts"),
         line=5,
     )
     assert ran(

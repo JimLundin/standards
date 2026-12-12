@@ -37,7 +37,9 @@ def test_an_uncovered_source_is_a_parts_finding_at_its_path() -> None:
         lines=FrozenList((f"tools/run.py: {ADVICE}", "Found 1 issues")),
         status=1,
         findings=FrozenList((
-            Finding(rule="parts", message=ADVICE, path="tools/run.py"),
+            Finding(
+                rule="parts", message=ADVICE, path=PurePosixPath("tools/run.py")
+            ),
         )),
     )
 
@@ -63,7 +65,7 @@ def test_an_excepted_source_is_no_finding_and_an_unmatched_entry_is_stale() -> (
             Finding(
                 rule="stale-exception",
                 message=f"(app/a.py, parts) {STALE}",
-                path=EXCEPTIONS,
+                path=PurePosixPath(EXCEPTIONS),
             ),
         )),
     )

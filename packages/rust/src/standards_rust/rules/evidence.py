@@ -257,7 +257,10 @@ def mutation_path_matches(path: PurePosixPath, *, glob: Glob) -> bool:
 def mutant_finding(item: Mutant) -> Finding:
     line = item.span.start.line if item.span else None
     return Finding(
-        rule=MISSED, message=item.name, path=item.file.as_posix(), line=line
+        rule=MISSED,
+        message=item.name,
+        path=PurePosixPath(item.file.as_posix()),
+        line=line,
     )
 
 

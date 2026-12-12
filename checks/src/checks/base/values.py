@@ -21,7 +21,7 @@ DRIVE: Final = re.compile(r"[A-Za-z]:/")
 class Finding:
     rule: str
     message: str
-    path: str | None = None
+    path: PurePosixPath | None = None
     line: int | None = None
 
 

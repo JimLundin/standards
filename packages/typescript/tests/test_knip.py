@@ -304,7 +304,7 @@ def test_a_name_knip_finds_no_use_for_is_stale_in_its_list() -> None:
             "(package.json) unused name `pnpm` matches no finding; fix:"
             " remove it from `binaries`"
         ),
-        path="exceptions.toml",
+        path=PurePosixPath("exceptions.toml"),
     )
     assert (
         ok(knip.stale(Ok(HINTS[:1]), exceptions=excepted(texts))) == Outcome()

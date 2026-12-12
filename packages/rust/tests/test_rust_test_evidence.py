@@ -1,4 +1,5 @@
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -260,7 +261,9 @@ def test_a_missed_mutant_without_an_exception_is_a_finding() -> None:
     outcome = mutated(texts)
     assert outcome.findings == (
         Finding(
-            rule="cargo-mutants:missed", message="missed", path="src/core.rs"
+            rule="cargo-mutants:missed",
+            message="missed",
+            path=PurePosixPath("src/core.rs"),
         ),
     )
     assert outcome.status == 1

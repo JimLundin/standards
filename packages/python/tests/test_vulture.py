@@ -327,7 +327,9 @@ def test_an_excepted_name_matching_no_finding_is_reported() -> None:
         ),
     )
     assert outcome.findings == FrozenList(
-        values.Finding(rule="unused", message=line, path="exceptions.toml")
+        values.Finding(
+            rule="unused", message=line, path=PurePosixPath("exceptions.toml")
+        )
         for line in lines(outcome)
     )
     assert_lines_name_the_fix(
@@ -587,7 +589,10 @@ def test_filter_vulture_reports_each_kept_finding_as_unused() -> None:
     message = "unused function 'f' (60% confidence)"
     assert swept(EMPTY_MAPPING, report, "sources").findings == (
         values.Finding(
-            rule="unused", message=message, path="app/core.py", line=5
+            rule="unused",
+            message=message,
+            path=PurePosixPath("app/core.py"),
+            line=5,
         ),
     )
 

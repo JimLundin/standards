@@ -108,13 +108,7 @@ def reported(outcome: Outcome) -> Ran:
     return Ran(
         statuses=FrozenList(("failed" if outcome.status else "passed",)),
         findings=FrozenList(
-            Found(
-                rule=finding.rule,
-                path=PurePosixPath(finding.path)
-                if finding.path is not None
-                else None,
-                line=finding.line,
-            )
+            Found(rule=finding.rule, path=finding.path, line=finding.line)
             for finding in outcome.findings
         ),
     )

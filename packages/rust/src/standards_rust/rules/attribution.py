@@ -102,7 +102,9 @@ def found_paths(findings: Sequence[Finding]) -> FrozenList[str] | None:
         finding.rule == STALE or finding.path is None for finding in findings
     ):
         return None
-    return FrozenList(finding.path for finding in findings if finding.path)
+    return FrozenList(
+        finding.path.as_posix() for finding in findings if finding.path
+    )
 
 
 def binary_package(binary: str) -> str:

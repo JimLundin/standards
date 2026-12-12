@@ -1,4 +1,5 @@
 from dataclasses import replace
+from pathlib import PurePosixPath
 from typing import Final, NamedTuple
 lazy from collections.abc import Mapping, Sequence
 
@@ -552,7 +553,10 @@ def declared(verdict: Verdict) -> CheckLine:
 
 def test_a_declared_verdict_reports_its_status_reason_and_findings() -> None:
     finding = Finding(
-        rule="doc-links", message="broken link", path="README.md", line=3
+        rule="doc-links",
+        message="broken link",
+        path=PurePosixPath("README.md"),
+        line=3,
     )
     verdict = Verdict(
         status=Failed(reason=Reason(text="cargo metadata failed", fix=None)),
@@ -659,7 +663,12 @@ def test_a_failed_verdict_that_passed_the_scope_credits_it() -> None:
     failed = Verdict(
         status=Failed(reason=Reason(text="a is broken", fix="fix a")),
         findings=FrozenList((
-            Finding(rule="broken", message="a is broken", path="a.py", line=1),
+            Finding(
+                rule="broken",
+                message="a is broken",
+                path=PurePosixPath("a.py"),
+                line=1,
+            ),
         )),
         passed=FrozenList(("b",)),
     )
@@ -676,12 +685,18 @@ def test_a_failed_verdict_that_passed_the_scope_credits_it() -> None:
 def test_a_failed_scope_reports_only_the_findings_the_verdict_gives_it() -> (
     None
 ):
-    own = Finding(rule="mutation", message="a survived", path="a.py")
+    own = Finding(
+        rule="mutation", message="a survived", path=PurePosixPath("a.py")
+    )
     failed = Verdict(
         status=Failed(),
         findings=FrozenList((
             own,
-            Finding(rule="mutation", message="c survived", path="c.py"),
+            Finding(
+                rule="mutation",
+                message="c survived",
+                path=PurePosixPath("c.py"),
+            ),
         )),
         passed=FrozenList(("b",)),
         owned=FrozenOrderedDict({"a.py": FrozenList((own,))}),
@@ -692,7 +707,9 @@ def test_a_failed_scope_reports_only_the_findings_the_verdict_gives_it() -> (
 
 
 def test_a_passed_scope_keeps_the_findings_the_verdict_gives_it() -> None:
-    own = Finding(rule="mutation", message="b survived", path="b.py")
+    own = Finding(
+        rule="mutation", message="b survived", path=PurePosixPath("b.py")
+    )
     owned = FrozenOrderedDict({"b.py": FrozenList((own,))})
     failed = Verdict(status=Failed(), passed=FrozenList(("b.py",)), owned=owned)
     assert credited(failed, scope="b.py") == Verdict(

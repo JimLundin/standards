@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -75,7 +76,7 @@ def test_ci_that_runs_the_checks_fails() -> None:
                 " if it can't apply, a `workflows/verify-only` exception with"
                 " its reason"
             ),
-            path=STANDARDS,
+            path=PurePosixPath(STANDARDS),
         ),
     )
     assert_findings_name_the_fix(outcome)

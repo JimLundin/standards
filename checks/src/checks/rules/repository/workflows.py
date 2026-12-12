@@ -162,7 +162,7 @@ def run(
                     values.Finding(
                         rule=rule_of(error),
                         message=error.message,
-                        path=error.filepath,
+                        path=PurePosixPath(error.filepath),
                         line=error.line,
                     )
                     for error in kept
@@ -171,7 +171,7 @@ def run(
                     values.Finding(
                         rule=step.rule,
                         message=step.line.removeprefix(f"{step.path}: "),
-                        path=str(step.path),
+                        path=PurePosixPath(str(step.path)),
                     )
                     for step in unexcepted
                 ),

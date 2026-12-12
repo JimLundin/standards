@@ -1,4 +1,5 @@
 from hashlib import sha256
+from pathlib import PurePosixPath
 from typing import Final
 
 from checks.base.git_index import Entry, Snapshot, project_entries
@@ -117,7 +118,7 @@ def test_a_missing_vitest_report_has_no_findings() -> None:
         "message": "boom"
     }]}"""
     assert ok(vitest_report(report, "/root")) == (
-        Finding(rule="vitest", message="boom", path="a.test.ts"),
+        Finding(rule="vitest", message="boom", path=PurePosixPath("a.test.ts")),
     )
     assert refusal(vitest_report("", "/root"))
 
@@ -138,9 +139,12 @@ def test_a_failed_test_reports_the_first_line_of_its_first_failure() -> None:
         ]
     }]}"""
     assert ok(vitest_report(report, "/root")) == (
-        Finding(rule="vitest", message="a", path="a.test.ts"),
+        Finding(rule="vitest", message="a", path=PurePosixPath("a.test.ts")),
         Finding(
-            rule="vitest", message="b: expected 1", path="a.test.ts", line=7
+            rule="vitest",
+            message="b: expected 1",
+            path=PurePosixPath("a.test.ts"),
+            line=7,
         ),
     )
 
@@ -154,7 +158,9 @@ def test_a_test_file_failing_without_a_message_says_it_failed() -> None:
     }]}"""
     assert ok(vitest_report(report, "/root")) == (
         Finding(
-            rule="vitest", message="the test file failed", path="a.test.ts"
+            rule="vitest",
+            message="the test file failed",
+            path=PurePosixPath("a.test.ts"),
         ),
     )
 
