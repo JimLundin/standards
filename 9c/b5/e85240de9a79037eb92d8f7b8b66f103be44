@@ -1,0 +1,1 @@
+python purity packages/python/tests/test_purity.py::test_a_bare_rule_leaves_other_rules
