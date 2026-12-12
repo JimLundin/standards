@@ -1,0 +1,1 @@
+python purity packages/python/tests/test_assertions.py::test_the_standard_ruff_config_rejects_a_unittest_boolean_assertion
