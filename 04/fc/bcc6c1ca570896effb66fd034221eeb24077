@@ -1,0 +1,1 @@
+python purity checks/tests/test_skill_files.py::test_a_project_without_parts_wants_no_skills

@@ -1,0 +1,1 @@
+python purity checks/tests/test_verdicts.py::test_stopped_names_the_stop_a_status_calls_for
