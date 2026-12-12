@@ -1,4 +1,4 @@
-from enum import StrEnum
+from enum import StrEnum, auto
 from itertools import groupby
 from pathlib import PurePosixPath
 from typing import Final, NewType, assert_never, final
@@ -29,6 +29,9 @@ TITLES: Final = FrozenOrderedDict({
     REPOSITORY: "repository",
 })
 SUBJECTS: Final = FrozenOrderedDict({REPOSITORY: "the repository's files"})
+ORDER: Final = FrozenOrderedDict(
+    (topic, place) for place, topic in enumerate(Topic)
+)
 
 
 @final
@@ -38,17 +41,17 @@ class Snippet:
 
 
 class Linter(StrEnum):
-    RUFF = "ruff"
-    BASEDPYRIGHT = "basedpyright"
-    VULTURE = "vulture"
-    CLIPPY = "clippy"
-    OXLINT = "oxlint"
-    KNIP = "knip"
+    RUFF = auto()
+    BASEDPYRIGHT = auto()
+    VULTURE = auto()
+    CLIPPY = auto()
+    OXLINT = auto()
+    KNIP = auto()
 
 
 class Missing(StrEnum):
-    NOTE = "note"
-    TOPIC = "topic"
+    NOTE = auto()
+    TOPIC = auto()
 
 
 @final
@@ -127,7 +130,7 @@ def grouped(
     )
     ordered = sorted(
         found.values(),
-        key=lambda guidance: (list(Topic).index(guidance.topic), guidance.rule),
+        key=lambda guidance: (ORDER[guidance.topic], guidance.rule),
     )
     return FrozenOrderedDict(
         (topic, FrozenList(members))
@@ -180,7 +183,7 @@ def subject(language: Language) -> str:
 
 
 def topic_lines(topic: Topic, *, members: Sequence[Guidance]) -> Iterator[str]:
-    yield f"## {topic.value.replace('-', ' ').capitalize()}"
+    yield f"## {topic.name.replace('_', ' ').capitalize()}"
     yield ""
     yield from (f"- {each.instruction} (`{each.rule}`)" for each in members)
     yield ""
@@ -247,11 +250,15 @@ def example_lines(guidance: Guidance, *, language: Language) -> Iterator[str]:
         yield from fenced(guidance.passing, language=language, label="Passes")
 
 
+def every_guidance(skill: Skill) -> Iterator[Guidance]:
+    for members in skill.guidance.values():
+        yield from members
+
+
 def examples_text(skill: Skill) -> str:
     found = FrozenList(
         line
-        for members in skill.guidance.values()
-        for guidance in members
+        for guidance in every_guidance(skill)
         for line in example_lines(guidance, language=skill.language)
     )
     lines = (
@@ -288,11 +295,13 @@ def drift_message(
     wanted: Mapping[PurePosixPath, str],
     committed: Mapping[PurePosixPath, str],
 ) -> str:
-    if path not in committed:
-        return "is missing; fix: run `checks skills` and commit what it writes"
-    if path not in wanted:
-        return "is no file `checks skills` writes; fix: run `checks skills`"
-    return "differs from what `checks skills` writes; fix: run `checks skills`"
+    match path in committed, path in wanted:
+        case False, _:
+            return "is missing; fix: run `checks skills` and commit it"
+        case _, False:
+            return "is no file `checks skills` writes; fix: run `checks skills`"
+        case _:
+            return "differs from what `checks skills` writes; fix: run `checks skills`"
 
 
 def drifted(

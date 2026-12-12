@@ -1,110 +1,112 @@
-from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import NotRequired, TypedDict
-lazy from collections.abc import Iterator
+from typing import Final
+lazy from collections.abc import Iterator, Sequence
 
 from checks.plan.skills import Linter, Profile
 from checks.runtime.package import Teaching
 from std.collections import FrozenList, FrozenOrderedSet
-from std.decode import decode_toml
 from std.result import Ok
 
+from standards_rust.languages.payloads import decode_clippy, decode_manifest
+from standards_rust.rules.config import NO_LINTS
+lazy from standards_rust.rules.clippy import ClippyBan, ClippyConfig
+lazy from standards_rust.rules.config import LintLevel, Lints
 
-class Grouped(TypedDict):
-    level: str
-
-
-type Level = str | Grouped
-
-
-class Lints(TypedDict):
-    clippy: NotRequired[Mapping[str, Level]]
-
-
-class Fragment(TypedDict):
-    lints: NotRequired[Lints]
+LEVELS: Final[FrozenList[LintLevel]] = FrozenList((
+    "forbid",
+    "deny",
+    "warn",
+    "allow",
+))
+REASON: Final = "reason"
 
 
-class Disallowed(TypedDict):
-    path: str
-    reason: str
+def named(names: Sequence[str]) -> str:
+    return ", ".join(f"`{name}`" for name in names)
 
 
-Clippy = TypedDict(
-    "Clippy",
-    {
-        "disallowed-types": NotRequired[Sequence[Disallowed]],
-        "disallowed-macros": NotRequired[Sequence[Disallowed]],
-        "disallowed-methods": NotRequired[Sequence[Disallowed]],
-    },
-    extra_items=int | bool,
-)
-DISALLOWED = ("disallowed-types", "disallowed-macros", "disallowed-methods")
-LEVELS = ("forbid", "deny", "warn", "allow")
-
-
-def level_of(level: Level) -> str:
-    match level:
-        case str():
-            return level
-        case _:
-            return level["level"]
-
-
-def named(lints: Sequence[str]) -> str:
-    return ", ".join(f"`{lint}`" for lint in lints)
-
-
-def lint_lines(lints: Mapping[str, Level]) -> Iterator[str]:
-    for level in LEVELS:
-        groups = FrozenList(
-            name
-            for name, given in lints.items()
-            if isinstance(given, dict) and level_of(given) == level
-        )
-        single = FrozenList(
-            name for name, given in lints.items() if given == level
-        )
-        if groups:
-            yield f"Clippy sets the {named(groups)} groups to {level}."
-        if single:
-            yield f"Clippy sets {named(single)} to {level}."
-
-
-def disallowed_lines(entries: Sequence[Disallowed]) -> Iterator[str]:
-    reasons = FrozenOrderedSet(entry["reason"] for entry in entries)
-    for reason in sorted(reasons):
-        paths = FrozenList(
-            entry["path"] for entry in entries if entry["reason"] == reason
-        )
-        yield f"Not {named(paths)}: {reason}."
-
-
-def clippy_lines(clippy: Clippy) -> Iterator[str]:
-    yield from (
-        f"`{name}` is `{value}`."
-        for name, value in clippy.items()
-        if name not in DISALLOWED and isinstance(value, int | bool)
+def level_lines(lints: Lints, *, level: LintLevel) -> Iterator[str]:
+    groups = FrozenList(
+        name
+        for name, setting in lints.items()
+        if setting.level == level and setting.priority < 0
     )
-    yield from disallowed_lines(clippy.get("disallowed-types", ()))
-    yield from disallowed_lines(clippy.get("disallowed-macros", ()))
-    yield from disallowed_lines(clippy.get("disallowed-methods", ()))
+    single = FrozenList(
+        name
+        for name, setting in lints.items()
+        if setting.level == level and setting.priority >= 0
+    )
+    if groups:
+        yield f"Clippy sets the {named(groups)} groups to {level}."
+    if single:
+        yield f"Clippy sets {named(single)} to {level}."
+
+
+def reason_of(ban: ClippyBan) -> str:
+    return str(ban.options.get(REASON, ""))
+
+
+def ban_lines(bans: Sequence[ClippyBan]) -> Iterator[str]:
+    for reason in sorted(FrozenOrderedSet(map(reason_of, bans))):
+        paths = FrozenList(
+            str(ban.path) for ban in bans if reason_of(ban) == reason
+        )
+        yield (
+            f"Not {named(paths)}: {reason}."
+            if reason
+            else f"Not {named(paths)}."
+        )
+
+
+def toml_text(value: object) -> str:
+    match value:
+        case bool():
+            return str(value).lower()
+        case _:
+            return str(value)
+
+
+def clippy_lines(config: ClippyConfig) -> Iterator[str]:
+    yield from (
+        f"`{name}` is `{toml_text(value)}`."
+        for name, value in config.settings.items()
+    )
+    for bans in (
+        config.disallowed_types,
+        config.disallowed_methods,
+        config.disallowed_macros,
+    ):
+        yield from ban_lines(bans)
+
+
+def lints_of(fragment: str) -> Lints:
+    match decode_manifest(fragment):
+        case Ok(manifest) if manifest.lints is not None:
+            return manifest.lints.clippy
+        case _:
+            return NO_LINTS.clippy
+
+
+def settings_of(clippy: str) -> Iterator[str]:
+    match decode_clippy(clippy):
+        case Ok(config):
+            yield from clippy_lines(config)
+        case _:
+            return
 
 
 def profile(fragment: str, *, clippy: str) -> Profile:
-    match decode_toml(fragment, schema=Fragment):
-        case Ok(found):
-            lints = found.get("lints", Lints()).get("clippy", {})
-        case _:
-            lints = {}
-    match decode_toml(clippy, schema=Clippy):
-        case Ok(configured):
-            settings = configured
-        case _:
-            settings = Clippy()
+    lints = lints_of(fragment)
     return Profile(
         tool=Linter.CLIPPY,
-        summary=FrozenList((*lint_lines(lints), *clippy_lines(settings))),
+        summary=FrozenList((
+            *(
+                line
+                for level in LEVELS
+                for line in level_lines(lints, level=level)
+            ),
+            *settings_of(clippy),
+        )),
     )
 
 

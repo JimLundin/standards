@@ -59,7 +59,9 @@ FROZEN_EXAMPLE: Final = (
 def test_a_skill_lists_each_guided_rule_once_under_its_topic_in_topic_order() -> (
     None
 ):
-    (skill,) = skills((NAMED, FROZEN, BARE, NAMED), profiles={})
+    (skill,) = skills(
+        (NAMED, FROZEN, BARE, NAMED), profiles=FrozenOrderedDict()
+    )
     assert skill.name == "standards-python"
     assert FrozenList(skill.guidance) == (Topic.NAMING, Topic.IMMUTABILITY)
     assert skill.guidance[Topic.IMMUTABILITY] == (
@@ -76,7 +78,7 @@ def test_a_skill_lists_each_guided_rule_once_under_its_topic_in_topic_order() ->
 
 def test_a_language_with_only_a_profile_still_gets_a_skill() -> None:
     profile = Profile(tool=Linter.CLIPPY, summary=FrozenList(("deny all",)))
-    (skill,) = skills((), profiles={"rust": (profile,)})
+    (skill,) = skills((), profiles=FrozenOrderedDict({"rust": (profile,)}))
     assert skill.name == "standards-rust"
     assert skill.profiles == (profile,)
     assert (
@@ -88,7 +90,7 @@ def test_a_language_with_only_a_profile_still_gets_a_skill() -> None:
 
 
 def test_the_skill_file_holds_each_note_and_the_examples_its_snippets() -> None:
-    (skill,) = skills((NAMED, FROZEN), profiles={})
+    (skill,) = skills((NAMED, FROZEN), profiles=FrozenOrderedDict())
     files = rendered(skill)
     assert FrozenList(files) == (SKILL_MD, EXAMPLES_MD)
     assert files[SKILL_MD].startswith(HEAD)

@@ -81,6 +81,7 @@ STATIC: Final = (
     "markdown",
     "mode",
     "parts",
+    "skills",
     "format",
     "lint",
     "types",

@@ -99,6 +99,7 @@ ORDER: Final = (
     "markdown",
     "mode",
     "parts",
+    "skills",
     "format",
     "lint",
     "core",
@@ -936,7 +937,7 @@ def test_nextest_pins_its_version_and_doctest_needs_a_library(
 ) -> None:
     given = nextest.context()
     assert named(given, "test").tools == ("NEXTEST",)
-    assert checks_of(given)[12:15] == ("test", "doctest", "mutation")
+    assert checks_of(given)[13:16] == ("test", "doctest", "mutation")
     root = nextest.root
     _ = (root / "core/src/lib.rs").rename(root / "core/lib.rs")
     write(root, files=FrozenOrderedDict({"target/debug/src/lib.rs": NO_STD}))

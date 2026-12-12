@@ -11,7 +11,7 @@ from std.schema import JsonValue
 from checks.base import ast_grep
 from checks.base.exceptions import RuleId
 from checks.base.globs import ANY_DEPTH
-from checks.base.guidance import Guided, Topic
+from checks.base.guidance import Guided, Topic, topic_named
 from checks.plan import skills
 from checks.plan.command_checks import CHECKS_TOML
 from checks.plan.parts import load
@@ -32,7 +32,6 @@ lazy from checks.plan.skills import Guide, Profile
 lazy from checks.runtime.package import Loader, Teaching
 
 HIDDEN: Final = FrozenOrderedSet(("hint", "off"))
-TOPICS: Final = FrozenOrderedDict((topic.value, topic) for topic in Topic)
 RULE_FILES: Final = "rules/*.yml"
 
 
@@ -100,12 +99,13 @@ def rule_source(rule: Path, *, language: Language) -> RuleSource | None:
     match decode_yaml(text_of(rule), schema=GuidedRule):
         case Ok(found) if found.get("severity", "error") not in HIDDEN:
             cases = cases_of(rule)
-            topic = found.get("metadata", RuleMetadata()).get("topic", "")
+            metadata = found.get("metadata", RuleMetadata())
+            topic = metadata.get("topic", "")
             return RuleSource(
                 rule=RuleId(found["id"]),
                 language=language,
                 origin=rule.as_posix(),
-                guide=guide_of(found.get("note"), topic=TOPICS.get(topic)),
+                guide=guide_of(found.get("note"), topic=topic_named(topic)),
                 failing=first(cases.get("invalid")),
                 passing=first(cases.get("valid")),
             )
@@ -191,20 +191,10 @@ def taught(
             reads=FrozenList(),
         )
     off = disabled(exceptions)
-    sources = FrozenList(
-        source
-        for source in (
-            *(
-                source
-                for language, teaching in found.items()
-                for source in taught_sources(teaching, language=language)
-            ),
-            *guided_sources(GUIDED, language=REPOSITORY),
-        )
-        if source.rule not in off
-    )
     return Taught(
-        sources=sources,
+        sources=FrozenList(
+            source for source in every_source(found) if source.rule not in off
+        ),
         profiles=FrozenOrderedDict({
             **{
                 language: teaching.profiles
@@ -213,20 +203,22 @@ def taught(
             REPOSITORY: FrozenList[Profile](),
         }),
         reads=FrozenList(
-            path
-            for teaching in found.values()
-            for rule in rule_files(teaching.configs)
-            for path in (
-                rule,
-                Path(ast_grep.case_of(PurePosixPath(rule.as_posix()))),
-            )
-        )
-        + FrozenList(
-            Path(source)
-            for teaching in found.values()
-            for source in teaching.sources
+            path for teaching in found.values() for path in reads_of(teaching)
         ),
     )
+
+
+def every_source(found: Mapping[Language, Teaching]) -> Iterator[RuleSource]:
+    for language, teaching in found.items():
+        yield from taught_sources(teaching, language=language)
+    yield from guided_sources(GUIDED, language=REPOSITORY)
+
+
+def reads_of(teaching: Teaching) -> Iterator[Path]:
+    for rule in rule_files(teaching.configs):
+        yield rule
+        yield Path(ast_grep.case_of(PurePosixPath(rule.as_posix())))
+    yield from map(Path, teaching.sources)
 
 
 def wanted(found: Taught) -> FrozenOrderedDict[PurePosixPath, str]:
@@ -271,10 +263,10 @@ def written(
         for path, text in wanted.items()
         if text_of(Path(folder, path)) != text
     )
-    for path in changed:
-        target = Path(folder, path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        _ = target.write_bytes(wanted[path].encode())
+    for target in changed:
+        placed = Path(folder, target)
+        placed.parent.mkdir(parents=True, exist_ok=True)
+        _ = placed.write_bytes(wanted[target].encode())
     return stale + changed
 
 
