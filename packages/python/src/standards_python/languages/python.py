@@ -142,8 +142,6 @@ DECODERS: Final[Decoders] = schemas.DECODERS | FrozenOrderedDict((
     schemas.declared(pyproject.PYPROJECT, decode=decode_pyproject),
 ))
 HOME: Final = Path(str(files("standards_python"))).as_posix()
-PACKAGE: Final = "packages/python/src/standards_python"
-PROFILE: Final = FrozenList((f"{PACKAGE}/{PYTHON_STANDARD}",))
 STANDARD_POLICY: Final = Standard(
     configuration=replace(PYTHON, home=HOME),
     drift=python_drift,
