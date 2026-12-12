@@ -9,7 +9,7 @@ from std.collections import FrozenList, FrozenOrderedDict
 
 from checks.plan.declaration import Finished, Invocation, Tools
 from checks.plan.verdicts import NOT_STARTED
-lazy from checks.plan.declaration import Command, Context
+lazy from checks.plan.declaration import Command, Context, ProgramLookup
 
 type ProcessResult = CompletedProcess[str]
 
@@ -59,8 +59,8 @@ def started(invocation: Invocation) -> Finished:
     )
 
 
-def located(program: str, *, environment: Mapping[str, str]) -> str | None:
-    return which(program, path=environment.get("PATH"))
+def located(lookup: ProgramLookup) -> str | None:
+    return which(lookup.program, path=lookup.environment.get("PATH"))
 
 
 SUBPROCESSES: Final = Tools(run=started, locate=located)

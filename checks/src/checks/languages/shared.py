@@ -3,7 +3,7 @@ from dataclasses import field, replace
 from functools import partial
 from pathlib import Path, PurePosixPath
 from re import escape
-from typing import Final, Protocol, Unpack, assert_never, final
+from typing import Final, Protocol, assert_never, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -12,7 +12,7 @@ from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
 
 from checks.base import ast_grep
-from checks.base.exceptions import EXCEPTIONS, RULES
+from checks.base.exceptions import EXCEPTIONS, RULES, ExceptedSources
 from checks.base.git_index import File, listed, project
 from checks.base.items import UNNAMED
 from checks.base.pins import PinName
@@ -37,7 +37,7 @@ from checks.languages.judging import (
     told,
 )
 from checks.plan.command_checks import CHECKS_TOML
-from checks.plan.declaration import Check, Command
+from checks.plan.declaration import Check, Command, Whole
 from checks.plan.digests import digest, fingerprint, read_by_globs
 from checks.plan.end_to_end import started
 from checks.plan.parts import coverage, load
@@ -56,7 +56,7 @@ lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.base.git_index import Entry, GitFailure, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Language
-lazy from checks.plan.declaration import Context, Fingerprint, Selected, Step
+lazy from checks.plan.declaration import Context, Fingerprint, WholeStep
 lazy from checks.plan.end_to_end import EndToEndSuite
 lazy from checks.rules.docs.doc_links import Scope
 lazy from checks.rules.repository import drift
@@ -170,7 +170,9 @@ def standard_run(
         parsed=parsed,
         sourced=FrozenList(readers.findings(snapshot, parsed=parsed)),
         suppressed=FrozenList(
-            readers.suppressions(parsed, exceptions=exceptions)
+            readers.suppressions(
+                ExceptedSources(parsed=parsed, exceptions=exceptions)
+            )
         ),
     )
     return Ok(policy.run(asked, texts=found, records=held, judged=judged))
@@ -230,11 +232,7 @@ def checked_policy(
 
 
 def policed(
-    context: Context,
-    *,
-    standard: Standard,
-    decoders: Decoders,
-    **_: Unpack[Selected],
+    context: Context, *, standard: Standard, decoders: Decoders
 ) -> Verdict:
     paths = listed(context.snapshot, globs=("*",))
     return checked_policy(
@@ -303,7 +301,7 @@ def linted(context: Context, *, paths: Sequence[str]) -> str | Verdict:
     return found
 
 
-def actionlint(context: Context, **_: Unpack[Selected]) -> Verdict:
+def actionlint(context: Context) -> Verdict:
     paths = listed(context.snapshot, globs=WORKFLOWS)
     found = linted(context, paths=paths) if paths else ""
     if isinstance(found, Verdict):
@@ -329,7 +327,7 @@ def workflow(context: Context) -> Check:
     return Check(
         name="workflows",
         scope="project",
-        run=actionlint
+        run=Whole(run=actionlint)
         if listed(context.snapshot, globs=STEP_FILES)
         else NO_WORKFLOWS,
         tools=FrozenList(FETCHED.values()),
@@ -373,10 +371,10 @@ def unworked(failure: GitFailure) -> Verdict:
     return Verdict(status=Skipped(reason=Reason(text=failure.message)))
 
 
-def worktree_step(context: Context, *, step: Step) -> Step | Verdict:
+def worktree_step(context: Context, *, step: WholeStep) -> Whole | Verdict:
     match context.snapshot:
         case Ok():
-            return step
+            return Whole(run=step)
         case Err(failure):
             return unworked(failure)
         case _:
@@ -460,9 +458,7 @@ def scope_judged(
     return Ok(judge(root, scope=scope))
 
 
-def documented(
-    context: Context, *, check: str, judge: ScopeJudge, **_: Unpack[Selected]
-) -> Verdict:
+def documented(context: Context, *, check: str, judge: ScopeJudge) -> Verdict:
     snapshot = context.snapshot
     if isinstance(snapshot, Err):
         return unworked(snapshot.error)
@@ -529,7 +525,7 @@ def files(entries: Sequence[Entry]) -> FrozenList[File]:
     )
 
 
-def executable(context: Context, **_: Unpack[Selected]) -> Verdict:
+def executable(context: Context) -> Verdict:
     snapshot = context.snapshot
     if isinstance(snapshot, Err):
         return unworked(snapshot.error)
@@ -608,7 +604,7 @@ def coverage_outcome(context: Context, *, taken: Snapshot) -> Outcome:
     )
 
 
-def covered(context: Context, **_: Unpack[Selected]) -> Verdict:
+def covered(context: Context) -> Verdict:
     snapshot = context.snapshot
     if isinstance(snapshot, Err):
         return unworked(snapshot.error)
@@ -834,9 +830,7 @@ def rules_fixed(
     return next(filter(None, stops), Verdict(status=Passed()))
 
 
-def scanned(
-    context: Context, *, scans: Scans, **_: Unpack[Selected]
-) -> Verdict:
+def scanned(context: Context, *, scans: Scans) -> Verdict:
     suites = end_to_end_at(context)
     if suites.problems:
         return told(context, check=RULES, outcome=summarized(suites.problems))
@@ -996,12 +990,12 @@ def into(
 def repository_checks(
     context: Context,
     *,
-    policy: Step,
-    scan: Step,
+    policy: WholeStep,
+    scan: WholeStep,
     rules: Sequence[str],
     reads: ConfigReads = NO_READS,
 ) -> FrozenList[Check]:
-    worktree_checks = FrozenOrderedDict[str, tuple[Step, Fingerprint]]({
+    worktree_checks = FrozenOrderedDict[str, tuple[WholeStep, Fingerprint]]({
         "doc-links": (
             partial(documented, check="doc-links", judge=linked),
             links_key,
@@ -1021,13 +1015,13 @@ def repository_checks(
         Check(
             name="exceptions",
             scope="project",
-            run=policy,
+            run=Whole(run=policy),
             config=reads.exceptions,
         ),
         Check(
             name=RULES,
             scope="project",
-            run=scan,
+            run=Whole(run=scan),
             tools=FrozenList(("AST_GREP",)),
             paths=FrozenList((*rules, EXCEPTIONS, CHECKS_TOML)),
             config=reads.rules,
