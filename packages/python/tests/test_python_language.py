@@ -30,8 +30,8 @@ from standards_testkit.helpers import (
     entry,
     ok,
 )
-from standards_testkit.shells import context, log
-from standards_testkit.worktrees import repository, track, write
+from standards_testkit.shells import Faked, context, log
+from standards_testkit.worktrees import committed, repository, track, write
 from std.collections import FrozenList, FrozenOrderedDict
 from std.record import record
 from std.schema import JsonValue
@@ -48,10 +48,19 @@ from standards_python.languages.python import (
     checks,
     locked,
 )
+from standards_python.languages.workspace import purity_inputs
 from standards_python.rules.drift import PYTHON_STANDARD
 from standards_python.rules.tool_config import RUFF_EXCLUDED
 
 JUNIT_AT: Final = "--junitxml="
+CONTRACT: Final = (
+    '[[tool.importlinter.contracts]]\ntype = "layers"\n'
+    'containers = ["{}"]\nlayers = ["shell", "core"]\n'
+)
+LOCKED: Final = (
+    '[[package]]\nname = "lib"\n'
+    'source = {{ git = "https://lib.invalid?rev={0}#{0}" }}\n'
+)
 MISSING: Final = FrozenList(("uv", "uvx"))
 JUNIT: Final = """\
 <?xml version="1.0" encoding="utf-8"?>
@@ -607,18 +616,14 @@ def test_an_adopter_cannot_declare_itself_the_companion(root: Path) -> None:
 
 
 def test_purity_trusts_the_core_a_path_dependency_declares(root: Path) -> None:
-    contract = (
-        '[[tool.importlinter.contracts]]\ntype = "layers"\n'
-        'containers = ["{}"]\nlayers = ["shell", "core"]\n'
-    )
     write(
         root.parent / "lib",
-        files=FrozenOrderedDict({"pyproject.toml": contract.format("lib")}),
+        files=FrozenOrderedDict({"pyproject.toml": CONTRACT.format("lib")}),
     )
     write(
         root,
         files=FrozenOrderedDict({
-            "pyproject.toml": contract.format("app")
+            "pyproject.toml": CONTRACT.format("app")
             + '[tool.uv.sources]\nlib = { path = "../lib" }\n',
             "src/app/core.py": "from lib.core import x\nimport lib.shell\n",
         }),
@@ -627,6 +632,44 @@ def test_purity_trusts_the_core_a_path_dependency_declares(root: Path) -> None:
     assert [(found.rule, found.line) for found in verdict.findings] == [
         ("PUR001:lib.shell", 2)
     ]
+
+
+def uv_cache(cache: Path) -> Faked:
+    def run(invocation: Invocation) -> Finished:
+        if tuple(invocation.argv) == ("uv", "cache", "dir"):
+            return Finished(status=0, stdout=f"{cache}\n".encode())
+        return Finished(status=1)
+
+    return run
+
+
+def test_purity_trusts_the_core_a_git_dependency_declares(root: Path) -> None:
+    cache = root.parent / "cache"
+    commit = committed(
+        cache / "git-v1/db/lib",
+        files=FrozenOrderedDict({"pyproject.toml": CONTRACT.format("lib")}),
+    )
+    write(
+        root,
+        files=FrozenOrderedDict({
+            "pyproject.toml": CONTRACT.format("app")
+            + '[tool.uv.sources]\nlib = { git = "https://lib.invalid" }\n',
+            "uv.lock": LOCKED.format(commit),
+            "src/app/core.py": "from lib.core import x\nimport lib.shell\n",
+        }),
+    )
+    given = context(root, tools=shells.faked(uv_cache(cache)))
+    verdict = ran(given, "purity")
+    assert [(found.rule, found.line) for found in verdict.findings] == [
+        ("PUR001:lib.shell", 2)
+    ]
+    pinned = purity_inputs(given)
+    write(root, files=FrozenOrderedDict({"uv.lock": LOCKED.format("0" * 40)}))
+    assert purity_inputs(given) != pinned
+    assert ran(given, "purity") == Verdict(status=Failed())
+    assert "git dependency `lib`: no pyproject.toml at 0000" in log(
+        given, check="purity"
+    )
 
 
 def test_rules_with_no_python_files_passes_without_ast_grep(root: Path) -> None:

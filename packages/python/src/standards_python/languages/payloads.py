@@ -9,8 +9,10 @@ from std.collections import FrozenList, FrozenOrderedDict
 from std.schema import JsonValue, TomlValue
 lazy from checks.runtime.schemas import Decode
 
+from standards_python.rules.dependencies import pinned
 from standards_python.rules.pyproject import (
     Basedpyright,
+    GitPin,
     Ignores,
     ImportContract,
     ImportLinter,
@@ -85,6 +87,7 @@ class ImportLinterTable(TypedDict, total=False, extra_items=TomlValue):
 class UvSourceTable(TypedDict, total=False, extra_items=TomlValue):
     path: str
     workspace: bool
+    git: str
 
 
 class UvTable(TypedDict, total=False, extra_items=TomlValue):
@@ -126,6 +129,19 @@ PyprojectDocument: Final = TypedDict(
     total=False,
     extra_items=TomlValue,
 )
+
+
+class LockSourceTable(TypedDict, total=False, extra_items=TomlValue):
+    git: str
+
+
+class LockPackageTable(TypedDict, total=False, extra_items=TomlValue):
+    name: str
+    source: LockSourceTable
+
+
+class LockDocument(TypedDict, total=False, extra_items=TomlValue):
+    package: Sequence[LockPackageTable]
 
 
 def ignores(table: Mapping[str, Sequence[str]] | None) -> Ignores:
@@ -213,6 +229,7 @@ def uv_source(name: str, *, table: UvSourceTable) -> UvSource:
         name=name,
         path=PurePosixPath(path) if path else None,
         workspace=table.get("workspace", False),
+        git="git" in table,
     )
 
 
@@ -278,4 +295,23 @@ def pyproject(document: PyprojectDocument) -> Pyproject:
 
 decode_pyproject: Final[Decode[Pyproject]] = schemas.payload(
     "toml", payload=PyprojectDocument, into=pyproject
+)
+
+
+def git_pins(document: LockDocument) -> FrozenList[GitPin]:
+    return FrozenList(
+        found
+        for package in document.get("package", ())
+        if (
+            found := pinned(
+                package.get("name", ""),
+                source=package.get("source", LockSourceTable()).get("git", ""),
+            )
+        )
+        is not None
+    )
+
+
+decode_lock: Final[Decode[FrozenList[GitPin]]] = schemas.payload(
+    "toml", payload=LockDocument, into=git_pins
 )

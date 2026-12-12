@@ -1,5 +1,6 @@
 from hashlib import sha256
 from pathlib import Path
+from typing import Final
 lazy from collections.abc import Sequence
 
 from checks.base.exceptions import EXCEPTIONS
@@ -7,14 +8,16 @@ from checks.base.git_index import project_entries
 from checks.languages.judging import texts
 from checks.plan.digests import digest, fingerprint
 from checks.plan.keys import filed
+from checks.runtime.git import shown
 from checks.runtime.process import invoked
 from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Ok, Result, collected
+from std.schema import Malformed
 lazy from checks.base.modules import ModuleName
 lazy from checks.base.values import Outcome
 lazy from checks.plan.declaration import Context
-lazy from std.schema import Malformed
 
+from standards_python.languages.payloads import decode_lock, decode_pyproject
 from standards_python.languages.sourced import (
     PYPROJECT,
     declared_exceptions,
@@ -24,8 +27,25 @@ from standards_python.rules import purity
 from standards_python.rules.catalog import PYTHON_CODE
 from standards_python.rules.dependencies import (
     dependency_roots,
+    git_manifest,
+    git_sourced,
     workspace_sourced,
 )
+from standards_python.rules.pyproject import GitPin, Pyproject, load_pyproject
+
+LOCK: Final = "uv.lock"
+GIT_DATABASES: Final = "git-v*/db/*"
+
+
+def workspace(context: Context) -> str:
+    found = invoked(context, argv=("uv", "workspace", "dir"))
+    root = found.stdout.decode().strip()
+    return root if found.status == 0 and root else context.project
+
+
+def lock_of(context: Context) -> Path:
+    own = Path(context.project, LOCK)
+    return own if own.is_file() else Path(workspace(context), LOCK)
 
 
 def workspace_members(
@@ -69,17 +89,79 @@ def dependencies(context: Context) -> Result[FrozenList[Path], Malformed]:
     )
 
 
+def git_pins(context: Context) -> Result[FrozenList[GitPin], Malformed]:
+    own = pyproject_loaded(context.project)
+    if isinstance(own, Err):
+        return own
+    names = git_sourced(own.value)
+    if not names:
+        return Ok(FrozenList[GitPin]())
+    lock = lock_of(context)
+    text = lock.read_text(encoding="utf-8") if lock.is_file() else ""
+    pins = decode_lock(text)
+    if isinstance(pins, Err):
+        return Err(pins.error.at(lock.as_posix()))
+    found = FrozenOrderedDict((pin.name, pin) for pin in pins.value)
+    unpinned = FrozenList(name for name in names if name not in found)
+    if unpinned:
+        return Err(
+            Malformed(
+                message=(
+                    f"git dependency `{unpinned[0]}` has no commit in"
+                    f" {lock.as_posix()}; fix: run `uv lock`"
+                )
+            )
+        )
+    return Ok(FrozenList(found[name] for name in names))
+
+
+def uv_cache(context: Context) -> str:
+    found = invoked(context, argv=("uv", "cache", "dir"))
+    return found.stdout.decode().strip() if found.status == 0 else ""
+
+
+def git_pyproject(pin: GitPin, *, cache: str) -> Result[Pyproject, Malformed]:
+    path = git_manifest(pin)
+    databases = sorted(Path(cache).glob(GIT_DATABASES)) if cache else ()
+    text = next(
+        (
+            found
+            for database in databases
+            if (found := shown(str(database), revision=pin.commit, path=path))
+            is not None
+        ),
+        None,
+    )
+    if text is None:
+        return Err(
+            Malformed(
+                message=(
+                    f"git dependency `{pin.name}`: no {path} at {pin.commit}"
+                    f" in uv's git cache `{cache}`; fix: run `uv sync`"
+                )
+            )
+        )
+    return load_pyproject(decode_pyproject(text.decode()), path=pin.name)
+
+
 def trusted_cores(
     context: Context,
 ) -> Result[FrozenList[ModuleName], Malformed]:
     found = dependencies(context)
     if isinstance(found, Err):
         return found
+    pins = git_pins(context)
+    if isinstance(pins, Err):
+        return pins
+    cache = uv_cache(context) if pins.value else ""
     loaded = collected(
-        FrozenList(
-            pyproject_loaded(dependency.as_posix())
-            for dependency in found.value
-        )
+        FrozenList((
+            *(
+                pyproject_loaded(dependency.as_posix())
+                for dependency in found.value
+            ),
+            *(git_pyproject(pin, cache=cache) for pin in pins.value),
+        ))
     )
     if isinstance(loaded, Err):
         return loaded
@@ -107,7 +189,8 @@ def python_inputs(context: Context) -> str:
 
 def purity_inputs(context: Context) -> str | None:
     found = dependencies(context)
-    if isinstance(found, Err):
+    pins = git_pins(context)
+    if isinstance(found, Err) or isinstance(pins, Err):
         return None
     return digest((
         python_inputs(context),
@@ -116,6 +199,7 @@ def purity_inputs(context: Context) -> str | None:
             for dependency in found.value
             if (pyproject := dependency / PYPROJECT).is_file()
         ),
+        *(f"{pin.name}@{pin.commit}/{git_manifest(pin)}" for pin in pins.value),
     ))
 
 
