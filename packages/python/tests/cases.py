@@ -74,6 +74,13 @@ from datetime import datetime
 def stamped() -> str:
     return datetime.now().isoformat()
 """
+PAYLOAD: Final = """
+from typing import TypedDict
+
+
+class Payload(TypedDict, closed=True):
+    word: str
+"""
 UNCALLED: Final = """
 
 
@@ -478,6 +485,19 @@ CASES: Final = FrozenList((
         "rules",
         FrozenOrderedDict({SHELL: CLOCK}),
         record="clock-read-shell",
+    ),
+    case(
+        "typeddict-in-shell",
+        "rules",
+        FrozenOrderedDict({CORE: PAYLOAD}),
+        Found(rule="typeddict-in-shell", path=PurePosixPath(CORE), line=5),
+        record="typeddict-in-core",
+    ),
+    case(
+        "typeddict-in-shell",
+        "rules",
+        FrozenOrderedDict({SHELL: PAYLOAD}),
+        record="typeddict-in-shell",
     ),
     case(
         "guarded-vendor-calls",

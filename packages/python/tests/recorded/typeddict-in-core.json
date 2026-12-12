@@ -1,0 +1,15 @@
+{
+  "outputs": {
+    "ast-grep-0.jsonl": {
+      "status": 0,
+      "text": ""
+    },
+    "ast-grep-1.jsonl": {
+      "status": 1,
+      "text": "{\"text\":\"class Payload(TypedDict, closed=True):\\n    word: str\",\"range\":{\"byteOffset\":{\"start\":32,\"end\":84},\"start\":{\"line\":4,\"column\":0},\"end\":{\"line\":5,\"column\":13}},\"file\":\"src/tally/core.py\",\"lines\":\"class Payload(TypedDict, closed=True):\\n    word: str\",\"charCount\":{\"leading\":0,\"trailing\":0},\"language\":\"Python\",\"metaVariables\":{\"single\":{},\"multi\":{\"secondary\":[{\"text\":\"TypedDict\",\"range\":{\"byteOffset\":{\"start\":46,\"end\":55},\"start\":{\"line\":4,\"column\":14},\"end\":{\"line\":4,\"column\":23}}},{\"text\":\"TypedDict\",\"range\":{\"byteOffset\":{\"start\":46,\"end\":55},\"start\":{\"line\":4,\"column\":14},\"end\":{\"line\":4,\"column\":23}}}]},\"transformed\":{}},\"ruleId\":\"typeddict-in-shell\",\"severity\":\"error\",\"note\":\"declare the `TypedDict` in the shell, where the effect that receives the payload decodes it into a domain type, and pass that domain type into the core\",\"message\":\"the core declares a `TypedDict`, so an external service's payload shape reaches the core\",\"labels\":[{\"text\":\"class Payload(TypedDict, closed=True):\\n    word: str\",\"range\":{\"byteOffset\":{\"start\":32,\"end\":84},\"start\":{\"line\":4,\"column\":0},\"end\":{\"line\":5,\"column\":13}},\"style\":\"primary\"},{\"text\":\"TypedDict\",\"range\":{\"byteOffset\":{\"start\":46,\"end\":55},\"start\":{\"line\":4,\"column\":14},\"end\":{\"line\":4,\"column\":23}},\"style\":\"secondary\"},{\"text\":\"TypedDict\",\"range\":{\"byteOffset\":{\"start\":46,\"end\":55},\"start\":{\"line\":4,\"column\":14},\"end\":{\"line\":4,\"column\":23}},\"style\":\"secondary\"}],\"metadata\":{\"category\":\"banned\"}}\n"
+    }
+  },
+  "tools": {
+    "AST_GREP": "0.42.1"
+  }
+}
