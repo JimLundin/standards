@@ -1,0 +1,1 @@
+python structure checks/tests/test_comment_rule.py::test_a_licence_header_and_kept_comments_pass
