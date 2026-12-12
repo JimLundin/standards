@@ -1,0 +1,1 @@
+python immutability packages/python/tests/test_vulture.py::test_filter_vulture_keeps_a_hook_name_nested_in_a_function
