@@ -1,0 +1,1 @@
+python types packages/typescript/tests/test_typescript_language.py::test_type_aware_lint_scopes_the_root_program_for_tsgolint

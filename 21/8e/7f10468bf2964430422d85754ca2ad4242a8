@@ -1,0 +1,1 @@
+python types packages/typescript/tests/test_typescript_tools.py::test_a_lock_without_its_root_declares_nothing
