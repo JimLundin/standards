@@ -1,0 +1,1 @@
+python immutability packages/python/tests/test_python_items.py::test_vulture_and_ast_grep_name_a_decorated_method_alike
