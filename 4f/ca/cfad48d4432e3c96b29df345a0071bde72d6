@@ -1,0 +1,1 @@
+python structure packages/rust/tests/test_cargo.py::test_cargo_records_accept_artifacts_amid_mixed_output
