@@ -1,0 +1,1 @@
+python types packages/python/tests/test_python_tool_output.py::test_a_ruff_finding_without_a_code_or_location_is_a_syntax_error
