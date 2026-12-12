@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_sources.py::test_typescript_literals_hold_no_comments

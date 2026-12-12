@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_typescript_language.py::test_lint_extends_the_project_oxlint_config_when_it_keeps_one
