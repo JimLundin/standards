@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_language.py::test_a_pinned_python_uv_does_not_find_is_none

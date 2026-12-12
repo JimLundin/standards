@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_workflows.py::test_an_excepted_finding_is_not_reported
