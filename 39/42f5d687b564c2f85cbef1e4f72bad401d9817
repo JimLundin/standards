@@ -1,0 +1,1 @@
+python purity checks/tests/test_glossary.py::test_locations_follow_multiline_code_and_punctuation
