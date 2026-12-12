@@ -47,7 +47,43 @@ valid:
         assert rows == FrozenOrderedDict({"one": [1, 2]})
         assert rows != FrozenOrderedDict({"two": [row for row in range(2)]})
         assert counted([1, 2]) == Counted(rows=[1, 2])
+  - |
+    import pygit2
+
+    def committed(repo: pygit2.Repository, parent: pygit2.Commit | None) -> None:
+        repo.create_commit(None, who, who, "notes", tree, [parent.id])
+        repo.create_commit(None, who, who, "notes", tree, [parent.id] if parent is not None else [])
+  - |
+    from pygit2.enums import FileMode
+
+    repo.create_commit(None, who, who, "notes", tree, [])
 invalid:
+  - |
+    import pygit2
+
+    parents = [parent.id]
+  - |
+    import pygit2
+
+    def parents(parent: pygit2.Commit) -> Sequence[pygit2.Oid]:
+        return [parent.id]
+  - |
+    import pygit2
+
+    repo.create_commit(None, who, who, "notes", tree, ([parent.id], 1))
+  - |
+    import pygit2
+
+    repo.create_commit(None, who, who, "notes", tree, {"one": 1})
+  - |
+    import pygit2
+
+    repo.create_commit(None, who, who, "notes", tree, [row for row in rows])
+  - |
+    import pygit3
+
+    repo.create_commit(None, who, who, "notes", tree, [parent.id])
+  - "repo.create_commit(None, who, who, 'notes', tree, [parent.id])"
   - "listed = [1, 2]"
   - "single = [1]"
   - "empty = []"

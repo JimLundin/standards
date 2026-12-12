@@ -9,6 +9,7 @@ from checks.plan.declaration import Invocation
 from checks.runtime.git import (
     IDENTITY,
     SWAP_PATIENCE,
+    Notes,
     annotate,
     annotated,
     has_remote,
@@ -24,7 +25,8 @@ REFSPEC: Final = f"+{REF}:{FETCHED}"
 UNION: Final = "cat_sort_uniq"
 PUSH_ATTEMPTS: Final = 3
 REF_ABSENT: Final = 2
-KEY: Final = re.compile(r"[0-9a-fA-F]{40}")
+KEY: Final = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+OBJECT_NAME: Final = 40
 USERINFO: Final = re.compile(r"(?<=://)[^/\s]+@")
 
 
@@ -83,20 +85,26 @@ def described(repo: Repository, *, key: str) -> str:
     return ", ".join(repo.lookup_note(key, REF).message.splitlines())
 
 
+def note_name(key: str) -> str | None:
+    return key[:OBJECT_NAME] if KEY.fullmatch(key) else None
+
+
 def record(
     repo: Repository,
     *,
+    message: str,
     passes: Iterable[tuple[str, str]],
     patience: float = SWAP_PATIENCE,
 ) -> FrozenList[str]:
-    return FrozenList(
-        key
-        for key, message in passes
-        if KEY.fullmatch(key)
-        and annotate(
-            repo, ref=REF, key=key, message=f"{message}\n", patience=patience
-        )
+    texts = FrozenOrderedDict(
+        (name, f"{text}\n")
+        for key, text in passes
+        if (name := note_name(key)) is not None
     )
+    notes = Notes(ref=REF, message=f"{message}\n", texts=texts)
+    if not texts or not annotate(repo, notes=notes, patience=patience):
+        return FrozenList()
+    return FrozenList(texts)
 
 
 def probed(

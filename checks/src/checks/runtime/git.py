@@ -1,9 +1,9 @@
 import re
-from os import getpid
+from itertools import groupby
 from pathlib import Path
 from time import monotonic, sleep, time
 from typing import Final, final
-lazy from collections.abc import Iterable, Mapping, Sequence
+lazy from collections.abc import Container, Iterable, Mapping, Sequence
 
 import pygit2
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -28,14 +28,13 @@ IDENTITY: Final = FrozenList((
     f"user.email={EMAIL}",
 ))
 OID: Final = re.compile(r"[0-9a-f]{40}")
-FORCE: Final = True
 SWAP_PATIENCE: Final = 30.0
 FIRST_PAUSE: Final = 0.001
 LONGEST_PAUSE: Final = 0.1
 LOCK_SETTLED: Final = 2.0
 PROCESSES: Final = Path("/proc")
 PROCESSES_OPEN: Final = PROCESSES / "self/fd"
-PENDING: Final = "refs/notes/pending/"
+FAN: Final = 2
 SHEBANG: Final = b"#!/"
 EMPTY_TREE: Final = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
@@ -110,40 +109,112 @@ def annotated(repo: Repository, *, ref: str) -> FrozenList[str] | None:
     return FrozenList(path for path in paths(tree) if OID.fullmatch(path))
 
 
+@final
+@record
+class Notes:
+    ref: str
+    message: str
+    texts: Mapping[str, str]
+
+
+type Blobs = Sequence[tuple[str, pygit2.Oid]]
+
+
+def folders(tree: pygit2.Tree | None) -> FrozenOrderedDict[str, pygit2.Tree]:
+    return FrozenOrderedDict(
+        (str(entry.name), entry)
+        for entry in tree or ()
+        if isinstance(entry, pygit2.Tree)
+    )
+
+
+def names(tree: pygit2.Tree | None) -> FrozenOrderedSet[str]:
+    return FrozenOrderedSet(str(entry.name) for entry in tree or ())
+
+
+def folder_of(pair: tuple[str, pygit2.Oid]) -> str:
+    name, _ = pair
+    return name[:FAN]
+
+
+def fans_out(
+    pair: tuple[str, pygit2.Oid],
+    *,
+    held: Container[str],
+    fanned: Container[str],
+) -> bool:
+    name, _ = pair
+    return name not in held and folder_of(pair) in fanned
+
+
+def builder(
+    repo: Repository, *, tree: pygit2.Tree | None
+) -> pygit2.TreeBuilder:
+    return repo.TreeBuilder(tree) if tree is not None else repo.TreeBuilder()
+
+
+def planted(
+    repo: Repository, *, tree: pygit2.Tree | None, blobs: Blobs
+) -> pygit2.Oid:
+    held, fanned = names(tree), folders(tree)
+    built = builder(repo, tree=tree)
+    deeper = FrozenList(
+        pair for pair in blobs if fans_out(pair, held=held, fanned=fanned)
+    )
+    for name, blob in blobs:
+        if not fans_out((name, blob), held=held, fanned=fanned):
+            built.insert(name, blob, FileMode.BLOB)
+    for folder, inside in groupby(deeper, key=folder_of):
+        rest = FrozenList((name[FAN:], blob) for name, blob in inside)
+        planted_folder = planted(repo, tree=fanned.get(folder), blobs=rest)
+        built.insert(folder, planted_folder, FileMode.TREE)
+    return built.write()
+
+
 def noted(
     repo: Repository,
     *,
     who: pygit2.Signature,
     old: pygit2.Reference | None,
-    key: str,
-    message: str,
+    notes: Notes,
 ) -> pygit2.Oid:
-    pending = f"{PENDING}{getpid()}"
-    left = repo.references.get(pending)
-    if left is not None:
-        left.delete()
-    if old is not None:
-        _ = repo.references.create(pending, old.target)
-    _ = repo.create_note(message, who, who, key, pending, FORCE)
-    new = repo.revparse_single(pending).id
-    repo.references.delete(pending)
-    return new
+    parent = old.peel(pygit2.Commit) if old is not None else None
+    made = FrozenOrderedDict(
+        (text, repo.create_blob(text.encode()))
+        for text in FrozenOrderedSet(notes.texts.values())
+    )
+    blobs = FrozenList(
+        sorted(
+            (name, blob)
+            for name, text in notes.texts.items()
+            for blob in (made.get(text),)
+            if blob is not None
+        )
+    )
+    tree = planted(
+        repo, tree=parent.tree if parent is not None else None, blobs=blobs
+    )
+    return repo.create_commit(
+        None,
+        who,
+        who,
+        notes.message,
+        tree,
+        [parent.id] if parent is not None else [],
+    )
 
 
-def swap(
-    repo: Repository, *, who: pygit2.Signature, ref: str, key: str, message: str
-) -> None:
+def swap(repo: Repository, *, who: pygit2.Signature, notes: Notes) -> None:
     with repo.transaction() as locked:
-        locked.lock_ref(ref)
-        old = repo.references.get(ref)
-        new = noted(repo, who=who, old=old, key=key, message=message)
-        locked.set_target(ref, new)
+        locked.lock_ref(notes.ref)
+        old = repo.references.get(notes.ref)
+        new = noted(repo, who=who, old=old, notes=notes)
+        locked.set_target(notes.ref, new)
 
 
-def written(repo: Repository, *, ref: str, key: str, message: str) -> bool:
+def written(repo: Repository, *, notes: Notes) -> bool:
     try:
-        who = pygit2.Signature(NAME, EMAIL)
-        swap(repo, who=who, ref=ref, key=key, message=message)
+        swap(repo, who=pygit2.Signature(NAME, EMAIL), notes=notes)
     except pygit2.GitError, OSError:
         return False
     return True
@@ -185,44 +256,30 @@ def recover(repo: Repository, *, ref: str) -> None:
         lock.unlink(missing_ok=True)
 
 
-@final
-@record
-class Note:
-    ref: str
-    key: str
-    message: str
-
-
 def annotate(
-    repo: Repository,
-    *,
-    ref: str,
-    key: str,
-    message: str,
-    patience: float = SWAP_PATIENCE,
+    repo: Repository, *, notes: Notes, patience: float = SWAP_PATIENCE
 ) -> bool:
     return retried(
-        repo,
-        note=Note(ref=ref, key=key, message=message),
-        until=monotonic() + patience,
-        pause=FIRST_PAUSE,
+        repo, notes=notes, until=monotonic() + patience, pause=FIRST_PAUSE
     )
 
 
 def retried(
-    repo: Repository, *, note: Note, until: float, pause: float
+    repo: Repository, *, notes: Notes, until: float, pause: float
 ) -> bool:
-    return written(repo, ref=note.ref, key=note.key, message=note.message) or (
+    return written(repo, notes=notes) or (
         monotonic() < until
-        and waited(repo, note=note, until=until, pause=pause)
+        and waited(repo, notes=notes, until=until, pause=pause)
     )
 
 
-def waited(repo: Repository, *, note: Note, until: float, pause: float) -> bool:
-    recover(repo, ref=note.ref)
+def waited(
+    repo: Repository, *, notes: Notes, until: float, pause: float
+) -> bool:
+    recover(repo, ref=notes.ref)
     sleep(pause)
     return retried(
-        repo, note=note, until=until, pause=min(pause * 2, LONGEST_PAUSE)
+        repo, notes=notes, until=until, pause=min(pause * 2, LONGEST_PAUSE)
     )
 
 

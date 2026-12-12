@@ -416,6 +416,7 @@ def remembered(
     )
     kept = notes.record(
         repo.value,
+        message=f"{session.run.package.language} {check_of(reached)}",
         passes=passes_of(
             session, reached=reached, scopes=scopes, before=before, fresh=fresh
         ),
