@@ -1,0 +1,1 @@
+python lint checks/src/checks/runtime/pins.py::decode_pins

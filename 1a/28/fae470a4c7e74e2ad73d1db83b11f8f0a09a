@@ -1,0 +1,1 @@
+python lint checks/tests/test_ast_grep.py::test_a_rule_reports_once_it_reaches_its_count_in_one_file
