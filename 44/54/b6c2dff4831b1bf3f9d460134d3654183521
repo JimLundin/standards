@@ -1,0 +1,1 @@
+python lint packages/rust/src/standards_rust/rules/tool_output.py::clippy_finding

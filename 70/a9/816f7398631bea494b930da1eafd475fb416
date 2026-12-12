@@ -1,0 +1,1 @@
+python lint packages/rust/tests/test_rust_syntax.py::test_an_assert_over_an_inequality_fails_naming_assert_ne
