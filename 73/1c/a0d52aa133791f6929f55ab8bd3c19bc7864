@@ -1,0 +1,1 @@
+python purity checks/tests/test_glossary.py::test_an_avoid_line_outside_the_glossary_is_checked
