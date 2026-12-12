@@ -1,0 +1,1 @@
+python structure checks/tests/test_schemas.py::test_a_schema_is_decoded_from_the_form_it_declares
