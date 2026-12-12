@@ -1,0 +1,1 @@
+python immutability checks/tests/test_doc_links.py::test_a_heading_inside_a_code_example_does_not_resolve
