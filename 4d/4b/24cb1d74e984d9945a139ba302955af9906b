@@ -1,0 +1,1 @@
+python immutability checks/tests/test_schemas.py::test_the_core_knows_every_schema_it_declares_but_package_json

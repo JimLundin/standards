@@ -1,0 +1,1 @@
+python immutability checks/tests/test_glossary.py::test_only_the_text_an_autolink_opens_is_hidden
