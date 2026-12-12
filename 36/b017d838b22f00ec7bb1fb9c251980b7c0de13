@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_drift.py::test_a_rule_is_named_as_oxlint_prints_it

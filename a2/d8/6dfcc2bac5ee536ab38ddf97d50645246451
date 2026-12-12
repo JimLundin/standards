@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_typescript_fixtures.py::test_an_uncovered_file_and_a_stale_exception_fail_mutation
