@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_ast_grep.py::test_a_named_exception_excuses_only_the_rust_items_it_names

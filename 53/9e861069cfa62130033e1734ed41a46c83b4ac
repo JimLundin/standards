@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_snapshot.py::test_an_untracked_repository_is_staged_as_a_link_to_its_commit
