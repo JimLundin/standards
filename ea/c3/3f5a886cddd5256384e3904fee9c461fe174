@@ -1,0 +1,1 @@
+python immutability packages/python/tests/test_purity.py::test_both_variadic_parameters_are_read
