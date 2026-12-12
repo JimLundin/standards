@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this lifetime, written outside a trait impl, ties a borrow to another value, so every caller has to keep that value alive"
 note: "leave the lifetime elided, `fn first(name: &str) -> Name`, or own the value; a trait impl writes the lifetimes its trait's signature demands"
+metadata:
+  topic: types
 utils:
   static-str:
     regex: ^'static$

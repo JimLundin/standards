@@ -3,5 +3,7 @@ language: rust
 severity: error
 message: "a `try` block, an unstable form that builds only on nightly"
 note: "move the fallible steps into a function that returns a `Result`, and apply `?` there"
+metadata:
+  topic: errors
 rule:
   kind: try_block

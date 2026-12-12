@@ -3,5 +3,7 @@ language: rust
 severity: error
 message: "a `continue`, which skips the rest of a loop body from its middle"
 note: "skip the item in the iterator, with `filter` or `filter_map`"
+metadata:
+  topic: control-flow
 rule:
   kind: continue_expression

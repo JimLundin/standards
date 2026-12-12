@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `if` tests with `is_none` or `is_some` the lookup the line before bound, so the value and its absence are handled apart"
 note: "match the lookup itself, `match index.get(&key) { Some(entry) => use_entry(entry), None => miss(key) }`; when only presence matters, test `index.contains_key(&key)`"
+metadata:
+  topic: control-flow
 utils:
   lookup:
     any:

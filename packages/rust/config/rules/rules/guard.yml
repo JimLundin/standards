@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this guard tests something other than comparisons and `matches!`"
 note: "build the guard from comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`) and `matches!`, joined by `&&`, `||` and `!`; move any other condition into an `if` inside the arm"
+metadata:
+  topic: control-flow
 utils:
   guard-form:
     any:

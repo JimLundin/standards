@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `#[tokio::test]` takes arguments, or marks a fn that is not `async`"
 note: "write a bare `#[tokio::test]` on an `async fn`, and test a plain fn with `#[test]`"
+metadata:
+  topic: tests
 rule:
   kind: attribute_item
   regex: ^#\[\s*(::)?tokio::test\b

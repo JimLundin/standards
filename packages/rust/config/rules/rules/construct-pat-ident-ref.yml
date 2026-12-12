@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a `ref` binding, which borrows a value that the pattern seems to move"
 note: "match on a reference, `match &value`, and bind the name plainly"
+metadata:
+  topic: control-flow
 rule:
   any:
     - kind: ref_pattern

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `if` assigns a default to an `Option` after testing it with `is_none`"
 note: "bind the chosen value once, `let port = given.unwrap_or(Port::DEFAULT)`, or write a `match` whose `None` arm computes the default"
+metadata:
+  topic: control-flow
 rule:
   kind: if_expression
   all:

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `replace` rewrites path separators in a string, which treats a path as text"
 note: "keep the relative path a `Path` from `strip_prefix`, and join its `components()` with `/` where text is needed"
+metadata:
+  topic: text
 rule:
   kind: call_expression
   all:

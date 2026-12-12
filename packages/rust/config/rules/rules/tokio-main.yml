@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "`#[tokio::main]` marks a fn other than `main`"
 note: "put `#[tokio::main]` only on the binary's `async fn main`, and call the other fn from it"
+metadata:
+  topic: functions
 rule:
   kind: attribute_item
   regex: ^#\[\s*(::)?tokio::main\b

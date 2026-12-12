@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a raw address, `&raw const` or `&raw mut`, which makes a pointer the borrow checker doesn't track"
 note: "borrow with `&` or `&mut`"
+metadata:
+  topic: types
 rule:
   kind: reference_expression
   regex: '^&\s*raw\s+(const|mut)\b'

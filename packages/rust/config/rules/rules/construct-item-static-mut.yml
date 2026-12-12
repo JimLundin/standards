@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a `static mut` item, global state that any code can change and only `unsafe` code can read"
 note: "write a `const`, and pass changing state as a value"
+metadata:
+  topic: immutability
 rule:
   kind: static_item
   has: { kind: mutable_specifier }

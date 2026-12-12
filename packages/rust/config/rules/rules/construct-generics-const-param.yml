@@ -3,5 +3,7 @@ language: rust
 severity: error
 message: "a const generic parameter makes a value part of a type, so each value builds its own copy of the item"
 note: "take the value as a function argument, or fix the size in the type"
+metadata:
+  topic: types
 rule:
   kind: const_parameter

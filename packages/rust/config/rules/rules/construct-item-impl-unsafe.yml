@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "an `unsafe impl`, which promises rules the compiler doesn't check"
 note: "implement only traits that are safe to implement"
+metadata:
+  topic: types
 rule:
   kind: impl_item
   regex: '^unsafe\b'

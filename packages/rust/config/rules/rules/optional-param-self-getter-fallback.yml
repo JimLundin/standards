@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this method takes an `Option` parameter and falls back to a value of `self` when it is `None`"
 note: "split it into two methods, one that reads the value from `self` and one that takes it as a plain parameter, so each caller says which it means"
+metadata:
+  topic: functions
 utils:
   self-read:
     any:

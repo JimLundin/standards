@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a unit struct, a type that carries no data"
 note: "make it a variant of an enum of ours, or a struct with named fields"
+metadata:
+  topic: types
 rule:
   kind: struct_item
   not: { has: { field: body, pattern: $_ } }

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `async` in the core colours every function on its path"
 note: "take and return data in the core, and await in the shell"
+metadata:
+  topic: layers
 rule:
   any:
     - kind: function_modifiers

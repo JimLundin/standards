@@ -3,5 +3,7 @@ language: rust
 severity: error
 message: "`dyn Trait` hides the concrete type behind a trait object"
 note: "name the cases in an enum of ours and match on it, or take the one concrete type"
+metadata:
+  topic: types
 rule:
   kind: dynamic_type

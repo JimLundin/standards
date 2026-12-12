@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `loop` turn does not take one input and handle it with one call or `match`"
 note: "take one input per turn, a `select!`, a `match` of a `select!` or one awaited call, as in `let msg = inbox.recv().await?;`, then handle it with one call such as `self.on(msg)` or one `match`. One input and one handler per turn keep the loop free of logic, so each decision is a `match` in a method where the rules see it."
+metadata:
+  topic: control-flow
 utils:
   select:
     kind: macro_invocation

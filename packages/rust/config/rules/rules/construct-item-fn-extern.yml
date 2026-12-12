@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a function with an explicit ABI, which code in other languages calls outside Rust's checks"
 note: "drop the `extern` and its ABI string"
+metadata:
+  topic: functions
 rule:
   kind: extern_modifier
   inside: { kind: function_modifiers }

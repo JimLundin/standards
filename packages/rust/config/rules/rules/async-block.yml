@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `async` block is not the argument of `tokio::spawn`, so its future runs only where some other code polls it"
 note: "write the work as an `async fn` and await its call, or run it alongside with `tokio::spawn(async move { .. })`. An `async fn` keeps async work visible as a named function whose signature says it waits, so spawned work is either an awaited call or a block handed to `tokio::spawn`."
+metadata:
+  topic: functions
 rule:
   kind: async_block
   not:

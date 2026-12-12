@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a labeled block, which jumps out of the middle of an expression with `break 'label`"
 note: "move the block into a function and leave it with its value, or branch with `match`"
+metadata:
+  topic: control-flow
 rule:
   kind: block
   has: { kind: label }

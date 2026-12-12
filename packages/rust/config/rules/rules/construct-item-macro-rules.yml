@@ -3,5 +3,7 @@ language: rust
 severity: error
 message: "a `macro_rules!` definition, which generates code that no type signature describes"
 note: "write a function"
+metadata:
+  topic: functions
 rule:
   kind: macro_definition

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `filter_map(..).count()` builds an `Option` per item only to count the `Some`s"
 note: "count the matching items with `filter(|x| matches!(x, ..)).count()`. `filter(..).count()` is then the one counting idiom, and clippy's `unnecessary_filter_map` asks for the same."
+metadata:
+  topic: collections
 rule:
   kind: call_expression
   regex: \(\s*\)$

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `if` looks for a `.` to decide how to parse a number"
 note: "parse into the type you need and match the `Result`; the parser checks the whole format, the `.` test only one character of it"
+metadata:
+  topic: text
 rule:
   kind: if_expression
   all:

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a `const` block in a pattern, an unstable form that builds only on nightly"
 note: "name the value in a `const` item and match on the constant"
+metadata:
+  topic: control-flow
 rule:
   kind: const_block
   matches: in-pattern

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `if` checks that a path exists before it opens or reads it, and the file can change between the check and the read"
 note: "open or read the file once and match the result, `Err(error) if error.kind() == ErrorKind::NotFound => ..`"
+metadata:
+  topic: errors
 rule:
   kind: if_expression
   all:

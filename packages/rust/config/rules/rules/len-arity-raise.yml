@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `if` checks a length against a small count and fails with an `Err`, so the items are read one by one after the check"
 note: "match a slice pattern, `match args { [name, value] => .., _ => Err(..) }`, which checks the count and binds the items in one step"
+metadata:
+  topic: control-flow
 rule:
   kind: if_expression
   all:

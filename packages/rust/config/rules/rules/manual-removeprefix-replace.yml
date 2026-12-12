@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `if` checks for a prefix or suffix and then removes it with `replace`, which also removes it anywhere else in the string"
 note: "match `strip_prefix` or `strip_suffix`, `match line.strip_prefix(MARK) { Some(rest) => rest, None => line }`"
+metadata:
+  topic: text
 utils:
   removal:
     any:

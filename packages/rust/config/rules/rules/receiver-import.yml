@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `use` imports `std::iter::from_fn`"
 note: "write the full path `std::iter::from_fn` at its one call, the receiver drain `std::iter::from_fn(|| receiver.try_recv().ok()).find_map(..)`"
+metadata:
+  topic: imports
 rule:
   kind: use_declaration
   regex: (^|[^\w#])(r#)?std::(r#)?iter::(\{[^}]*\b)?(r#)?from_fn\b

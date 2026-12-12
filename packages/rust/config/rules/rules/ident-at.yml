@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `name @ pattern` binding is `mut`, so the arm can change the value its pattern has just checked"
 note: "bind the whole value by name, `number @ 3`, and pass it on instead of changing it. An immutable binding keeps the matched value whole, so the arm passes it on without rebuilding or cloning it."
+metadata:
+  topic: immutability
 rule:
   kind: mut_pattern
   has: { kind: captured_pattern }
