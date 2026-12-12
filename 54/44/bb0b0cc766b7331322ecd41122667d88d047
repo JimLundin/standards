@@ -1,0 +1,1 @@
+python structure checks/tests/test_holds.py::test_a_git_install_is_pinned_by_its_commit_and_the_tree_by_name
