@@ -5,6 +5,7 @@ message: "this loop only fills a list bound above it, in a shape no comprehensio
 note: "`yield` each value from the loop and let the reader freeze what it needs: `tuple(events(payloads))`"
 metadata:
   category: banned
+  topic: functions
 utils:
   growth:
     kind: call

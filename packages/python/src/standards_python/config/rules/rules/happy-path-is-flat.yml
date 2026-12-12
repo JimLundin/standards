@@ -5,6 +5,7 @@ message: "The last `if` of a function or loop body wraps the work the body is fo
 note: "Invert the test into a guard that leaves with `return` or `continue`, and write the work after it at the body's indent"
 metadata:
   category: banned
+  topic: control-flow
 utils:
   exit:
     any:

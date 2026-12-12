@@ -2,8 +2,10 @@ id: verbose-or-return
 language: python
 severity: error
 message: "`if x: return True` - combine with later condition or `return x or ...`"
+note: "return the conditions in one expression: `return a.ok or a.ready()`"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: if_statement
   has:

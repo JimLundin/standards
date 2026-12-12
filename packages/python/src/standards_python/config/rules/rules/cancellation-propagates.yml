@@ -5,6 +5,7 @@ message: "this handler catches `CancelledError` and doesn't re-raise it, so the 
 note: "end the handler in a bare `raise`; do the cleanup in a `finally` or before the `raise`"
 metadata:
   category: banned
+  topic: errors
 rule:
   kind: except_clause
   all:

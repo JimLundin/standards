@@ -5,6 +5,7 @@ message: "three or more values travel as a tuple, so each one is known only by i
 note: "name the fields in a `@record` or a `NamedTuple`, and return that; a tuple whose every element is a type parameter of the enclosing function or class may stay"
 metadata:
   category: banned
+  topic: types
 utils:
   long-tuple:
     kind: generic_type

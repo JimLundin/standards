@@ -2,9 +2,11 @@ id: raise-guard-ladder
 language: python
 severity: error
 message: "Back-to-back `if <cond>: raise ...` guard clauses that raise different error messages are defensive input policing; push validation to the boundary."
+note: "decode the input into a domain type where it enters, and take that type, so the function has nothing left to reject"
 metadata:
   category: banned
   min_file_count: 2
+  topic: errors
 rule:
   kind: if_statement
   all:

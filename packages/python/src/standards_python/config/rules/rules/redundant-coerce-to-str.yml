@@ -2,9 +2,11 @@ id: redundant-coerce-to-str
 language: python
 severity: error
 message: "`str(x) if x is not None else ''` coerces a typed value; trust the annotation."
+note: "annotate the value without `None` and convert it as it is: `str(x)`"
 metadata:
   category: banned
   min_file_count: 2
+  topic: types
 rule:
   kind: conditional_expression
   any:

@@ -5,6 +5,7 @@ message: "a whole namespace, from `dir`, `vars`, `locals`, `globals` or `__dict_
 note: "name each attribute the code reads, and declare each field the class holds"
 metadata:
   category: banned
+  topic: types
 rule:
   any:
     - kind: call

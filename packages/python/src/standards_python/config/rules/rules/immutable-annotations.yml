@@ -5,6 +5,7 @@ message: an annotation names a mutable container, so it promises every holder th
 note: "name the read-only type it is read through: `Sequence`, `Mapping`, or `OrderedSet` from std.collections; or a frozen one: `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet`"
 metadata:
   category: banned
+  topic: immutability
 utils:
   mutable-name:
     regex: "^((collections|typing)[.](abc[.])?)?(list|dict|set|bytearray|deque|defaultdict|OrderedDict|Counter|ChainMap|MutableSequence|MutableMapping|MutableSet)$"

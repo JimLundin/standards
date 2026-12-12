@@ -5,6 +5,7 @@ message: "An `if` and `elif` ladder of `isinstance` tests on one subject is a un
 note: "Declare the union and dispatch on it with `match subject: case A(): ... case B(): ...`"
 metadata:
   category: banned
+  topic: types
 utils:
   tests-subject:
     has:

@@ -2,9 +2,11 @@ id: defensive-function-nullable-heavy
 language: python
 severity: error
 message: "Function has 2+ `if … is None: return/raise` guards threaded through its body; normalize nullability at the boundary, don't plumb `None`."
+note: "annotate the parameters without `None`, resolve missing values where the input enters, and pass the resolved values in"
 metadata:
   category: banned
   min_file_count: 2
+  topic: types
 rule:
   kind: function_definition
   has:

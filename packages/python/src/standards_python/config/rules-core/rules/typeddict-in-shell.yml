@@ -5,6 +5,7 @@ message: the core declares a `TypedDict`, so an external service's payload shape
 note: declare the `TypedDict` in the shell, where the effect that receives the payload decodes it into a domain type, and pass that domain type into the core
 metadata:
   category: banned
+  topic: layers
 utils:
   typeddict:
     regex: "^((typing|typing_extensions)[.])?TypedDict$"

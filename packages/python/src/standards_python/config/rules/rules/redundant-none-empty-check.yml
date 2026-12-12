@@ -2,8 +2,10 @@ id: redundant-none-empty-check
 language: python
 severity: error
 message: "`x is not None and x != ''` - use `if x:` (empty string is also falsy)"
+note: "test the value itself: `if x:` is false for `None` and for empty"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: boolean_operator
   regex: is not None.*(!=\s*""|len\(|==\s*""|!=\s*''|==\s*'')

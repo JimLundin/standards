@@ -5,6 +5,7 @@ message: a function that returns a value also changes a container its caller han
 note: "build a new container and return it, and leave the parameter as it came"
 metadata:
   category: banned
+  topic: immutability
 utils:
   parameter:
     kind: identifier

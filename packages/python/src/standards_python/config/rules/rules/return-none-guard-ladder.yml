@@ -2,9 +2,11 @@ id: return-none-guard-ladder
 language: python
 severity: error
 message: "Back-to-back `if …: return None` guard clauses treat `X | None` as a pervasive escape hatch; normalize nullability at the boundary."
+note: "return a `Result` from `std.result` whose `Err` names the condition that failed, or take inputs that already meet the conditions"
 metadata:
   category: banned
   min_file_count: 2
+  topic: types
 rule:
   kind: if_statement
   all:

@@ -5,6 +5,7 @@ message: the core binds a call's result to `_`, so a failure it returns goes unr
 note: match the `Result` the call returns and handle its `Err`, or return the result to the caller
 metadata:
   category: banned
+  topic: layers
 rule:
   kind: assignment
   all:

@@ -2,8 +2,10 @@ id: manual-dict-counter-if-else
 language: python
 severity: error
 message: "Manual dict counter - count in one expression, `FrozenOrderedDict(Counter(iterable))`"
+note: "count in one expression: `FrozenOrderedDict(Counter(words))`"
 metadata:
   category: banned
+  topic: collections
 rule:
   any:
   - pattern: "if $KEY in $DICT:\n    $DICT[$KEY] += 1\nelse:\n    $DICT[$KEY] = 1\n"

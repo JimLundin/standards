@@ -2,9 +2,11 @@ id: defensive-validator-function
 language: python
 severity: error
 message: "Function body runs `if not isinstance(...): raise …` plus returns; this is a boundary validator living inside core logic. Validate once at the entrypoint, not per helper."
+note: "annotate the parameter with the type it needs, and decode untyped input into that type once, in the shell where it enters"
 metadata:
   category: banned
   min_file_count: 2
+  topic: errors
 rule:
   kind: function_definition
   all:

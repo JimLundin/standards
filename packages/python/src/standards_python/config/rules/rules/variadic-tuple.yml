@@ -5,6 +5,7 @@ message: "`tuple(...)` builds a sequence of any length, which a tuple's type can
 note: "build a `FrozenList(...)` from std.collections"
 metadata:
   category: banned
+  topic: immutability
 rule:
   kind: identifier
   regex: "^tuple$"

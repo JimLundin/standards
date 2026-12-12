@@ -2,8 +2,10 @@ id: wrapper-isvalid-oneliner
 language: python
 severity: error
 message: One-line is_valid_X wrapping a regex match/search/fullmatch adds no value
+note: "test at the call site with `re.fullmatch(PATTERN, text)`, or a string method such as `text.isidentifier()`"
 metadata:
   category: banned
+  topic: functions
 rule:
   kind: function_definition
   all:

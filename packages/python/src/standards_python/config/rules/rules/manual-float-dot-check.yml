@@ -2,7 +2,9 @@ id: manual-float-dot-check
 language: python
 severity: error
 message: "`if '.' in s: float(s)` - brittle; use `try: float(s) except ValueError:`"
+note: "convert with `float(text)`, which reads `1` and `1.5` alike, and handle `ValueError` for text that isn't a number"
 metadata:
   category: banned
+  topic: text
 rule:
   pattern: "if '.' in $VAL:\n    $OUT = float($VAL)\n"

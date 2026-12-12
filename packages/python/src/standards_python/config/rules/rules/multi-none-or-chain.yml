@@ -2,8 +2,10 @@ id: multi-none-or-chain
 language: python
 severity: error
 message: "`if a is None or b is None [or c is None]: return/raise/continue` is defensive multi-arg null policing; normalize nullability at the boundary."
+note: "take parameters that are never `None`, and resolve missing values once where the input enters"
 metadata:
   category: banned
+  topic: types
 rule:
   kind: if_statement
   all:

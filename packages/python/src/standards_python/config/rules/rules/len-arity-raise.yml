@@ -2,9 +2,11 @@ id: len-arity-raise
 language: python
 severity: error
 message: "`if len(args) != N: raise …` open-codes arity checks; bind via parameters or `*args` unpacking so the error is structural."
+note: "declare one parameter per value, or unpack the sequence with a pattern: `match args: case [first, second]: ...`"
 metadata:
   category: banned
   min_file_count: 2
+  topic: functions
 rule:
   kind: if_statement
   any:

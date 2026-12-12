@@ -2,8 +2,10 @@ id: pointless-bool-cast
 language: python
 severity: error
 message: "`if bool(x):` - drop `bool()`, `if` already tests truthiness"
+note: "test the value itself: `if x:`"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: if_statement
   pattern: "if bool($COND):\n  $$$\n"

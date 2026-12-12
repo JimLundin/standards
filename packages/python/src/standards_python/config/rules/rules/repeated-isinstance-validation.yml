@@ -2,8 +2,10 @@ id: repeated-isinstance-validation
 language: python
 severity: error
 message: "Repeated `if not isinstance(x, T): raise` - use type hints or a schema validator"
+note: "annotate the parameters with the types they need, and decode untyped input into them in the shell where it enters"
 metadata:
   category: banned
+  topic: types
 rule:
   kind: if_statement
   all:

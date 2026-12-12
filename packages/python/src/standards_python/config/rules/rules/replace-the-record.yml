@@ -5,6 +5,7 @@ message: a write to an attribute of something other than the method's own object
 note: "build a new record with `replace(record, field=value)`"
 metadata:
   category: banned
+  topic: immutability
 utils:
   written:
     any:

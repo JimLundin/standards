@@ -5,6 +5,7 @@ message: "a class hook or a metaclass changes how a class or its attributes beha
 note: "declare the fields on the class, and build a changed value with `dataclasses.replace` or a named constructor"
 metadata:
   category: banned
+  topic: types
 rule:
   any:
     - kind: function_definition

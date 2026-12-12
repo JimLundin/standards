@@ -2,8 +2,10 @@ id: type-probe-ladder
 language: python
 severity: error
 message: "Two `if isinstance(same_var, T): …` branches back-to-back are a type-probe ladder; use a dispatch table or polymorphism."
+note: "dispatch with class patterns: `match x: case int(): ... case str(): ...`"
 metadata:
   category: banned
+  topic: types
 rule:
   kind: if_statement
   all:

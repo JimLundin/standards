@@ -2,9 +2,11 @@ id: defensive-isinstance-raise-heavy
 language: python
 severity: error
 message: "Function body runs 3+ `if not isinstance(...): raise` checks; these are boundary validations leaking into core logic."
+note: "annotate the parameters with the types they need, and decode untyped input into them once, in the shell where it enters"
 metadata:
   category: banned
   min_file_count: 2
+  topic: types
 rule:
   kind: function_definition
   regex: 'if\s+not\s+isinstance\([^)]+\):[\s\S]*?raise[\s\S]*if\s+not\s+isinstance\([^)]+\):[\s\S]*?raise[\s\S]*if\s+not\s+isinstance\([^)]+\):[\s\S]*?raise'

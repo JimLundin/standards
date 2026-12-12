@@ -2,8 +2,10 @@ id: update-if-present-dict
 language: python
 severity: error
 message: "`if x is not None: updates[k] = x` for each arg - drop the optional defaulting or pass `**kwargs` through"
+note: "take the fields as required keyword parameters, or pass the caller's updates through as they came"
 metadata:
   category: banned
+  topic: functions
 rule:
   kind: if_statement
   all:

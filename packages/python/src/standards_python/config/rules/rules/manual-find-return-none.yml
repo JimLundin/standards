@@ -2,8 +2,10 @@ id: manual-find-return-none
 language: python
 severity: error
 message: "`for x in it: if c: return r; return None` - use `next((r for x in it if c), None)`"
+note: "take the first match with `next`: `next((item for item in items if item.ok), None)`"
 metadata:
   category: banned
+  topic: collections
 rule:
   kind: for_statement
   pattern: |

@@ -2,8 +2,10 @@ id: duplicated-if-condition
 language: python
 severity: error
 message: "Same condition in `if` and `elif` - elif branch is unreachable, remove it"
+note: "give each branch a condition of its own, and keep one branch per condition"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: if_statement
   pattern: "if $COND:\n  $$$\nelif $COND:\n  $$$\n"

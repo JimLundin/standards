@@ -2,8 +2,10 @@ id: repeated-if-continue
 language: python
 severity: error
 message: "Multiple `if: continue` guards - combine with `or` or filter via comprehension"
+note: "join the skip conditions in one guard, `if item.a or item.b: continue`, or filter the source"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: for_statement
   has:

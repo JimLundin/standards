@@ -2,8 +2,10 @@ id: repeated-if-return-error
 language: python
 severity: error
 message: "Repeated `if: return error` checks - collect into one validator or raise"
+note: "check the conditions in one validator that returns a `Result` from `std.result`, and return its `Err`"
 metadata:
   category: banned
+  topic: errors
 rule:
   kind: if_statement
   has:
