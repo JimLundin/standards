@@ -1,0 +1,1 @@
+python structure packages/typescript/tests/test_typescript_layers.py::test_a_file_outside_any_package_is_core
