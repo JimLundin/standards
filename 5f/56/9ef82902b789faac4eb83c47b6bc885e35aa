@@ -1,0 +1,1 @@
+python purity packages/typescript/tests/test_sources.py::test_a_typescript_type_assertion_is_no_comment
