@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/python/tests/test_vulture.py::test_filter_vulture_keeps_test_names_in_a_module_pytest_never_collects
