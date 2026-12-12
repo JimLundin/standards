@@ -871,7 +871,7 @@ def initial(
                 claimings=FrozenList(
                     claiming
                     for claiming in claimings
-                    if not untracked[claiming.check]
+                    if not untracked.get(claiming.check)
                 ),
             )
             return State(
@@ -909,10 +909,10 @@ def initial(
 def checker_of(
     origin: Origin, *, repo: Result[Repository, GitFailure]
 ) -> FrozenList[Reading]:
-    match repo:
-        case Ok(found):
+    match repo, standards_home():
+        case Ok(found), Path() as home:
             root = Path(top(found))
-            return checker_readings(origin, root=root, home=standards_home())
+            return checker_readings(origin, root=root, home=home)
         case _:
             return FrozenList()
 

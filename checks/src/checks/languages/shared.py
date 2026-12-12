@@ -67,7 +67,6 @@ from checks.plan.reads import (
     Nearest,
     Presence,
     every_file,
-    ready,
     setting_path,
 )
 from checks.plan.tools import Tool
@@ -246,9 +245,7 @@ def rules_keying(context: Context, *, reads: Sequence[Reading]) -> Keying:
                 readings=FrozenList((
                     Body(),
                     Companions(
-                        find=partial(
-                            ready, partial(rule_companions, applied=applied)
-                        )
+                        find=lambda: partial(rule_companions, applied=applied)
                     ),
                     EXCEPTED,
                     SUITES,
@@ -307,10 +304,7 @@ def documents_keyed(
     return FrozenOrderedDict({
         "doc-links": Claims(
             grain=Grain.FILE,
-            readings=FrozenList((
-                Body(),
-                Companions(find=partial(ready, links)),
-            )),
+            readings=FrozenList((Body(), Companions(find=lambda: links))),
             files=Matching(wanted=partial(contains, sources)),
         ),
         "glossary": Claims(
@@ -318,9 +312,7 @@ def documents_keyed(
             readings=FrozenList((
                 Body(),
                 Companions(
-                    find=partial(
-                        ready, partial(glossary_companions, files=scope.files)
-                    )
+                    find=lambda: partial(glossary_companions, files=scope.files)
                 ),
             )),
             files=Matching(wanted=partial(contains, governed)),
@@ -570,9 +562,7 @@ def workflow_keying(context: Context, *, steps: Sequence[str]) -> Keying:
                 readings=FrozenList((
                     Body(),
                     Companions(
-                        find=partial(
-                            ready, partial(every_file, found=companions)
-                        )
+                        find=lambda: partial(every_file, found=companions)
                     ),
                     EXCEPTED,
                 )),
@@ -1147,10 +1137,7 @@ def cases_keying(context: Context, *, found: ast_grep.Rules) -> Keying:
             )
             return Claims(
                 grain=Grain.FILE,
-                readings=FrozenList((
-                    Body(),
-                    Companions(find=partial(ready, finder)),
-                )),
+                readings=FrozenList((Body(), Companions(find=lambda: finder))),
                 files=Matching(
                     wanted=partial(contains, FrozenOrderedSet(found.configs))
                 ),

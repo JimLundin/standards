@@ -69,7 +69,7 @@ def changed(
     after = unit_keys(name, project=folder, root=root)
     assert before.keys() == after.keys()
     return FrozenList(
-        sorted(unit for unit, key in before.items() if after[unit] != key)
+        sorted(unit for unit, key in before.items() if after.get(unit) != key)
     )
 
 

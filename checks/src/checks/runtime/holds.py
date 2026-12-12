@@ -102,7 +102,6 @@ DIRECT_URL: Final = "direct_url.json"
 IN_TREE: Final = Version("in-tree")
 STANDARDS: Final = "checks"
 LIBRARIAN: Final = "librarian"
-HOME_DEPTH: Final = 4
 SOURCE: Final = "src"
 SHIPPED: Final = ("packages/*/src", "packages/*/config")
 UNTRACKED_NAMED: Final = (
@@ -187,8 +186,15 @@ def origins() -> Origins:
     )
 
 
-def standards_home() -> Path:
-    return Path(__file__).resolve().parents[HOME_DEPTH]
+def standards_home() -> Path | None:
+    return next(
+        (
+            folder
+            for folder in Path(__file__).resolve().parents
+            if Path(folder, STANDARDS, SOURCE).is_dir()
+        ),
+        None,
+    )
 
 
 def checker_folders(root: Path, *, home: Path) -> FrozenList[PurePosixPath]:

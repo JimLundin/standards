@@ -154,10 +154,6 @@ type Finder = Callable[[], Locate]
 type Wanted = Callable[[str], bool]
 
 
-def ready(locate: Locate) -> Locate:
-    return locate
-
-
 def every_file(_file: File, *, found: Sequence[Found]) -> FrozenList[Found]:
     return FrozenList(found)
 
