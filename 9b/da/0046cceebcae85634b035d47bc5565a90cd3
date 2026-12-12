@@ -1,0 +1,1 @@
+python types checks/tests/test_markup.py::test_an_absent_attribute_reads_as_empty
