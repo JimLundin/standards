@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_skills.py::test_a_skill_without_examples_writes_no_examples_file
