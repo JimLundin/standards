@@ -2,14 +2,14 @@ from dataclasses import field
 from enum import StrEnum, auto
 from pathlib import PurePosixPath
 from typing import Final, assert_never, final
-lazy from collections.abc import Callable, Hashable
+lazy from collections.abc import Callable, Hashable, Sequence
 
+from librarian.core import settings
 from librarian.core.edges import EdgeKind
-from librarian.core.settings import ConfigKey, KeyPath, Named
+from librarian.core.settings import ConfigKey, KeyPath
 from std.collections import FrozenList, FrozenOrderedSet
 from std.record import record
 lazy from librarian.core.keys import CheckName, Key, Part
-lazy from librarian.core.settings import ConfigKey, KeyPath
 lazy from librarian.core.symbols import Symbol
 lazy from librarian.core.tree import File, RepoPath, Segment
 
@@ -35,9 +35,11 @@ def nearest(name: str) -> Nearest:
     return Nearest(name=Segment(name))
 
 
-def named_path(*names: str) -> KeyPath:
+def setting_path(*names: str) -> KeyPath:
     return KeyPath(
-        parts=FrozenList(Named(name=ConfigKey(name)) for name in names)
+        parts=FrozenList(
+            settings.Named(name=ConfigKey(name)) for name in names
+        )
     )
 
 
@@ -75,15 +77,6 @@ class Config:
 class PathKeyed:
     file: ConfigFile
     under: KeyPath
-    field: ConfigKey | None = None
-
-
-@final
-@record
-class FieldKeyed:
-    file: ConfigFile
-    under: KeyPath
-    field: ConfigKey
 
 
 @final
@@ -109,6 +102,11 @@ class EverySetting:
 @final
 @record
 class LockedImports: ...
+
+
+@final
+@record
+class DependencyClosure: ...
 
 
 @final
@@ -145,8 +143,6 @@ class Companion:
     aspect: Aspect
 
 
-type Finder = Callable[[File], FrozenList[Companion]]
-type Wanted = Callable[[str], bool]
 @final
 @record
 class ConfigCompanion:
@@ -157,6 +153,15 @@ class ConfigCompanion:
 type Found = Companion | ConfigCompanion
 type Locate = Callable[[File], FrozenList[Found]]
 type Finder = Callable[[], Locate]
+type Wanted = Callable[[str], bool]
+
+
+def ready(locate: Locate) -> Locate:
+    return locate
+
+
+def every_file(_file: File, *, found: Sequence[Found]) -> FrozenList[Found]:
+    return FrozenList(found)
 
 
 @final
@@ -176,6 +181,7 @@ type Reading = (
     | ConfigText
     | EverySetting
     | LockedImports
+    | DependencyClosure
     | Presence
     | WholeTree
     | Named
@@ -195,18 +201,6 @@ class Matching:
 
 
 type SubjectFiles = LanguageFiles | Matching
-TYPED: Final = FrozenOrderedSet((
-    EdgeKind.CALL,
-    EdgeKind.TYPE,
-    EdgeKind.MEMBER,
-    EdgeKind.IMPLEMENTS,
-))
-
-
-def config_path(*names: str) -> KeyPath:
-    return KeyPath(
-        parts=FrozenList(Named(name=ConfigKey(name)) for name in names)
-    )
 
 
 class Grain(StrEnum):
@@ -241,19 +235,18 @@ class Corpus:
 
 type Keying = Claims | TestRuns | Covered | Corpus
 
-EXCEPTED: Final = FieldKeyed(
-    file=nearest(EXCEPTIONS),
-    under=named_path("exception"),
-    field=ConfigKey("path"),
-)
+CORPUS: Final = Corpus(readings=FrozenList((WholeTree(),)))
 TYPED: Final = FrozenOrderedSet((
     EdgeKind.CALL,
     EdgeKind.TYPE,
     EdgeKind.MEMBER,
     EdgeKind.IMPLEMENTS,
 ))
-
-CORPUS: Final = Corpus(readings=FrozenList((WholeTree(),)))
+EXCEPTED: Final = FieldKeyed(
+    file=nearest(EXCEPTIONS),
+    under=setting_path("exception"),
+    field=ConfigKey("path"),
+)
 
 
 @final

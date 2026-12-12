@@ -73,8 +73,8 @@ from checks.plan.reads import (
     Signatures,
     TestRuns,
     Users,
-    named_path,
     nearest,
+    setting_path,
 )
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
@@ -771,7 +771,7 @@ COMPILED: Final = ConfigText(file=nearest(COMPILER))
 MANIFESTED: Final = ConfigText(file=nearest(MANIFEST))
 LAYERS: Final = FrozenList(
     EverySetting(under=under)
-    for under in (named_path("name"), named_path(*layering.LAYER.split(".")))
+    for under in (setting_path("name"), setting_path(*layering.LAYER.split(".")))
 )
 LINT: Final = Claims(
     grain=Grain.SYMBOL,

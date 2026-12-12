@@ -12,6 +12,8 @@ from librarian.core.keys import CheckName, Part, Scope, Tool, Version
 from librarian.core.selection import (
     ByField,
     ByPath,
+    Closure,
+    Dependencies,
     Exactly,
     Locked,
     Minus,
@@ -22,7 +24,7 @@ from librarian.core.selection import (
     UsedBy,
     Uses,
 )
-from librarian.core.settings import KeyPath, key_path
+from librarian.core.settings import ConfigKey, KeyPath, key_path
 from librarian.core.symbols import Function, TopLevel
 from librarian.core.tree import Directory, File, RepoPath, Segment, parse_path
 from librarian.shell.interfaces.library import Keys
@@ -47,6 +49,8 @@ from checks.plan.reads import (
     ConfigText,
     Corpus,
     Covered,
+    DependencyClosure,
+    FieldKeyed,
     Grain,
     Held,
     Keyed,
@@ -370,6 +374,46 @@ def test_edges_and_locks_read_around_the_subject() -> None:
             aspect=Aspect.PRESENCE,
         ),
         Read(selection=Locked(of=own), aspect=Aspect.BODY),
+    )
+
+
+def test_field_keyed_settings_read_the_entries_naming_the_file() -> None:
+    subject = WholeFile(file=file_at(FAKE, "src/a.py"))
+    reading = FieldKeyed(
+        file=Nearest(name=PYPROJECT), under=RUFF, field=ConfigKey("path")
+    )
+
+    assert reads_of(
+        Claims(grain=Grain.FILE, readings=FrozenList((reading,))),
+        subject=subject,
+        keys=FAKE,
+    ) == (
+        Read(
+            selection=ByField(
+                of=Settings(
+                    of=Exactly(file=file_at(FAKE, "pyproject.toml")), under=RUFF
+                ),
+                field=ConfigKey("path"),
+                files=Exactly(file=subject.file),
+            ),
+            aspect=Aspect.BODY,
+        ),
+    )
+
+
+def test_a_dependency_closure_walks_from_the_subjects_place() -> None:
+    folder = FAKE.tree.directory(SRC.path)
+    assert isinstance(folder, Directory)
+
+    assert reads_of(
+        Corpus(readings=FrozenList((DependencyClosure(),))),
+        subject=WholePart(part=SRC),
+        keys=FAKE,
+    ) == (
+        Read(
+            selection=Closure(step=Dependencies(of=Under(directory=folder))),
+            aspect=Aspect.BODY,
+        ),
     )
 
 

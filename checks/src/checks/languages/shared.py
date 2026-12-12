@@ -7,7 +7,7 @@ from re import escape
 from typing import Final, Protocol, TypedDict, assert_never, final
 lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
-from librarian.core.settings import ROOT_KEY, ConfigKey, KeyPath, Named
+from librarian.core.settings import ROOT_KEY
 from librarian.core.tree import RepoPath, Segment, parse_path
 from std.collections import (
     FrozenList,
@@ -52,6 +52,7 @@ from checks.plan.end_to_end import started
 from checks.plan.parts import coverage, load
 from checks.plan.reads import (
     CORPUS,
+    EXCEPTED,
     Aspect,
     AtRoot,
     Body,
@@ -60,11 +61,14 @@ from checks.plan.reads import (
     Companions,
     Config,
     Corpus,
+    FieldKeyed,
     Grain,
     Matching,
     Nearest,
-    PathKeyed,
     Presence,
+    every_file,
+    ready,
+    setting_path,
 )
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, stopped
@@ -123,16 +127,10 @@ ERRORS_AS_JSON: Final = "{{range $err := .}}{{json $err}}\\n{{end}}"
 
 UNCOUNTED: Final = ".git,mutants,mutants.out,mutants.out.old,.stryker-tmp"
 
-PATH_FIELD: Final = ConfigKey("path")
-EXCEPTED: Final = PathKeyed(
-    file=Nearest(name=Segment(EXCEPTIONS)),
-    under=KeyPath(parts=FrozenList((Named(name=ConfigKey("exception")),))),
-    field=PATH_FIELD,
-)
-SUITES: Final = PathKeyed(
+SUITES: Final = FieldKeyed(
     file=AtRoot(name=Segment(CHECKS_TOML)),
-    under=KeyPath(parts=FrozenList((Named(name=ConfigKey("e2e")),))),
-    field=PATH_FIELD,
+    under=setting_path("e2e"),
+    field=EXCEPTED.field,
 )
 WHOLE_PART: Final = Corpus(readings=FrozenList((Body(),)))
 PARTS: Final = Corpus(
@@ -247,7 +245,11 @@ def rules_keying(context: Context, *, reads: Sequence[Reading]) -> Keying:
                 grain=Grain.FILE,
                 readings=FrozenList((
                     Body(),
-                    Companions(find=partial(rule_companions, applied=applied)),
+                    Companions(
+                        find=partial(
+                            ready, partial(rule_companions, applied=applied)
+                        )
+                    ),
                     EXCEPTED,
                     SUITES,
                     *reads,
@@ -255,12 +257,6 @@ def rules_keying(context: Context, *, reads: Sequence[Reading]) -> Keying:
             )
         case _:
             return CORPUS
-
-
-def every(
-    _file: tree.File, *, companions: Sequence[Companion]
-) -> FrozenList[Companion]:
-    return FrozenList(companions)
 
 
 def link_companions(
@@ -311,7 +307,10 @@ def documents_keyed(
     return FrozenOrderedDict({
         "doc-links": Claims(
             grain=Grain.FILE,
-            readings=FrozenList((Body(), Companions(find=links))),
+            readings=FrozenList((
+                Body(),
+                Companions(find=partial(ready, links)),
+            )),
             files=Matching(wanted=partial(contains, sources)),
         ),
         "glossary": Claims(
@@ -319,7 +318,10 @@ def documents_keyed(
             readings=FrozenList((
                 Body(),
                 Companions(
-                    find=partial(glossary_companions, files=scope.files)
+                    find=partial(
+                        ready,
+                        partial(glossary_companions, files=scope.files),
+                    )
                 ),
             )),
             files=Matching(wanted=partial(contains, governed)),
@@ -568,7 +570,11 @@ def workflow_keying(context: Context, *, steps: Sequence[str]) -> Keying:
                 grain=Grain.FILE,
                 readings=FrozenList((
                     Body(),
-                    Companions(find=partial(every, companions=companions)),
+                    Companions(
+                        find=partial(
+                            ready, partial(every_file, found=companions)
+                        )
+                    ),
                     EXCEPTED,
                 )),
                 files=Matching(
@@ -1142,7 +1148,10 @@ def cases_keying(context: Context, *, found: ast_grep.Rules) -> Keying:
             )
             return Claims(
                 grain=Grain.FILE,
-                readings=FrozenList((Body(), Companions(find=finder))),
+                readings=FrozenList((
+                    Body(),
+                    Companions(find=partial(ready, finder)),
+                )),
                 files=Matching(
                     wanted=partial(contains, FrozenOrderedSet(found.configs))
                 ),

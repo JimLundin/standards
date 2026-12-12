@@ -5,6 +5,7 @@ description = "The standards' Rust language: its checks and rules"
 requires-python = ">=3.15"
 dependencies = [
     "checks",
+    "librarian",
     "std",
     "tomli-w>=1.2",
     "tree-sitter>=0.27.0",
@@ -31,6 +32,7 @@ required-version = ">=0.13"
 
 [tool.uv.sources]
 checks = { workspace = true }
+librarian = { git = "https://github.com/orchestra-dev/librarian.git", rev = "989f4e759e1f1cf756ebc40f49f9e852c99c5154" }
 std = { git = "https://github.com/orchestra-dev/std.git", rev = "885bd56e790c2d929ae984c7492f457bc3524ca8" }
 standards-testkit = { workspace = true }
 

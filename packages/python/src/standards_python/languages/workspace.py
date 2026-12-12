@@ -4,7 +4,7 @@ from typing import Final
 lazy from collections.abc import Sequence
 
 from checks.languages.judging import texts
-from checks.plan.reads import ConfigCompanion, config_path
+from checks.plan.reads import ConfigCompanion, every_file, setting_path
 from checks.runtime.git import shown
 from checks.runtime.process import invoked
 from librarian.core.settings import ConfigKey, Item, KeyPath, Named
@@ -16,7 +16,6 @@ lazy from checks.base.modules import ModuleName
 lazy from checks.base.values import Outcome
 lazy from checks.plan.declaration import Context
 lazy from checks.plan.reads import Found, Locate
-lazy from librarian.core.tree import File
 
 from standards_python.languages.payloads import decode_lock, decode_pyproject
 from standards_python.languages.sourced import (
@@ -36,8 +35,8 @@ from standards_python.rules.pyproject import GitPin, Pyproject, load_pyproject
 LOCK: Final = "uv.lock"
 GIT_DATABASES: Final = "git-v*/db/*"
 DECLARED_CORE: Final = (
-    config_path("tool", "importlinter"),
-    config_path("tool", "standards", "pure"),
+    setting_path("tool", "importlinter"),
+    setting_path("tool", "standards", "pure"),
 )
 
 
@@ -247,10 +246,6 @@ def trusted_sources(context: Context) -> FrozenList[Found]:
             if lock is not None
         ),
     ))
-
-
-def every_file(_file: File, *, found: Sequence[Found]) -> FrozenList[Found]:
-    return FrozenList(found)
 
 
 def trusted_companions(context: Context) -> Locate:

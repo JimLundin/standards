@@ -19,6 +19,8 @@ from librarian.core.keys import CheckName, Part, Scope, Tool, Version
 from librarian.core.selection import (
     ByField,
     ByPath,
+    Closure,
+    Dependencies,
     Exactly,
     Locked,
     Minus,
@@ -61,11 +63,10 @@ from checks.plan.reads import (
     Companions,
     Config,
     ConfigCompanion,
-    Corpus,
-    Covered,
     ConfigText,
     Corpus,
     Covered,
+    DependencyClosure,
     EverySetting,
     FieldKeyed,
     Grain,
@@ -373,22 +374,12 @@ def settings_at(file: File, *, under: KeyPath) -> Settings:
 
 
 def configured(
-    reading: Config | PathKeyed | FieldKeyed, *, file: File, place: Selection
     reading: Config | PathKeyed | FieldKeyed | ConfigText,
     *,
     file: File,
     place: Selection,
 ) -> Selection:
     match reading:
-        case PathKeyed(field=str() as field):
-            return ByField(of=settings, field=field, files=place)
-        case PathKeyed():
-            return ByPath(of=settings, files=place)
-        case FieldKeyed(field=field):
-            return ByField(of=settings, field=field, files=place)
-        case Config(without=[]):
-            return settings
-        case _:
         case ConfigText():
             return Exactly(file=file)
         case PathKeyed(under=under):
@@ -413,7 +404,6 @@ def configured(
 
 
 def config_reads(
-    reading: Config | PathKeyed | FieldKeyed, *, subject: Subject, keys: Library
     reading: Config | PathKeyed | FieldKeyed | ConfigText,
     *,
     subject: Subject,
@@ -463,8 +453,9 @@ def selection_at(tree: FileTree, *, path: RepoPath) -> Selection | None:
 def companion_read(found: Found, *, tree: FileTree) -> Read | None:
     match found, tree.nodes.get(found.path):
         case ConfigCompanion(under=under), File() as file:
-            settings = Settings(of=Exactly(file=file), under=under)
-            return Read(selection=settings, aspect=Aspect.BODY)
+            return Read(
+                selection=settings_at(file, under=under), aspect=Aspect.BODY
+            )
         case reads.Companion(aspect=aspect), File() as file:
             return Read(selection=Exactly(file=file), aspect=aspect_of(aspect))
         case reads.Companion(aspect=aspect), Directory() as directory:
@@ -576,13 +567,7 @@ def locates_of(keying: Keying) -> FrozenList[Locate]:
 
 
 def related_read(
-    reading: Body | Signatures | Users | LockedImports | Presence | WholeTree,
-    reading: Body
-    | Signatures
-    | Users
-    | LockedImports
-    | WholeTree
-    | EverySetting,
+    reading: Body | Signatures | Users | LockedImports | Presence,
     *,
     own: Selection,
     keys: Library,
@@ -600,12 +585,26 @@ def related_read(
             return Read(selection=Locked(of=own), aspect=Aspect.BODY)
         case Presence():
             return Read(selection=own, aspect=Aspect.PRESENCE)
+        case _:
+            assert_never(reading)
+
+
+def wide_read(
+    reading: WholeTree | EverySetting | DependencyClosure,
+    *,
+    subject: Subject,
+    tree: FileTree,
+) -> Read:
+    whole = Under(directory=tree.root)
+    match reading:
         case WholeTree():
-            whole = Under(directory=keys.tree.root)
             return Read(selection=whole, aspect=Aspect.BODY)
         case EverySetting(under=under):
-            every = Settings(of=Under(directory=keys.tree.root), under=under)
+            every = Settings(of=whole, under=under)
             return Read(selection=every, aspect=Aspect.BODY)
+        case DependencyClosure():
+            depended = Dependencies(of=placed(subject, tree=tree))
+            return Read(selection=Closure(step=depended), aspect=Aspect.BODY)
         case _:
             assert_never(reading)
 
@@ -620,21 +619,22 @@ def reading_reads(
             | Users()
             | LockedImports()
             | Presence()
-            | WholeTree()
-            | WholeTree()
-            | EverySetting()
         ):
             own = selected(subject, tree=keys.tree)
             return FrozenList((related_read(reading, own=own, keys=keys),))
+        case WholeTree() | EverySetting() | DependencyClosure():
+            wide = wide_read(reading, subject=subject, tree=keys.tree)
+            return FrozenList((wide,))
         case ModuleBody():
             return module_reads(subject, keys=keys)
-        case Config() | PathKeyed() | FieldKeyed():
         case Config() | PathKeyed() | FieldKeyed() | ConfigText():
             return config_reads(reading, subject=subject, keys=keys)
         case Named():
             return named_reads(reading, subject=subject, tree=keys.tree)
-        case _:
+        case Companions():
             return FrozenList()
+        case _:
+            assert_never(reading)
 
 
 def reads_of(
