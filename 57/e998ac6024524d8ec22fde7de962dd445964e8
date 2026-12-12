@@ -1,0 +1,1 @@
+python immutability packages/python/tests/test_vulture.py::test_vulture_stale_broad_entries_require_a_completed_scope
