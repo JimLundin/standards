@@ -1,0 +1,1 @@
+python types packages/rust/tests/test_attribution.py::test_a_package_that_does_not_compile_fails_with_its_dependents
