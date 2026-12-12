@@ -1,0 +1,1 @@
+python immutability packages/python/tests/test_vulture.py::test_a_finding_on_the_other_side_keeps_a_broad_exception_live
