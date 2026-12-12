@@ -1,0 +1,1 @@
+python purity checks/tests/test_parts.py::test_each_declared_part_is_a_folder
