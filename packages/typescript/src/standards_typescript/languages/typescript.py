@@ -8,7 +8,15 @@ from os.path import realpath
 from pathlib import Path, PurePosixPath
 from sys import executable
 from tempfile import mkdtemp
-from typing import Final, Literal, NotRequired, TypedDict, assert_never, final
+from typing import (
+    Final,
+    Literal,
+    NotRequired,
+    TypedDict,
+    Unpack,
+    assert_never,
+    final,
+)
 lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from checks.base import package_json
@@ -57,7 +65,7 @@ from checks.languages.shared import (
     volume,
 )
 from checks.plan.command_checks import CHECKS_TOML, ChecksFile
-from checks.plan.declaration import Check, Context, UnreadableError
+from checks.plan.declaration import Check, Context, Selected, UnreadableError
 from checks.plan.digests import digest, fingerprint
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
@@ -746,7 +754,7 @@ def formatted(
     )
 
 
-def reformatted(context: Context, **_: Sequence[str]) -> Verdict:
+def reformatted(context: Context, **_: Unpack[Selected]) -> Verdict:
     paths = format_paths(context)
     if not paths:
         return Verdict(status=Passed())
@@ -807,7 +815,7 @@ def effect_tsgo(context: Context, *, tools: Path) -> FrozenList[str]:
     ))
 
 
-def typed(context: Context, **_: Sequence[str]) -> Verdict:
+def typed(context: Context, **_: Unpack[Selected]) -> Verdict:
     tools = prepared_tools(context, check="types")
     if isinstance(tools, Verdict):
         return tools
@@ -988,7 +996,7 @@ def oxlinted(
         removed(str(run))
 
 
-def excepted(context: Context, **_: Sequence[str]) -> Verdict:
+def excepted(context: Context, **_: Unpack[Selected]) -> Verdict:
     paths = project_paths(context) or listed(context.snapshot, globs=("*",))
     if not project_oxlint(context):
         return checked_policy(
@@ -1430,7 +1438,7 @@ def combined(
     return joined
 
 
-def linted(context: Context, **_: Sequence[str]) -> Verdict:
+def linted(context: Context, **_: Unpack[Selected]) -> Verdict:
     scripts = script_paths(context)
     if not scripts:
         return Verdict(status=Passed())
@@ -1599,7 +1607,7 @@ def knip_audited(knip_run: KnipRun) -> Outcome | Verdict:
     )
 
 
-def unused(context: Context, **_: Sequence[str]) -> Verdict:
+def unused(context: Context, **_: Unpack[Selected]) -> Verdict:
     tools = prepared_tools(context, check="unused")
     if isinstance(tools, Verdict):
         return tools
@@ -1612,7 +1620,7 @@ def unused(context: Context, **_: Sequence[str]) -> Verdict:
     return combined(context, check="unused", parts=(found,))
 
 
-def unused_tests(context: Context, **_: Sequence[str]) -> Verdict:
+def unused_tests(context: Context, **_: Unpack[Selected]) -> Verdict:
     tools = prepared_tools(context, check="unused-tests")
     if isinstance(tools, Verdict):
         return tools
@@ -1658,7 +1666,7 @@ def standard_vitest(context: Context) -> str:
     return VITEST_CONFIG
 
 
-def vitested(context: Context, *, check: str, **_: Sequence[str]) -> Verdict:
+def vitested(context: Context, *, check: str, **_: Unpack[Selected]) -> Verdict:
     if not Path(context.project, VITEST).exists():
         return NO_VITEST
     try:

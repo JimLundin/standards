@@ -14,12 +14,12 @@ from std.collections import (
 from std.record import record
 
 from checks.base.imports import edges_of, importable, parsings, paths_of
+from checks.base.modules import ModuleName
 from checks.base.sides import OTHER, Languages, Side, side_of
 from checks.base.values import any_match, reach
 lazy from checks.base.git_index import File
 lazy from checks.base.globs import Glob
 lazy from checks.base.imports import Module
-lazy from checks.base.modules import ModuleName
 lazy from checks.plan.command_checks import CommandCheck
 
 VERSION: Final = "1"

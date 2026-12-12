@@ -2,7 +2,7 @@ import os
 import sys
 from os import defpath
 from pathlib import Path, PurePosixPath
-from typing import Final
+from typing import Final, Unpack
 lazy from collections.abc import Callable, Container, Mapping
 
 from checks.base.exceptions import EXCEPTIONS
@@ -12,7 +12,7 @@ from checks.plan.declaration import NO_TOOLS, Context, Finished, Locate, Tools
 from checks.runtime.git import worktree
 from checks.runtime.shell import Shell
 from std.collections import FrozenList, FrozenOrderedDict
-lazy from checks.plan.declaration import Invocation
+lazy from checks.plan.declaration import Environment, Invocation
 lazy from checks.runtime.package import Loader
 
 from standards_testkit.contexts import logs_of
@@ -33,7 +33,7 @@ type Faked = Callable[[Invocation], Finished]
 
 
 def located(*missing: str) -> Locate:
-    def locate(program: str, **_: Mapping[str, str]) -> str | None:
+    def locate(program: str, **_: Unpack[Environment]) -> str | None:
         return None if program in missing else program
 
     return locate

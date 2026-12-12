@@ -1,7 +1,7 @@
 import re
 from dataclasses import field, replace
 from pathlib import PurePosixPath
-from typing import Final, NewType, final
+from typing import Final, NewType, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -199,6 +199,10 @@ class Exceptions:
             for entry in self.entries
             if rule_covers(entry.rule, found=rule)
         )
+
+
+class Excepted(TypedDict, closed=True):
+    exceptions: Exceptions
 
 
 def item_path(name: str) -> bool:

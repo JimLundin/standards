@@ -1,5 +1,5 @@
 import re
-from typing import Final
+from typing import Final, Unpack
 lazy from collections.abc import Iterator, Mapping
 
 import tree_sitter_typescript
@@ -22,7 +22,7 @@ from std.collections import (
 )
 from tree_sitter import Language, Node, Parser
 lazy from checks.base.comments import Kind
-lazy from checks.base.exceptions import Exceptions
+lazy from checks.base.exceptions import Excepted
 lazy from checks.rules.repository.drift import Snapshot
 
 type SyntaxNode = Node
@@ -305,6 +305,6 @@ def findings(
 
 
 def suppressions(
-    parsed: Mapping[str, Source], **_: Exceptions
+    parsed: Mapping[str, Source], **_: Unpack[Excepted]
 ) -> Iterator[Issue]:
     yield from marker_issues(TOOLS, markers=suppressed(parsed))

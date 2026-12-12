@@ -62,7 +62,7 @@ from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.sides import Side
-lazy from checks.plan.declaration import Context
+lazy from checks.plan.declaration import Context, Selected
 lazy from checks.plan.tools import Tool
 lazy from checks.runtime.package import Project
 lazy from checks.runtime.schemas import Decoders
@@ -313,7 +313,7 @@ def executed(context: Context, *, check: str, argv: Sequence[str]) -> int:
 
 
 def formatted(
-    context: Context, *, flags: Sequence[str], **_: Sequence[str]
+    context: Context, *, flags: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
     excepted = config_line(context)
     if isinstance(excepted, Err):
@@ -425,7 +425,7 @@ def lint_judged(
 
 
 def relinted(
-    context: Context, *, sources: Sequence[str], **_: Sequence[str]
+    context: Context, *, sources: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
     configs = lint_configs(context, sources=sources)
     if isinstance(configs, Err):
@@ -444,7 +444,7 @@ def relinted(
 
 
 def linted(
-    context: Context, *, sources: Sequence[str], **_: Sequence[str]
+    context: Context, *, sources: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
     configs = lint_configs(context, sources=sources)
     if isinstance(configs, Err):
@@ -500,7 +500,7 @@ def type_report(context: Context) -> Result[FrozenList[Finding], Malformed]:
 
 
 def typed(
-    context: Context, *, files: Sequence[str], **_: Sequence[str]
+    context: Context, *, files: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
     config = types_config(context)
     if config is None:
@@ -609,7 +609,7 @@ def pytested(
     return None
 
 
-def measured(context: Context, **_: Sequence[str]) -> Verdict:
+def measured(context: Context, **_: Unpack[Selected]) -> Verdict:
     failed = pytested(
         context,
         check="test",
@@ -861,7 +861,7 @@ def rule_scans(
 
 
 def scanned(
-    context: Context, *, files: Sequence[str], **_: Sequence[str]
+    context: Context, *, files: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
     loaded = pyproject_loaded(context.project)
     if isinstance(loaded, Err):
@@ -878,7 +878,7 @@ def scanned(
 
 
 def rules_rewritten(
-    context: Context, *, files: Sequence[str], **_: Sequence[str]
+    context: Context, *, files: Sequence[str], **_: Unpack[Selected]
 ) -> Verdict:
     loaded = pyproject_loaded(context.project)
     if isinstance(loaded, Err):

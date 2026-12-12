@@ -1,5 +1,5 @@
-from typing import Final, NamedTuple, final
-lazy from collections.abc import Mapping, Sequence
+from typing import Final, NamedTuple, Unpack, final
+lazy from collections.abc import Sequence
 lazy from pathlib import PurePath
 
 from checks.base.git_index import project_entries
@@ -9,6 +9,7 @@ from checks.plan.selection import Selection
 from std.collections import FrozenList, FrozenOrderedDict
 from std.record import record
 lazy from checks.base.git_index import Taken
+lazy from checks.plan.declaration import Environment
 lazy from checks.runtime.stream import CheckLine, RunResult
 
 ABSENT: Final = "no-such-program-of-checks"
@@ -63,7 +64,7 @@ class Told:
         )
 
 
-def installed(program: str, **_: Mapping[str, str]) -> str | None:
+def installed(program: str, **_: Unpack[Environment]) -> str | None:
     return None if program == ABSENT else program
 
 

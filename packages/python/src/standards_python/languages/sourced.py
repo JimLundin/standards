@@ -1,13 +1,13 @@
 from dataclasses import replace
 from functools import partial
-from typing import Final, Protocol
+from typing import Final, Protocol, Unpack
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import Exceptions
 from checks.languages.judging import exceptions_at, read, ruled, texts
 from std.result import Err, Ok, Result
 lazy from checks.base.values import Outcome, Verdict
-lazy from checks.plan.declaration import Context
+lazy from checks.plan.declaration import Context, Selected
 lazy from std.schema import Malformed
 
 from standards_python.languages.payloads import decode_pyproject
@@ -69,7 +69,7 @@ def checked(
     check: str,
     judge: SourceJudge,
     files: Sequence[str],
-    **_: Sequence[str],
+    **_: Unpack[Selected],
 ) -> Verdict:
     return ruled(
         context, check=check, judge=partial(judge, context, files=files)
