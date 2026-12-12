@@ -1,0 +1,1 @@
+python types packages/rust/tests/test_keyings.py::test_workspace_lints_change_every_lint_key_and_a_description_none
