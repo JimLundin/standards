@@ -1,0 +1,1 @@
+python purity checks/tests/test_tools.py::test_tools_env_missing_a_pin_is_invalid
