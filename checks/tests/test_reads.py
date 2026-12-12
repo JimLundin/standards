@@ -12,6 +12,7 @@ from checks.plan.reads import (
     Unit,
     Unrecorded,
     WholePart,
+    item_path,
     setting_path,
 )
 
@@ -38,3 +39,7 @@ def test_a_setting_path_names_each_table_in_turn() -> None:
         "workspace.lints",
         "",
     )
+
+
+def test_an_item_path_names_one_item_of_a_table() -> None:
+    assert str(item_path("package", item="std")) == "package[std]"
