@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Sequence
 
@@ -11,16 +12,18 @@ from checks.plan.command_checks import (
     CommandCheck,
     CommandChecks,
     argv,
+    keying_of,
     line,
     nameable,
 )
+from checks.plan.reads import Base, Body, Corpus, Named
 
 PACKAGES: Final = ("proto", "client", "app")
 CONDUCTOR: Final = """
 [[check]]
 name = "ip-scrub"
 command = ["tools/scrub.sh", "--check"]
-paths = ["docs/**/*.txt", "tools/scrub-ips.py"]
+paths = ["docs", "tools/scrub-ips.py"]
 
 [[check]]
 name = "wasm-clippy"
@@ -52,7 +55,10 @@ def test_load_parses_command_checks_in_order() -> None:
     assert command_check == CommandCheck(
         name="ip-scrub",
         command=FrozenList(("tools/scrub.sh", "--check")),
-        paths=FrozenList(("docs/**/*.txt", "tools/scrub-ips.py")),
+        paths=FrozenList((
+            PurePosixPath("docs"),
+            PurePosixPath("tools/scrub-ips.py"),
+        )),
     )
     _, command_check, *_ = loaded.entries
     assert command_check.packages == ("proto", "app")
@@ -72,11 +78,12 @@ def test_load_reports_invalid_toml() -> None:
     assert loaded.entries == ()
 
 
-KEPT: Final = "`name`, `command`, `tools`, `owns`, `reads`, `paths`, `packages`"
+KEPT: Final = "`name`, `command`, `tools`, `reads`, `paths`, `packages`"
 NO_NAME: Final = 'has no name of lowercase letters, digits and -; fix: set `name`, such as `name = "ip-scrub"`'
 NO_COMMAND: Final = 'has no command; fix: set `command` to the list of arguments that runs the check, such as `command = ["tools/scrub", "--check"]`'
 LINE_BREAK: Final = "command holds a line break or a tab; fix: write each argument on one line without tabs, or move it into a script"
 CHECK: Final = '[[check]]\nname = "a"\n'
+NO_PLACE: Final = "is no folder or file; fix: name a folder or a file by its relative path, without globs, such as `src`"
 
 
 @pytest.mark.parametrize(
@@ -91,12 +98,15 @@ CHECK: Final = '[[check]]\nname = "a"\n'
             f"check 1 has unknown keys: extra; fix: remove them, keeping {KEPT}",
         ),
         (
-            f'{CHECK}command = ["b"]\nowns = ""\n',
-            'check 1 owns must be a list of strings; fix: write it as a list of non-empty strings, such as `owns = ["web/**"]`',
-        ),
-        (
             f'{CHECK}command = ["b"]\nreads = [""]\n',
-            'check 1 reads must be a list of strings; fix: write it as a list of non-empty strings, such as `reads = ["shared/**"]`',
+            'check 1 reads must be a list of strings; fix: write it as a list of non-empty strings, such as `reads = ["shared"]`',
+        ),
+        *(
+            (
+                f'{CHECK}command = ["b"]\npaths = ["{text}"]\n',
+                f"check 1 paths names `{text}`, which {NO_PLACE}",
+            )
+            for text in ("src/**", "docs/*.md", ".", "../web", "/src", "src/")
         ),
         ('[[check]]\nname = "A b"\ncommand = ["b"]\n', f"check 1 {NO_NAME}"),
         (f'{CHECK}command = "b --check"\n', f"check 1 {NO_COMMAND}"),
@@ -167,7 +177,7 @@ def test_every_problem_of_a_check_is_reported() -> None:
         f"checks.toml: check 1 has unknown keys: how, why; fix: remove them, keeping {KEPT}",
         f"checks.toml: check 2 {NO_NAME}",
         f"checks.toml: check 2 {NO_COMMAND}",
-        'checks.toml: check 3 paths must be a list of strings; fix: write it as a list of non-empty strings, such as `paths = ["src/**"]`',
+        'checks.toml: check 3 paths must be a list of strings; fix: write it as a list of non-empty strings, such as `paths = ["src"]`',
         "checks.toml: check 3 names no workspace package `ghost`; fix: name a package of the workspace, or remove `ghost`",
         "checks.toml: check 3 names no workspace package `spirit`; fix: name a package of the workspace, or remove `spirit`",
     )
@@ -237,21 +247,49 @@ def test_packages_are_nameable_only_where_command_checks_name_them() -> None:
     assert nameable(("proto", "app"), named=False) is None
 
 
-OWNING: Final = """
+NAMING: Final = """
 [[check]]
 name = "browser"
 command = ["tools/e2e.sh"]
-owns = ["web/**", "crates/app/web/**"]
+paths = ["web", "crates/app/web"]
+reads = ["shared/schema.json"]
 
 [[check]]
 name = "scrub"
 command = ["tools/scrub.py"]
-owns = ["fixtures/**"]
+paths = ["fixtures"]
 """
 
 
-def test_the_command_checks_own_the_globs_each_declares() -> None:
-    loaded = load(OWNING, "python", None)
-    browser, scrub = loaded.entries
-    assert browser.owns == ("web/**", "crates/app/web/**")
-    assert scrub.owns == ("fixtures/**",)
+def test_a_command_check_reads_the_folders_and_files_it_names() -> None:
+    browser, scrub = load(NAMING, "python", None).entries
+    assert (keying_of(browser), keying_of(scrub)) == (
+        Corpus(
+            readings=FrozenList((
+                Named(
+                    base=Base.PART,
+                    paths=FrozenList((
+                        PurePosixPath("web"),
+                        PurePosixPath("crates/app/web"),
+                    )),
+                ),
+                Named(
+                    base=Base.ROOT,
+                    paths=FrozenList((PurePosixPath("shared/schema.json"),)),
+                ),
+            ))
+        ),
+        Corpus(
+            readings=FrozenList((
+                Named(
+                    base=Base.PART,
+                    paths=FrozenList((PurePosixPath("fixtures"),)),
+                ),
+            ))
+        ),
+    )
+
+
+def test_a_command_check_that_names_nothing_reads_its_whole_part() -> None:
+    *_, browser = load(CONDUCTOR, "rust", PACKAGES).entries
+    assert keying_of(browser) == Corpus(readings=FrozenList((Body(),)))

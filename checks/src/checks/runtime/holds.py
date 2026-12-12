@@ -29,6 +29,7 @@ from librarian.core.selection import (
 )
 from librarian.core.symbols import TopLevel
 from librarian.core.tree import (
+    ROOT,
     SEPARATOR,
     Directory,
     File,
@@ -51,6 +52,7 @@ lazy from librarian.core.tree import FileTree, InvalidPath
 from checks.plan import attribution, reads
 from checks.plan.reads import (
     AtRoot,
+    Base,
     Body,
     Claims,
     Companions,
@@ -62,6 +64,7 @@ from checks.plan.reads import (
     Keyed,
     LockedImports,
     ModuleBody,
+    Named,
     PathKeyed,
     Signatures,
     TestFile,
@@ -81,6 +84,11 @@ DIRECT_URL: Final = "direct_url.json"
 IN_TREE: Final = Version("in-tree")
 STANDARDS: Final = "checks"
 LIBRARIAN: Final = "librarian"
+UNTRACKED_NAMED: Final = (
+    "is no folder or file Git tracks; fix: name a tracked folder or file,"
+    " by its path from the part's folder in `paths` or from the repository"
+    " root in `reads`"
+)
 
 
 class Library(Protocol):
@@ -413,6 +421,78 @@ def companion_reads(
     )
 
 
+def base_of(base: Base, *, subject: Subject) -> RepoPath:
+    match base, subject:
+        case Base.PART, WholePart(part=part):
+            return part.path
+        case _:
+            return ROOT
+
+
+def named_selection(tree: FileTree, *, path: RepoPath) -> Selection | None:
+    match tree.nodes.get(path):
+        case Directory() as directory:
+            return Under(directory=directory)
+        case File() as file:
+            return Exactly(file=file)
+        case _:
+            return None
+
+
+def joined(base: RepoPath, *, path: PurePosixPath) -> RepoPath | None:
+    match parse_path(SEPARATOR.join((*base.parts, *path.parts))):
+        case RepoPath() as found:
+            return found
+        case _:
+            return None
+
+
+def named_at(
+    tree: FileTree, *, base: RepoPath, path: PurePosixPath
+) -> Selection | None:
+    match joined(base, path=path):
+        case RepoPath() as at:
+            return named_selection(tree, path=at)
+        case _:
+            return None
+
+
+def named_reads(
+    reading: Named, *, subject: Subject, tree: FileTree
+) -> FrozenList[Read]:
+    base = base_of(reading.base, subject=subject)
+    return FrozenList(
+        Read(selection=found, aspect=Aspect.BODY)
+        for path in reading.paths
+        if (found := named_at(tree, base=base, path=path)) is not None
+    )
+
+
+def untracked_named(
+    keying: Keying, *, check: str, tree: FileTree, part: Part
+) -> FrozenList[str]:
+    match keying:
+        case (
+            Claims(readings=readings)
+            | Covered(readings=readings)
+            | Corpus(readings=readings)
+        ):
+            pass
+        case _:
+            return FrozenList()
+    subject = WholePart(part=part)
+    return FrozenList(
+        f"{check}: `{path}` {UNTRACKED_NAMED}"
+        for reading in readings
+        if isinstance(reading, Named)
+        for path in reading.paths
+        if named_at(
+            tree, base=base_of(reading.base, subject=subject), path=path
+        )
+        is None
+    )
+
+
 def related_read(
     reading: Body | Signatures | Users | LockedImports | WholeTree,
     *,
@@ -448,6 +528,8 @@ def reading_reads(
             return module_reads(subject, keys=keys)
         case Config() | PathKeyed():
             return config_reads(reading, subject=subject, keys=keys)
+        case Named():
+            return named_reads(reading, subject=subject, tree=keys.tree)
         case _:
             return companion_reads(reading, subject=subject, tree=keys.tree)
 

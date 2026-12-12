@@ -1,4 +1,5 @@
 from enum import StrEnum, auto
+from pathlib import PurePosixPath
 from typing import Final, assert_never, final
 lazy from collections.abc import Callable, Hashable
 
@@ -72,6 +73,18 @@ class LockedImports: ...
 class WholeTree: ...
 
 
+class Base(StrEnum):
+    PART = auto()
+    ROOT = auto()
+
+
+@final
+@record
+class Named:
+    base: Base
+    paths: FrozenList[PurePosixPath]
+
+
 class Aspect(StrEnum):
     CONTENT = auto()
     PRESENCE = auto()
@@ -102,6 +115,7 @@ type Reading = (
     | PathKeyed
     | LockedImports
     | WholeTree
+    | Named
     | Companions
 )
 

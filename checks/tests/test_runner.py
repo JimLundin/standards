@@ -435,6 +435,22 @@ def test_a_command_check_runs_its_arguments_with_the_pins_and_the_pinned_python_
     assert calls(work) == ("pass", "scrub")
 
 
+def test_a_command_check_naming_an_untracked_path_fails_the_run(
+    work: Path,
+) -> None:
+    write(
+        work / "project/checks.toml",
+        text=f'{COMMAND_CHECK}paths = ["checks.toml", "absent"]\n',
+    )
+    found = run_fake(work, fake=(check("lint"),))
+    assert not found.checks
+    assert (found.status, found.run.status) == (2, "error")
+    (error,) = found.run.errors
+    assert error.startswith("python command scrub: `absent` is no folder")
+    assert_lines_name_the_fix(found.run.errors)
+    assert not calls(work)
+
+
 def test_a_declared_check_whose_program_is_missing_fails(work: Path) -> None:
     write(
         work / "project/checks.toml",

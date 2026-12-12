@@ -14,6 +14,7 @@ from std.result import Err, Result
 from std.schema import Malformed
 
 from checks.base.pins import PinName, is_pin
+from checks.plan.reads import Base, Body, Corpus, Named
 lazy from checks.base.pins import Pins
 
 CHECKS_TOML: Final = "checks.toml"
@@ -21,12 +22,12 @@ COMMAND_CHECK_KEYS: Final = FrozenOrderedSet((
     "name",
     "command",
     "tools",
-    "owns",
     "reads",
     "paths",
     "packages",
 ))
 NAME: Final = re.compile(r"[a-z][a-z0-9-]*")
+GLOB: Final = re.compile(r"[*?{}\[\]]")
 PIN: Final = re.compile(r"\$([A-Z][A-Z0-9_]*)")
 CHECK_TABLE: Final = "[[check]]"
 TABLES: Final = FrozenOrderedSet(("check", "part", "docs", "e2e"))
@@ -49,9 +50,8 @@ class CommandCheck:
     name: str
     command: FrozenList[str]
     tools: FrozenList[PinName] = field(default_factory=FrozenList)
-    owns: FrozenList[str] = field(default_factory=FrozenList)
-    reads: FrozenList[str] = field(default_factory=FrozenList)
-    paths: FrozenList[str] = field(default_factory=FrozenList)
+    reads: FrozenList[PurePosixPath] = field(default_factory=FrozenList)
+    paths: FrozenList[PurePosixPath] = field(default_factory=FrozenList)
     packages: FrozenList[str] = field(default_factory=FrozenList)
 
 
@@ -68,7 +68,6 @@ class CommandCheckTable:
     name: str | None = None
     command: FrozenList[str] | None = None
     tools: FrozenList[str] | None = field(default_factory=FrozenList)
-    owns: FrozenList[str] | None = field(default_factory=FrozenList)
     reads: FrozenList[str] | None = field(default_factory=FrozenList)
     paths: FrozenList[str] | None = field(default_factory=FrozenList)
     packages: FrozenList[str] | None = field(default_factory=FrozenList)
@@ -115,6 +114,39 @@ def unknown_problem(where: str, *, unknown: str, known: str) -> str:
 
 def texts(value: Sequence[str] | None) -> FrozenList[str] | None:
     return FrozenList(value) if value is not None and all(value) else None
+
+
+def place(text: str) -> PurePosixPath | None:
+    pure = relative_path(text)
+    if pure is None or not pure.parts or GLOB.search(text):
+        return None
+    return pure
+
+
+def places(value: Sequence[str] | None) -> FrozenList[PurePosixPath]:
+    return FrozenList(
+        found
+        for text in texts(value) or ()
+        if (found := place(text)) is not None
+    )
+
+
+def place_problems(
+    where: str, *, key: str, value: Sequence[str] | None, example: str
+) -> Iterator[str]:
+    named = texts(value)
+    if named is None:
+        yield f'{where} {key} {STRINGS}, such as `{key} = ["{example}"]`'
+        return
+    yield from (
+        (
+            f"{where} {key} names `{text}`, which is no folder or file; fix:"
+            " name a folder or a file by its relative path, without globs,"
+            f" such as `{example}`"
+        )
+        for text in named
+        if place(text) is None
+    )
 
 
 def package_problems(
@@ -197,13 +229,12 @@ def command_check_problems(
     yield from command_problems(where, command=command)
     yield from tool_problems(where, value=fields.tools)
     for key, value, example in (
-        ("owns", fields.owns, "web/**"),
-        ("reads", fields.reads, "shared/**"),
-        ("paths", fields.paths, "src/**"),
-        ("packages", fields.packages, "core"),
+        ("reads", fields.reads, "shared"),
+        ("paths", fields.paths, "src"),
     ):
-        if texts(value) is None:
-            yield f'{where} {key} {STRINGS}, such as `{key} = ["{example}"]`'
+        yield from place_problems(where, key=key, value=value, example=example)
+    if texts(fields.packages) is None:
+        yield f'{where} packages {STRINGS}, such as `packages = ["core"]`'
     yield from package_problems(
         where, fields=fields, language=language, packages=packages
     )
@@ -216,9 +247,8 @@ def parse_command_check(fields: CommandCheckTable) -> CommandCheck:
         tools=FrozenList(
             tool for tool in texts(fields.tools) or () if is_pin(tool)
         ),
-        owns=texts(fields.owns) or FrozenList(),
-        reads=texts(fields.reads) or FrozenList(),
-        paths=texts(fields.paths) or FrozenList(),
+        reads=places(fields.reads),
+        paths=places(fields.paths),
         packages=texts(fields.packages) or FrozenList(),
     )
 
@@ -299,6 +329,18 @@ def argv(check: CommandCheck, *, pins: Pins) -> FrozenList[str]:
         PIN.sub(partial(pin, check=check, pins=pins), word)
         for word in check.command
     )
+
+
+def keying_of(check: CommandCheck) -> Corpus:
+    named = FrozenList(
+        each
+        for each in (
+            Named(base=Base.PART, paths=check.paths),
+            Named(base=Base.ROOT, paths=check.reads),
+        )
+        if each.paths
+    )
+    return Corpus(readings=named or FrozenList((Body(),)))
 
 
 def nameable(packages: Sequence[str], *, named: bool) -> FrozenList[str] | None:
