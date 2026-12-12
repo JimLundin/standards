@@ -1,0 +1,1 @@
+python immutability packages/rust/tests/test_drift.py::test_rust_nextest_config_without_retries_has_no_drift
