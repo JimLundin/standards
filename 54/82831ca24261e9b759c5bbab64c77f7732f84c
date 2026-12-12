@@ -1,0 +1,1 @@
+python purity packages/rust/tests/test_rust_syntax.py::test_importing_a_member_of_a_disallowed_type_is_caught
