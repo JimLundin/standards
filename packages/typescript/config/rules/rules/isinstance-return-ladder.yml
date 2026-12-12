@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: a ladder of `typeof` or `_tag` tests that each return dispatches on the type by hand
 note: "match on the value with `Match.type` and `Match.when`, or on its tag with `Match.tagsExhaustive`, so the cases are checked for exhaustiveness"
+metadata:
+  topic: control-flow
 utils:
   type-test:
     kind: binary_expression

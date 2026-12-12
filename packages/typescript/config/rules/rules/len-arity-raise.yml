@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: a `.length` test that fails checks an arity by hand
 note: "type the values as a tuple, or decode them with `Schema.Tuple`, so the arity is in the type"
+metadata:
+  topic: types
 utils:
   failure:
     kind: call_expression

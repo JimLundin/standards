@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "an `if (x !== undefined) target[k] = x` per field copies optional fields one at a time"
 note: "build the object in one literal with conditional spreads, `{ ...(a === undefined ? {} : { a }) }`, or pass the optional fields through"
+metadata:
+  topic: collections
 utils:
   present:
     any:

@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: testing several values for `undefined` or `null` before leaving polices absence the types could rule out
 note: "make the values required at the boundary, or combine them with `Option.all` and handle absence once"
+metadata:
+  topic: types
 utils:
   absent:
     kind: binary_expression

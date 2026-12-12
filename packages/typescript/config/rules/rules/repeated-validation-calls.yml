@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "consecutive `validate*()` calls run each validator by hand"
 note: "run them as one, such as `Effect.forEach([validateName, validateSize], (validate) => validate(input))`, or fold them into one Schema"
+metadata:
+  topic: functions
 utils:
   validate-call:
     kind: call_expression

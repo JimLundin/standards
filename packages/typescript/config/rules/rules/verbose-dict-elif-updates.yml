@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "an `if`/`else if` that sets the same object's key in each branch"
 note: "compute the value in one expression, such as a ternary or a `ReadonlyMap` lookup, and set it once"
+metadata:
+  topic: collections
 utils:
   sets:
     kind: statement_block

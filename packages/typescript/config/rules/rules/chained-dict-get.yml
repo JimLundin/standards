@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "`.get(a)?.get(b)` walks nested lookups by hand"
 note: "key one `ReadonlyMap` by the pair of keys, or decode the data into a Schema struct and read its fields"
+metadata:
+  topic: collections
 rule:
   kind: call_expression
   has:

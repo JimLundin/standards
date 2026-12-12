@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: incrementing a count per key in a map or record counts by hand
 note: "count in one expression: group with `Array.groupBy` and map each group to its length with `Record.map`"
+metadata:
+  topic: collections
 rule:
   any:
     - kind: call_expression

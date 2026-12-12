@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: looking for a `.` before parsing a number guesses the format by hand
 note: "decode the text with `Schema.NumberFromString` or `Schema.FiniteFromString`, which fails on what isn't a number"
+metadata:
+  topic: types
 utils:
   dot-test:
     kind: call_expression

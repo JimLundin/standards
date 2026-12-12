@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: this parser returns its payload untyped, so nothing checks its shape
 note: decode the parser's output with a declared schema at the boundary, such as `Schema.decodeUnknown`
+metadata:
+  topic: types
 utils:
   parser-module:
     kind: import_statement

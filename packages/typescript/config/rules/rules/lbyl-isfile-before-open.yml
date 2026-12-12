@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: checking that a file exists before reading it races with the read and repeats its failure
 note: read the file directly and recover from the read's not-found failure in the error channel
+metadata:
+  topic: errors
 utils:
   probe:
     kind: call_expression

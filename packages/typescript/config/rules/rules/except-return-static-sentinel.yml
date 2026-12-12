@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: catching every failure into a fixed value hides which failure happened
 note: "catch the failures you expect by tag with `Effect.catchTag` and let the rest stay in the error channel"
+metadata:
+  topic: errors
 utils:
   sentinel:
     any:

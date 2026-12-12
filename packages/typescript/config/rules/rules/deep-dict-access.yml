@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "four levels of `a[b][c][d]` reach into data nothing names"
 note: decode the data into a Schema struct and read its named fields
+metadata:
+  topic: types
 rule:
   kind: subscript_expression
   has:

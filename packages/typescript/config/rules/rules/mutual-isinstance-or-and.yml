@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: testing each value's type in the condition and again in the result repeats the same check
 note: "leave early when the two values' types differ, `typeof left !== typeof right`, then compare them once"
+metadata:
+  topic: control-flow
 rule:
   kind: if_statement
   pattern: |

@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "rewriting `path.sep` to `/` converts a separator that is already `/` on the POSIX systems the standard runs on"
 note: "drop the rewrite and use the path as `path.relative` or the effect `Path` service returns it"
+metadata:
+  topic: text
 rule:
   kind: call_expression
   all:

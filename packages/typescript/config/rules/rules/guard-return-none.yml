@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "`if (x === undefined) return undefined;` before a `return` spells out what optional chaining does"
 note: "return `x?.field` or `x === undefined ? … : …` in one expression, or map an `Option` with `Option.map`"
+metadata:
+  topic: control-flow
 utils:
   absent:
     any:

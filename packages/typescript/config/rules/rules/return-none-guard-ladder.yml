@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "consecutive `if (…) return undefined` guards spread absence through the code"
 note: "decode optional input once at the boundary into a type without `undefined`, or return an `Option`"
+metadata:
+  topic: types
 utils:
   returns-nothing:
     any:

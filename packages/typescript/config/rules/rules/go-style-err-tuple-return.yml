@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "`return [null, error]` hand-codes a result type in a tuple"
 note: "fail the Effect with a `Data.TaggedError`, so the failure is in its type"
+metadata:
+  topic: errors
 utils:
   flag-pair:
     kind: array

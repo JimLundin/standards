@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "`if (x) return true` spells out a disjunction as a guard"
 note: "fold the check into the final return: `return x || …`"
+metadata:
+  topic: control-flow
 utils:
   returns-true:
     any:

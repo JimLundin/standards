@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: back-to-back guards that each fail police the input by hand
 note: decode the input at the boundary with a Schema whose checks carry each failure, then trust the decoded type
+metadata:
+  topic: types
 utils:
   failure:
     kind: call_expression

@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: the array this call builds is thrown away
 note: "use the array it returns, or run the effects with `for...of` or `Effect.forEach`"
+metadata:
+  topic: collections
 rule:
   kind: expression_statement
   has:

@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: a plain class hides its data and behaviour from Effect's types
 note: "extend `Schema.Class`, `Schema.TaggedClass`, `Schema.TaggedError`, a `Data` class or a `Context.Service` from effect, or use a plain value"
+metadata:
+  topic: types
 utils:
   quoted:
     kind: string

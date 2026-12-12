@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "`if (x) return x;` returns the value it just tested"
 note: "return one expression, such as `x || fallback` or `x ?? fallback`"
+metadata:
+  topic: control-flow
 rule:
   kind: if_statement
   not: { has: { field: alternative, kind: else_clause } }
