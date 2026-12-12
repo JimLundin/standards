@@ -1,0 +1,1 @@
+python unused-tests packages/python/tests/test_purity.py::test_a_bare_rule_covers_its_findings_in_matching_paths
