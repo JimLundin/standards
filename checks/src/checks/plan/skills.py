@@ -1,3 +1,4 @@
+from dataclasses import field
 from enum import StrEnum, auto
 from itertools import groupby
 from pathlib import PurePosixPath
@@ -7,7 +8,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 
-from checks.base.guidance import Guided, Topic
+from checks.base.guidance import Guided, Reach, Topic
 from checks.base.stale import reported
 from checks.base.values import Finding
 lazy from checks.base.exceptions import RuleId
@@ -29,6 +30,11 @@ TITLES: Final = FrozenOrderedDict({
     REPOSITORY: "repository",
 })
 SUBJECTS: Final = FrozenOrderedDict({REPOSITORY: "the repository's files"})
+ONLY_CORE: Final = "These rules apply only to core modules."
+SETTINGS_SAY: Final = (
+    " The project's settings say which modules are core and what a core may"
+    " import:"
+)
 ORDER: Final = FrozenOrderedDict(
     (topic, place) for place, topic in enumerate(Topic)
 )
@@ -93,20 +99,34 @@ class Profile:
 
 @final
 @record
+class CoreSettings:
+    part: PurePosixPath
+    source: PurePosixPath
+    modules: FrozenList[str]
+    pure: FrozenList[str]
+
+
+type Grouped = FrozenOrderedDict[Topic, FrozenList[Guidance]]
+
+
+@final
+@record
 class Skill:
     name: SkillName
     language: Language
-    guidance: FrozenOrderedDict[Topic, FrozenList[Guidance]]
+    guidance: Grouped
     profiles: FrozenList[Profile]
+    core: Grouped = field(default_factory=FrozenOrderedDict)
+    settings: FrozenList[CoreSettings] = field(default_factory=FrozenList)
 
 
 def skill_name(language: Language) -> SkillName:
     return SkillName(f"{PREFIX}{language}")
 
 
-def guidance_of(source: RuleSource) -> Guidance | None:
+def guidance_of(source: RuleSource, *, reach: Reach) -> Guidance | None:
     match source.guide:
-        case Guided(note=note, topic=topic):
+        case Guided(note=note, topic=topic) if source.guide.reach == reach:
             return Guidance(
                 rule=source.rule,
                 topic=topic,
@@ -114,19 +134,17 @@ def guidance_of(source: RuleSource) -> Guidance | None:
                 failing=source.failing,
                 passing=source.passing,
             )
-        case Unguided():
+        case Guided() | Unguided():
             return None
         case _:
             assert_never(source.guide)
 
 
-def grouped(
-    rules: Sequence[RuleSource],
-) -> FrozenOrderedDict[Topic, FrozenList[Guidance]]:
+def grouped(rules: Sequence[RuleSource], *, reach: Reach) -> Grouped:
     found = FrozenOrderedDict(
         (guidance.rule, guidance)
         for source in reversed(rules)
-        if (guidance := guidance_of(source)) is not None
+        if (guidance := guidance_of(source, reach=reach)) is not None
     )
     ordered = sorted(
         found.values(),
@@ -142,23 +160,39 @@ def skills(
     rules: Sequence[RuleSource],
     *,
     profiles: Mapping[Language, Sequence[Profile]],
+    settings: Mapping[Language, Sequence[CoreSettings]],
 ) -> FrozenList[Skill]:
     languages = FrozenOrderedSet((
         *(source.language for source in rules),
         *profiles,
     ))
     return FrozenList(
-        Skill(
-            name=skill_name(language),
-            language=language,
-            guidance=grouped(
-                FrozenList(
-                    source for source in rules if source.language == language
-                )
+        skill_of(
+            FrozenList(
+                source for source in rules if source.language == language
             ),
-            profiles=FrozenList(profiles.get(language, ())),
+            language=language,
+            profiles=profiles.get(language, ()),
+            settings=settings.get(language, ()),
         )
         for language in languages
+    )
+
+
+def skill_of(
+    rules: Sequence[RuleSource],
+    *,
+    language: Language,
+    profiles: Sequence[Profile],
+    settings: Sequence[CoreSettings],
+) -> Skill:
+    return Skill(
+        name=skill_name(language),
+        language=language,
+        guidance=grouped(rules, reach=Reach.EVERYWHERE),
+        profiles=FrozenList(profiles),
+        core=grouped(rules, reach=Reach.CORE),
+        settings=FrozenList(settings),
     )
 
 
@@ -182,11 +216,48 @@ def subject(language: Language) -> str:
     return SUBJECTS.get(language, f"{title(language)} code")
 
 
-def topic_lines(topic: Topic, *, members: Sequence[Guidance]) -> Iterator[str]:
-    yield f"## {topic.name.replace('_', ' ').capitalize()}"
+def topic_lines(
+    topic: Topic, *, members: Sequence[Guidance], level: str = "##"
+) -> Iterator[str]:
+    yield f"{level} {topic.name.replace('_', ' ').capitalize()}"
     yield ""
     yield from (f"- {each.instruction} (`{each.rule}`)" for each in members)
     yield ""
+
+
+def code_names(names: Sequence[str]) -> str:
+    match FrozenList(f"`{name}`" for name in names):
+        case [*others, last] if others:
+            return f"{', '.join(others)} and {last}"
+        case quoted:
+            return "".join(quoted)
+
+
+def settings_line(settings: CoreSettings) -> str:
+    declared = (
+        f", and what `[tool.standards] pure` lists: {code_names(settings.pure)}."
+        if settings.pure
+        else "; `[tool.standards] pure` lists no other module."
+    )
+    return (
+        f"- In `{settings.part}`, the layer contracts in `{settings.source}`"
+        f" make {code_names(settings.modules)} core. A core module imports"
+        f" only core modules and the pure standard library modules{declared}"
+    )
+
+
+def core_lines(skill: Skill) -> Iterator[str]:
+    if not (skill.core or skill.settings):
+        return
+    yield "## In core modules"
+    yield ""
+    yield ONLY_CORE + (SETTINGS_SAY if skill.settings else "")
+    yield ""
+    if skill.settings:
+        yield from map(settings_line, skill.settings)
+        yield ""
+    for topic, members in skill.core.items():
+        yield from topic_lines(topic, members=members, level="###")
 
 
 def profile_lines(profile: Profile) -> Iterator[str]:
@@ -219,6 +290,7 @@ def skill_text(skill: Skill) -> str:
             for topic, members in skill.guidance.items()
             for line in topic_lines(topic, members=members)
         ),
+        *core_lines(skill),
         *(
             line
             for profile in skill.profiles
@@ -251,7 +323,7 @@ def example_lines(guidance: Guidance, *, language: Language) -> Iterator[str]:
 
 
 def every_guidance(skill: Skill) -> Iterator[Guidance]:
-    for members in skill.guidance.values():
+    for members in (*skill.guidance.values(), *skill.core.values()):
         yield from members
 
 

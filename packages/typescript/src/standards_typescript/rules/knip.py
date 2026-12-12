@@ -14,10 +14,12 @@ from checks.base.exceptions import (
     ExceptionEntry,
     Exceptions,
     Issue,
+    RuleId,
     rule_covers,
     unused_by_name,
 )
 from checks.base.globs import Glob, InvalidGlob
+from checks.base.guidance import Guided, Topic
 from checks.base.package_json import (
     MANIFEST,
     PACKAGE_MANIFEST,
@@ -47,6 +49,15 @@ from standards_typescript.rules.config_data import json_table
 from standards_typescript.rules.jsonc import json_source
 
 CONFIGS: Final = FrozenList(("knip.json", "knip.jsonc"))
+GUIDANCE: Final = FrozenOrderedDict({
+    RuleId(UNUSED): Guided(
+        note=(
+            "delete an export, file or dependency that no code outside tests"
+            " uses, together with the tests that only exercise it"
+        ),
+        topic=Topic.MODULES,
+    )
+})
 FILES: Final = FrozenList((*CONFIGS, MANIFEST))
 ROOT: Final = "."
 CACHE: Final = "node_modules/.cache/standards"

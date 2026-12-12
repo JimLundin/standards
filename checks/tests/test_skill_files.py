@@ -1,6 +1,6 @@
 from dataclasses import replace
 from functools import partial
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Final
 
 import pytest
@@ -18,7 +18,7 @@ from checks.cli import commanded
 from checks.languages import skills
 from checks.languages.judging import exceptions_at
 from checks.languages.shared import skills_drifted
-from checks.plan.skills import Linter, Profile
+from checks.plan.skills import CoreSettings, Linter, Profile
 from checks.runtime.package import Package, Teaching
 
 KEEP: Final = """\
@@ -64,6 +64,10 @@ def rules_home(home: Path) -> str:
             ),
             "rules/rules/untopiced.yml": UNTOPICED,
             "rules/tests/keep-test.yml": CASES,
+            "rules-core/sgconfig.yml": "ruleDirs:\n  - rules\n",
+            "rules-core/rules/stay-pure.yml": KEEP.replace(
+                "id: keep", "id: stay-pure"
+            ).replace("naming", "imports"),
         }),
     )
     return (home / "rules" / "sgconfig.yml").as_posix()
@@ -72,11 +76,30 @@ def rules_home(home: Path) -> str:
 def teaching(_standards: str, *, config: str) -> Teaching:
     return Teaching(
         configs=FrozenList((config,)),
+        core_configs=FrozenList((
+            Path(config)
+            .parent.parent.joinpath("rules-core/sgconfig.yml")
+            .as_posix(),
+        )),
         guided=FrozenOrderedDict({
             RuleId("PUR001"): Guided(
                 note="keep the core pure", topic=Topic.LAYERS
             )
         }),
+    )
+
+
+def cores(root: str, /, *, part: str) -> CoreSettings | None:
+    source = PurePosixPath(part, "pyproject.toml")
+    return (
+        CoreSettings(
+            part=PurePosixPath(part),
+            source=source,
+            modules=FrozenList(("app.core",)),
+            pure=FrozenList(("yaml",)),
+        )
+        if Path(root, source).is_file()
+        else None
     )
 
 
@@ -100,6 +123,7 @@ def project(tmp_path: Path) -> Path:
         root,
         files=FrozenOrderedDict({
             "checks.toml": CHECKS,
+            "pyproject.toml": "[project]\nname = 'app'\n",
             "exceptions.toml": (
                 '[[exception]]\npath = "**"\nrule = "drop"\nreason = "off"\n'
             ),
@@ -116,7 +140,10 @@ def loaders(
     base = packaged(FakeLanguage(declared=FrozenList()))
     return FrozenOrderedDict({
         "python": partial(
-            loaded, replace(base, teaching=partial(teaching, config=config))
+            loaded,
+            replace(
+                base, teaching=partial(teaching, config=config), cores=cores
+            ),
         ),
         "rust": partial(
             loaded, replace(base, language="rust", teaching=rust_teaching)
@@ -142,6 +169,14 @@ def test_the_command_writes_a_skill_per_enabled_language_with_its_rules(
     written = (project / SKILL_MD).read_text(encoding="utf-8")
     assert "## Naming\n\n- keep it short (`keep`)\n" in written
     assert "## Layers\n\n- keep the core pure (`PUR001`)\n" in written
+    assert (
+        "## In core modules\n\nThese rules apply only to core modules. The"
+        " project's settings say which modules are core and what a core may"
+        " import:\n\n- In `.`, the layer contracts in `pyproject.toml` make"
+        " `app.core` core."
+    ) in written
+    assert "### Imports\n\n- keep it short (`stay-pure`)\n" in written
+    assert written.index("`stay-pure`") > written.index("## In core modules")
     assert "`drop`" not in written
     assert "`item`" not in written
     assert "`untopiced`" not in written

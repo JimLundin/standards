@@ -4,10 +4,12 @@ lazy from collections.abc import Iterator, Sequence
 
 import checks.base.stale
 from checks.base import values
+from checks.base.exceptions import RuleId
+from checks.base.guidance import Guided, Reach, Topic
 from checks.base.items import UNNAMED
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Outcome, posix
-from std.collections import FrozenList, FrozenOrderedSet
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
@@ -52,6 +54,18 @@ ONLY_DATA: Final = (
     " or future in the shell, or, if it can't apply, an `api` exception with"
     " its reason"
 )
+GUIDANCE: Final = FrozenOrderedDict({
+    RuleId(API): Guided(
+        note=(
+            "take and return plain data in a core library's public API, with"
+            " only the standard traits for comparing, converting, formatting"
+            " and hashing as bounds, and keep traits, closures and futures in"
+            " the shell"
+        ),
+        topic=Topic.TYPES,
+        reach=Reach.CORE,
+    )
+})
 
 
 @final

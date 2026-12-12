@@ -90,6 +90,7 @@ from standards_python.rules import (
     pyproject,
     structure,
     vendor_calls,
+    vulture,
 )
 from standards_python.rules.catalog import GUARDED_VENDOR_CALLS, PYTHON_CODE
 from standards_python.rules.commands import (
@@ -1053,9 +1054,22 @@ def checks(context: Context) -> FrozenList[Check]:
     ))
 
 
+GUIDED: Final = FrozenOrderedDict({
+    **purity.GUIDANCE,
+    **immutability.GUIDANCE,
+    **structure.GUIDANCE,
+    **vendor_calls.GUIDANCE,
+    **vulture.GUIDANCE,
+})
+
+
 def teaching(_standards: str) -> Teaching:
     return profiles.teaching(
-        HOME, configs=(RULES_CONFIG, RULES_CORE_CONFIG), profile=PYTHON_STANDARD
+        HOME,
+        configs=(RULES_CONFIG,),
+        core_configs=(RULES_CORE_CONFIG,),
+        profile=PYTHON_STANDARD,
+        guided=GUIDED,
     )
 
 
@@ -1066,4 +1080,5 @@ LANGUAGE: Final = Package(
     checks=checks,
     toolchain=toolchain,
     teaching=teaching,
+    cores=profiles.core_settings,
 )

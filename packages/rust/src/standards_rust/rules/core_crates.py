@@ -5,6 +5,8 @@ from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 import checks.base.stale
+from checks.base.exceptions import RuleId
+from checks.base.guidance import Guided, Reach, Topic
 from checks.base.items import UNNAMED
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import Outcome, normalized, text
@@ -49,6 +51,26 @@ TESTS_ONLY: Final = (
     f"`extern crate std` outside `{TEST_ONLY}`; fix: put `{TEST_ONLY}` on"
     " the line before it, and move the I/O into the shell"
 )
+CORE: Final = "core"
+GUIDANCE: Final = FrozenOrderedDict({
+    RuleId(CORE): Guided(
+        note=(
+            "start a core library's root with `#![no_std]`, put `#[cfg(test)]`"
+            " on the line before any `extern crate std`, and do the I/O in the"
+            " shell"
+        ),
+        topic=Topic.MODULES,
+        reach=Reach.CORE,
+    ),
+    RuleId(BOX): Guided(
+        note=(
+            "keep a recursive type's parts in a `Vec` and refer to them by"
+            " index, in place of `Box`, `Rc` or `Arc`"
+        ),
+        topic=Topic.TYPES,
+        reach=Reach.CORE,
+    ),
+})
 
 
 def libraries(metadata: CargoMetadata) -> FrozenList[Library]:

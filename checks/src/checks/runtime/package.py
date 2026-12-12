@@ -16,7 +16,7 @@ lazy from checks.base.pins import Pins
 lazy from checks.base.sides import Files
 lazy from checks.plan.declaration import Check, Context, Tools
 lazy from checks.plan.selection import Selection
-lazy from checks.plan.skills import Profile
+lazy from checks.plan.skills import CoreSettings, Profile
 lazy from checks.plan.tools import Tool
 lazy from checks.rules.repository.drift import Snapshot
 
@@ -64,6 +64,7 @@ def always_ready(_standards: str, **_: Unpack[Pinned]) -> None:
 @record
 class Teaching:
     configs: FrozenList[str] = field(default_factory=FrozenList)
+    core_configs: FrozenList[str] = field(default_factory=FrozenList)
     guided: FrozenOrderedDict[RuleId, Guided] = field(
         default_factory=FrozenOrderedDict
     )
@@ -73,6 +74,19 @@ class Teaching:
 
 def untaught(_standards: str) -> Teaching:
     return Teaching()
+
+
+class Part(TypedDict, closed=True):
+    part: str
+
+
+class Cores(Protocol):
+    @staticmethod
+    def __call__(root: str, /, **part: Unpack[Part]) -> CoreSettings | None: ...
+
+
+def coreless(_root: str, **_: Unpack[Part]) -> None:
+    return None
 
 
 @final
@@ -95,6 +109,7 @@ class Package:
     unready: Unready = always_ready
     command_check_packages: bool = False
     teaching: Callable[[str], Teaching] = untaught
+    cores: Cores = coreless
 
 
 type Loader = Callable[[], Result[Package, Malformed]]

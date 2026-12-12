@@ -115,13 +115,21 @@ def text_of(path: Path) -> str:
 
 
 def teaching(
-    standards: str, *, configs: Sequence[str], fragment: str, clippy: str
+    standards: str,
+    *,
+    configs: Sequence[str],
+    core_configs: Sequence[str],
+    fragment: str,
+    clippy: str,
 ) -> Teaching:
     lints = Path(standards, fragment)
     settings = Path(standards, clippy)
     return Teaching(
         configs=FrozenList(
             Path(standards, config).as_posix() for config in configs
+        ),
+        core_configs=FrozenList(
+            Path(standards, config).as_posix() for config in core_configs
         ),
         profiles=FrozenList((
             profile(text_of(lints), clippy=text_of(settings)),

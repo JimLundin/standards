@@ -27,6 +27,8 @@ from itertools import compress
 from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
+from checks.base.exceptions import RuleId
+from checks.base.guidance import Guided, Topic
 from checks.base.items import UNNAMED
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.exceptions import Exceptions
@@ -56,6 +58,38 @@ RAW_ELEMENT_ACCESS: Final = Rule(
     code="IMM007",
     advice="raw element access; fix: use a named field, mapping lookup, iteration, or unpacking",
 )
+GUIDANCE: Final = FrozenOrderedDict({
+    RuleId(HASH_ORDERED_SET.code): Guided(
+        note=(
+            "build a set as `FrozenOrderedSet` from `std.collections`, which"
+            " keeps insertion order; a set literal stays fine as the right side"
+            " of `in`"
+        ),
+        topic=Topic.COLLECTIONS,
+    ),
+    RuleId(UNORDERED_ANNOTATION.code): Guided(
+        note=(
+            "annotate a collection as `OrderedSet` or `OrderedCollection` from"
+            " `std.collections`, or as `Container` when the code only tests"
+            " membership"
+        ),
+        topic=Topic.TYPES,
+    ),
+    RuleId(UNNAMED_COLLECTION.code): Guided(
+        note=(
+            "annotate a homogeneous sequence as `FrozenList[T]` and a read-only"
+            " mapping as `FrozenOrderedDict[K, V]`, both from `std.collections`"
+        ),
+        topic=Topic.TYPES,
+    ),
+    RuleId(RAW_ELEMENT_ACCESS.code): Guided(
+        note=(
+            "reach a value through a named field, a mapping lookup, iteration"
+            " or unpacking"
+        ),
+        topic=Topic.COLLECTIONS,
+    ),
+})
 UNORDERED_TYPES: Final = FrozenOrderedSet((
     "AbstractSet",
     "Collection",

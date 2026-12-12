@@ -1,12 +1,15 @@
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+lazy from collections.abc import Iterator, Mapping, Sequence
 
-from checks.plan.skills import Linter, Profile
+from checks.plan.skills import CoreSettings, Linter, Profile
 from checks.runtime.package import Teaching
-from std.collections import FrozenList
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.result import Ok
-lazy from collections.abc import Iterator, Sequence
+lazy from checks.base.exceptions import RuleId
+lazy from checks.base.guidance import Guided
 
 from standards_python.languages.payloads import decode_pyproject
+from standards_python.rules.purity import PYPROJECT, core_modules
 lazy from standards_python.rules.pyproject import Basedpyright, Ruff
 
 
@@ -55,10 +58,39 @@ def profiles(text: str) -> FrozenList[Profile]:
     )
 
 
-def teaching(home: str, *, configs: Sequence[str], profile: str) -> Teaching:
+def teaching(
+    home: str,
+    *,
+    configs: Sequence[str],
+    core_configs: Sequence[str],
+    profile: str,
+    guided: Mapping[RuleId, Guided],
+) -> Teaching:
     path = Path(home, profile)
     return Teaching(
         configs=FrozenList(Path(home, config).as_posix() for config in configs),
+        core_configs=FrozenList(
+            Path(home, config).as_posix() for config in core_configs
+        ),
+        guided=FrozenOrderedDict(guided),
         profiles=profiles(path.read_bytes().decode()),
         sources=FrozenList((path.as_posix(),)),
     )
+
+
+def core_settings(root: str, /, *, part: str) -> CoreSettings | None:
+    folder = PurePosixPath(part)
+    source = folder / PYPROJECT
+    path = Path(root, source)
+    if not path.is_file():
+        return None
+    match decode_pyproject(path.read_bytes().decode()):
+        case Ok(found) if modules := core_modules(found):
+            return CoreSettings(
+                part=folder,
+                source=source,
+                modules=FrozenList(FrozenOrderedSet(map(str, modules))),
+                pure=FrozenList(map(str, found.tools.pure)),
+            )
+        case _:
+            return None

@@ -2035,7 +2035,8 @@ def taught(standards: str) -> Teaching:
     return Teaching(
         configs=FrozenList((
             Path(standards, RULES_FOLDER, SGCONFIG).as_posix(),
-        ))
+        )),
+        guided=FrozenOrderedDict({**layering.GUIDANCE, **knip.GUIDANCE}),
     )
 
 

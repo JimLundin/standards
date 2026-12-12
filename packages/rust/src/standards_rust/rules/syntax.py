@@ -2,7 +2,8 @@ from itertools import pairwise
 from typing import Final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
-from checks.base.exceptions import RECORD_FORMAT, Issue
+from checks.base.exceptions import RECORD_FORMAT, Issue, RuleId
+from checks.base.guidance import Guided, Topic
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.comments import Source
 
@@ -13,6 +14,15 @@ lazy from standards_rust.rules.sources import SyntaxNode
 
 ASSERT_COMPARISON: Final = "assert-comparison"
 ASSERTIONS: Final = FrozenOrderedSet(("assert", "debug_assert"))
+GUIDANCE: Final = FrozenOrderedDict({
+    RuleId(ASSERT_COMPARISON): Guided(
+        note=(
+            "assert inequality with `assert_ne!(a, b)`, which shows both values"
+            " when it fails"
+        ),
+        topic=Topic.TESTS,
+    )
+})
 LOOSER: Final = FrozenOrderedSet(("&&", "||", "|", "..", "..=", "="))
 
 

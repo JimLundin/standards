@@ -20,11 +20,17 @@ class Topic(StrEnum):
     MODULES = auto()
 
 
+class Reach(StrEnum):
+    EVERYWHERE = auto()
+    CORE = auto()
+
+
 @final
 @record
 class Guided:
     note: str
     topic: Topic
+    reach: Reach = Reach.EVERYWHERE
 
 
 def topic_named(text: str) -> Topic | None:

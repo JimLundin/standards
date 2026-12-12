@@ -4,8 +4,9 @@ from pathlib import PurePosixPath
 from typing import Final, Literal, final
 lazy from collections.abc import Sequence
 
-from checks.base.exceptions import FLAKY, MUTATION, Exceptions
+from checks.base.exceptions import FLAKY, MUTATION, Exceptions, RuleId
 from checks.base.globs import Glob
+from checks.base.guidance import Guided, Topic
 from checks.base.mutation import Fate, Tally, tallied
 from checks.base.stale import issue_line, stale_exceptions, stale_finding
 from checks.base.values import Finding, Outcome, summarized
@@ -20,6 +21,15 @@ from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
 lazy from checks.base.markup import XmlElement
 
+GUIDANCE: Final = FrozenOrderedDict({
+    RuleId(FLAKY): Guided(
+        note=(
+            "make each test pass on its first run: pass in the clock, the seed"
+            " and the ordering it depends on, and wait on events, not on time"
+        ),
+        topic=Topic.TESTS,
+    )
+})
 FLAKY_RUNS: Final = FrozenOrderedSet(("flakyFailure", "flakyError"))
 TEST_OUTCOMES: Final = FrozenOrderedDict({
     "failure": "nextest:failure",

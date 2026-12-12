@@ -6,6 +6,8 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 import checks.base.stale
 from checks.base import values
+from checks.base.exceptions import RuleId
+from checks.base.guidance import Guided, Topic
 from checks.base.items import UNNAMED
 from checks.base.stale import reported, stale_exceptions
 from checks.base.values import (
@@ -28,6 +30,15 @@ from standards_rust.rules.catalog import UNUSED_PUBLIC
 from standards_rust.rules.public_items import PublicItem, UnreadDocument
 from standards_rust.rules.scip import Document, Occurrence, Symbol, base
 
+GUIDANCE: Final = FrozenOrderedDict({
+    RuleId(UNUSED_PUBLIC): Guided(
+        note=(
+            "make an item `pub` only when code outside its crate, other than"
+            " tests, uses it, and narrow the rest to `pub(crate)` or less"
+        ),
+        topic=Topic.MODULES,
+    )
+})
 TEST_FOLDERS: Final = FrozenOrderedSet(("tests", "benches"))
 NOT_STARTED: Final = 127
 UNKNOWN_BINARY: Final = "Unknown binary 'rust-analyzer'"

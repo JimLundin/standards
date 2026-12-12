@@ -21,6 +21,8 @@ from ast import (
 from typing import Final, final
 lazy from collections.abc import Iterator, Mapping, Sequence
 
+from checks.base.exceptions import RuleId
+from checks.base.guidance import Guided, Reach, Topic
 from checks.base.imports import Source, imported, source
 from checks.base.items import UNNAMED
 from checks.base.modules import ModuleName, module_name, within
@@ -153,6 +155,34 @@ ONLY_DATA: Final = (
     "fix: take the plain values it would give, and keep it in the shell, or,"
     " if it can't apply, a `PUR003` exception with its reason"
 )
+GUIDANCE: Final = FrozenOrderedDict({
+    RuleId("PUR001"): Guided(
+        note=(
+            "import in a core module only core modules, the pure standard"
+            " library modules and what `[tool.standards] pure` lists; import"
+            " the rest in the shell and pass its results into the core"
+        ),
+        topic=Topic.IMPORTS,
+        reach=Reach.CORE,
+    ),
+    RuleId("PUR002"): Guided(
+        note=(
+            "list in `[tool.standards] pure` only a module that a core module"
+            " imports and no layer contract or built-in pure module covers"
+        ),
+        topic=Topic.LAYERS,
+    ),
+    RuleId("PUR003"): Guided(
+        note=(
+            "take plain values in a core's public functions, classes and"
+            " fields, in place of files, clients, ports or callbacks, and write"
+            " a plain `def` that returns a `std.effect` description for the"
+            " shell to run"
+        ),
+        topic=Topic.FUNCTIONS,
+        reach=Reach.CORE,
+    ),
+})
 
 
 def layer_contracts(pyproject: Pyproject) -> FrozenList[ImportContract]:
