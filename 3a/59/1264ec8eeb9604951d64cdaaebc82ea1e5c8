@@ -1,0 +1,1 @@
+python unused-tests packages/typescript/tests/test_knip.py::test_the_project_s_config_stays_with_the_test_files_after_its_own
