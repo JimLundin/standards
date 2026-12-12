@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `is_valid` fn only wraps one regex `is_match` call"
 note: "call `is_match` where the check is made, or give the type a constructor that parses the text once into a checked value"
+metadata:
+  topic: text
 rule:
   kind: function_item
   all:

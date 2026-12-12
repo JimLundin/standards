@@ -2,9 +2,10 @@ id: bind-in-the-test
 language: python
 severity: error
 message: "A value bound directly above `if name:` for that `if` alone, or bound with `:=` and compared with `None`, is bound apart from the test that reads it"
-note: "Bind the value in the test and test the binding itself: `if found := parse(row):`"
+note: "bind the value in the test and test the binding itself: `if found := parse(row):`"
 metadata:
   category: banned
+  topic: control-flow
 utils:
   walrus-against-none:
     kind: comparison_operator

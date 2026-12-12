@@ -9,12 +9,12 @@ from typing import Final, final
 import pytest
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Failed, Finding, Passed, Verdict
-from checks.cli import languages
 from checks.languages.shared import NO_UVX
 from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.selection import credited
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
+from checks.runtime.package import languages
 from standards_testkit import shells, verdicts
 from standards_testkit.helpers import PINS, STANDARDS, decode_json, entry, ok
 from standards_testkit.shells import Faked, committed, context, log
@@ -81,6 +81,7 @@ STATIC: Final = (
     "markdown",
     "mode",
     "parts",
+    "skills",
     "format",
     "lint",
     "types",

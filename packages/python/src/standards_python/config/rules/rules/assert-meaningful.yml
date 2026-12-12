@@ -5,6 +5,7 @@ message: "this `assert` tests a literal that is always true, so it can never fai
 note: "assert on the value the code under test returns, such as `assert parsed(raw) == expected`"
 metadata:
   category: banned
+  topic: tests
 files:
   - "**/tests/**"
   - "tests/**"

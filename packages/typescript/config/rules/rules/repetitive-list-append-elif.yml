@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "`.push()` in each `else if` branch maps items to values one branch at a time"
 note: "look each item up in a `ReadonlyMap` and keep the hits, such as `codes.flatMap((code) => labels.get(code) ?? [])`"
+metadata:
+  topic: collections
 utils:
   push-branch:
     any:

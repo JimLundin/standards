@@ -2,8 +2,10 @@ id: duplicate-regex-return
 language: python
 severity: error
 message: "Multiple `re.search` returning same value - combine patterns with `|` or loop over a list"
+note: "join the patterns into one alternation, `re.search(\"a|b\", text)`, and return the value once"
 metadata:
   category: banned
+  topic: text
 rule:
   kind: if_statement
   pattern: "if re.search($PAT_A, $TEXT):\n  return $CODE\n"

@@ -23,13 +23,15 @@ from checks.base.exceptions import (
     UNUSED,
     ExceptionEntry,
     Exceptions,
+    RuleId,
     mixed_unused,
     unused_by_name,
 )
+from checks.base.guidance import Guided, Topic
 from checks.base.items import FindingItem, ItemName, Unnamed, item_at, listed
 from checks.base.stale import issue_line, stale_exceptions
 from checks.base.values import Outcome, any_match, listing, posix, text
-from std.collections import FrozenList, FrozenOrderedSet
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 lazy from checks.base.ast_grep import Item
 lazy from checks.base.sides import Side
@@ -37,6 +39,15 @@ lazy from checks.base.sides import Side
 from standards_python.rules.catalog import PYTEST_MODULES, PYTHON_CODE
 from standards_python.rules.items import first_line, python_items
 
+GUIDANCE: Final = FrozenOrderedDict({
+    RuleId(UNUSED): Guided(
+        note=(
+            "delete a function, class, variable or import that no code outside"
+            " tests uses, together with the tests that only exercise it"
+        ),
+        topic=Topic.MODULES,
+    )
+})
 FUNCTION_HOOKS: Final = FrozenOrderedSet((
     "setup_module",
     "teardown_module",

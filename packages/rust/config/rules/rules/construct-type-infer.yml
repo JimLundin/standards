@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "an `_` type, which leaves to inference a type the reader needs written"
 note: "write the type out"
+metadata:
+  topic: types
 rule:
   kind: type_identifier
   regex: '^_$'

@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: a React effect hook runs side effects outside Effect's types
 note: run the effect in an atom of `effect/reactivity`
+metadata:
+  topic: layers
 utils:
   react-module:
     kind: import_statement

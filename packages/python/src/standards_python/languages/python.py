@@ -48,7 +48,7 @@ from checks.plan.end_to_end import started
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited, stopped
 from checks.runtime import schemas
 from checks.runtime.markup import decode_xml
-from checks.runtime.package import Package, Readers
+from checks.runtime.package import Package, Readers, Teaching
 from checks.runtime.process import appended, removed
 from checks.runtime.runner import log_of
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -63,7 +63,7 @@ lazy from checks.plan.tools import Tool
 lazy from checks.runtime.package import Project
 lazy from checks.runtime.schemas import Decoders
 
-from standards_python.languages import keyings, unused
+from standards_python.languages import keyings, profiles, unused
 from standards_python.languages.lexing import reworded_keys
 from standards_python.languages.payloads import decode_pyproject
 from standards_python.languages.sourced import (
@@ -90,6 +90,7 @@ from standards_python.rules import (
     pyproject,
     structure,
     vendor_calls,
+    vulture,
 )
 from standards_python.rules.catalog import GUARDED_VENDOR_CALLS, PYTHON_CODE
 from standards_python.rules.commands import (
@@ -1053,10 +1054,31 @@ def checks(context: Context) -> FrozenList[Check]:
     ))
 
 
+GUIDED: Final = FrozenOrderedDict({
+    **purity.GUIDANCE,
+    **immutability.GUIDANCE,
+    **structure.GUIDANCE,
+    **vendor_calls.GUIDANCE,
+    **vulture.GUIDANCE,
+})
+
+
+def teaching(_standards: str) -> Teaching:
+    return profiles.teaching(
+        HOME,
+        configs=(RULES_CONFIG,),
+        core_configs=(RULES_CORE_CONFIG,),
+        profile=PYTHON_STANDARD,
+        guided=GUIDED,
+    )
+
+
 LANGUAGE: Final = Package(
     language="python",
     files=PYTHON_CODE,
     tools=tools,
     checks=checks,
     toolchain=toolchain,
+    teaching=teaching,
+    cores=profiles.core_settings,
 )

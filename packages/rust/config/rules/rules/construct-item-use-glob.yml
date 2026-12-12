@@ -3,5 +3,7 @@ language: rust
 severity: error
 message: "a glob import, which hides where each name comes from"
 note: "import each name the file uses"
+metadata:
+  topic: imports
 rule:
   kind: use_wildcard

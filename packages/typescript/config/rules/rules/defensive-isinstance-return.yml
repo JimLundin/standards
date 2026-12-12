@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "`if (!(x instanceof T)) return …` polices a type the signature should already guarantee"
 note: "decode unknown input with Schema at the boundary and pass the decoded type on; narrow a union with `Match` or its `_tag`"
+metadata:
+  topic: types
 utils:
   negative-guard:
     any:

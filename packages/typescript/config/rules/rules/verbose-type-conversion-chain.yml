@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "a chain of conversions such as `String(Number(x))` reparses the value"
 note: "decode the text once with a Schema, such as `Schema.NumberFromString`, and keep the decoded value"
+metadata:
+  topic: types
 rule:
   kind: call_expression
   any:

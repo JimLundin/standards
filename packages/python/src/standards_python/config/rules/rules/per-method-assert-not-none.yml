@@ -2,8 +2,10 @@ id: per-method-assert-not-none
 language: python
 severity: error
 message: assert self.X is not None at method entry - enforce in __init__ once
+note: "set the attribute in `__init__` and annotate it without `None`, so every method can read it as it is"
 metadata:
   category: banned
+  topic: types
 rule:
   kind: assert_statement
   pattern: "assert self.$F is not None"

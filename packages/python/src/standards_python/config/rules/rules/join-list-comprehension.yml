@@ -2,8 +2,10 @@ id: join-list-comprehension
 language: python
 severity: error
 message: "`''.join([x for ...])` - drop brackets for a generator expression"
+note: "pass a generator expression: `\"\".join(str(x) for x in xs)`"
 metadata:
   category: banned
+  topic: text
 rule:
   kind: call
   all:

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this fn runs past 40 lines, from its `fn` line to its closing brace"
 note: "split it into named steps, or make it a dispatcher, one `match` or `select!` whose arms are each one expression or call; move a table literal into a `const`"
+metadata:
+  topic: functions
 utils:
   one-expression-arms:
     any:

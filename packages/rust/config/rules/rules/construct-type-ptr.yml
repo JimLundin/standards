@@ -3,5 +3,7 @@ language: rust
 severity: error
 message: "a raw pointer type, which the borrow checker doesn't track"
 note: "use a reference, `&T` or `&mut T`"
+metadata:
+  topic: types
 rule:
   kind: pointer_type

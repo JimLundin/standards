@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this attribute is outside `derive`, `test`, `cfg`, `no_std`, `cfg_attr(not(test), no_std)`, `expect`, `tokio::main`, `tokio::test`, `serde`, thiserror's `error`, `from` and `source`, and tracing's `instrument`, so it changes how the item compiles where the code doesn't show it"
 note: "drop the attribute, and fix the code that a lint attribute would silence"
+metadata:
+  topic: modules
 rule:
   kind: attribute
   not:

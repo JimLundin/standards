@@ -5,6 +5,7 @@ message: "an import under a module-level `if`, `try` or `with` makes what the mo
 note: "import unconditionally at the top of the module, and pass a dependency that varies in as a parameter"
 metadata:
   category: banned
+  topic: imports
 rule:
   any:
     - kind: import_statement

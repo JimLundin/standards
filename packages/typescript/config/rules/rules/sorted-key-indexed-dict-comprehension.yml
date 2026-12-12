@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "rebuilding an object from its sorted keys reads every value back by key"
 note: "sort its entries: `Object.fromEntries(Object.entries(record).toSorted(([left], [right]) => left.localeCompare(right)))`"
+metadata:
+  topic: collections
 constraints:
   SORT: { regex: "^(sort|toSorted)$" }
 rule:

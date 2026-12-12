@@ -5,6 +5,7 @@ message: "a `**kwargs` takes any keyword, so neither the reader nor the type che
 note: "write the keywords out after a `*`, annotate the bag `**options: Unpack[Options]` with a `TypedDict`, or forward a `ParamSpec` as `**kwargs: P.kwargs`"
 metadata:
   category: banned
+  topic: functions
 ignores:
   - "**/tests/**"
   - "**/test_*.py"

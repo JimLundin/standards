@@ -5,6 +5,7 @@ message: "this function streams, and its return annotation promises a value a ca
 note: "annotate it `Iterator[...]`, `AsyncIterator[...]`, `Generator[...]`, `AsyncGenerator[...]` or std's `Steps[...]`: one pass consumes a stream"
 metadata:
   category: banned
+  topic: types
 rule:
   kind: function_definition
   has:

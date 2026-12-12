@@ -1,3 +1,4 @@
+from dataclasses import replace
 from functools import partial
 from os import fdopen
 from pathlib import Path
@@ -37,7 +38,7 @@ from checks.plan.verdicts import FAILED, NOT_STARTED, exited
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
 from checks.runtime.markup import decode_xml
-from checks.runtime.package import Package, Readers
+from checks.runtime.package import Package, Readers, Teaching
 from checks.runtime.process import appended, captured, invoked
 from checks.runtime.runner import log_of
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -49,6 +50,7 @@ lazy from checks.base.schema import Wanted
 lazy from checks.plan.declaration import Context
 
 import standards_rust.rules.cargo
+from standards_rust.languages import profiles
 from standards_rust.languages.keyings import API, CORE, CRATES, FORMAT, LINT
 from standards_rust.languages.manifests import described
 from standards_rust.languages.payloads import (
@@ -63,8 +65,10 @@ from standards_rust.rules import (
     api,
     cargo_commands,
     core_crates,
+    evidence,
     layering,
     scip,
+    syntax,
     unused_public,
 )
 from standards_rust.rules.attribution import (
@@ -99,6 +103,7 @@ from standards_rust.rules.config import (
     nextest_config,
 )
 from standards_rust.rules.drift import (
+    CARGO_FRAGMENT,
     CLIPPY_STANDARD,
     CONFIG,
     RUST,
@@ -1179,6 +1184,26 @@ def workspace_packages(context: Context) -> FrozenList[str]:
     return FrozenList(package.name for package in workspace(metadata.value))
 
 
+GUIDED: Final = FrozenOrderedDict({
+    **api.GUIDANCE,
+    **core_crates.GUIDANCE,
+    **syntax.GUIDANCE,
+    **unused_public.GUIDANCE,
+    **evidence.GUIDANCE,
+})
+
+
+def taught(standards: str) -> Teaching:
+    found = profiles.teaching(
+        standards,
+        configs=(RULES_CONFIG,),
+        core_configs=(RULES_CORE_CONFIG,),
+        fragment=CARGO_FRAGMENT,
+        clippy=CLIPPY_STANDARD,
+    )
+    return replace(found, guided=GUIDED)
+
+
 LANGUAGE: Final = Package(
     language="rust",
     files=RUST_CODE,
@@ -1187,4 +1212,5 @@ LANGUAGE: Final = Package(
     toolchain=toolchain,
     packages=workspace_packages,
     command_check_packages=True,
+    teaching=taught,
 )

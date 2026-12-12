@@ -25,7 +25,7 @@ path = "packages/typescript/config"
 [[part]]
 language = "python"
 path = "."
-checks = ["workflows", "doc-links", "glossary", "markdown", "mode", "parts"]
+checks = ["workflows", "doc-links", "glossary", "markdown", "mode", "parts", "skills"]
 
 [[check]]
 name = "typescript-fixtures"

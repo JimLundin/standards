@@ -5,6 +5,7 @@ message: "this handler doesn't end every path in `return` or `raise`, so the cod
 note: "end the handler in straight-line code that returns a value, such as `Err(...)` from `std.result`, or raises; when it needs a branch, call a function and return its result"
 metadata:
   category: banned
+  topic: errors
 utils:
   written-in-place:
     any:

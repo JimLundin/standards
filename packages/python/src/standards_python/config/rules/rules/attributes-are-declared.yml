@@ -5,6 +5,7 @@ message: "`setattr` or `delattr` with a computed name, or a `__setattr__` or `__
 note: "write the declared attribute, `self.field = value`, and build a changed frozen record with `dataclasses.replace`"
 metadata:
   category: banned
+  topic: types
 rule:
   kind: call
   any:

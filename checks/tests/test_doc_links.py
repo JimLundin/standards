@@ -124,6 +124,13 @@ def test_a_missing_image_and_a_missing_heading_of_the_same_file_fail() -> None:
     )
 
 
+def test_a_generated_skill_file_is_no_source() -> None:
+    files = (".agents/skills/standards-python/SKILL.md", "docs/guide.md")
+    assert scope_of(files, prefix="").sources == (
+        PurePosixPath("docs/guide.md"),
+    )
+
+
 def test_a_markdown_extension_file_is_a_source() -> None:
     texts = FrozenOrderedDict({"docs/a.markdown": "[gone](gone.md)"})
     assert checked(texts, files=("docs/a.markdown",)).lines == (

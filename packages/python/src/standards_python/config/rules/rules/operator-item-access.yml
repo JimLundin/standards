@@ -5,6 +5,7 @@ message: "`operator.getitem` and `itemgetter` index a container by key or positi
 note: "use a named field, mapping lookup, iteration, or unpacking"
 metadata:
   category: banned
+  topic: collections
 rule:
   any:
     - kind: attribute

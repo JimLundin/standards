@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: a loop that returns the first match and then a fallback is a find written by hand
 note: "use `items.find(predicate)`, or effect's `Array.findFirst`, which returns an `Option`"
+metadata:
+  topic: collections
 utils:
   returns:
     any:

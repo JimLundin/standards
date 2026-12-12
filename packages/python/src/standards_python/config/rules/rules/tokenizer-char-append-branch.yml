@@ -2,8 +2,10 @@ id: tokenizer-char-append-branch
 language: python
 severity: error
 message: "Per-char tokenizer branches with `append` + `pos += 1` - use `{char: TokenType}` lookup table"
+note: "map each character to its token in a constant `FrozenOrderedDict`, look the character up, and build the tokens in one expression"
 metadata:
   category: banned
+  topic: collections
 rule:
   kind: expression_statement
   has:

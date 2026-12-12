@@ -5,6 +5,7 @@ message: "reading a dunder attribute asks the object about its own machinery rat
 note: "read a declared field, call the operation the dunder stands for, or keep the name in a field of its own; `__await__` may hand over another awaitable's `__await__`, since `await` has no synchronous form"
 metadata:
   category: banned
+  topic: types
 rule:
   kind: attribute
   has:

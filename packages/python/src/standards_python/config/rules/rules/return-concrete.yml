@@ -5,6 +5,7 @@ message: "the return type promises a mutable container, so a caller may change w
 note: "return a frozen one: `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from `std.collections`"
 metadata:
   category: banned
+  topic: immutability
 utils:
   mutable-name:
     regex: "^(list|dict|set)$"

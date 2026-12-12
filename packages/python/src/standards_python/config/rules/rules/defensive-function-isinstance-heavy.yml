@@ -2,9 +2,11 @@ id: defensive-function-isinstance-heavy
 language: python
 severity: error
 message: "Function has 2+ `isinstance` checks in its body; inline type-policing is defensive. Validate at the boundary, then trust the type."
+note: "annotate each parameter with the type the function needs, and decode untyped input into it where it enters"
 metadata:
   category: banned
   min_file_count: 2
+  topic: types
 rule:
   kind: function_definition
   all:

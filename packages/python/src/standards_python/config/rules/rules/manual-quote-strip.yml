@@ -2,7 +2,9 @@ id: manual-quote-strip
 language: python
 severity: error
 message: "`if s.startswith(q) and s.endswith(q): s[1:-1]` - use `s.strip(q)`"
+note: "strip the quotes in one call: `text.strip('\"')`"
 metadata:
   category: banned
+  topic: text
 rule:
   pattern: "if $VAL.startswith($Q1) and $VAL.endswith($Q1):\n  $OUT = $VAL[1:-1]\n"

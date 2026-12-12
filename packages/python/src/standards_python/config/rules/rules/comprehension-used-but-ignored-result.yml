@@ -2,8 +2,10 @@ id: comprehension-used-but-ignored-result
 language: python
 severity: error
 message: "Comprehension result discarded - use a `for` loop for side effects"
+note: "run a side effect in a `for` loop, `for x in xs: print(x)`, and keep comprehensions for the values they build"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: expression_statement
   has:

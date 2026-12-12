@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this condition tests a string for empty and for blank, and the blank test already covers the empty one"
 note: "test only `text.trim().is_empty()`"
+metadata:
+  topic: text
 utils:
   empty:
     pattern: $S.is_empty()

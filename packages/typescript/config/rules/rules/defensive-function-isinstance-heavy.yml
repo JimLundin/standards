@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: a function that checks its values' types in several `if`s polices types its signature should guarantee
 note: "decode unknown input with Schema at the boundary and pass the decoded type on; narrow a union with `Match` or its `_tag`"
+metadata:
+  topic: types
 utils:
   negative-guard:
     any:

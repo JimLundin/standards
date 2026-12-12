@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: a temporary array built only to be sorted and returned names a step that needs no name
 note: "chain the sort onto the expression and return it, such as `return items.map(name).toSorted(order)`"
+metadata:
+  topic: collections
 utils:
   derived:
     kind: call_expression

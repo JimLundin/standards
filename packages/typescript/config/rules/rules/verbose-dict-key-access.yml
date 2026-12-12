@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "`if (key in record) value = record[key]` checks for a key before reading it"
 note: "read it once: `record[key]` and `map.get(key)` are `undefined` when the key is absent; add `?? fallback` for a default"
+metadata:
+  topic: collections
 utils:
   read:
     any:

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a tuple struct with no field or with several unnamed fields, whose fields say only their position"
 note: "name the fields in a struct with named fields; a struct of one unnamed field, a newtype, stays allowed"
+metadata:
+  topic: types
 rule:
   kind: struct_item
   has:

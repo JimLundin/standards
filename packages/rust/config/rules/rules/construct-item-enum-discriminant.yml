@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "an explicit enum discriminant, which ties each variant to a number that other code can depend on"
 note: "drop the `= value` and map the variant to its value in a `match`"
+metadata:
+  topic: types
 rule:
   kind: enum_variant
   has: { field: value, pattern: $_ }

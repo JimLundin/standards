@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: a function that returns early on `undefined` or `null` more than once threads absence through its body
 note: "settle absence once at the boundary: a required field in the Schema, a default, or one `Option` the function maps over"
+metadata:
+  topic: types
 utils:
   nullish:
     any:

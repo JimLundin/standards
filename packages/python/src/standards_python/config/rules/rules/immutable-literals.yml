@@ -5,6 +5,7 @@ message: a list, dict or set display or comprehension builds a container that an
 note: "build a `FrozenList`, `FrozenOrderedDict` or `FrozenOrderedSet` from std.collections; a membership test searches a set display; a module that imports pygit2 may pass a list display straight to a call, since its API demands a list"
 metadata:
   category: banned
+  topic: immutability
 utils:
   frozen-argument:
     inside:

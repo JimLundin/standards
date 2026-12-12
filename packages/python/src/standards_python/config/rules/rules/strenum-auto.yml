@@ -3,6 +3,8 @@ language: python
 severity: error
 message: a StrEnum member spells out its value, so its name and its value can drift apart
 note: "name the member for the value it stands for and assign `auto()`"
+metadata:
+  topic: naming
 rule:
   kind: assignment
   all:

@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: 'a run of `if (op === "…")` tests routes on a string by hand'
 note: "type the value as a union of string literals and `switch` over it, which `switch-exhaustiveness-check` keeps complete, or use `Match.value`"
+metadata:
+  topic: control-flow
 utils:
   next-test:
     kind: if_statement

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a pattern borrows mutably, with `&mut pat` or a `ref mut` binding"
 note: "match a shared reference, `&pat`, or bind by value; to change state, call a `&mut self` method on its owner. A shared borrow keeps the match read-only, so a value changes only through its owner's methods."
+metadata:
+  topic: immutability
 rule:
   any:
     - kind: reference_pattern

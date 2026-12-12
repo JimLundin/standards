@@ -5,5 +5,6 @@ message: "an import alias gives a name a second spelling, which a reader or a ru
 note: "import the name as it is; when it clashes with a builtin or another name in the module, import the module and write `module.name`"
 metadata:
   category: banned
+  topic: imports
 rule:
   kind: aliased_import

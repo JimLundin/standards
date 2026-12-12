@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "`JSON.parse` returns `any`, so nothing checks the payload's shape"
 note: decode JSON text with `Schema.fromJsonString` and a declared payload schema
+metadata:
+  topic: types
 utils:
   json:
     any:

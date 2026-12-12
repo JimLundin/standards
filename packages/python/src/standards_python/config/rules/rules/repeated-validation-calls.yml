@@ -2,8 +2,10 @@ id: repeated-validation-calls
 language: python
 severity: error
 message: "Repeated `validate_*()` calls - loop over a list of validators"
+note: "loop over a constant sequence of validators: `for validate in VALIDATORS: validate(x)`"
 metadata:
   category: banned
+  topic: functions
 rule:
   kind: expression_statement
   has:

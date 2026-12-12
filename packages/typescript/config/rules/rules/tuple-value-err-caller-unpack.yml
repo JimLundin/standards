@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "`const [value, error] = f(…); if (error) return error` passes failures back as a tuple"
 note: "return an `Effect` that fails with a tagged error, and let the caller `yield*` it"
+metadata:
+  topic: errors
 utils:
   called:
     any:

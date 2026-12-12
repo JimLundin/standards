@@ -80,7 +80,7 @@ from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
 from checks.runtime import schemas
 from checks.runtime.cache import cache_root
-from checks.runtime.package import Package, Readers
+from checks.runtime.package import Package, Readers, Teaching
 from checks.runtime.process import appended, captured, invoked, kept, removed
 from checks.runtime.runner import log_of
 from pydantic import ConfigDict, with_config
@@ -2031,6 +2031,15 @@ def checks(context: Context) -> FrozenList[Check]:
     ))
 
 
+def taught(standards: str) -> Teaching:
+    return Teaching(
+        configs=FrozenList((
+            Path(standards, RULES_FOLDER, SGCONFIG).as_posix(),
+        )),
+        guided=FrozenOrderedDict({**layering.GUIDANCE, **knip.GUIDANCE}),
+    )
+
+
 LANGUAGE: Final = Package(
     language="typescript",
     files=TYPESCRIPT_CODE,
@@ -2039,4 +2048,5 @@ LANGUAGE: Final = Package(
     toolchain=toolchain,
     packages=workspace_packages,
     unready=unlocked,
+    teaching=taught,
 )

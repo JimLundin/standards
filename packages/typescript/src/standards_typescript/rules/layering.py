@@ -6,6 +6,8 @@ from pathlib import PurePosixPath
 from typing import Final, Literal, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
+from checks.base.exceptions import RuleId
+from checks.base.guidance import Guided, Reach, Topic
 from checks.base.package_json import MANIFEST, Manifests, load_package_json
 from checks.base.sides import tests_of
 from checks.base.values import Outcome, listing, matches, normalized
@@ -479,6 +481,48 @@ NODE_MODULES_RULE: Final = "import/no-nodejs-modules"
 LAYER_LINT_RULES: Final = FrozenOrderedSet(
     f"eslint/{rule}" for rule in (IMPORT_RULE, GLOBAL_RULE, PROPERTY_RULE)
 )
+GUIDANCE: Final = FrozenOrderedDict({
+    RuleId("purity"): Guided(
+        note=(
+            "import in the core only core packages, Effect's modules that hold"
+            " data or describe effects, and HTTP API and RPC definitions;"
+            " import the rest in the shell and pass its values into the core"
+        ),
+        topic=Topic.IMPORTS,
+        reach=Reach.CORE,
+    ),
+    RuleId(f"lint/eslint/{IMPORT_RULE}"): Guided(
+        note=(
+            "let the shell and the UI meet only through contracts in core,"
+            " collect into a `ReadonlyMap` or `ReadonlySet` in place of"
+            " Effect's hash-ordered collections, and run a component's"
+            " effects in an atom of `effect/reactivity`"
+        ),
+        topic=Topic.LAYERS,
+    ),
+    RuleId(f"lint/eslint/{PROPERTY_RULE}"): Guided(
+        note=(
+            "return an effect from core and UI code and run it in the shell,"
+            " and reach browser APIs from a component through an atom over"
+            " `@effect/platform-browser`"
+        ),
+        topic=Topic.LAYERS,
+    ),
+    RuleId(f"lint/eslint/{GLOBAL_RULE}"): Guided(
+        note=(
+            "reach `window`, `document` and `localStorage` from a component"
+            " through an atom over `@effect/platform-browser`"
+        ),
+        topic=Topic.LAYERS,
+    ),
+    RuleId(f"lint/{NODE_MODULES_RULE}"): Guided(
+        note=(
+            "import Node's built-in modules only in the shell, and pass what"
+            " they give into core and UI code as values"
+        ),
+        topic=Topic.IMPORTS,
+    ),
+})
 
 
 def imports(rule: object) -> str:

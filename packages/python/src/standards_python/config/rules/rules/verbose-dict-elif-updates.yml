@@ -2,8 +2,10 @@ id: verbose-dict-elif-updates
 language: python
 severity: error
 message: "`d[k] = v` in each if/elif branch - use a dispatch `{cond: (k, v)}` or helper"
+note: "write the shared statements once and choose only the value in an expression: `sign = 1 if x > 0 else -1`"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   pattern: "if $COND1:\n  $$$PRE1\n  $D[$KEY1] = $VAL1\n  $$$POST1\nelif $COND2:\n\
     \  $$$PRE2\n  $D[$KEY2] = $VAL2\n  $$$POST2\n"

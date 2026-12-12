@@ -2,8 +2,10 @@ id: redundant-bool-in-condition
 language: python
 severity: error
 message: "`bool(x)` inside `if`/`and`/`or` - drop it, these already test truthiness"
+note: "test the values themselves: `if a and b:`"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: if_statement
   has:

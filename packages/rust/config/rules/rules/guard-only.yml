@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `match` names no case in its patterns and only tests its guards"
 note: "write an `if cond { a } else { b }`, or a `match` on the value whose patterns name its cases"
+metadata:
+  topic: control-flow
 rule:
   kind: match_expression
   has:

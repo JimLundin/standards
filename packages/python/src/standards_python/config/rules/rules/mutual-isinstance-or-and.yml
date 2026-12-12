@@ -2,8 +2,10 @@ id: mutual-isinstance-or-and
 language: python
 severity: error
 message: "`isinstance(a, T) or isinstance(b, T): return isinstance(a, T) and isinstance(b, T) and ...` - lift `type(a) is type(b) is T` or an early-return guard"
+note: "match the pair once: `match (left, right): case (int(), int()): return left == right`"
 metadata:
   category: banned
+  topic: types
 rule:
   kind: if_statement
   pattern: |

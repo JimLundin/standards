@@ -12,7 +12,6 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Failed, Finding, Passed, Skipped, Verdict
-from checks.cli import languages
 from checks.plan.declaration import (
     NO_TOOLS,
     Context,
@@ -20,6 +19,7 @@ from checks.plan.declaration import (
     Invocation,
     Tools,
 )
+from checks.runtime.package import languages
 from standards_testkit import shells, verdicts
 from standards_testkit.fixes import assert_names_the_fix
 from standards_testkit.helpers import PINS, STANDARDS, decode_json, entry, ok
@@ -56,6 +56,7 @@ ORDER: Final = (
     "markdown",
     "mode",
     "parts",
+    "skills",
     "format",
     "lint",
     "types",

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a const generic argument, which puts a value in a type where a function argument would carry it"
 note: "pass the value as a function argument, or use a type whose size is fixed"
+metadata:
+  topic: types
 rule:
   inside: { kind: type_arguments }
   any:

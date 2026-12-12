@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `insert` follows another `insert` into the same collection, one entry per statement"
 note: "build the collection in one expression, `BTreeSet::from([first, second])` or `rows.iter().map(|row| (row.key, row.value)).collect()`; for a fixed set of keys, declare a struct with a field per key"
+metadata:
+  topic: collections
 utils:
   insert:
     any:

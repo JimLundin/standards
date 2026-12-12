@@ -2,8 +2,10 @@ id: ternary-none-comparison
 language: python
 severity: error
 message: "`v if x is None else o` - rewrite as `o if x is not None else v` for natural reading"
+note: "test for the value and put it first: `x if x is not None else y`"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: conditional_expression
   pattern: $VAL if $VAR is None else $OTHER

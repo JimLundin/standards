@@ -2,9 +2,11 @@ id: triple-attr-none-default-chain
 language: python
 severity: error
 message: "`x = data.get(k, d1) or d2` double-guards a `.get` miss; pick one default path."
+note: "give one default: `data.get(\"name\", \"anonymous\")`, or `data.get(\"name\") or \"anonymous\"` when an empty value counts as missing"
 metadata:
   category: banned
   min_file_count: 2
+  topic: collections
 rule:
   kind: assignment
   any:

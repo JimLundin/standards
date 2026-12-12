@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this test starts the crate's whole binary, which costs a process per run, to test what one function decides"
 note: "call the function under test from the test; only a test file declared in `[[e2e]]` in checks.toml starts the binary, at most 8 times"
+metadata:
+  topic: tests
 utils:
   test-file:
     inside:

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this closure parameter has a type annotation, yet it is `mut`, a pattern, or a parameter of a closure that no `let` binds"
 note: "annotate only a plain immutable parameter of a closure bound by `let`, as in `let row = |value: &str| ..`; otherwise drop the annotation, or write a named fn"
+metadata:
+  topic: functions
 utils:
   local:
     kind: closure_expression

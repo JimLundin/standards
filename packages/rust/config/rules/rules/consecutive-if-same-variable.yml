@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `if` compares the same value with `==` as the `if` before it, so the two open-code one dispatch"
 note: "write one `match` on the value with one arm per case, `match mode { Mode::Run => start(), Mode::Stop => halt(), Mode::Idle => wait() }`"
+metadata:
+  topic: control-flow
 utils:
   equality-if:
     kind: expression_statement

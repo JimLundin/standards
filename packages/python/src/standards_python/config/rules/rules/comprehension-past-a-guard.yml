@@ -5,6 +5,7 @@ message: "this loop only fills a container bound above it, through guards, named
 note: "build the container in one expression: `found = [value for line in rows if (value := parse(line)) is not None]`, or hand back the generator"
 metadata:
   category: banned
+  topic: collections
 utils:
   lone-fill:
     kind: block

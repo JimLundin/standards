@@ -18,8 +18,11 @@ from ast import (
     parse,
     walk,
 )
+from typing import Final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
+from checks.base.exceptions import RuleId
+from checks.base.guidance import Guided, Topic
 from checks.base.items import UNNAMED
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 lazy from checks.base.exceptions import Exceptions
@@ -32,6 +35,17 @@ from standards_python.rules.source import Finding, completed, dotted
 lazy from standards_python.rules.pyproject import Pyproject
 
 type Function = FunctionDef | AsyncFunctionDef | Lambda
+
+GUIDANCE: Final = FrozenOrderedDict({
+    RuleId(GUARDED_VENDOR_CALLS): Guided(
+        note=(
+            "call a vendor library in the shell inside a `try` whose handler"
+            " returns `Err(...)` from `std.result` or raises the project's own"
+            " error"
+        ),
+        topic=Topic.ERRORS,
+    )
+})
 
 
 def top_of(module: str) -> str:

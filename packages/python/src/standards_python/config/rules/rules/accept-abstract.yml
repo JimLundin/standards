@@ -5,6 +5,7 @@ message: "a parameter names a concrete container, so every caller has to build t
 note: "accept the abstract type it reads through: `Sequence`, `Mapping`, or `OrderedSet` from `std.collections`"
 metadata:
   category: banned
+  topic: types
 utils:
   container-name:
     regex: "^(list|dict|set|frozenset|frozendict|MappingProxyType|FrozenList|FrozenOrderedDict|FrozenOrderedSet)$"

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this `#[serde(other)]` is not a plain key on a unit variant of a tagged, serde-derived enum"
 note: "catch unknown tags with a plain `#[serde(other)]` on one unit variant, such as `Other`, of an enum with `#[serde(tag = \"..\")]`; keep an unknown payload as its own wire type. Unknown tags then become one explicit state; `other` keeps no payload, so a payload that matters gets a wire type of its own."
+metadata:
+  topic: types
 utils:
   tagged-wire-enum:
     kind: enum_item

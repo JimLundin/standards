@@ -2,8 +2,10 @@ id: redundant-continue
 language: python
 severity: error
 message: "`continue` at end of loop body - delete it, the loop iterates anyway"
+note: "end the loop body with its last statement; the loop moves on to the next item by itself"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: block
   regex: continue\s*$

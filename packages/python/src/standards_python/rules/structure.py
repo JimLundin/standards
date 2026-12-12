@@ -30,7 +30,8 @@ from dataclasses import replace
 from typing import Final, final
 lazy from collections.abc import Container, Iterator, Mapping, Sequence
 
-from checks.base.exceptions import STR001, STR002
+from checks.base.exceptions import STR001, STR002, RuleId
+from checks.base.guidance import Guided, Topic
 from checks.base.imports import Source, resolve, source
 from checks.base.items import UNNAMED
 from checks.base.modules import module_name
@@ -58,6 +59,23 @@ TRIVIAL_WRAPPER: Final = Rule(
 )
 COGNITIVE_COMPLEXITY: Final = Rule(code=STR002, advice="flatten it")
 COGNITIVE_LIMIT: Final = 10
+GUIDANCE: Final = FrozenOrderedDict({
+    RuleId(STR001): Guided(
+        note=(
+            "call the target directly in place of a function that only passes"
+            " its arguments on to another call"
+        ),
+        topic=Topic.FUNCTIONS,
+    ),
+    RuleId(STR002): Guided(
+        note=(
+            f"keep each function's cognitive complexity at {COGNITIVE_LIMIT} or"
+            " under: return early, match on the shape, and move a nested branch"
+            " into a named function"
+        ),
+        topic=Topic.CONTROL_FLOW,
+    ),
+})
 
 
 @final

@@ -2,7 +2,9 @@ id: stdout-or-if-stdout
 language: python
 severity: error
 message: "(x or '') if x else '' - the 'or' branch already handles None"
+note: "write the fallback once: `stdout or \"\"`"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   pattern: "($X or $EMPTY) if $X else $EMPTY"

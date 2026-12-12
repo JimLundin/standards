@@ -2,8 +2,10 @@ id: verbose-type-conversion-chain
 language: python
 severity: error
 message: "Chained type conversions like `str(int(x))` - parse once or validate input format"
+note: "convert once, to the type you need: `str(x)`, or parse to an `int` and keep the `int`"
 metadata:
   category: banned
+  topic: text
 rule:
   kind: call
   any:

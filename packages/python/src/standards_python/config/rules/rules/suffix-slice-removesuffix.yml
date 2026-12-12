@@ -2,8 +2,10 @@ id: suffix-slice-removesuffix
 language: python
 severity: error
 message: "`s[:-len('literal')]` - use `s.removesuffix('literal')`"
+note: "remove the suffix in one call: `name.removesuffix(\".py\")`"
 metadata:
   category: banned
+  topic: text
 rule:
   kind: subscript
   has:

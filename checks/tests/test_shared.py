@@ -89,6 +89,7 @@ def test_the_core_lists_the_repository_checks_after_the_policy(
         "markdown",
         "mode",
         "parts",
+        "skills",
     )
     first, scan, *_ = declared
     assert first == Check(
@@ -886,3 +887,52 @@ def test_rule_cases_test_the_selected_rules_of_each_config(root: Path) -> None:
             reason=Reason(text="uvx not installed", fix="install uvx")
         )
     )
+
+
+def guided_rule(name: str, *, guidance: str) -> str:
+    return f"id: {name}\nlanguage: python\n{guidance}rule:\n  pattern: x\n"
+
+
+def test_rule_cases_fail_each_rule_without_a_note_or_a_known_topic(
+    root: Path,
+) -> None:
+    write(
+        root,
+        files=FrozenOrderedDict({
+            "a/sgconfig.yml": RULES_CONFIG,
+            "a/rules/kept.yml": guided_rule(
+                "kept", guidance="note: n\nmetadata:\n  topic: naming\n"
+            ),
+            "a/rules/bare.yml": guided_rule("bare", guidance=""),
+            "a/rules/odd.yml": guided_rule(
+                "odd", guidance="note: n\nmetadata:\n  topic: style\n"
+            ),
+            "a/rules/quiet.yml": guided_rule(
+                "quiet", guidance="severity: hint\n"
+            ),
+        }),
+    )
+    tracked(root)
+    given = context(root, tools=faked(printed()))
+    selected = (
+        "a/rules/kept.yml",
+        "a/rules/bare.yml",
+        "a/rules/odd.yml",
+        "a/rules/quiet.yml",
+    )
+    assert cased(given, selected=selected) == Verdict(
+        status=Failed(),
+        passed=FrozenList(("a/rules/kept.yml", "a/rules/quiet.yml")),
+    )
+    assert log(given, check="rule-cases").splitlines()[-2:] == [
+        (
+            "a/rules/bare.yml: bare has no note and no topic; fix: give it a"
+            " note and a topic"
+        ),
+        (
+            "a/rules/odd.yml: odd has the topic style, which is not a topic;"
+            " fix: give it one of the topics naming, immutability,"
+            " control-flow, functions, types, errors, imports, layers,"
+            " collections, text, tests, comments, modules"
+        ),
+    ]

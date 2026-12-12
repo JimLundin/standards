@@ -5,6 +5,7 @@ message: "`importlib` and `runpy` load or run a module picked at run time"
 note: "import the module with an `import` statement"
 metadata:
   category: banned
+  topic: imports
 utils:
   loader:
     regex: "^(import_module|reload|__import__|util|machinery)$"

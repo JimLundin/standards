@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a `while` loop, which repeats until the state it changes meets a condition instead of iterating a sequence"
 note: "iterate with an adapter chain or a `for` over an iterator"
+metadata:
+  topic: control-flow
 rule:
   kind: while_expression
   not:

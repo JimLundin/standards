@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: a module-level `let` or `var` is state every importer shares
 note: use `const`, or keep the binding inside a function
+metadata:
+  topic: immutability
 utils:
   in-scope:
     inside:

@@ -5,5 +5,6 @@ message: "`del` takes a name, an attribute or an entry away, so what it holds de
 note: "drop the binding from its scope or signature, or build a new container without the entry"
 metadata:
   category: banned
+  topic: naming
 rule:
   kind: delete_statement

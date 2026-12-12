@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "a value is turned into a string and parsed back, so its type changes by a trip through text"
 note: "convert the value directly, `u64::from(count)` or `u64::try_from(count)`, or parse the original text once with `parse`"
+metadata:
+  topic: text
 rule:
   kind: call_expression
   any:

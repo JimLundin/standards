@@ -5,6 +5,7 @@ message: "this loop traverses an iterator that never ends"
 note: "bound it: take a known number with `islice`, stop on a condition with `takewhile`, or iterate a finite source"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   all:
     - any:

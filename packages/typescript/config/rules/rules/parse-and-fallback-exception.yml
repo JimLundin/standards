@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: a parse that falls back to a default when it fails hides malformed input
 note: "decode with a Schema and let its failure reach the caller in the error channel, or return an `Option` the caller handles"
+metadata:
+  topic: errors
 utils:
   number-parse:
     kind: call_expression

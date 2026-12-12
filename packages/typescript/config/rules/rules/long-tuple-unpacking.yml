@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: destructuring five or more values by position leaves each one's meaning to its place
 note: "give the values names: return a struct, such as a `Schema.Struct`, and destructure it by field"
+metadata:
+  topic: types
 rule:
   kind: array_pattern
   has: { nthChild: 5 }

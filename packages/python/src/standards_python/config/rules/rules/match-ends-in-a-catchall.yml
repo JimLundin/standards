@@ -2,9 +2,10 @@ id: match-ends-in-a-catchall
 language: python
 severity: error
 message: "A `match` whose last arm is not `case _:` does nothing, silently, for every subject its arms did not name"
-note: "End the `match` with `case _:`, and write `assert_never(subject)` there when the arms are meant to be exhaustive"
+note: "end the `match` with `case _:`, and write `assert_never(subject)` there when the arms are meant to be exhaustive"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: match_statement
   has:

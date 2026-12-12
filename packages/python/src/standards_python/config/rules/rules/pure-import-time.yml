@@ -5,6 +5,7 @@ message: "this call runs when the module is imported, so importing it acts or do
 note: "move the call into a function the entry point calls, or under `if __name__ == \"__main__\":`"
 metadata:
   category: banned
+  topic: modules
 ignores:
   - "**/conftest.py"
   - "conftest.py"

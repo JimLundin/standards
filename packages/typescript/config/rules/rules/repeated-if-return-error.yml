@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: consecutive `if` guards each return an error
 note: "decode the input once with a Schema whose filters name each failure, or collect the checks into one validator"
+metadata:
+  topic: errors
 utils:
   error-guard:
     kind: if_statement

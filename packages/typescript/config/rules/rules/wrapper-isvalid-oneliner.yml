@@ -3,6 +3,8 @@ language: typescript
 severity: error
 message: "an `isValid*` function that only runs one regex adds a name and no behaviour"
 note: "call `pattern.test(value)` where it is needed, or decode with a Schema whose pattern filter names the format"
+metadata:
+  topic: functions
 utils:
   regex-test:
     any:

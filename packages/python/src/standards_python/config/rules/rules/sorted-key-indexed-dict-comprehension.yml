@@ -2,8 +2,10 @@ id: sorted-key-indexed-dict-comprehension
 language: python
 severity: error
 message: "`{k: d[k] for k in sorted(d.keys())}` - use `dict(sorted(d.items()))`"
+note: "sort the items: `FrozenOrderedDict(sorted(d.items()))`"
 metadata:
   category: banned
+  topic: collections
 rule:
   any:
   - pattern: '{$K: $DICT[$K] for $K in sorted($DICT.keys())}'

@@ -2,9 +2,11 @@ id: defensive-fstring-raise-heavy
 language: python
 severity: error
 message: "Function body has 3+ `raise ...(f'...{var}...')` statements; dense per-field validation belongs at the boundary, not in a helper."
+note: "validate the input once where it enters, by decoding it into a domain type, and pass that type into the helper"
 metadata:
   category: banned
   min_file_count: 2
+  topic: errors
 rule:
   kind: function_definition
   regex: 'raise\s+\w+[^)]*f"[^"]*\{[^}]*\}[\s\S]*raise\s+\w+[^)]*f"[^"]*\{[^}]*\}[\s\S]*raise\s+\w+[^)]*f"[^"]*\{[^}]*\}'

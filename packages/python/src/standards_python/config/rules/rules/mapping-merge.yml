@@ -5,6 +5,7 @@ message: "this loop merges each mapping into an empty one with `update`, one at 
 note: "construct the merge once and freeze it: `FrozenOrderedDict({key: value for patch in patches for key, value in patch.items()})`"
 metadata:
   category: banned
+  topic: immutability
 rule:
   kind: for_statement
   not: { has: { field: alternative, pattern: $ELSE } }

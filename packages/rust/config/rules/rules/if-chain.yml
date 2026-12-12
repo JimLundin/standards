@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "`else if` chains a third outcome onto an `if`"
 note: "write a `match` with one arm per outcome; an `if` keeps two branches, `if cond { a } else { b }`"
+metadata:
+  topic: control-flow
 rule:
   kind: if_expression
   inside: { kind: else_clause }

@@ -5,6 +5,7 @@ message: "this test starts the whole program, which runs every check and costs s
 note: "call the function under test, or run its case in process; only a test file declared in `[[e2e]]` in checks.toml starts the program, at most 8 times"
 metadata:
   category: banned
+  topic: tests
 files:
   - "**/*.test.*"
   - "**/*.spec.*"

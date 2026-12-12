@@ -23,6 +23,7 @@ lazy from librarian.core import tree
 from checks.base import ast_grep
 from checks.base.exceptions import EXCEPTIONS, RULES, ExceptedSources
 from checks.base.git_index import File, listed, project
+from checks.base.guidance import generated
 from checks.base.items import UNNAMED
 from checks.base.pins import PinName
 from checks.base.sides import language_of
@@ -35,6 +36,7 @@ from checks.base.values import (
     Verdict,
     summarized,
 )
+from checks.languages import skills
 from checks.languages.judging import (
     Judge,
     applied,
@@ -69,6 +71,7 @@ from checks.plan.reads import (
     every_file,
     setting_path,
 )
+from checks.plan.skills import Unguided, drifted, unguided_line
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, stopped
 from checks.rules.docs import doc_links, glossary
@@ -77,6 +80,7 @@ from checks.rules.repository import markdown, policy, script_mode, workflows
 from checks.rules.repository.script_mode import Modes
 from checks.runtime.decoder import decode_yaml
 from checks.runtime.git import scripts, shebangs, tracks_modes
+from checks.runtime.package import languages
 from checks.runtime.process import appended, captured
 from checks.runtime.runner import log_of
 from checks.runtime.schemas import DECODERS, decode_parts, known, staged
@@ -87,12 +91,12 @@ lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Language
 lazy from checks.plan.declaration import Context, WholeStep
 lazy from checks.plan.end_to_end import EndToEndSuite
-lazy from checks.plan.reads import Keying, Reading
+lazy from checks.plan.reads import Keying, Locate, Reading
 lazy from checks.rules.docs.doc_links import Scope
 lazy from checks.rules.repository import drift
 lazy from checks.rules.repository.drift import Configuration
 lazy from checks.rules.repository.policy import Policy
-lazy from checks.runtime.package import Readers
+lazy from checks.runtime.package import Loader, Readers
 lazy from checks.runtime.schemas import Decoders
 
 SCC: Final = Tool(
@@ -132,19 +136,19 @@ SUITES: Final = FieldKeyed(
     field=EXCEPTED.field,
 )
 WHOLE_PART: Final = Corpus(readings=FrozenList((Body(),)))
+
+
+def table(name: str) -> Config:
+    return Config(
+        file=Nearest(name=Segment(name)), under=ROOT_KEY, without=FrozenList()
+    )
+
+
+EXCEPTIONS_TABLE: Final = table(EXCEPTIONS)
 PARTS: Final = Corpus(
-    readings=FrozenList((
-        Presence(),
-        *(
-            Config(
-                file=Nearest(name=Segment(name)),
-                under=ROOT_KEY,
-                without=FrozenList(),
-            )
-            for name in (CHECKS_TOML, EXCEPTIONS)
-        ),
-    ))
+    readings=FrozenList((Presence(), table(CHECKS_TOML), EXCEPTIONS_TABLE))
 )
+SKILLS: Final = "skills"
 SUFFIXES: Final = FrozenOrderedDict({
     "python": FrozenOrderedSet((".py", ".pyi")),
     "rust": FrozenOrderedSet((".rs",)),
@@ -1085,6 +1089,16 @@ def failing(
     return Ok(config if status else None)
 
 
+def unguided_rules(
+    context: Context, *, selected: Sequence[str]
+) -> FrozenOrderedDict[str, Unguided]:
+    return FrozenOrderedDict(
+        (rule, guide)
+        for rule in selected
+        if (guide := skills.rule_guide(Path(context.project, rule))) is not None
+    )
+
+
 def cased(context: Context, *, selected: Sequence[str]) -> Verdict:
     configs = ruled_files(context).configs
     grouped = FrozenOrderedDict(
@@ -1103,8 +1117,15 @@ def cased(context: Context, *, selected: Sequence[str]) -> Verdict:
     )
     if isinstance(found, Err):
         return found.error
+    unguided = unguided_rules(context, selected=selected)
+    lines = FrozenList(
+        unguided_line(path, rule=PurePosixPath(path).stem, guide=guide)
+        for path, guide in unguided.items()
+    )
+    with Path(log_of(context, name=RULE_CASES)).open("ab") as log:
+        _ = log.write("".join(f"{line}\n" for line in lines).encode())
     failed = FrozenList(config for config in found.value if config is not None)
-    if not failed:
+    if not failed and not unguided:
         return Verdict(status=Passed())
     return Verdict(
         status=Failed(),
@@ -1113,6 +1134,7 @@ def cased(context: Context, *, selected: Sequence[str]) -> Verdict:
             for config, rules in grouped.items()
             if config not in failed
             for rule in rules
+            if rule not in unguided
         ),
     )
 
@@ -1161,6 +1183,90 @@ def rule_cases(context: Context) -> FrozenList[Check]:
     ))
 
 
+def skills_taught(
+    context: Context, *, loaders: Mapping[str, Loader]
+) -> skills.Taught:
+    return skills.taught(
+        context.project,
+        standards=context.standards,
+        loaders=loaders,
+        exceptions=exceptions_at(context.project),
+    )
+
+
+def skills_drifted(
+    context: Context, *, loaders: Mapping[str, Loader]
+) -> Verdict:
+    snapshot = context.snapshot
+    if isinstance(snapshot, Err):
+        return unworked(snapshot.error)
+    committed = skills.committed(
+        context.project,
+        paths=FrozenList(entry.path for entry in project(snapshot.value)),
+    )
+    wanted = skills.wanted(skills_taught(context, loaders=loaders))
+    return ruled(
+        context,
+        check=SKILLS,
+        judge=lambda: Ok(drifted(wanted, committed=committed)),
+    )
+
+
+def skill_reads(
+    context: Context, *, root: str, loaders: Mapping[str, Loader]
+) -> Locate:
+    inside = Path(root).resolve()
+    reads = skills_taught(context, loaders=loaders).reads
+    return partial(
+        every_file,
+        found=companions_at(
+            (
+                path.resolve().relative_to(inside).as_posix()
+                for path in reads
+                if path.resolve().is_relative_to(inside)
+            ),
+            aspect=Aspect.CONTENT,
+        ),
+    )
+
+
+def skill_subject(path: str) -> bool:
+    return path == CHECKS_TOML or generated(PurePosixPath(path))
+
+
+def skills_keying(context: Context, *, loaders: Mapping[str, Loader]) -> Keying:
+    match context.snapshot:
+        case Ok(taken):
+            return Claims(
+                grain=Grain.FILE,
+                readings=FrozenList((
+                    Body(),
+                    Companions(
+                        find=partial(
+                            skill_reads,
+                            context,
+                            root=taken.root,
+                            loaders=loaders,
+                        )
+                    ),
+                    EXCEPTIONS_TABLE,
+                )),
+                files=Matching(wanted=skill_subject),
+            )
+        case _:
+            return CORPUS
+
+
+def skills_check(context: Context, *, loaders: Mapping[str, Loader]) -> Check:
+    return Check(
+        name=SKILLS,
+        run=worktree_step(
+            context, step=partial(skills_drifted, loaders=loaders)
+        ),
+        keying=skills_keying(context, loaders=loaders),
+    )
+
+
 def into(
     context: Context, *, check: str, name: str, argv: Sequence[str]
 ) -> int:
@@ -1203,14 +1309,9 @@ def repository_checks(
             )
             for check, step in worktree_checks.items()
         ),
+        skills_check(context, loaders=languages()),
     ))
 
 
 def manifest(name: str) -> FrozenList[Reading]:
-    return FrozenList((
-        Config(
-            file=Nearest(name=Segment(name)),
-            under=ROOT_KEY,
-            without=FrozenList(),
-        ),
-    ))
+    return FrozenList((table(name),))

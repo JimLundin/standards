@@ -2,8 +2,10 @@ id: verbose-and-return
 language: python
 severity: error
 message: "`if not x: return False` - combine with later condition or `return x and ...`"
+note: "return the conditions in one expression: `return a.ok and a.ready()`"
 metadata:
   category: banned
+  topic: control-flow
 rule:
   kind: if_statement
   all:

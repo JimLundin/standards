@@ -2,8 +2,10 @@ id: bool-numeric-triple-guard
 language: python
 severity: error
 message: isinstance bool guard combined with numeric isinstance - wrap in helper rather than inlining
+note: "name the test once in a predicate that leaves `bool` out, `def is_count(value: object) -> TypeIs[int]:`, and call it"
 metadata:
   category: banned
+  topic: types
 rule:
   kind: boolean_operator
   regex: "isinstance\\([^,]+,\\s*bool\\).*isinstance"

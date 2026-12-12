@@ -5,6 +5,7 @@ message: the core uses a builtin that reaches outside its inputs, so the same in
 note: call it in the shell and pass its result into the core
 metadata:
   category: banned
+  topic: layers
 utils:
   bound-here:
     any:

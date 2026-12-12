@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "`..` stands outside a slice, tuple, tuple-struct or struct pattern, or a name binds it outside a slice"
 note: "write `..` directly in a slice, tuple, tuple-struct or struct pattern, `(first, ..)`; bind the rest by name only in a slice, `[first, remaining @ ..]`"
+metadata:
+  topic: control-flow
 utils:
   in-slice:
     inside:

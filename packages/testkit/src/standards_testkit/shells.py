@@ -7,9 +7,9 @@ lazy from collections.abc import Callable, Container, Mapping
 
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.values import Verdict
-from checks.cli import languages
 from checks.plan.declaration import NO_TOOLS, Context, Finished, Locate, Tools
 from checks.runtime.git import git, resolved, worktree
+from checks.runtime.package import languages
 from checks.runtime.shell import Shell
 from std.collections import FrozenList, FrozenOrderedDict
 lazy from checks.plan.declaration import Invocation, ProgramLookup

@@ -9,9 +9,10 @@ from checks.base import exceptions
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import GitFailure
 from checks.base.items import ItemName
-from checks.cli import files_of, languages
+from checks.cli import files_of
 from checks.plan import command_checks
 from checks.plan.command_checks import CommandChecks
+from checks.runtime.package import languages
 from checks.runtime.pins import read_pins
 from checks.runtime.schemas import (
     decode_checks,

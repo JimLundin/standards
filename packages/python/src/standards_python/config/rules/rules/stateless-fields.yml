@@ -5,6 +5,7 @@ message: "a field holds an iterator, which one pass leaves empty for every later
 note: "store the collected values, a `FrozenList` or a `frozenset`, and hand out a fresh iterator from a method"
 metadata:
   category: banned
+  topic: collections
 utils:
   iterator-type:
     kind: type

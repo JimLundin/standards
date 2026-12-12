@@ -19,6 +19,7 @@ from std.record import record
 lazy from markdown_it.parser_inline import RuleFuncInlineType
 lazy from markdown_it.rules_inline import StateInline
 
+from checks.base.guidance import generated
 from checks.base.values import normalized, summarized, text
 lazy from checks.base.values import Outcome
 
@@ -57,9 +58,10 @@ class Scope:
 
     @property
     def sources(self) -> FrozenList[PurePosixPath]:
-        return FrozenList(
-            filter(self.contains, filter(is_markdown, self.files))
-        )
+        return FrozenList(filter(self.reads, self.files))
+
+    def reads(self, path: PurePosixPath) -> bool:
+        return is_markdown(path) and self.contains(path) and not generated(path)
 
     def links(
         self, texts: Mapping[PurePosixPath, str]

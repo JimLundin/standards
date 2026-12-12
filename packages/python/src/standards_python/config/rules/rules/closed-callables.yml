@@ -5,6 +5,7 @@ message: "a `Callable` annotation leaves its parameters open, so a call through 
 note: "spell the parameters, `Callable[[int], str]`, or carry them through a `ParamSpec`: `def decorate[**P, R](f: Callable[P, R]) -> Callable[P, R]`"
 metadata:
   category: banned
+  topic: types
 utils:
   callable-name:
     regex: "^((collections[.]abc|typing)[.])?Callable$"

@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "this fn returns `bool` under a name that doesn't ask a question"
 note: "name a predicate fn with `is_`, `has_`, `can_` or `should_` and the question it answers, such as `is_empty`"
+metadata:
+  topic: naming
 rule:
   any:
     - kind: function_item

@@ -2,8 +2,10 @@ id: redundant-blank-check
 language: python
 severity: error
 message: "`line.isspace() or not line` then `line.strip()` `if not text` - one `if not line.strip(): continue` is enough"
+note: "strip once and test the result: `if not (text := line.strip()): continue`"
 metadata:
   category: banned
+  topic: text
 rule:
   kind: if_statement
   pattern: |

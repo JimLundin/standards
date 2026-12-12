@@ -2,9 +2,10 @@ id: type-tests-are-variants
 language: python
 severity: error
 message: "An `if` and `elif` ladder of `isinstance` tests on one subject is a union nobody declared"
-note: "Declare the union and dispatch on it with `match subject: case A(): ... case B(): ...`"
+note: "declare the union and dispatch on it with `match subject: case A(): ... case B(): ...`"
 metadata:
   category: banned
+  topic: types
 utils:
   tests-subject:
     has:

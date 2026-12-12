@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: "`impl Trait` as an argument's type makes the function generic, so the caller's type decides which code runs"
 note: "take a concrete type, or an enum of ours whose variants name the cases, and match on it"
+metadata:
+  topic: types
 rule:
   kind: abstract_type
   inside: { stopBy: end, kind: parameter, field: type }

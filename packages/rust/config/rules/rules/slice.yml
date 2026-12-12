@@ -3,6 +3,8 @@ language: rust
 severity: error
 message: a slice type stands here, where it is stored, boxed or handed out mutably
 note: "keep `&[T]` to a parameter, a `const` or a shared returned view such as `Option<&[T]>`; store a `Vec<T>`, or an array `[T; N]` when the count matters. A shared slice is read-only, and returning a view of the input or of `self` needs no copy."
+metadata:
+  topic: types
 utils:
   returned:
     any:

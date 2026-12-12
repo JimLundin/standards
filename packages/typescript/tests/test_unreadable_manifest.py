@@ -2,7 +2,8 @@ from typing import Final
 lazy from pathlib import Path
 
 from checks.base.values import Failed, Reason, Verdict
-from checks.cli import languages, unready
+from checks.cli import unready
+from checks.runtime.package import languages
 from standards_testkit import shells
 from standards_testkit.helpers import PINS, ok
 from standards_testkit.worktrees import tracked_project

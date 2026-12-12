@@ -2,9 +2,11 @@ id: function-with-many-type-guards
 language: python
 severity: error
 message: "Function has 3+ `if not isinstance / if x is None: raise` guard clauses before doing work; validate at the boundary and trust the type downstream."
+note: "annotate the parameters with the types the work needs, and decode the input into them once, where it enters"
 metadata:
   category: banned
   min_file_count: 2
+  topic: types
 rule:
   kind: function_definition
   has:
