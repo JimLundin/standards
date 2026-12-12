@@ -1,0 +1,1 @@
+python purity checks/tests/test_process.py::test_pipe_feeds_the_payload_to_the_program_on_stdin

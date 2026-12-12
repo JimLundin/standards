@@ -1,0 +1,1 @@
+python purity checks/tests/test_shared.py::test_the_ignored_files_of_a_project_are_named_from_its_folder

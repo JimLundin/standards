@@ -1,0 +1,1 @@
+python purity checks/tests/test_shared.py::test_the_core_lists_the_repository_checks_after_the_policy
