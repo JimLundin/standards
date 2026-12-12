@@ -1,0 +1,1 @@
+python structure packages/typescript/tests/test_typescript_layers.py::test_each_ui_package_bans_browser_globals_in_its_files
