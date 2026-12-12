@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/python/tests/test_banned.py::test_an_exception_of_another_rule_drops_nothing
