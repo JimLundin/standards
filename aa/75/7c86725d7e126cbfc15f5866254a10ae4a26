@@ -1,0 +1,1 @@
+python types checks/tests/test_stale.py::test_each_overlapping_exception_can_cover_the_same_finding

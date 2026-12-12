@@ -1,0 +1,1 @@
+python types checks/tests/test_workflows.py::test_a_shellcheck_exception_covers_only_its_code
