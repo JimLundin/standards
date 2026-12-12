@@ -1,0 +1,1 @@
+python types checks/tests/test_markup.py::test_xml_refuses_malformed_text_and_entities_it_would_resolve
