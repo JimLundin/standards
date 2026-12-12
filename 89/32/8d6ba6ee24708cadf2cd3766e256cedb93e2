@@ -1,0 +1,1 @@
+python types checks/tests/test_language.py::test_an_entry_point_that_is_no_package_stops_the_run
