@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_typescript_language.py::test_unused_fails_naming_what_knip_printed_without_a_report

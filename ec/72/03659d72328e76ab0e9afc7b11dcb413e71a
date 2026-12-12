@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_tool_config.py::test_mutation_skips_the_excepted_files_and_the_shell_and_ui
