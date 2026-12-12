@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/python/tests/test_vulture.py::test_an_exception_naming_an_item_drops_only_that_items_findings
