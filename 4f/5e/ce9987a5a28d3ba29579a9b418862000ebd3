@@ -1,0 +1,1 @@
+python lint checks/tests/test_exceptions.py::test_an_exception_leaves_other_rules_and_paths
