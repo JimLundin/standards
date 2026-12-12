@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_skills.py::test_a_core_rule_renders_under_core_modules_with_the_settings_that_name_them
