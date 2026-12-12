@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/python/tests/test_policy.py::test_policy_passes_a_clean_project

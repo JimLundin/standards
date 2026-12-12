@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/python/tests/test_vulture.py::test_filter_vulture_drops_a_pytest_hook_method_on_a_plugin_class
