@@ -98,14 +98,17 @@ def is_labelled(path: PurePosixPath) -> bool:
     return is_markdown(path) or path.suffix.lower() == ".svg"
 
 
+def is_read(path: PurePosixPath, *, scope: Scope) -> bool:
+    return is_labelled(path) and scope.contains(path) and not generated(path)
+
+
 def governed(
     scope: Scope,
 ) -> FrozenOrderedDict[PurePosixPath, FrozenList[PurePosixPath]]:
     pairs = FrozenList(
         (path, glossary)
-        for path in filter(is_labelled, scope.files)
-        if scope.contains(path)
-        and not generated(path)
+        for path in scope.files
+        if is_read(path, scope=scope)
         and (glossary := glossary_path(path.parent, files=scope.files))
         is not None
     )

@@ -46,9 +46,8 @@ def spelled(topic: Topic) -> str:
 
 
 def generated(path: PurePosixPath) -> bool:
-    if not path.is_relative_to(SKILLS):
-        return False
-    match path.relative_to(SKILLS).parts:
+    inside = path.is_relative_to(SKILLS)
+    match path.relative_to(SKILLS).parts if inside else ():
         case (folder, _, *_):
             return folder.startswith(PREFIX)
         case _:

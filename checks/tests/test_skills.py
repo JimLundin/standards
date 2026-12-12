@@ -103,12 +103,9 @@ def test_a_language_with_only_a_profile_still_gets_a_skill() -> None:
     )
     assert skill.name == "standards-rust"
     assert skill.profiles == (profile,)
-    assert (
-        "## The clippy profile\n\n- deny all\n"
-        in rendered(skill).get(
-            PurePosixPath(".agents/skills/standards-rust/SKILL.md"), ""
-        )
-    )
+    rust = PurePosixPath(".agents/skills/standards-rust/SKILL.md")
+    text = rendered(skill).get(rust, "")
+    assert "## The clippy profile\n\n- deny all\n" in text
 
 
 def test_the_skill_file_holds_each_note_and_the_examples_its_snippets() -> None:
@@ -119,11 +116,13 @@ def test_the_skill_file_holds_each_note_and_the_examples_its_snippets() -> None:
     )
     files = rendered(skill)
     assert FrozenList(files) == (SKILL_MD, EXAMPLES_MD)
-    assert files.get(SKILL_MD, "").startswith(HEAD)
-    assert "## Naming\n\n- name what it holds (`name-it`)\n" in files.get(SKILL_MD, "")
-    assert "## Immutability\n\n- use a tuple (`freeze-it`)\n" in files.get(SKILL_MD, "")
-    assert files.get(EXAMPLES_MD, "").endswith(FROZEN_EXAMPLE)
-    assert "name-it" not in files.get(EXAMPLES_MD, "")
+    text = files.get(SKILL_MD, "")
+    examples = files.get(EXAMPLES_MD, "")
+    assert text.startswith(HEAD)
+    assert "## Naming\n\n- name what it holds (`name-it`)\n" in text
+    assert "## Immutability\n\n- use a tuple (`freeze-it`)\n" in text
+    assert examples.endswith(FROZEN_EXAMPLE)
+    assert "name-it" not in examples
 
 
 def test_a_rule_without_a_note_or_topic_is_named_with_what_it_lacks() -> None:

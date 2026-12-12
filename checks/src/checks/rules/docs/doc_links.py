@@ -58,11 +58,10 @@ class Scope:
 
     @property
     def sources(self) -> FrozenList[PurePosixPath]:
-        return FrozenList(
-            path
-            for path in self.files
-            if is_markdown(path) and self.contains(path) and not generated(path)
-        )
+        return FrozenList(filter(self.reads, self.files))
+
+    def reads(self, path: PurePosixPath) -> bool:
+        return is_markdown(path) and self.contains(path) and not generated(path)
 
     def links(
         self, texts: Mapping[PurePosixPath, str]
