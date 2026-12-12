@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/rust/tests/test_rust_core.py::test_a_completed_core_check_reports_a_stale_box_exception

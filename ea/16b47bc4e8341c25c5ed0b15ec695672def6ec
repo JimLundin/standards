@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/rust/tests/test_drift.py::test_a_rust_project_without_the_standard_s_files_has_no_drift
