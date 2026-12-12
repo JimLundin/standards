@@ -1,0 +1,1 @@
+python immutability checks/tests/test_shared.py::test_rule_cases_fail_each_rule_without_a_note_or_a_known_topic
