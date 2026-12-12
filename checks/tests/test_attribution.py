@@ -1,12 +1,13 @@
 from pathlib import PurePosixPath
-from typing import Final, final
+from typing import Final
 
 from std.collections import FrozenList, FrozenOrderedDict
-from std.record import record
 
 from checks.base.values import Finding
 from checks.plan.attribution import (
     Attributed,
+    Keyed,
+    Unit,
     Unplaced,
     Untracked,
     attributed,
@@ -16,23 +17,23 @@ from checks.plan.attribution import (
 TRACKED: Final = PurePosixPath("src/app.py")
 EMPTY: Final = PurePosixPath("src/__init__.py")
 UNTRACKED: Final = PurePosixPath("build/out.py")
-SECOND_STARTS: Final = 10
+LINES_EACH: Final = 10
+FILES: Final = FrozenOrderedDict({
+    TRACKED: FrozenList(("first", "second")),
+    EMPTY: FrozenList[str](),
+})
 
 
 def owner(
     path: PurePosixPath, /, *, line: int | None
 ) -> FrozenList[str] | Untracked:
-    if path == EMPTY:
-        return FrozenList()
-    if path != TRACKED:
+    subjects = FILES.get(path)
+    if subjects is None:
         return Untracked()
     if line is None:
-        return FrozenList(("first", "second"))
-    return (
-        FrozenList(("first",))
-        if line < SECOND_STARTS
-        else FrozenList(("second",))
-    )
+        return subjects
+    held = line // LINES_EACH
+    return subjects[held : held + 1]
 
 
 def finding(
@@ -72,24 +73,10 @@ def test_findings_no_subject_holds_are_unplaced() -> None:
     )
 
 
-@final
-@record
-class Unit:
-    check: str
-    subject: str
-
-
-@final
-@record
-class Keyed:
-    unit: Unit
-    key: str
-
-
 FIRST: Final = Unit(check="lint", subject="first")
 SECOND: Final = Unit(check="lint", subject="second")
 RAN: Final = (Keyed(unit=FIRST, key="a"), Keyed(unit=SECOND, key="b"))
-UNCHANGED: Final = {FIRST: "a", SECOND: "b"}
+UNCHANGED: Final = FrozenOrderedDict({FIRST: "a", SECOND: "b"})
 
 
 def test_units_that_ran_clean_and_kept_their_key_pass() -> None:
@@ -110,7 +97,10 @@ def test_a_unit_whose_key_changed_or_vanished_fails() -> None:
     clean = attributed((), owner=owner)
 
     assert (
-        passed(RAN, after={FIRST: "edited"}, attributed=clean) == FrozenList()
+        passed(
+            RAN, after=FrozenOrderedDict({FIRST: "edited"}), attributed=clean
+        )
+        == FrozenList()
     )
 
 
