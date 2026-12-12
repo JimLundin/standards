@@ -1,0 +1,1 @@
+python purity packages/rust/tests/test_drift.py::DOC_LINTS_ALLOWED

@@ -1,0 +1,1 @@
+python purity packages/rust/tests/test_sources.py::test_a_test_only_module_with_a_body_is_inline
