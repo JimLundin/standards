@@ -49,7 +49,7 @@ from checks.plan.verdicts import FAILED, NOT_STARTED, exited, stopped
 from checks.runtime import schemas
 from checks.runtime.markup import decode_xml
 from checks.runtime.package import Package, Readers
-from checks.runtime.process import appended, removed
+from checks.runtime.process import appended, invoked, removed
 from checks.runtime.runner import log_of
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.decode import decode_json
@@ -169,6 +169,11 @@ NO_FORK: Final = Verdict(
 )
 FORK: Final = "import os; os.fork"
 ENVIRONMENT: Final = "import sys; print(sys.executable)"
+RECORDER: Final = "librarian.shell.interfaces.recorder"
+FINDS_RECORDER: Final = (
+    "import importlib.util, sys;"
+    f" sys.exit(importlib.util.find_spec({RECORDER!r}) is None)"
+)
 MUTMUT_DIFFS: Final = (
     "import json, sys; from pathlib import Path;"
     " from mutmut.mutation.diff_apply import get_diff_for_mutant as diff;"
@@ -527,12 +532,13 @@ def failed_tests(context: Context, *, check: str, report: Path) -> Verdict:
     )
 
 
+def recorder(context: Context) -> FrozenList[str]:
+    found = invoked(context, argv=(*UV_RUN, "python", "-c", FINDS_RECORDER))
+    return FrozenList(("-p", RECORDER)) if found.status == 0 else FrozenList()
+
+
 def pytested(
-    context: Context,
-    *,
-    check: str,
-    runner: Sequence[str],
-    arguments: Sequence[str],
+    context: Context, *, check: str, arguments: Sequence[str]
 ) -> Verdict | None:
     report = Path(context.logs, f"{check}.xml")
     report.unlink(missing_ok=True)
@@ -543,7 +549,6 @@ def pytested(
             *UV_RUN,
             "python",
             "-m",
-            *runner,
             "pytest",
             "-q",
             *arguments,
@@ -559,27 +564,19 @@ def pytested(
     return None
 
 
-def measured(context: Context) -> Verdict:
+def tested(context: Context, *, selected: Sequence[str]) -> Verdict:
     failed = pytested(
         context,
         check="test",
-        runner=("coverage", "run", "-m"),
-        arguments=thorough(context),
+        arguments=(*recorder(context), *thorough(context), *selected),
     )
-    if failed is not None:
-        return failed
-    status = executed(
-        context,
-        check="test",
-        argv=(*UV_RUN, "python", "-m", "coverage", "report"),
-    )
-    return Verdict(status=Passed() if status == 0 else Failed())
+    return failed if failed is not None else Verdict(status=Passed())
 
 
 def tests(context: Context) -> FrozenList[Check]:
     if not locked(context):
         return FrozenList((Check(name="test", run=NO_LOCK),))
-    return FrozenList((Check(name="test", run=Whole(run=measured)),))
+    return FrozenList((Check(name="test", run=tested, keying=keyings.TESTS),))
 
 
 def survived(

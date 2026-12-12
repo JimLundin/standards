@@ -191,7 +191,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "ruff", "basedpyright", "vulture", "import-linter",
-    "pytest", "coverage", "hypothesis",
+    "pytest", "hypothesis",
     "mutmut; sys_platform != 'win32'",
 ]
 
