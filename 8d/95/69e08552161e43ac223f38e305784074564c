@@ -1,0 +1,1 @@
+python purity packages/typescript/tests/test_knip.py::test_a_name_s_workspace_takes_the_entries_of_its_deepest_pattern

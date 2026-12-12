@@ -1,0 +1,1 @@
+python purity packages/typescript/tests/test_typescript_tools.py::test_a_lock_off_the_pin_names_the_package_and_both_versions
