@@ -1,0 +1,1 @@
+python structure checks/tests/test_ast_grep.py::test_an_item_that_binds_no_name_reports_its_line
