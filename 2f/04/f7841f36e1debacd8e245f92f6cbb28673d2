@@ -1,0 +1,1 @@
+python unused-tests packages/rust/tests/test_rule_cases.py::test_the_rule_finds_what_the_case_expects
