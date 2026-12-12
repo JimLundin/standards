@@ -1,6 +1,6 @@
 from dataclasses import replace
 from os import pathsep
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from sys import executable
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
@@ -33,8 +33,17 @@ from std.result import Ok, Result
 from std.schema import Malformed
 
 from checks.base.sides import Files
-from checks.base.values import Failed, Flaky, Passed, Reason, Skipped, Verdict
+from checks.base.values import (
+    Failed,
+    Finding,
+    Flaky,
+    Passed,
+    Reason,
+    Skipped,
+    Verdict,
+)
 from checks.languages.shared import repository_checks
+from checks.plan import reads
 from checks.plan.declaration import (
     Check,
     Command,
@@ -982,3 +991,70 @@ def test_a_parallel_check_is_given_its_part_slot_and_every_free_one(
             == 0
         )
     assert given.seen() == (pool.cores(), 1, 1)
+
+
+LIB: Final = "def f():\n    return 1\n\n\ndef g():\n    return 2\n"
+TESTED: Final = """\
+from lib import {function}
+
+
+def test_{function}():
+    assert {function}()
+"""
+
+
+def collected_module(path: str) -> bool:
+    return PurePosixPath(path).name.startswith("test_")
+
+
+def test_runs_hand_the_step_only_their_stale_test_files(work: Path) -> None:
+    project = work / "project"
+    write(project / "lib.py", text=LIB)
+    for name, function in (("a", "f"), ("b", "g")):
+        write(
+            project / f"tests/test_{name}.py",
+            text=TESTED.format(function=function),
+        )
+    write(project / "tests/helpers.py", text="VALUE = 1\n")
+    given: Spy[FrozenList[str]] = Spy()
+    failing: Spy[str] = Spy()
+
+    def tested(_: Context, *, selected: Sequence[str]) -> Verdict:
+        given.record(FrozenList(selected))
+        found = FrozenList(
+            Finding(
+                rule="pytest:failure", message="f", path=PurePosixPath(path)
+            )
+            for path in failing.seen()
+            if path in selected
+        )
+        return Verdict(status=Failed() if found else Passed(), findings=found)
+
+    tests = Check(
+        name="test",
+        run=tested,
+        keying=reads.TestRuns(files=reads.Matching(wanted=collected_module)),
+    )
+    assert run_fake(work, fake=(tests,)).statuses() == (
+        ("test", "tests/test_a.py", "passed"),
+        ("test", "tests/test_b.py", "passed"),
+    )
+    assert run_fake(work, fake=(tests,)).status == 0
+    write(project / "lib.py", text=LIB.replace("return 1", "return 10"))
+    assert run_fake(work, fake=(tests,)).status == 0
+    write(project / "lib.py", text=LIB.replace("return", "return -"))
+    failing.record("tests/test_a.py")
+    assert run_fake(work, fake=(tests,)).status == 1
+    assert run_fake(work, fake=(tests,)).status == 1
+    assert given.seen() == (
+        ("tests/test_a.py", "tests/test_b.py"),
+        ("tests/test_a.py",),
+        ("tests/test_a.py", "tests/test_b.py"),
+        ("tests/test_a.py",),
+    )
+    assert sorted(recorded(work).values()) == [
+        "python test tests/test_a.py",
+        "python test tests/test_a.py",
+        "python test tests/test_b.py",
+        "python test tests/test_b.py",
+    ]
