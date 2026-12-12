@@ -1,0 +1,1 @@
+python unused-tests packages/rust/tests/test_project_rules.py::test_a_row_naming_no_finding_of_a_project_rule_fails
