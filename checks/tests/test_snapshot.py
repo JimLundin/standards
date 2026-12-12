@@ -1,3 +1,4 @@
+from dataclasses import replace
 from os import fsdecode, fsencode
 from pathlib import Path
 from typing import Final, final
@@ -16,6 +17,7 @@ from checks.base.git_index import (
     path_bytes,
     project,
     project_entries,
+    tracked,
 )
 from checks.plan.declaration import Invocation
 from checks.runtime.git import scripts, snapshot, tracks_modes
@@ -484,3 +486,17 @@ def test_project_entries_are_the_project_s_worktree_entries_or_none() -> None:
         Entry(path="a.py", mode="100644", blob="blob"),
     )
     assert project_entries(NO_REPOSITORY) == ()
+
+
+def test_tracked_keeps_the_worktree_entries_the_index_holds() -> None:
+    kept = Entry(path="a.py", mode="100644", blob="blob")
+    loose = Entry(path="b.py", mode="100644", blob="blob")
+    taken = Snapshot(
+        root="/work",
+        prefix="",
+        tree="tree",
+        index=FrozenList((replace(kept, blob="staged"),)),
+        worktree=FrozenList((kept, loose)),
+        ignored=FrozenList(),
+    )
+    assert tracked(taken) == replace(taken, worktree=FrozenList((kept,)))

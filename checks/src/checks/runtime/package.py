@@ -1,4 +1,3 @@
-from dataclasses import field
 from typing import Protocol, TypedDict, Unpack, final
 lazy from collections.abc import Callable, Iterable, Mapping
 
@@ -72,13 +71,9 @@ class Package:
     tools: ToolsOf
     checks: Callable[[Context], FrozenList[Check]]
     toolchain: Callable[[Context], str]
-    packages: Callable[[Context], FrozenOrderedDict[str, str]] = lambda _: (
-        FrozenOrderedDict[str, str]()
-    )
-    generated: Callable[[Context], str | None] = lambda _: ""
+    packages: Callable[[Context], FrozenList[str]] = lambda _: FrozenList()
     unready: Unready = always_ready
     command_check_packages: bool = False
-    config: FrozenList[str] = field(default_factory=FrozenList)
 
 
 type Loader = Callable[[], Result[Package, Malformed]]

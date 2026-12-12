@@ -35,7 +35,7 @@ def exceptions(given: Context) -> Check:
         policed, standard=python.STANDARD_POLICY, decoders=DECODERS
     )
     first, *_ = repository_checks(
-        given, policy=policy, scan=partial(python.scanned, files=()), rules=()
+        given, policy=policy, scan=partial(python.scanned, files=())
     )
     return first
 
@@ -45,8 +45,7 @@ def test_exceptions_passes_a_project_that_keeps_the_policy(
 ) -> None:
     given = context(STANDARDS / "packages/testkit", logs=tmp_path)
     check = exceptions(given)
-    assert (check.name, check.scope) == ("exceptions", "project")
-    assert (check.tools, check.version, check.paths) == ((), None, ())
+    assert (check.name, check.tools) == ("exceptions", ())
     assert ran(check, given=given) == Verdict(status=Passed())
     assert log(given, check="exceptions") == PASSED
 

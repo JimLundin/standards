@@ -1,4 +1,3 @@
-from hashlib import sha256
 from pathlib import PurePosixPath
 from typing import Final
 
@@ -12,7 +11,6 @@ from standards_typescript.rules.format_scopes import (
     config_flags,
     selected_paths,
 )
-from standards_typescript.rules.generated import inside, listing_key
 from standards_typescript.rules.node_commands import (
     NPX,
     stryker_argv,
@@ -88,25 +86,6 @@ def test_stryker_runs_its_config_with_the_flags() -> None:
         "run",
         "s.json",
     )
-
-
-def test_a_generated_folder_must_resolve_to_itself_inside_the_root() -> None:
-    assert inside("gen", directory="/root/gen", root="/root")
-    assert inside("a/gen", directory="/root/a/gen", root="/root")
-    assert not inside("", directory="/root", root="/root")
-    assert not inside("", directory="/root/", root="/root")
-    assert not inside("gen", directory="/elsewhere/gen", root="/root")
-    assert not inside("link", directory="/root/gen", root="/root")
-
-
-def test_the_generated_key_digests_a_complete_listing_only() -> None:
-    lines = (b"aa  ./gen/a\0", b"bb  ./gen/b\0")
-    assert listing_key(lines) == sha256(b"".join(lines)).hexdigest()
-    first, _ = lines
-    assert listing_key((first,)) == sha256(first).hexdigest()
-    assert listing_key(()) is None
-    assert listing_key((*lines, None)) is None
-    assert listing_key((None,)) is None
 
 
 def test_a_missing_vitest_report_has_no_findings() -> None:

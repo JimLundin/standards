@@ -5,7 +5,6 @@ lazy from collections.abc import Mapping, Sequence
 import pytest
 from checks.base.git_index import File
 from checks.base.package_json import PackageManifest
-from checks.plan import digests
 from standards_testkit.helpers import manifests
 from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Ok, Result
@@ -190,15 +189,7 @@ WORKSPACE: Final = FrozenOrderedDict({
 })
 
 
-def scope_key(common: Sequence[File], scripts: Sequence[File]) -> str:
-    return digests.digest((
-        "workspace format",
-        digests.fingerprint(common),
-        digests.fingerprint(scripts),
-    ))
-
-
-def test_workspace_format_keys_each_scope_by_its_scripts() -> None:
+def test_workspace_format_scopes_the_root_and_each_member() -> None:
     common = tracked(*WORKSPACE)
     root = tracked("tools/build.ts")
     member = tracked("packages/a/src/x.ts")
@@ -209,11 +200,7 @@ def test_workspace_format_keys_each_scope_by_its_scripts() -> None:
         "tools/build.ts": ".",
         "packages/a/src/x.ts": "packages/a",
     })
-    assert formatting.scopes == FrozenOrderedDict({
-        ".": scope_key(common, root),
-        "packages/a": scope_key(common, member),
-        "packages/b": scope_key(common, ()),
-    })
+    assert formatting.scopes == (".", "packages/a", "packages/b")
 
 
 def test_workspace_format_leaves_out_a_project_scope_without_scripts() -> None:
@@ -222,7 +209,4 @@ def test_workspace_format_leaves_out_a_project_scope_without_scripts() -> None:
     formatting = workspace_format(
         FrozenList((*common, *member)), manifests=manifests(WORKSPACE)
     )
-    assert formatting.scopes == FrozenOrderedDict({
-        "packages/a": scope_key(common, member),
-        "packages/b": scope_key(common, ()),
-    })
+    assert formatting.scopes == ("packages/a", "packages/b")

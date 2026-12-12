@@ -58,7 +58,7 @@ def test_the_format_check_names_a_package_json_not_in_utf8(
     assert format_check(given).run == Verdict(
         status=Failed(reason=Reason(text=UNREADABLE))
     )
-    assert workspace_packages(given) == FrozenOrderedDict()
+    assert not workspace_packages(given)
 
 
 def test_the_format_check_names_a_member_package_json_not_in_utf8(

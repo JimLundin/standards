@@ -1,21 +1,19 @@
 from dataclasses import field
 from pathlib import PurePosixPath
-from typing import Final, Literal, Protocol, final, override
-lazy from collections.abc import Callable, Mapping, Sequence
+from typing import Final, Protocol, final, override
+lazy from collections.abc import Callable, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict
 from std.record import error, record
 
+from checks.plan.reads import CORPUS
 from checks.plan.verdicts import NOT_STARTED
 lazy from checks.base.git_index import Taken
 lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.sides import Files, Language, Side
 lazy from checks.base.values import Verdict
+lazy from checks.plan.reads import Keying
 
-type Scope = Literal["project", "packages", "modules", "files"]
-type Fingerprint = Callable[[Context], str | None]
-type Reach = Callable[[Context], Mapping[str, FrozenList[str]] | None]
-type Probe = Callable[[Context], bool]
 type Launch = Callable[[Invocation], Finished]
 type Locate = Callable[[ProgramLookup], str | None]
 type WholeStep = Callable[[Context], Verdict]
@@ -125,20 +123,9 @@ def program_path(command: Command) -> str:
 
 @final
 @record
-class Sources:
-    host: str
-    available: Probe
-    proven: Probe
-    inputs: Fingerprint
-
-
-@final
-@record
 class Rule[Judge]:
     judge: Judge
-    scope: Scope = "project"
     side: Side | None = None
-    inputs: Fingerprint | None = None
     tools: FrozenList[PinName] = field(default_factory=FrozenList)
 
 
@@ -146,17 +133,9 @@ class Rule[Judge]:
 @record
 class Check:
     name: str
-    scope: Scope
     run: Command | Step | Whole | Verdict
+    keying: Keying = CORPUS
     tools: FrozenList[PinName] = field(default_factory=FrozenList)
-    version: Fingerprint | None = None
     side: Side | None = None
-    paths: FrozenList[str] = field(default_factory=FrozenList)
-    inputs: Fingerprint | None = None
-    packages: FrozenList[str] = field(default_factory=FrozenList)
-    sources: Sources | None = None
-    reached: Reach | None = None
     parallel: bool = False
-    separate: bool = False
-    config: FrozenList[str] = field(default_factory=FrozenList)
     fix: Command | Whole | None = None

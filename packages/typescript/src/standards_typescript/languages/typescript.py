@@ -3,8 +3,6 @@ from fnmatch import fnmatchcase
 from functools import partial
 from hashlib import sha256
 from json import dumps
-from os import fsencode, scandir
-from os.path import realpath
 from pathlib import Path, PurePosixPath
 from sys import executable
 from tempfile import mkdtemp
@@ -44,7 +42,6 @@ from checks.languages.judging import (
 )
 from checks.languages.shared import (
     SCC,
-    ConfigReads,
     Scan,
     Standard,
     accepted,
@@ -56,7 +53,6 @@ from checks.languages.shared import (
     scanned,
     volume,
 )
-from checks.plan.command_checks import CHECKS_TOML, ChecksFile
 from checks.plan.declaration import (
     Check,
     Context,
@@ -64,7 +60,6 @@ from checks.plan.declaration import (
     UnreadableError,
     Whole,
 )
-from checks.plan.digests import digest, fingerprint
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
 from checks.runtime import schemas
@@ -87,13 +82,11 @@ lazy from checks.runtime.schemas import Decoders
 from standards_typescript.languages import payloads
 from standards_typescript.rules import (
     format_scopes,
-    generated,
     knip,
     layering,
     mutation,
     node_commands,
     policy,
-    reach,
     reports,
     staleness,
     tool_output,
@@ -602,30 +595,6 @@ def format_configs(context: Context) -> FrozenList[str]:
     )
 
 
-def summed(context: Context, *, name: str) -> str:
-    digest = sha256(Path(context.project, name).read_bytes()).hexdigest()
-    return f"{digest}  {name}\n"
-
-
-def config_key(context: Context) -> str | None:
-    found = format_configs(context)
-    if not found:
-        return ""
-    try:
-        listing = "".join(summed(context, name=name) for name in found)
-    except OSError:
-        return None
-    return sha256(listing.encode()).hexdigest()
-
-
-def format_inputs(context: Context) -> str | None:
-    key = config_key(context)
-    if key is None:
-        return None
-    whole = fingerprint(files(project_entries(context.snapshot)))
-    return digest((key, whole)) if key else whole
-
-
 def decoded_manifests(
     found: Mapping[str, str],
 ) -> FrozenOrderedDict[str, Result[PackageManifest, Malformed]]:
@@ -781,16 +750,13 @@ def format_check(context: Context) -> Check:
     if isinstance(found, Err):
         return Check(
             name="format",
-            scope="project",
             run=Verdict(status=Failed(reason=Reason(text=str(found.error)))),
         )
     scoped = found.value
     return Check(
         name="format",
-        scope="packages" if scoped.scopes else "project",
         run=partial(formatted, owners=scoped.owners),
         tools=FrozenList(("OXFMT",)),
-        inputs=format_inputs,
         fix=Whole(run=reformatted),
     )
 
@@ -1919,132 +1885,47 @@ def mutable(context: Context) -> Result[FrozenList[str], Malformed]:
     return Ok(mutation.mutable(script_paths(context), globs=globs.value))
 
 
-def mutation_reach(
-    context: Context, *, sources: Sequence[str]
-) -> FrozenOrderedDict[str, FrozenList[str]] | None:
-    snapshot = context.snapshot
-    if isinstance(snapshot, Err):
-        return None
-    read_manifests = manifests(context, listing=files(project(snapshot.value)))
-    if isinstance(read_manifests, Err):
-        return None
-    scripts = script_paths(context)
-    found = reach.reached(
-        texts(context.project, paths=scripts),
-        manifests=read_manifests.value,
-        sources=sources,
-        tests=FrozenList(
-            path for path in scripts if TYPESCRIPT_CODE.side(path) == "tests"
-        ),
-    )
-    return found.value if isinstance(found, Ok) else None
-
-
 def mutation_checks(context: Context) -> FrozenList[Check]:
     found = mutable(context)
     if isinstance(found, Err):
         failed = Verdict(status=Failed(reason=Reason(text=found.error.message)))
-        return FrozenList((
-            Check(name="mutation", scope="modules", run=failed),
-        ))
+        return FrozenList((Check(name="mutation", run=failed),))
     sources = found.value
     if not sources:
-        return FrozenList((
-            Check(name="mutation", scope="modules", run=NO_SCRIPTS),
-        ))
+        return FrozenList((Check(name="mutation", run=NO_SCRIPTS),))
     return FrozenList((
         Check(
             name="mutation",
-            scope="modules",
-            run=partial(mutated, sources=sources)
+            run=Whole(run=partial(mutated, sources=sources, selected=sources))
             if Path(context.project, MANIFEST).is_file()
             else NO_MANIFEST,
             tools=STRYKER_TOOLS,
-            packages=sources,
-            reached=partial(mutation_reach, sources=sources),
             parallel=True,
         ),
     ))
-
-
-def walked(root: Path, *, folder: str) -> FrozenList[str]:
-    with scandir(root / folder) as found:
-        entries = FrozenList(found)
-    return FrozenList(
-        name
-        for entry in entries
-        for name in (
-            walked(root, folder=f"{folder}/{entry.name}")
-            if entry.is_dir(follow_symlinks=False)
-            else (f"{folder}/{entry.name}",)
-        )
-    )
-
-
-def fingerprinted(root: Path, *, name: str) -> bytes | None:
-    path = root / name
-    if path.is_symlink() or not path.is_file():
-        return None
-    digest = sha256(path.read_bytes()).hexdigest()
-    return f"{digest}  ".encode() + fsencode(name) + b"\0"
-
-
-def generated_key(root: str, *, given: str) -> str | None:
-    folder = given.removesuffix("/")
-    try:
-        directory = realpath(Path(root, folder), strict=True)
-        if not generated.inside(
-            folder, directory=directory, root=realpath(root)
-        ):
-            return None
-        names = sorted(walked(Path(root), folder=f"./{folder}"), key=fsencode)
-        listing = FrozenList(
-            fingerprinted(Path(root), name=name) for name in names
-        )
-    except OSError:
-        return None
-    return generated.listing_key(listing)
 
 
 def toolchain(context: Context) -> str:
     return f"v{context.pins.NODE}"
 
 
-def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
+def workspace_packages(context: Context) -> FrozenList[str]:
     found = formatting(context)
     if isinstance(found, Err):
-        return FrozenOrderedDict()
+        return FrozenList()
     return found.value.scopes
-
-
-def generated_inputs(context: Context) -> str | None:
-    text = read(context.project, path=CHECKS_TOML)
-    match schemas.decode_checks(text) if text is not None else None:
-        case Ok(ChecksFile(generated=str() as given)) if given:
-            return generated_key(context.project, given=given)
-        case _:
-            return ""
 
 
 TYPES: Final = Check(
     name="types",
-    scope="project",
     run=Whole(run=typed),
     tools=FrozenList(("TYPESCRIPT", "EFFECT_TSGO")),
 )
 PACKAGE_CHECKS: Final = FrozenList((
-    Check(
-        name="unused", scope="project", run=Whole(run=unused), tools=KNIP_TOOLS
-    ),
-    Check(
-        name="unused-tests",
-        scope="project",
-        run=Whole(run=unused_tests),
-        tools=KNIP_TOOLS,
-    ),
+    Check(name="unused", run=Whole(run=unused), tools=KNIP_TOOLS),
+    Check(name="unused-tests", run=Whole(run=unused_tests), tools=KNIP_TOOLS),
     Check(
         name="test",
-        scope="project",
         run=Whole(run=partial(vitested, check="test")),
         tools=VITEST_TOOLS,
         parallel=True,
@@ -2055,19 +1936,10 @@ PACKAGE_CHECKS: Final = FrozenList((
 def checks(context: Context) -> FrozenList[Check]:
     return FrozenList((
         *repository_checks(
-            context,
-            policy=excepted,
-            scan=partial(scanned, scans=rule_scans),
-            rules=TYPESCRIPT_CODE.files,
-            reads=READS,
+            context, policy=excepted, scan=partial(scanned, scans=rule_scans)
         ),
         format_check(context),
-        Check(
-            name="lint",
-            scope="project",
-            run=Whole(run=linted),
-            tools=LINT_TOOLS,
-        ),
+        Check(name="lint", run=Whole(run=linted), tools=LINT_TOOLS),
         *((TYPES,) if Path(context.project, COMPILER).is_file() else ()),
         *(PACKAGE_CHECKS if Path(context.project, MANIFEST).is_file() else ()),
         *mutation_checks(context),
@@ -2076,10 +1948,6 @@ def checks(context: Context) -> FrozenList[Check]:
     ))
 
 
-READS: Final = ConfigReads(
-    exceptions=FrozenList((f"{CONFIG}/rules/rules/**",)),
-    rules=FrozenList((f"{CONFIG}/rules/**",)),
-)
 LANGUAGE: Final = Package(
     language="typescript",
     files=TYPESCRIPT_CODE,
@@ -2087,7 +1955,5 @@ LANGUAGE: Final = Package(
     checks=checks,
     toolchain=toolchain,
     packages=workspace_packages,
-    generated=generated_inputs,
     unready=unlocked,
-    config=READS.rules,
 )

@@ -11,13 +11,13 @@ from checks.base.package_json import (
     load_package_json,
 )
 from checks.base.values import matches
-from checks.plan import digests
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 from std.result import Err, Result, collected
 from std.schema import Malformed
 lazy from checks.base.git_index import File
 
+WHOLE: Final = "."
 LITERAL_OR_SINGLE_WILDCARD: Final = re.compile(r"(?:[A-Za-z0-9_.@-]+|\*)$")
 UNSAFE_ARGUMENT: Final = re.compile(r"[*?\[\]{}\\]|^[-!]")
 SCRIPTS: Final = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
@@ -93,7 +93,8 @@ def scopes(files: Sequence[File], *, manifests: Manifests) -> FrozenList[str]:
 
 def owner(path: str, *, scopes: Sequence[str]) -> str:
     return max(
-        (scope for scope in scopes if path.startswith(f"{scope}/")), default="."
+        (scope for scope in scopes if path.startswith(f"{scope}/")),
+        default=WHOLE,
     )
 
 
@@ -117,9 +118,7 @@ def config_flags(configs: Sequence[str], *, standard: str) -> FrozenList[str]:
 @final
 @record
 class Formatting:
-    scopes: FrozenOrderedDict[str, str] = field(
-        default_factory=FrozenOrderedDict
-    )
+    scopes: FrozenList[str] = field(default_factory=FrozenList)
     owners: FrozenOrderedDict[str, str] = field(
         default_factory=FrozenOrderedDict
     )
@@ -137,25 +136,11 @@ def workspace_format(
     owners = FrozenOrderedDict(
         (file.path, owner(file.path, scopes=found)) for file in scripts
     )
-    common = digests.fingerprint(
-        FrozenList(file for file in files if file.path not in owners)
+    return Formatting(
+        scopes=FrozenList(
+            scope
+            for scope in (WHOLE, *found)
+            if scope != WHOLE or WHOLE in owners.values()
+        ),
+        owners=owners,
     )
-    fingerprints = FrozenOrderedDict(
-        (
-            scope,
-            digests.digest((
-                "workspace format",
-                common,
-                digests.fingerprint(
-                    FrozenList(
-                        file
-                        for file in scripts
-                        if owners.get(file.path) == scope
-                    )
-                ),
-            )),
-        )
-        for scope in (digests.PROJECT, *found)
-        if scope != digests.PROJECT or digests.PROJECT in owners.values()
-    )
-    return Formatting(scopes=fingerprints, owners=owners)

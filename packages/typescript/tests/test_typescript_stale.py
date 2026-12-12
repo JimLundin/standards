@@ -5,7 +5,6 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 from checks.base.mutation import Tally
-from checks.base.package_json import PackageManifest
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Finding, Outcome
 from standards_testkit.helpers import entry, excepted, load, ok
@@ -13,9 +12,8 @@ from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Ok, Result
 from std.schema import JsonValue, Malformed
 lazy from checks.base.exceptions import Exceptions
-lazy from checks.base.package_json import Manifests
 
-from standards_typescript.rules import layering, mutation, reach, staleness
+from standards_typescript.rules import layering, mutation, staleness
 from standards_typescript.rules.layering import Layer, Mapped
 from standards_typescript.rules.mutation import MutationReport, MutationRun
 from tests.texts import audit, lint_audit, mutation_run, refusal, stale_knip
@@ -521,55 +519,6 @@ def test_a_script_scores_its_counted_mutants() -> None:
     assert mutation.owned(
         (survivor,), selected=("src/x.ts", "src/y.ts")
     ) == FrozenOrderedDict({"src/x.ts": (survivor,), "src/y.ts": ()})
-
-
-MANIFESTS: Final[Manifests] = FrozenOrderedDict({
-    "package.json": Ok(
-        PackageManifest(
-            name="root", imports=FrozenOrderedDict({"#test/*": "./test/*.ts"})
-        )
-    ),
-    "core/package.json": Ok(PackageManifest(name="@app/core")),
-})
-SCRIPTS: Final = FrozenOrderedDict({
-    "src/a.ts": 'import { b } from "./b.js";\n',
-    "src/b.ts": "export const b = 1;\n",
-    "src/c.ts": 'export * from "@app/core";\n',
-    "core/src/d.ts": "export const d = 1;\n",
-    "test/helper.ts": 'export { b } from "../src/b";\n',
-    "src/a.test.ts": 'import "./a.ts";\n',
-    "src/b.test.ts": 'import "#test/helper";\nimport "effect";\n',
-    "src/c.test.ts": 'import "./c.ts";\n',
-    "src/dynamic.test.ts": 'await import("./a.ts");\n',
-    "src/unmapped.test.ts": 'import "#nothing";\n',
-})
-SOURCES: Final = FrozenList((
-    "src/a.ts",
-    "src/b.ts",
-    "src/c.ts",
-    "core/src/d.ts",
-))
-
-
-def test_a_test_or_script_reaches_the_scripts_its_static_imports_resolve_to() -> (
-    None
-):
-    tests = FrozenList(path for path in SCRIPTS if "test" in path)
-    found = ok(
-        reach.reached(
-            SCRIPTS, manifests=MANIFESTS, sources=SOURCES, tests=tests
-        )
-    )
-    assert found == FrozenOrderedDict({
-        "test/helper.ts": ("src/b.ts",),
-        "src/a.test.ts": ("src/a.ts", "src/b.ts"),
-        "src/b.test.ts": ("src/b.ts",),
-        "src/c.test.ts": ("src/c.ts", "core/src/d.ts"),
-        "src/a.ts": ("src/a.ts", "src/b.ts"),
-        "src/b.ts": ("src/b.ts",),
-        "src/c.ts": ("src/c.ts", "core/src/d.ts"),
-        "core/src/d.ts": ("core/src/d.ts",),
-    })
 
 
 @pytest.mark.parametrize(

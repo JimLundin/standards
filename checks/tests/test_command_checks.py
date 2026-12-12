@@ -13,7 +13,6 @@ from checks.plan.command_checks import (
     argv,
     line,
     nameable,
-    owned_by_command_checks,
 )
 
 PACKAGES: Final = ("proto", "client", "app")
@@ -256,16 +255,3 @@ def test_the_command_checks_own_the_globs_each_declares() -> None:
     browser, scrub = loaded.entries
     assert browser.owns == ("web/**", "crates/app/web/**")
     assert scrub.owns == ("fixtures/**",)
-    assert owned_by_command_checks(loaded) == (
-        "web/**",
-        "crates/app/web/**",
-        "fixtures/**",
-    )
-
-
-def test_command_checks_with_problems_own_nothing() -> None:
-    loaded = load_command_checks(
-        f"{OWNING}[other]\n", language="python", packages=None
-    )
-    assert loaded.problems
-    assert owned_by_command_checks(loaded) == ()

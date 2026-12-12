@@ -13,10 +13,6 @@ SIDES: Final[FrozenOrderedDict[str, Side]] = FrozenOrderedDict({
     "sources": "sources",
     "tests": "tests",
 })
-OTHER: Final[FrozenOrderedDict[Side, Side]] = FrozenOrderedDict({
-    "sources": "tests",
-    "tests": "sources",
-})
 TEST_FOLDERS: Final = FrozenList((
     "**/test/**",
     "**/tests/**",
@@ -54,11 +50,4 @@ def tests_of(files: Files) -> FrozenList[str]:
 def language_of(path: str, *, languages: Languages) -> Language | None:
     return next(
         (name for name, files in languages.items() if files.holds(path)), None
-    )
-
-
-def side_of(path: str, *, languages: Languages) -> Side | None:
-    return next(
-        (side for files in languages.values() if (side := files.side(path))),
-        None,
     )

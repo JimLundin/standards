@@ -134,7 +134,6 @@ class EndToEndFields(TypedDict, total=False, extra_items=TomlValue):
 class ChecksDocument(TypedDict, total=False, extra_items=TomlValue):
     check: Sequence[Recoverable[CommandCheckFields]]
     e2e: Sequence[Recoverable[EndToEndFields]]
-    generated: Recoverable[str]
 
 
 def command_check_table(fields: CommandCheckFields) -> CommandCheckTable:
@@ -170,7 +169,6 @@ def checks_file(document: ChecksDocument) -> ChecksFile:
             for fields in document.get("e2e", ())
         ),
         tables=FrozenList(document),
-        generated=document.get("generated"),
     )
 
 

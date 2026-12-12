@@ -2,16 +2,14 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 from glob import escape
-from hashlib import sha256
 from importlib.resources import files
-from pathlib import Path, PurePosixPath
-from posixpath import basename, relpath
+from pathlib import Path
+from posixpath import relpath
 from sys import stdlib_module_names
 from typing import Final, Unpack, final
 
 from checks.base import ast_grep
 from checks.base.git_index import project_entries
-from checks.base.imports import Module, source
 from checks.base.values import (
     Failed,
     Finding,
@@ -22,7 +20,6 @@ from checks.base.values import (
     Verdict,
     summarized,
 )
-from checks.languages import shared
 from checks.languages.judging import (
     end_to_end_at,
     exceptions_at,
@@ -35,7 +32,6 @@ from checks.languages.judging import (
 from checks.languages.shared import (
     NO_UVX,
     SCC,
-    ConfigReads,
     Scan,
     Standard,
     ast_grep_report,
@@ -47,7 +43,6 @@ from checks.languages.shared import (
     volume,
 )
 from checks.plan.declaration import Check, Command, Rule, Whole
-from checks.plan.digests import digest, fingerprint
 from checks.plan.end_to_end import started
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited, stopped
 from checks.runtime import schemas
@@ -85,13 +80,7 @@ from standards_python.languages.tool_reports import (
     ruff_violations,
     type_findings,
 )
-from standards_python.languages.workspace import (
-    dependencies,
-    lock_of,
-    pure,
-    purity_inputs,
-    python_inputs,
-)
+from standards_python.languages.workspace import dependencies, lock_of, pure
 from standards_python.rules import (
     banned,
     immutability,
@@ -118,10 +107,8 @@ from standards_python.rules.dependencies import (
     python_entries,
 )
 from standards_python.rules.drift import (
-    CONFIG,
     PYTHON,
     PYTHON_STANDARD,
-    RULE_FOLDERS,
     RULES_CONFIG,
     RULES_CORE_CONFIG,
     python_drift,
@@ -140,7 +127,6 @@ from standards_python.rules.mutmut import (
     passing_modules,
 )
 from standards_python.rules.pyproject import Pyproject
-from standards_python.rules.reach import Located, located, reached
 from standards_python.rules.tool_config import (
     RUFF_EXCLUDED,
     RuffRun,
@@ -156,18 +142,6 @@ DECODERS: Final[Decoders] = schemas.DECODERS | FrozenOrderedDict((
     schemas.declared(pyproject.PYPROJECT, decode=decode_pyproject),
 ))
 HOME: Final = Path(str(files("standards_python"))).as_posix()
-PACKAGE: Final = "packages/python/src/standards_python"
-PROFILE: Final = FrozenList((f"{PACKAGE}/{PYTHON_STANDARD}",))
-READS: Final = ConfigReads(
-    exceptions=FrozenList((
-        *PROFILE,
-        *(f"{PACKAGE}/{folder}/**" for folder in RULE_FOLDERS),
-    )),
-    rules=FrozenList((
-        f"{PACKAGE}/{CONFIG}/rules/**",
-        f"{PACKAGE}/{CONFIG}/rules-core/**",
-    )),
-)
 STANDARD_POLICY: Final = Standard(
     configuration=replace(PYTHON, home=HOME),
     drift=python_drift,
@@ -249,13 +223,6 @@ def configured(context: Context, *, section: str) -> bool:
 
 def locked(context: Context) -> bool:
     return lock_of(context).is_file()
-
-
-def workspace_lock(context: Context) -> str:
-    lock = lock_of(context)
-    if lock.parent == Path(context.project) or not lock.is_file():
-        return ""
-    return sha256(lock.read_bytes()).hexdigest()
 
 
 STANDARD: Final = Path(HOME, PYTHON_STANDARD).as_posix()
@@ -525,12 +492,10 @@ def typed(context: Context, *, files: Sequence[str]) -> Verdict:
 def types(context: Context, *, files: Sequence[str]) -> Check:
     return Check(
         name="types",
-        scope="project",
         run=Whole(run=partial(typed, files=files))
         if locked(context)
         else NO_LOCK,
         tools=FrozenList(("BASEDPYRIGHT",)),
-        config=PROFILE,
     )
 
 
@@ -611,10 +576,8 @@ def measured(context: Context) -> Verdict:
 
 def tests(context: Context) -> FrozenList[Check]:
     if not locked(context):
-        return FrozenList((Check(name="test", scope="project", run=NO_LOCK),))
-    return FrozenList((
-        Check(name="test", scope="project", run=Whole(run=measured)),
-    ))
+        return FrozenList((Check(name="test", run=NO_LOCK),))
+    return FrozenList((Check(name="test", run=Whole(run=measured)),))
 
 
 def survived(
@@ -739,68 +702,16 @@ def mutants_judged(
     return mutation_verdict(context, judged=judged.value, modules=selected)
 
 
-def own_modules(context: Context, *, paths: Sequence[str]) -> Iterator[Module]:
-    for path, text in texts(context.project, paths=paths).items():
-        yield Module(path=path, origin=source(path), text=text)
-
-
-def dependency_modules(
-    context: Context, *, taken: Snapshot
-) -> Result[FrozenList[Module], Malformed]:
-    folders = dependency_folders(context, taken=taken)
-    if isinstance(folders, Err):
-        return folders
-    return Ok(
-        located(
-            taken.root,
-            found=FrozenList(
-                Located(
-                    folder=PurePosixPath(folder),
-                    path=PurePosixPath(entry.path),
-                    text=read(taken.root, path=entry.path),
-                )
-                for folder in folders.value
-                for entry in python_entries(
-                    taken, folder=folder, side="sources"
-                )
-            ),
-        )
-    )
-
-
-def reach_inputs(
-    context: Context,
-) -> FrozenOrderedDict[str, FrozenList[str]] | None:
-    snapshot = context.snapshot
-    if isinstance(snapshot, Err):
-        return None
-    taken = snapshot.value
-    found = sides_of(context)
-    owned = FrozenList(own_modules(context, paths=found.files()))
-    others = dependency_modules(context, taken=taken)
-    if isinstance(others, Err):
-        return None
-    return reached(
-        FrozenList((*owned, *others.value)),
-        sources=found.sources,
-        tests=found.tests,
-    )
-
-
 def mutation(context: Context, *, sources: Sequence[str]) -> FrozenList[Check]:
     if not sources:
         return FrozenList()
     return FrozenList((
         Check(
             name="mutation",
-            scope="modules",
-            run=partial(mutated, sources=sources)
+            run=Whole(run=partial(mutated, sources=sources, selected=sources))
             if locked(context)
             else NO_LOCK,
-            packages=FrozenList(sources),
-            reached=reach_inputs,
             parallel=True,
-            separate=True,
         ),
     ))
 
@@ -990,26 +901,6 @@ def callers(
     )
 
 
-def unused_inputs(context: Context, *, side: Side) -> str | None:
-    found = caller_entries(context, side=side)
-    if isinstance(found, Err):
-        return None
-    manifests = FrozenList(
-        entry
-        for entry in (
-            context.snapshot.value.worktree
-            if isinstance(context.snapshot, Ok)
-            else ()
-        )
-        if basename(entry.path) == PYPROJECT
-    )
-    return digest((
-        python_inputs(context),
-        fingerprint(shared.files(found.value)),
-        fingerprint(shared.files(manifests)),
-    ))
-
-
 def tested_callers(
     context: Context, *, paired: bool
 ) -> Result[FrozenList[str] | None, Malformed]:
@@ -1053,19 +944,17 @@ def vultured(
 
 RULES: Final[FrozenOrderedDict[str, Rule[SourceJudge]]] = FrozenOrderedDict({
     "immutability": Rule(judge=partial(sourced, judge=immutability.run)),
-    "purity": Rule(judge=pure, inputs=purity_inputs),
+    "purity": Rule(judge=pure),
     "structure": Rule(judge=partial(sourced, judge=structure.run)),
     GUARDED_VENDOR_CALLS: Rule(judge=guarded_calls),
     "unused": Rule(
         judge=partial(vultured, side="sources"),
         side="sources",
-        inputs=partial(unused_inputs, side="sources"),
         tools=FrozenList(("VULTURE",)),
     ),
     "unused-tests": Rule(
         judge=partial(vultured, side="tests"),
         side="tests",
-        inputs=partial(unused_inputs, side="tests"),
         tools=FrozenList(("VULTURE",)),
     ),
 })
@@ -1074,7 +963,6 @@ RULES: Final[FrozenOrderedDict[str, Rule[SourceJudge]]] = FrozenOrderedDict({
 def rule_check(check: str, *, row: Rule[SourceJudge], found: Sides) -> Check:
     return Check(
         name=check,
-        scope=row.scope,
         run=Whole(
             run=partial(
                 checked, check=check, judge=row.judge, files=found.files()
@@ -1082,7 +970,6 @@ def rule_check(check: str, *, row: Rule[SourceJudge], found: Sides) -> Check:
         ),
         tools=row.tools,
         side=row.side,
-        inputs=row.inputs,
     )
 
 
@@ -1096,7 +983,6 @@ def imports(context: Context) -> FrozenList[Check]:
     return FrozenList((
         Check(
             name="imports",
-            scope="project",
             run=Command(argv=argv),
             tools=FrozenList(("IMPORT_LINTER",)),
         ),
@@ -1124,24 +1010,18 @@ def checks(context: Context) -> FrozenList[Check]:
                     policed, standard=STANDARD_POLICY, decoders=DECODERS
                 ),
                 scan=partial(scanned, files=found.files()),
-                rules=(*PYTHON_CODE.files, PYPROJECT),
-                reads=READS,
             )
         ),
         Check(
             name="format",
-            scope="project",
             run=Whole(run=partial(formatted, flags=("--check",))),
             tools=FrozenList(("RUFF",)),
-            config=PROFILE,
             fix=Whole(run=partial(formatted, flags=())),
         ),
         Check(
             name="lint",
-            scope="project",
             run=Whole(run=partial(linted, sources=found.files())),
             tools=FrozenList(("RUFF",)),
-            config=PROFILE,
             fix=Whole(run=partial(relinted, sources=found.files())),
         ),
         types(context, files=found.files()),
@@ -1164,6 +1044,4 @@ LANGUAGE: Final = Package(
     tools=tools,
     checks=checks,
     toolchain=toolchain,
-    generated=workspace_lock,
-    config=FrozenList((f"{PACKAGE}/{CONFIG}/**",)),
 )

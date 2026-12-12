@@ -6,7 +6,7 @@ from typing import Final, Protocol
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import FLAKY
-from checks.base.git_index import listed, project
+from checks.base.git_index import listed
 from checks.base.pins import PinName
 from checks.base.schema import Records
 from checks.base.values import Failed, Outcome, Passed, Reason, Skipped, Verdict
@@ -19,11 +19,9 @@ from checks.languages.judging import (
 )
 from checks.languages.shared import (
     SCC,
-    ConfigReads,
     Scan,
     Standard,
     duplication,
-    files,
     logged_text,
     policed,
     repository_checks,
@@ -32,9 +30,7 @@ from checks.languages.shared import (
     volume,
     written_in,
 )
-from checks.plan.command_checks import CHECKS_TOML, load
 from checks.plan.declaration import Check, Command, ProgramLookup, Rule, Whole
-from checks.plan.digests import fingerprint
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
 from checks.runtime import schemas
@@ -115,7 +111,6 @@ from standards_rust.rules.evidence import (
     mutation_run,
     nextest_run,
 )
-from standards_rust.rules.inputs import ProjectFiles, workspace_files
 from standards_rust.rules.policy import suppressions
 from standards_rust.rules.public_items import public_wanted, read_public
 from standards_rust.rules.sources import parse
@@ -280,35 +275,6 @@ def layers(context: Context) -> Layers:
     return layering.layered(
         described(context.project, environment=context.environment)
     )
-
-
-def project_files(context: Context) -> ProjectFiles | None:
-    snapshot = context.snapshot
-    if isinstance(snapshot, Err):
-        return None
-    taken = snapshot.value
-    metadata = metadata_of(context)
-    if isinstance(metadata, Err):
-        return None
-    packages = workspace(metadata.value)
-    text = read(context.project, path=CHECKS_TOML)
-    loaded = load(
-        schemas.decode_checks(text) if text is not None else None,
-        language="rust",
-        packages=FrozenList(package.name for package in packages),
-    )
-    return workspace_files(
-        files(project(taken)),
-        metadata=metadata.value,
-        packages=packages,
-        loaded=loaded,
-        exceptions=exceptions_at(context.project),
-    )
-
-
-def command_check_scoped_inputs(context: Context) -> str | None:
-    found = project_files(context)
-    return fingerprint(found.rust_inputs) if found else None
 
 
 def rustfmt(context: Context, *, flags: Sequence[str] = ()) -> Command:
@@ -813,10 +779,6 @@ def doctested(context: Context) -> Verdict:
     return exited(status, missing=NO_CARGO)
 
 
-def runner_version(context: Context) -> str:
-    return f"{NEXTEST} {context.pins.NEXTEST}"
-
-
 def children_of(folder: Path) -> FrozenList[Path]:
     try:
         return FrozenList(folder.iterdir())
@@ -1100,8 +1062,8 @@ class LibraryStep(Protocol):
 
 
 RULES: Final[FrozenOrderedDict[str, Rule[LibraryStep]]] = FrozenOrderedDict({
-    "core": Rule(judge=cored, scope="packages"),
-    "api": Rule(judge=apis, scope="packages"),
+    "core": Rule(judge=cored),
+    "api": Rule(judge=apis),
 })
 
 
@@ -1111,12 +1073,12 @@ def rule_check(
     libraries = libraries_of(layered)
     return Check(
         name=check,
-        scope=row.scope,
         run=library_verdicts(layered).get(
-            check, partial(row.judge, libraries=libraries)
+            check,
+            Whole(
+                run=partial(row.judge, libraries=libraries, selected=libraries)
+            ),
         ),
-        inputs=row.inputs,
-        packages=libraries,
     )
 
 
@@ -1157,74 +1119,52 @@ def checks(context: Context) -> FrozenList[Check]:
                 policed, standard=STANDARD_POLICY, decoders=DECODERS
             ),
             scan=partial(scanned, scans=rule_scans),
-            rules=(*RUST_CODE.files, f"**/{MANIFEST}"),
-            reads=READS,
         ),
         Check(
             name="format",
-            scope="project",
             run=rustfmt(context, flags=("--check",)),
-            inputs=command_check_scoped_inputs,
             fix=rustfmt(context),
         ),
-        Check(name="lint", scope="packages", run=linted),
+        Check(name="lint", run=linted),
         *(
             rule_check(check, row=row, layered=layered)
             for check, row in RULES.items()
         ),
         Check(
             name="test",
-            scope="packages",
             run=partial(nextested, check="test"),
-            version=runner_version,
+            tools=FrozenList(("NEXTEST",)),
             parallel=True,
         ),
         *(
-            (
-                Check(
-                    name="doctest",
-                    scope="project",
-                    run=Whole(run=doctested),
-                    parallel=True,
-                ),
-            )
+            (Check(name="doctest", run=Whole(run=doctested), parallel=True),)
             if has_library(context)
             else ()
         ),
         Check(
             name="mutation",
-            scope="packages",
             run=mutated,
             tools=FrozenList(("CARGO_MUTANTS",)),
             parallel=True,
         ),
         Check(
             name="unused-dependencies",
-            scope="project",
             run=Whole(run=unused_dependencies),
             tools=FrozenList(("CARGO_MACHETE",)),
         ),
-        Check(
-            name=UNUSED_PUBLIC,
-            scope="project",
-            run=Whole(run=unused_public_items),
-        ),
+        Check(name=UNUSED_PUBLIC, run=Whole(run=unused_public_items)),
         duplication(context, formats="rust"),
         volume("rs"),
     ))
 
 
-def workspace_packages(context: Context) -> FrozenOrderedDict[str, str]:
-    found = project_files(context)
-    if found is None:
-        return FrozenOrderedDict()
-    return FrozenOrderedDict(found.packages)
+def workspace_packages(context: Context) -> FrozenList[str]:
+    metadata = metadata_of(context)
+    if isinstance(metadata, Err):
+        return FrozenList()
+    return FrozenList(package.name for package in workspace(metadata.value))
 
 
-READS: Final = ConfigReads(
-    exceptions=FrozenList(f"{folder}/**" for folder in RUST.rule_folders),
-    rules=FrozenList((f"{CONFIG}/rules/**", f"{CONFIG}/rules-core/**")),
-)
 LANGUAGE: Final = Package(
     language="rust",
     files=RUST_CODE,
@@ -1233,5 +1173,4 @@ LANGUAGE: Final = Package(
     toolchain=toolchain,
     packages=workspace_packages,
     command_check_packages=True,
-    config=READS.rules,
 )

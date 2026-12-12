@@ -2,7 +2,6 @@ import re
 from dataclasses import field, replace
 from fnmatch import fnmatchcase
 from functools import partial
-from hashlib import sha256
 from itertools import pairwise
 from json import dumps
 from pathlib import Path, PurePosixPath
@@ -23,14 +22,7 @@ from checks.plan.declaration import (
 )
 from standards_testkit import shells, verdicts
 from standards_testkit.fixes import assert_names_the_fix
-from standards_testkit.helpers import (
-    NO_REPOSITORY,
-    PINS,
-    STANDARDS,
-    decode_json,
-    entry,
-    ok,
-)
+from standards_testkit.helpers import PINS, STANDARDS, decode_json, entry, ok
 from standards_testkit.runner import appended
 from standards_testkit.shells import CALLS, calls, context
 from standards_testkit.worktrees import repository, track, write
@@ -49,8 +41,8 @@ from standards_typescript.languages.typescript import (
     TSGOLINT,
     TSGOLINT_PATH,
     checks,
-    format_inputs,
-    generated_key,
+    mutable,
+    mutated,
     project_paths,
     tools_folder,
 )
@@ -355,6 +347,11 @@ def ran(context: Context, check: str, selected: Sequence[str]) -> Verdict:
     return verdicts.ran(named(context, check), given=context, selected=selected)
 
 
+def mutation_ran(context: Context, selected: Sequence[str]) -> Verdict:
+    sources = ok(mutable(context))
+    return mutated(context, sources=sources, selected=selected)
+
+
 def test_the_typescript_language_is_declared() -> None:
     loaded = languages().get("typescript")
     assert loaded is not None
@@ -388,6 +385,7 @@ def test_the_language_declares_its_checks_in_order(root: Path) -> None:
         ),
         "rules": ("AST_GREP",),
         "types": ("TYPESCRIPT", "EFFECT_TSGO"),
+        "duplication": ("JSCPD",),
         "unused": ("KNIP",),
         "unused-tests": ("KNIP",),
         "test": ("VITEST", "EFFECT"),
@@ -407,9 +405,6 @@ def test_the_toolchain_is_the_node_pin_whatever_is_installed(
 ) -> None:
     pinned = f"v{PINS.NODE}"
     assert LANGUAGE.toolchain(given(tools)) == pinned
-    generated = LANGUAGE.generated(given(tools))
-    assert generated is not None
-    assert not generated
 
 
 def test_format_is_scoped_by_the_workspaces_unless_a_config_is_kept(
@@ -418,16 +413,8 @@ def test_format_is_scoped_by_the_workspaces_unless_a_config_is_kept(
     write(root, files=WORKSPACE)
     scoped = LANGUAGE.packages(context(root))
     assert FrozenList(scoped) == (".", "packages/a")
-    assert named(context(root), "format").scope == "packages"
     write(root, files=FrozenOrderedDict({".oxfmtrc.json": "{}\n"}))
     assert not LANGUAGE.packages(context(root))
-    assert named(context(root), "format").scope == "project"
-    kept = format_inputs(context(root))
-    write(root, files=FrozenOrderedDict({".oxfmtrc.json": '{"semi": false}\n'}))
-    changed = format_inputs(context(root))
-    assert kept is not None
-    assert changed is not None
-    assert kept != changed
 
 
 def test_mutation_is_a_check_for_each_script_the_stryker_config_mutates(
@@ -441,32 +428,20 @@ def test_mutation_is_a_check_for_each_script_the_stryker_config_mutates(
             "main.ts": "export {};\n",
         }),
     )
-    declared = named(context(root), "mutation")
-    assert (declared.scope, declared.packages) == (
-        "modules",
-        ("packages/a/src/x.ts", "src/y.ts"),
-    )
-    assert declared.reached is not None
-    assert declared.reached(context(root)) == FrozenOrderedDict({
-        "packages/a/src/x.test.ts": ("packages/a/src/x.ts",),
-        "packages/a/src/x.ts": ("packages/a/src/x.ts",),
-        "src/y.ts": ("src/y.ts",),
-    })
-    assert (
-        declared.reached(replace(context(root), snapshot=NO_REPOSITORY)) is None
-    )
+    declared = ok(mutable(context(root)))
+    assert declared == ("packages/a/src/x.ts", "src/y.ts")
     write(
         root,
         files=FrozenOrderedDict({"stryker.config.mjs": "export default {};\n"}),
     )
-    assert named(context(root), "mutation").packages == declared.packages
+    assert ok(mutable(context(root))) == declared
     write(
         root,
         files=FrozenOrderedDict({
             "stryker.config.json": '{"mutate": ["src/**/*.ts"]}\n'
         }),
     )
-    assert named(context(root), "mutation").packages == ("src/y.ts",)
+    assert ok(mutable(context(root))) == ("src/y.ts",)
     write(
         root,
         files=FrozenOrderedDict({
@@ -711,49 +686,7 @@ def test_the_standards_own_check_leaves_out_their_parts() -> None:
     paths = project_paths(own)
     assert "tsconfig.base.json" in paths
     assert not any(path.startswith("fixtures/") for path in paths)
-    assert named(own, "format").scope == "project"
-
-
-def summed(root: Path, names: Sequence[str]) -> str:
-    return sha256(
-        b"".join(
-            f"{sha256((root / name).read_bytes()).hexdigest()}  {name}".encode()
-            + b"\0"
-            for name in names
-        )
-    ).hexdigest()
-
-
-def test_the_generated_inputs_are_fingerprinted_in_byte_order(
-    root: Path,
-) -> None:
-    write(
-        root,
-        files=FrozenOrderedDict({
-            "gen/b.ts": "b",
-            "gen/A/z.ts": "z",
-            "gen/a.ts": "a",
-        }),
-    )
-    expected = summed(
-        root, FrozenList(("./gen/A/z.ts", "./gen/a.ts", "./gen/b.ts"))
-    )
-    assert generated_key(str(root), given="gen") == expected
-    assert generated_key(str(root), given="gen/") == expected
-
-
-def test_generated_inputs_that_cannot_be_fingerprinted_give_no_key(
-    root: Path,
-) -> None:
-    write(root, files=FrozenOrderedDict({"gen/a.ts": "a"}))
-    (root / "empty").mkdir()
-    assert generated_key(str(root), given="empty") is None
-    assert generated_key(str(root), given="missing") is None
-    assert generated_key(str(root), given="") is None
-    (root / "linked").symlink_to(root / "gen")
-    assert generated_key(str(root), given="linked") is None
-    (root / "gen/b.ts").symlink_to(root / "gen/a.ts")
-    assert generated_key(str(root), given="gen") is None
+    assert not LANGUAGE.packages(own)
 
 
 def test_lint_passes_a_project_without_scripts_without_node(
@@ -1505,7 +1438,7 @@ def test_mutation_reports_the_mutants_the_stryker_report_shows(
         })
     )
     node = Node(texts=FrozenOrderedDict({"stryker": reported}))
-    verdict = ran(given(npx, node), "mutation", FrozenList())
+    verdict = mutation_ran(given(npx, node), FrozenList())
     survivors = FrozenList((
         Finding(
             rule="stryker/Survived",
@@ -1522,7 +1455,7 @@ def test_mutation_reports_the_mutants_the_stryker_report_shows(
     ))
     assert verdict == Verdict(status=Failed(), findings=survivors)
     selected = FrozenList(("src/a.ts", "src/b.ts"))
-    assert ran(given(npx, node), "mutation", selected) == Verdict(
+    assert mutation_ran(given(npx, node), selected) == Verdict(
         status=Failed(),
         findings=survivors,
         passed=FrozenList(("src/b.ts",)),
@@ -1573,9 +1506,7 @@ def test_mutation_passes_a_file_at_its_kill_score_naming_its_survivor(
         path=PurePosixPath("src/a.ts"),
         line=5,
     )
-    assert ran(
-        given(npx, node), "mutation", FrozenList(("src/a.ts",))
-    ) == Verdict(
+    assert mutation_ran(given(npx, node), FrozenList(("src/a.ts",))) == Verdict(
         status=Passed(),
         findings=FrozenList((survivor,)),
         owned=FrozenOrderedDict({"src/a.ts": FrozenList((survivor,))}),
@@ -1587,7 +1518,7 @@ def test_mutation_passes_a_file_at_its_kill_score_naming_its_survivor(
             )
         })
     )
-    assert ran(given(npx, unmutated), "mutation", FrozenList()) == Verdict(
+    assert mutation_ran(given(npx, unmutated), FrozenList()) == Verdict(
         status=Passed()
     )
 
@@ -1602,7 +1533,7 @@ def test_mutation_wraps_the_stryker_config_the_project_keeps(
     node = Node(
         texts=FrozenOrderedDict({"stryker": stryker_report(EMPTY_MAPPING)})
     )
-    assert ran(given(npx, node), "mutation", FrozenList()) == Verdict(
+    assert mutation_ran(given(npx, node), FrozenList()) == Verdict(
         status=Passed()
     )
     config = generated_config(npx, "stryker.config.mjs")
@@ -1628,12 +1559,12 @@ def test_mutation_fails_without_a_report_and_audits_nothing(
         texts=FrozenOrderedDict({"stryker": reported}),
         statuses=FrozenOrderedDict({"stryker": status}),
     )
-    assert ran(given(npx, node), "mutation", FrozenList()) == Verdict(
+    assert mutation_ran(given(npx, node), FrozenList()) == Verdict(
         status=Failed()
     )
     assert len(npx_calls(npx)) == 1
     malformed = Node(texts=FrozenOrderedDict({"stryker": "not json"}))
-    verdict = ran(given(npx, malformed), "mutation", FrozenList())
+    verdict = mutation_ran(given(npx, malformed), FrozenList())
     assert isinstance(verdict.status, Failed)
     assert not verdict.findings
 
@@ -1663,7 +1594,7 @@ def test_mutation_audits_an_exception_against_every_mutant(
             "stryker-scope": '["src/a.ts"]',
         })
     )
-    verdict = ran(given(npx, node), "mutation", FrozenList())
+    verdict = mutation_ran(given(npx, node), FrozenList())
     _, audit = npx_calls(npx)
     assert audit == (
         "--no-install stryker run node_modules/.cache/standards/stryker.audit.mjs"
@@ -1700,7 +1631,7 @@ def test_mutation_fails_naming_what_an_audit_without_a_report_printed(
         texts=FrozenOrderedDict({"stryker": stryker_report(EMPTY_MAPPING)}),
         statuses=FrozenOrderedDict({"stryker-audit": 1}),
     )
-    assert ran(given(npx, node), "mutation", FrozenList()) == Verdict(
+    assert mutation_ran(given(npx, node), FrozenList()) == Verdict(
         status=Failed()
     )
     log = (npx.parent / "logs/mutation.log").read_text(encoding="utf-8")
@@ -1719,7 +1650,7 @@ def test_mutation_mutates_the_selected_scripts_and_credits_the_clean_ones(
         statuses=FrozenOrderedDict({"stryker": 1}),
     )
     selected = FrozenList(("src/a.ts", "src/b.ts"))
-    verdict = ran(given(npx, node), "mutation", selected)
+    verdict = mutation_ran(given(npx, node), selected)
     assert (verdict.status, verdict.passed) == (Failed(), ("src/a.ts",))
     config = generated_config(npx, "stryker.config.mjs")
     assert "...[]]" in config
@@ -1734,8 +1665,8 @@ def test_mutation_mutates_the_selected_scripts_and_credits_the_clean_ones(
         texts=FrozenOrderedDict({"stryker": reported}),
         statuses=FrozenOrderedDict({"stryker": 1, "stryker-audit": 1}),
     )
-    audited_verdict = ran(
-        given(npx, audited), "mutation", FrozenList(("src/b.ts",))
+    audited_verdict = mutation_ran(
+        given(npx, audited), FrozenList(("src/b.ts",))
     )
     assert (audited_verdict.status, audited_verdict.passed) == (Failed(), ())
     audited_config = generated_config(npx, "stryker.config.mjs")

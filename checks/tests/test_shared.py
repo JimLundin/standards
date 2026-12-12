@@ -2,38 +2,22 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Final
-lazy from collections.abc import Mapping
 
 import pygit2
 import pytest
-from standards_testkit.check_keys import changed_keys
-from standards_testkit.helpers import (
-    NO_REPOSITORY,
-    PINS,
-    STANDARDS,
-    entry,
-    load_command_checks,
-    ok,
-)
-from standards_testkit.keyed import NO_COMMAND_CHECKS, labelled
-from standards_testkit.planned import facts
+from standards_testkit.helpers import NO_REPOSITORY, PINS, STANDARDS, entry, ok
 from standards_testkit.shells import context, faked, log, printed
 from standards_testkit.verdicts import ran
 from standards_testkit.worktrees import repository, tracked, write
-from std.collections import (
-    FrozenList,
-    FrozenOrderedDict,
-    FrozenOrderedSet,
-    OrderedSet,
-)
+from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Ok
 from std.schema import Malformed
 
-from checks.base.exceptions import EXCEPTIONS
-from checks.base.git_index import File, listed, project_ignored
+from checks.base.git_index import listed, project_ignored
 from checks.base.values import Failed, Outcome, Passed, Reason, Skipped, Verdict
 from checks.languages.shared import (
     accepted,
+    cased,
     duplication,
     repository_checks,
     volume,
@@ -47,19 +31,8 @@ from checks.plan.declaration import (
     UnreadableError,
     Whole,
 )
-from checks.plan.digests import digest, read_by_globs
-from checks.plan.keys import claimed, keys
-from checks.plan.selection import (
-    Passes,
-    Project,
-    Scoped,
-    Selection,
-    chosen_checks,
-    plan,
-)
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
-lazy from checks.plan.command_checks import CommandChecks
 lazy from checks.plan.declaration import Check
 
 SCRIPT: Final = "#!/usr/bin/env python3\nprint(1)\n"
@@ -77,7 +50,6 @@ _Avoid_: pipeline
 """
 PASSED: Final = "All checks passed\n"
 RULES_CONFIG: Final = "ruleDirs:\n  - rules\ntestConfigs:\n  - testDir: tests\n"
-APPLIED: Final = '[[check]]\nname = "applied"\ncommand = ["true"]\n'
 
 
 @pytest.fixture
@@ -92,9 +64,7 @@ def unpoliced(_context: Context) -> Verdict:
 def repository_check(name: str, given: Context) -> Check:
     return next(
         check
-        for check in repository_checks(
-            given, policy=unpoliced, scan=unscanned, rules=()
-        )
+        for check in repository_checks(given, policy=unpoliced, scan=unscanned)
         if check.name == name
     )
 
@@ -107,7 +77,7 @@ def test_the_core_lists_the_repository_checks_after_the_policy(
     tmp_path: Path,
 ) -> None:
     declared = repository_checks(
-        context(tmp_path), policy=unpoliced, scan=unscanned, rules=()
+        context(tmp_path), policy=unpoliced, scan=unscanned
     )
     assert FrozenList(check.name for check in declared) == (
         "exceptions",
@@ -120,27 +90,10 @@ def test_the_core_lists_the_repository_checks_after_the_policy(
         "parts",
     )
     first, scan, *_ = declared
-    assert first == Check(
-        name="exceptions", scope="project", run=Whole(run=unpoliced)
-    )
+    assert first == Check(name="exceptions", run=Whole(run=unpoliced))
     assert scan == Check(
-        name="rules",
-        scope="project",
-        run=Whole(run=unscanned),
-        tools=FrozenList(("AST_GREP",)),
-        paths=FrozenList(("exceptions.toml", "checks.toml")),
+        name="rules", run=Whole(run=unscanned), tools=FrozenList(("AST_GREP",))
     )
-    assert all(check.scope == "project" for check in declared)
-
-
-def tool(given: Context, check: Check) -> str | None:
-    assert check.version is not None
-    return check.version(given)
-
-
-def read(given: Context, check: Check) -> str | None:
-    assert check.inputs is not None
-    return check.inputs(given)
 
 
 def test_the_glob_filter_lists_project_paths_as_a_case_pattern_does(
@@ -197,15 +150,10 @@ def test_a_project_without_workflows_skips_the_workflows_check(
     assert check.run == Verdict(
         status=Skipped(reason=Reason(text="no workflows in .github/workflows"))
     )
-    assert (check.name, check.scope) == ("workflows", "project")
-    assert check.tools == ("ACTIONLINT", "SHELLCHECK")
-    assert check.paths == (
-        ".github/**",
-        "action.yml",
-        "action.yaml",
-        "exceptions.toml",
+    assert (check.name, check.tools) == (
+        "workflows",
+        ("ACTIONLINT", "SHELLCHECK"),
     )
-    assert check.version is None
 
 
 @pytest.fixture
@@ -329,8 +277,7 @@ def test_doc_links_reports_a_link_to_no_project_path(root: Path) -> None:
     )
     given = context(root)
     check = repository_check("doc-links", given)
-    assert (check.name, check.scope) == ("doc-links", "project")
-    assert (check.tools, check.paths, check.version) == ((), (), None)
+    assert (check.name, check.tools) == ("doc-links", ())
     assert ran(check, given=given) == Verdict(status=Failed())
     assert log(given, check="doc-links").splitlines() == [
         "README.md: docs/other.md#nope; fix: use an existing heading anchor",
@@ -356,14 +303,6 @@ def test_doc_links_checks_the_documents_of_a_project_in_a_subfolder(
         "README.md: gone.md; fix: link to an existing project path",
         "Found 1 issues",
     ]
-    key = read(given, check)
-    write(root, files=FrozenOrderedDict({"README.md": "changed\n"}))
-    assert read(context(root / "part"), check) == key
-    write(
-        root,
-        files=FrozenOrderedDict({"part/README.md": "[up](../README.md)\n"}),
-    )
-    assert read(context(root / "part"), check) != key
 
 
 def test_the_markdown_check_judges_a_part_by_its_own_paths(root: Path) -> None:
@@ -428,7 +367,6 @@ def test_the_document_and_mode_checks_name_why_they_need_a_git_worktree(
         repository_check("mode", given),
     ):
         assert check.run == skipped
-        assert read(given, check) is None
     for scanned in (
         repository_check("doc-links", given),
         repository_check("mode", given),
@@ -447,8 +385,7 @@ def test_mode_reports_a_script_that_is_not_executable(root: Path) -> None:
     tracked(root)
     given = context(root)
     check = repository_check("mode", given)
-    assert (check.name, check.scope) == ("mode", "project")
-    assert (check.tools, check.paths) == ((), ())
+    assert (check.name, check.tools) == ("mode", ())
     assert isinstance(ran(check, given=given).status, Failed)
     finding, summary = log(given, check="mode").splitlines()
     assert finding.startswith("run.py: starts with `#!/`")
@@ -479,7 +416,6 @@ def test_mode_passes_rust_inner_attributes_and_executable_scripts(
 def test_mode_tells_the_index_from_the_worktree(root: Path) -> None:
     write(root, files=FrozenOrderedDict({"run.py": SCRIPT, "part/app.py": ""}))
     tracked(root)
-    before = context(root / "part")
     (root / "run.py").chmod(0o755)
     given = context(root / "part")
     check = repository_check("mode", given)
@@ -487,7 +423,6 @@ def test_mode_tells_the_index_from_the_worktree(root: Path) -> None:
     finding, _ = log(given, check="mode").splitlines()
     assert "chmod +x" not in finding
     assert "`git update-index --chmod=+x -- run.py`" in finding
-    assert read(given, check) != read(before, check)
 
 
 def test_mode_reports_a_shebang_only_the_worktree_holds(root: Path) -> None:
@@ -523,13 +458,11 @@ def test_mode_reads_no_worktree_mode_where_git_does_not_track_it(
     given = context(root)
     check = repository_check("mode", given)
     assert isinstance(ran(check, given=given).status, Failed)
-    tracking = read(given, check)
     pygit2.Repository(str(root)).config.set_multivar(
         "core.filemode", "^", "false"
     )
     untracking = context(root)
     assert ran(check, given=untracking) == Verdict(status=Passed())
-    assert read(untracking, check) != tracking
 
 
 def test_mode_passes_a_script_the_repository_excepts(root: Path) -> None:
@@ -537,7 +470,6 @@ def test_mode_passes_a_script_the_repository_excepts(root: Path) -> None:
     tracked(root)
     given = context(root / "part")
     check = repository_check("mode", given)
-    bare = read(given, check)
     write(
         root,
         files=FrozenOrderedDict({
@@ -548,7 +480,6 @@ def test_mode_passes_a_script_the_repository_excepts(root: Path) -> None:
     excepted = context(root / "part")
     assert ran(check, given=excepted) == Verdict(status=Passed())
     assert log(excepted, check="mode") == PASSED
-    assert read(excepted, check) != bare
     write(root, files=FrozenOrderedDict({"exceptions.toml": "[[exception]]\n"}))
     assert isinstance(ran(check, given=context(root / "part")).status, Failed)
     *_, finding, summary = log(given, check="mode").splitlines()
@@ -571,7 +502,7 @@ def test_duplication_runs_over_the_whole_project(root: Path) -> None:
     given = context(root)
     pin = PINS.JSCPD
     whole = duplication(given, formats="python")
-    assert (whole.name, whole.scope) == ("duplication", "project")
+    assert (whole.name, whole.tools) == ("duplication", ("JSCPD",))
     assert whole.run == Command(
         argv=FrozenList((
             "npx",
@@ -585,12 +516,11 @@ def test_duplication_runs_over_the_whole_project(root: Path) -> None:
             ".",
         ))
     )
-    assert tool(given, whole) == pin
 
 
 def test_volume_counts_the_sources() -> None:
     check = volume("py,pyw")
-    assert (check.name, check.scope) == ("volume", "project")
+    assert check.name == "volume"
     assert check.tools == ("SCC",)
     assert check.run == Command(
         argv=FrozenList((
@@ -818,8 +748,7 @@ def test_parts_reports_source_that_no_full_part_of_its_language_holds(
     tracked(root)
     given = context(root)
     check = repository_check("parts", given)
-    assert (check.name, check.scope) == ("parts", "project")
-    assert check.paths == ()
+    assert check.name == "parts"
     assert isinstance(ran(check, given=given).status, Failed)
     web, run, summary = log(given, check="parts").splitlines()
     assert web.startswith("crates/web/index.ts: is typescript source that no")
@@ -900,317 +829,16 @@ def test_parts_fails_on_a_part_it_cannot_read(root: Path) -> None:
         _ = ran(repository_check("parts", broken), given=broken)
 
 
-def test_parts_keys_each_language_by_the_part_folder_that_holds_it(
-    root: Path,
-) -> None:
+def test_parts_names_why_it_needs_a_git_worktree(root: Path) -> None:
     write(root, files=FrozenOrderedDict({**SOURCES, "checks.toml": PARTS}))
     tracked(root)
-    before = context(root)
-    check = repository_check("parts", before)
-    write(root, files=FrozenOrderedDict({"app/more.py": "", "notes.txt": ""}))
-    tracked(root)
-    assert read(context(root), check) == read(before, check)
-    write(root, files=FrozenOrderedDict({"app/web.rs": ""}))
-    tracked(root)
-    after = context(root)
-    assert read(after, check) != read(before, check)
-    bare = replace(after, snapshot=NO_REPOSITORY)
-    assert repository_check("parts", bare).run == Verdict(
+    check = repository_check("parts", context(root))
+    bare = replace(context(root), snapshot=NO_REPOSITORY)
+    skipped = Verdict(
         status=Skipped(reason=Reason(text=NO_REPOSITORY.error.message))
     )
-    assert read(bare, check) is None
-    assert ran(check, given=bare) == Verdict(
-        status=Skipped(reason=Reason(text=NO_REPOSITORY.error.message))
-    )
-
-
-ROOT_CHECKS: Final = FrozenList((
-    "doc-links",
-    "glossary",
-    "markdown",
-    "mode",
-    "parts",
-))
-BRANCHED_PARTS: Final = """\
-[[part]]
-language = "python"
-path = "a"
-
-[[part]]
-language = "python"
-path = "b"
-
-[[part]]
-language = "python"
-path = "."
-checks = ["doc-links", "glossary", "markdown", "mode", "parts"]
-"""
-BRANCH_BASE: Final = FrozenOrderedDict({
-    "checks.toml": BRANCHED_PARTS,
-    "GLOSSARY.md": GLOSSARY,
-    "README.md": "[a](a/README.md) [b](b/README.md#b)\n",
-    "tools/run": SCRIPT,
-    "a/README.md": "# A\n",
-    "a/app.py": "",
-    "b/README.md": "# B\n",
-    "b/lib.py": "",
-})
-BRANCH_A: Final = FrozenOrderedDict({
-    "a/README.md": "# A\n\nA run.\n",
-    "a/app.py": "A = 1\n",
-    "a/new.py": "",
-})
-BRANCH_B: Final = FrozenOrderedDict({
-    "b/README.md": "# B\n\nB run.\n",
-    "b/lib.py": "B = 1\n",
-})
-SELECTIONS: Final = FrozenOrderedDict({
-    "a": Selection(mode="verify"),
-    "b": Selection(mode="verify"),
-    ".": Selection(mode="verify", checks=ROOT_CHECKS),
-})
-
-
-def part_scopes(
-    root: Path, part: str, selection: Selection, recorded: OrderedSet[str]
-) -> FrozenList[Scoped]:
-    given = context(root / part)
-    checks = chosen_checks(
-        selection,
-        checks=repository_checks(
-            given, policy=unpoliced, scan=unscanned, rules=("**/*.py",)
-        ),
-    )
-    found = Passes(
-        keys=keys(
-            facts(),
-            context=given,
-            declared=checks,
-            command_checks=NO_COMMAND_CHECKS,
-        ).keys,
-        recorded=FrozenOrderedSet(recorded),
-    )
-    project = Project(
-        language="python",
-        members=FrozenList(),
-        command_checks=NO_COMMAND_CHECKS,
-        context=given,
-    )
-    return FrozenList(
-        scoped
-        for planned in plan(
-            selection, project=project, checks=checks, passes=found
-        ).checks
-        for scoped in planned.scopes
-    )
-
-
-def checked_out(root: Path, *edits: Mapping[str, str]) -> FrozenOrderedSet[str]:
-    for files in (BRANCH_BASE, *edits):
-        write(root, files=files)
-    tracked(root)
-    return FrozenOrderedSet(
-        scoped.key or ""
-        for part, selection in SELECTIONS.items()
-        for scoped in part_scopes(root, part, selection, FrozenOrderedSet())
-    )
-
-
-def unproven(root: Path, recorded: OrderedSet[str]) -> FrozenList[str]:
-    return FrozenList(
-        part
-        for part, selection in SELECTIONS.items()
-        for scoped in part_scopes(root, part, selection, recorded)
-        if scoped.action == "unproven"
-    )
-
-
-def test_merging_branches_that_touch_different_parts_keeps_every_pass(
-    root: Path,
-) -> None:
-    second = checked_out(root, BRANCH_B)
-    first = checked_out(root, BRANCH_A)
-    _ = checked_out(root, BRANCH_A, BRANCH_B)
-    assert unproven(root, first | second) == ()
-    assert FrozenOrderedSet(unproven(root, first)) == FrozenOrderedSet(("b",))
-
-
-def ruled(*names: str) -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict({
-        "pyproject.toml": "[project]\n",
-        "src/app.py": "VALUE = 1\n",
-        "tests/test_app.py": "def test_value() -> None:\n    pass\n",
-        "config/rules/sgconfig.yml": RULES_CONFIG,
-        **{
-            f"config/rules/rules/{name}.yml": f"id: {name}\nlanguage: rust\n"
-            for name in names
-        },
-        **{
-            f"config/rules/tests/{name}-test.yml": f"id: {name}\nvalid: []\n"
-            for name in names
-        },
-    })
-
-
-def tree_keys(
-    root: Path, trees: Mapping[str, Mapping[str, str]]
-) -> FrozenOrderedDict[str, FrozenOrderedDict[str, str]]:
-    write(
-        root,
-        files=FrozenOrderedDict({
-            "checks.toml": "".join(
-                f'[[part]]\nlanguage = "python"\npath = "{tree}"\n'
-                for tree in trees
-            ),
-            **{
-                f"{tree}/{path}": text
-                for tree, files in trees.items()
-                for path, text in files.items()
-            },
-        }),
-    )
-    tracked(root)
-    command_checks = load_command_checks(
-        APPLIED, language="python", packages=None
-    )
-    return FrozenOrderedDict(
-        (tree, tree_key(context(root / tree), command_checks)) for tree in trees
-    )
-
-
-def tree_key(
-    given: Context, command_checks: CommandChecks
-) -> FrozenOrderedDict[str, str]:
-    declared = (
-        *repository_checks(
-            given, policy=unpoliced, scan=unscanned, rules=("**/*.py",)
-        ),
-        Check(name="test", scope="project", run=Whole(run=unpoliced)),
-        Check(
-            name="mutation",
-            scope="modules",
-            run=Whole(run=unpoliced),
-            packages=FrozenList(("src/app.py",)),
-        ),
-    )
-    owned = replace(facts(), claimed=claimed(given))
-    keyed = labelled(
-        keys(
-            owned,
-            context=given,
-            declared=declared,
-            command_checks=command_checks,
-        )
-    )
-    alone = labelled(
-        keys(
-            owned,
-            context=given,
-            declared=declared[-1:],
-            command_checks=NO_COMMAND_CHECKS,
-        )
-    )
-    assert alone.items() <= keyed.items()
-    return keyed
-
-
-def test_two_branches_adding_rules_keep_every_pass_but_the_applied_command_check(
-    root: Path,
-) -> None:
-    found = tree_keys(
-        root,
-        FrozenOrderedDict({
-            "main": ruled("bool"),
-            "alpha": ruled("bool", "alpha"),
-            "beta": ruled("bool", "beta"),
-            "merged": ruled("bool", "alpha", "beta"),
-        }),
-    )
-    merged = found.get("merged")
-    assert merged is not None
-    assert FrozenList(
-        key for key in merged if key.startswith("rule-cases")
-    ) == (
-        "rule-cases config/rules/rules/alpha.yml",
-        "rule-cases config/rules/rules/beta.yml",
-        "rule-cases config/rules/rules/bool.yml",
-    )
-    for branch, tree in found.items():
-        if branch != "merged":
-            assert changed_keys(tree, after=merged) == ("command applied",)
-
-
-def test_a_rule_s_cases_key_on_its_rule_its_case_and_its_config(
-    root: Path,
-) -> None:
-    rule = "config/rules/rules/alpha.yml"
-    case = "config/rules/tests/alpha-test.yml"
-    alpha = f"rule-cases {rule}"
-    found = tree_keys(
-        root,
-        FrozenOrderedDict({
-            "before": ruled("alpha", "beta"),
-            "rule": FrozenOrderedDict({
-                **ruled("alpha", "beta"),
-                rule: "id: alpha\n",
-            }),
-            "case": FrozenOrderedDict({
-                **ruled("alpha", "beta"),
-                case: "id: alpha\n",
-            }),
-            "config": FrozenOrderedDict({
-                **ruled("alpha", "beta"),
-                "config/rules/sgconfig.yml": "ruleDirs: []\n",
-            }),
-        }),
-    )
-    before = found.get("before")
-    assert before is not None
-    configured = found.get("config")
-    assert configured is not None
-    for edited, tree in found.items():
-        if edited in {"rule", "case"}:
-            assert changed_keys(before, after=tree) == (
-                alpha,
-                "command applied",
-            )
-    assert changed_keys(before, after=configured) == (
-        alpha,
-        "rule-cases config/rules/rules/beta.yml",
-        "command applied",
-    )
-
-
-def test_mode_keys_on_what_it_flags_and_not_on_each_file(root: Path) -> None:
-    write(
-        root,
-        files=FrozenOrderedDict({
-            "run.py": SCRIPT,
-            "go.sh": "echo\n",
-            "notes.yml": "a: 1\n",
-        }),
-    )
-    tracked(root)
-    given = context(root)
-    check = repository_check("mode", given)
-    excepted = read_by_globs(
-        FrozenList(
-            File(path=found.path, blob=f"{found.mode} {found.blob}")
-            for found in ok(given.snapshot).worktree
-        ),
-        globs=(EXCEPTIONS,),
-    )
-    flagged = digest((
-        excepted,
-        "staged run.py",
-        "unstaged run.py",
-        "shell go.sh",
-        "yaml notes.yml",
-    ))
-    assert read(given, check) == flagged
-    write(root, files=FrozenOrderedDict({"plain.txt": "text\n"}))
-    tracked(root)
-    assert read(context(root), check) == flagged
+    assert repository_check("parts", bare).run == skipped
+    assert ran(check, given=bare) == skipped
 
 
 def rule_tested(invocation: Invocation) -> Finished:
@@ -1233,14 +861,13 @@ def test_rule_cases_test_the_selected_rules_of_each_config(root: Path) -> None:
     tracked(root)
     given = context(root, tools=faked(rule_tested))
     check = repository_check("rule-cases", given)
-    assert (check.scope, check.tools) == ("files", ("AST_GREP",))
-    assert check.packages == (
-        "a/rules/w.yml",
-        "a/rules/x.y.yml",
-        "b/rules/z.yml",
+    assert check.tools == ("AST_GREP",)
+    assert ran(check, given=given) == Verdict(
+        status=Failed(), passed=FrozenList(("a/rules/w.yml", "a/rules/x.y.yml"))
     )
+    _ = (Path(given.logs) / "rule-cases.log").unlink()
     chosen = ("a/rules/x.y.yml", "a/rules/w.yml", "b/rules/z.yml", "gone.yml")
-    assert ran(check, given=given, selected=chosen) == Verdict(
+    assert cased(given, selected=chosen) == Verdict(
         status=Failed(), passed=FrozenList(chosen[:2])
     )
     pinned = f"-q --from ast-grep-cli=={PINS.AST_GREP} ast-grep test"
@@ -1249,35 +876,10 @@ def test_rule_cases_test_the_selected_rules_of_each_config(root: Path) -> None:
         f"{tested.format('a')} --filter ^(?:x\\.y|w)$",
         f"{tested.format('b')} --filter ^(?:z)$",
     ]
-    assert ran(check, given=given, selected=chosen[:2]) == Verdict(
-        status=Passed()
-    )
+    assert cased(given, selected=chosen[:2]) == Verdict(status=Passed())
     missing = context(root, tools=faked(printed(status=NOT_STARTED)))
-    assert ran(check, given=missing, selected=chosen) == Verdict(
+    assert cased(missing, selected=chosen) == Verdict(
         status=Skipped(
             reason=Reason(text="uvx not installed", fix="install uvx")
         )
     )
-
-
-def test_a_nested_part_s_rule_folder_leaves_the_outer_part_s_keys(
-    root: Path,
-) -> None:
-    write(
-        root,
-        files=FrozenOrderedDict({
-            "checks.toml": (
-                '[[part]]\nlanguage = "python"\npath = "outer"\n\n'
-                '[[part]]\nlanguage = "typescript"\npath = "outer/inner"\n'
-            ),
-            "outer/inner/sgconfig.yml": RULES_CONFIG,
-            "outer/inner/rules/a.yml": "id: a\n",
-            "outer/inner/tests/a-test.yml": "id: a\n",
-        }),
-    )
-    tracked(root)
-    assert claimed(context(root / "outer")) == FrozenOrderedSet((
-        "inner/rules/a.yml",
-        "inner/tests/a-test.yml",
-        "inner/sgconfig.yml",
-    ))

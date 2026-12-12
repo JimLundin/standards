@@ -2,33 +2,34 @@ from dataclasses import field, replace
 from typing import Final, Literal, assert_never, final
 lazy from collections.abc import Mapping, Sequence
 
-from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+from std.collections import FrozenList, FrozenOrderedSet
 from std.record import record
+lazy from librarian.core.keys import Key
 
 from checks.base.values import Failed, Passed, Reason, Skipped, Status, Verdict
+from checks.plan import reads
 from checks.plan.command_checks import CommandCheck, CommandChecks
 from checks.plan.declaration import Check, Context
-from checks.plan.digests import PROJECT, SOURCE_CANDIDATE
 from checks.plan.results import (
     CheckResult,
     CommandCheckResult,
     Decision,
     Judged,
+    Kind,
     LanguageCheckResult,
     LoggedRun,
     Recorded,
     Unproven,
 )
+lazy from checks.plan.reads import Keyed, Passes, Subject
 
 type Mode = Literal["run", "verify"]
 type Action = Literal["run", "recorded", "unproven", "declared"]
 type Stage = Literal["fast", "slow", "all"]
 
 COMMAND_CHECK: Final = "command"
+WHOLE: Final = "."
 TESTING: Final = FrozenOrderedSet(("test", "doctest", "mutation"))
-FOLLOWING: Final[FrozenOrderedDict[str, FrozenList[str]]] = FrozenOrderedDict({
-    PROJECT: FrozenList((SOURCE_CANDIDATE,))
-})
 
 
 @final
@@ -50,23 +51,14 @@ class Project:
 
 @final
 @record
-class Passes:
-    keys: FrozenOrderedDict[tuple[str, str], str]
-    recorded: FrozenOrderedSet[str]
-
-    def key(self, check: str, *, scope: str) -> str | None:
-        return self.keys.get((check, scope))
-
-    def holds(self, check: str, *, scope: str) -> bool:
-        return self.key(check, scope=scope) in self.recorded
-
-
-@final
-@record
 class Scoped:
     scope: str
-    key: str | None
+    keyed: Keyed[Subject, Key] | None
     action: Action
+
+    @property
+    def key(self) -> Key | None:
+        return self.keyed.key if self.keyed is not None else None
 
 
 @final
@@ -75,7 +67,6 @@ class Planned[T: (Check, CommandCheck)]:
     declared: T
     scopes: FrozenList[Scoped]
     results: FrozenList[CheckResult]
-    selected: FrozenList[str] | None
 
 
 @final
@@ -86,6 +77,14 @@ class Plan:
         default_factory=FrozenList
     )
     errors: FrozenList[str] = field(default_factory=FrozenList)
+
+
+def check_name(language: str, *, check: str) -> str:
+    return f"{language} {check}"
+
+
+def command_check_name(language: str, *, check: CommandCheck) -> str:
+    return f"{language} {COMMAND_CHECK} {check.name}"
 
 
 def stages_of(mode: Mode) -> FrozenList[Stage]:
@@ -99,9 +98,12 @@ def stages_of(mode: Mode) -> FrozenList[Stage]:
 
 
 def chosen(selection: Selection, *, check: Check) -> bool:
-    named = selection.checks is None or check.name in selection.checks
+    named_check = selection.checks is None or check.name in selection.checks
     slow = check.name in TESTING
-    return named and selection.stage in {"all", "slow" if slow else "fast"}
+    return named_check and selection.stage in {
+        "all",
+        "slow" if slow else "fast",
+    }
 
 
 def chosen_command_checks(
@@ -139,31 +141,36 @@ def selection_errors(
     ))
 
 
-def known(
-    project: Project, *, passes: Passes, check: Check, scope: str
-) -> bool:
-    return passes.holds(check.name, scope=scope) or (
-        scope == PROJECT
-        and check.sources is not None
-        and passes.holds(check.name, scope=SOURCE_CANDIDATE)
-        and check.sources.available(project.context)
-    )
-
-
 def action(selection: Selection, *, proven: bool) -> Action:
     if proven:
         return "recorded"
     return "unproven" if selection.mode == "verify" else "run"
 
 
-def selected(
-    selection: Selection, *, scopes: Sequence[Scoped]
-) -> FrozenList[str] | None:
-    unrecorded = FrozenList(
-        scoped.scope for scoped in scopes if scoped.action == "run"
+def scoped_units(
+    selection: Selection, *, passes: Passes | None
+) -> FrozenList[Scoped]:
+    if passes is None:
+        return FrozenList((
+            Scoped(
+                scope=WHOLE, keyed=None, action=action(selection, proven=False)
+            ),
+        ))
+    return FrozenList(
+        Scoped(
+            scope=reads.named(keyed.unit.subject),
+            keyed=keyed,
+            action=action(
+                selection,
+                proven=isinstance(passes.standing(keyed), reads.Recorded),
+            ),
+        )
+        for keyed in passes.keyed
     )
-    runs = selection.mode == "run" and (bool(unrecorded) or not scopes)
-    return unrecorded if runs else None
+
+
+def running(scopes: Sequence[Scoped]) -> FrozenList[Scoped]:
+    return FrozenList(scoped for scoped in scopes if scoped.action == "run")
 
 
 def declared_status(verdict: Verdict) -> Status:
@@ -181,40 +188,6 @@ def credited(verdict: Verdict, *, scope: str) -> Verdict:
     return replace(verdict, findings=own) if own is not None else verdict
 
 
-def unchanged(
-    check: str,
-    *,
-    scopes: Sequence[str],
-    before: Mapping[tuple[str, str], str],
-    after: Mapping[tuple[str, str], str],
-) -> FrozenOrderedDict[str, str]:
-    return FrozenOrderedDict(
-        (scope, key)
-        for scope in scopes
-        if (key := after.get((check, scope))) is not None
-        and key == before.get((check, scope))
-    )
-
-
-def recordable(
-    check: str,
-    *,
-    scopes: Sequence[str],
-    before: Mapping[tuple[str, str], str],
-    after: Mapping[tuple[str, str], str],
-) -> FrozenList[tuple[str, str]]:
-    kept = unchanged(
-        check, scopes=(*scopes, SOURCE_CANDIDATE), before=before, after=after
-    )
-    return FrozenList(
-        (place, key)
-        for scope in scopes
-        if scope in kept
-        for place in (scope, *FOLLOWING.get(scope, FrozenList()))
-        if (key := kept.get(place)) is not None
-    )
-
-
 def settled_decision(action: Action) -> Recorded | Unproven | None:
     match action:
         case "recorded":
@@ -227,39 +200,51 @@ def settled_decision(action: Action) -> Recorded | Unproven | None:
             assert_never(action)
 
 
+def settled_result(
+    kind: Kind,
+    *,
+    language: str,
+    name: str,
+    scoped: Scoped,
+    decision: Recorded | Unproven,
+) -> CheckResult:
+    match kind:
+        case "check":
+            return LanguageCheckResult(
+                language=language,
+                check=name,
+                scope=scoped.scope,
+                key=scoped.key,
+                decision=decision,
+                findings=(),
+            )
+        case "command":
+            return CommandCheckResult(
+                language=language,
+                check=name,
+                scope=scoped.scope,
+                key=scoped.key,
+                decision=decision,
+                findings=(),
+            )
+        case _:
+            assert_never(kind)
+
+
 def settled_checks(
-    project: Project, *, name: str, scopes: Sequence[Scoped]
+    project: Project, *, kind: Kind, name: str, scopes: Sequence[Scoped]
 ) -> FrozenList[CheckResult]:
     return FrozenList(
-        LanguageCheckResult(
+        settled_result(
+            kind,
             language=project.language,
-            check=name,
-            scope=scoped.scope,
-            key=scoped.key,
+            name=name,
+            scoped=scoped,
             decision=decision,
-            findings=(),
         )
         for scoped in scopes
         if (decision := settled_decision(scoped.action)) is not None
     )
-
-
-def settled_command_check(
-    project: Project, *, name: str, scoped: Scoped
-) -> FrozenList[CheckResult]:
-    decision = settled_decision(scoped.action)
-    if decision is None:
-        return FrozenList()
-    return FrozenList((
-        CommandCheckResult(
-            language=project.language,
-            check=name,
-            scope=scoped.scope,
-            key=scoped.key,
-            decision=decision,
-            findings=(),
-        ),
-    ))
 
 
 def declared_check(
@@ -268,47 +253,32 @@ def declared_check(
     result = LanguageCheckResult(
         language=project.language,
         check=check.name,
-        scope=PROJECT,
+        scope=WHOLE,
         key=None,
         decision=Judged(status=declared_status(verdict)),
         findings=FrozenList(verdict.findings),
     )
     return Planned(
-        declared=check,
-        scopes=FrozenList((
-            Scoped(scope=PROJECT, key=None, action="declared"),
-        )),
-        results=FrozenList((result,)),
-        selected=None,
+        declared=check, scopes=FrozenList(), results=FrozenList((result,))
     )
 
 
 def planned_check(
-    selection: Selection, *, project: Project, passes: Passes, check: Check
+    selection: Selection,
+    *,
+    project: Project,
+    passes: Passes | None,
+    check: Check,
 ) -> Planned[Check]:
     if isinstance(check.run, Verdict):
         return declared_check(project, check=check, verdict=check.run)
-    names = (
-        (PROJECT,)
-        if check.scope == "project"
-        else check.packages or project.members
-    )
-    scopes = FrozenList(
-        Scoped(
-            scope=scope,
-            key=passes.key(check.name, scope=scope),
-            action=action(
-                selection,
-                proven=known(project, passes=passes, check=check, scope=scope),
-            ),
-        )
-        for scope in names
-    )
+    scopes = scoped_units(selection, passes=passes)
     return Planned(
         declared=check,
         scopes=scopes,
-        results=settled_checks(project, name=check.name, scopes=scopes),
-        selected=selected(selection, scopes=scopes),
+        results=settled_checks(
+            project, kind="check", name=check.name, scopes=scopes
+        ),
     )
 
 
@@ -316,36 +286,16 @@ def planned_command_check(
     selection: Selection,
     *,
     project: Project,
-    passes: Passes,
+    passes: Passes | None,
     check: CommandCheck,
 ) -> Planned[CommandCheck]:
-    scoped = Scoped(
-        scope=check.name,
-        key=passes.key(COMMAND_CHECK, scope=check.name),
-        action=action(
-            selection, proven=passes.holds(COMMAND_CHECK, scope=check.name)
-        ),
-    )
-    scopes = FrozenList((scoped,))
+    scopes = scoped_units(selection, passes=passes)
     return Planned(
         declared=check,
         scopes=scopes,
-        results=settled_command_check(project, name=check.name, scoped=scoped),
-        selected=selected(selection, scopes=scopes),
-    )
-
-
-def unkeyed(
-    planned: Sequence[Planned[Check] | Planned[CommandCheck]],
-) -> FrozenList[str]:
-    return FrozenList(
-        (
-            f"could not determine the key of {result.scope} for"
-            f" {result.check}; fix: plan in a Git worktree, where each"
-            " check has a key"
-        )
-        for result in results_of(planned)
-        if isinstance(result.decision, Unproven) and result.key is None
+        results=settled_checks(
+            project, kind="command", name=check.name, scopes=scopes
+        ),
     )
 
 
@@ -387,10 +337,36 @@ def undecided(
     )
 
 
-def unplanned(
-    planned: Sequence[Planned[Check] | Planned[CommandCheck]],
+def unproven(
+    language: str, *, planned: Planned[Check] | Planned[CommandCheck]
 ) -> FrozenList[str]:
-    return unkeyed(planned) + undecided(planned)
+    declared = planned.declared
+    name = (
+        command_check_name(language, check=declared)
+        if isinstance(declared, CommandCheck)
+        else check_name(language, check=declared.name)
+    )
+    match FrozenList(
+        result.scope
+        for result in planned.results
+        if isinstance(result.decision, Unproven)
+    ):
+        case [first, *rest]:
+            return FrozenList((
+                (
+                    f"{name}: {len(rest) + 1}"
+                    f" subjects unproven, first {first}; fix: run checks run"
+                ),
+            ))
+        case _:
+            return FrozenList()
+
+
+def passes_for(
+    passes: Mapping[str, Passes] | None, *, name: str
+) -> Passes | None:
+    empty = reads.Passes(keyed=FrozenList(), recorded=FrozenOrderedSet())
+    return passes.get(name, empty) if passes is not None else None
 
 
 def plan(
@@ -398,36 +374,39 @@ def plan(
     *,
     project: Project,
     checks: Sequence[Check],
-    passes: Passes,
+    passes: Mapping[str, Passes] | None,
 ) -> Plan:
     errors = selection_errors(selection, project=project, checks=checks)
     if errors:
         return Plan(errors=errors)
+    language = project.language
     planned = FrozenList(
-        planned_check(selection, project=project, passes=passes, check=check)
+        planned_check(
+            selection,
+            project=project,
+            passes=passes_for(
+                passes, name=check_name(language, check=check.name)
+            ),
+            check=check,
+        )
         for check in checks
         if chosen(selection, check=check)
     )
     command_checks = FrozenList(
         planned_command_check(
-            selection, project=project, passes=passes, check=check
+            selection,
+            project=project,
+            passes=passes_for(
+                passes, name=command_check_name(language, check=check)
+            ),
+            check=check,
         )
         for check in chosen_command_checks(
             selection, command_checks=project.command_checks.entries
         )
     )
     if selection.mode == "verify" and (
-        errors := unplanned((*planned, *command_checks))
+        errors := undecided((*planned, *command_checks))
     ):
         return Plan(errors=errors)
     return Plan(checks=planned, command_checks=command_checks)
-
-
-def handed(check: Check, *, selected: Sequence[str]) -> FrozenList[str]:
-    return FrozenList() if check.scope == "project" else FrozenList(selected)
-
-
-def run_scopes(scopes: Sequence[Scoped]) -> FrozenList[Scoped]:
-    return FrozenList(
-        scoped for scoped in scopes if scoped.action == "run"
-    ) or FrozenList((Scoped(scope=PROJECT, key=None, action="run"),))

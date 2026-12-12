@@ -27,7 +27,6 @@ lazy from std.schema import Malformed
 from standards_testkit.fakes import (
     Told,
     chosen,
-    digests,
     edited,
     installed,
     keys_of,
@@ -43,7 +42,6 @@ class FakeLanguage:
     declared: FrozenList[Check]
     language: Language = "python"
     folders: FrozenList[str] = field(default_factory=FrozenList)
-    inputs: str | None = ""
     chain: str = "toolchain"
     made: FrozenList[Callable[[Context], Check]] = field(
         default_factory=FrozenList
@@ -62,11 +60,8 @@ class FakeLanguage:
     def toolchain(self, context: Context) -> str:
         return f"{self.chain} with {len(context.pins.versions())} pins"
 
-    def packages(self, context: Context) -> FrozenOrderedDict[str, str]:
-        return digests(context.snapshot, folders=self.folders)
-
-    def generated(self, _: Context, /) -> str | None:
-        return self.inputs
+    def packages(self, _: Context, /) -> FrozenList[str]:
+        return self.folders
 
     def checks(self, context: Context, /) -> FrozenList[Check]:
         return self.declared + FrozenList(make(context) for make in self.made)
@@ -132,7 +127,6 @@ def packaged(fake: FakeLanguage) -> Package:
         checks=fake.checks,
         toolchain=fake.toolchain,
         packages=fake.packages,
-        generated=fake.generated,
         unready=fake.unready,
     )
 
@@ -226,7 +220,9 @@ def recorded(work: Path) -> FrozenOrderedDict[str, str]:
     )
 
 
-def batch(check: str, *packages: str, step: Step) -> Check:
-    return Check(
-        name=check, scope="packages", run=step, packages=FrozenList(packages)
-    )
+def noted(key: str | None) -> str:
+    return notes.note_name(key or "") or ""
+
+
+def batch(check: str, *, step: Step) -> Check:
+    return Check(name=check, run=step)

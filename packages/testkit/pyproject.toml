@@ -27,13 +27,12 @@ std = { git = "https://github.com/orchestra-dev/std.git", rev = "885bd56e790c2d9
 root_package = "standards_testkit"
 
 [[tool.importlinter.contracts]]
-name = "the recordings build on the scaffolding, the scaffolding on the keyed fixtures and check keys, those on the helpers and worktrees, and those on the fix assertions and the recorded outputs"
+name = "the recordings build on the scaffolding, the scaffolding on the helpers and worktrees, and those on the fix assertions and the recorded outputs"
 type = "layers"
 containers = ["standards_testkit"]
 layers = [
     "recordings",
-    "cases | declarations | end_to_end | shells | planned | runner | snapshots",
-    "keyed | check_keys",
+    "cases | declarations | end_to_end | shells | runner | snapshots",
     "helpers | worktrees",
     "catalogued : contexts : drift : fakes : fixes : recorded : verdicts",
 ]

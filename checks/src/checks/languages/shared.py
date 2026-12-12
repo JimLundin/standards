@@ -1,5 +1,5 @@
 import hashlib
-from dataclasses import field, replace
+from dataclasses import replace
 from functools import partial
 from pathlib import Path, PurePosixPath
 from re import escape
@@ -12,7 +12,7 @@ from std.result import Err, Ok, Result, collected
 from std.schema import Malformed
 
 from checks.base import ast_grep
-from checks.base.exceptions import EXCEPTIONS, RULES, ExceptedSources
+from checks.base.exceptions import RULES, ExceptedSources
 from checks.base.git_index import File, listed, project
 from checks.base.items import UNNAMED
 from checks.base.pins import PinName
@@ -38,7 +38,6 @@ from checks.languages.judging import (
 )
 from checks.plan.command_checks import CHECKS_TOML
 from checks.plan.declaration import Check, Command, Whole
-from checks.plan.digests import digest, fingerprint, read_by_globs
 from checks.plan.end_to_end import started
 from checks.plan.parts import coverage, load
 from checks.plan.tools import Tool
@@ -56,7 +55,7 @@ lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.base.git_index import Entry, GitFailure, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Language
-lazy from checks.plan.declaration import Context, Fingerprint, WholeStep
+lazy from checks.plan.declaration import Context, WholeStep
 lazy from checks.plan.end_to_end import EndToEndSuite
 lazy from checks.rules.docs.doc_links import Scope
 lazy from checks.rules.repository import drift
@@ -104,16 +103,6 @@ def accepted(
     if isinstance(found, Verdict) or not found.status:
         return found
     return told(context, check=check, outcome=found)
-
-
-@final
-@record
-class ConfigReads:
-    exceptions: FrozenList[str] = field(default_factory=FrozenList)
-    rules: FrozenList[str] = field(default_factory=FrozenList)
-
-
-NO_READS: Final = ConfigReads()
 
 
 @final
@@ -326,17 +315,10 @@ def actionlint(context: Context) -> Verdict:
 def workflow(context: Context) -> Check:
     return Check(
         name="workflows",
-        scope="project",
         run=Whole(run=actionlint)
         if listed(context.snapshot, globs=STEP_FILES)
         else NO_WORKFLOWS,
         tools=FrozenList(FETCHED.values()),
-        paths=FrozenList((
-            ".github/**",
-            "action.yml",
-            "action.yaml",
-            EXCEPTIONS,
-        )),
     )
 
 
@@ -388,42 +370,6 @@ def link_texts(
     return sources | texts(
         root, paths=doc_links.targets(scope, sources=sources)
     )
-
-
-def owned_key(
-    context: Context, *, reads: Callable[[Scope], Sequence[PurePosixPath]]
-) -> str | None:
-    snapshot = context.snapshot
-    if isinstance(snapshot, Err):
-        return None
-    taken = snapshot.value
-    scope = scoped(context, taken=taken)
-    paths = FrozenOrderedSet(reads(scope))
-    return fingerprint(
-        files(
-            FrozenList(
-                entry
-                for entry in taken.worktree
-                if PurePosixPath(entry.path) in paths
-            )
-        )
-    )
-
-
-def links_key(context: Context) -> str | None:
-    snapshot = context.snapshot
-    if isinstance(snapshot, Err):
-        return None
-    taken = snapshot.value
-    scope = scoped(context, taken=taken)
-    return digest((
-        owned_key(context, reads=markdown_files) or "",
-        *doc_links.findings(scope, texts=link_texts(taken.root, scope=scope)),
-    ))
-
-
-def markdown_files(scope: Scope) -> FrozenList[PurePosixPath]:
-    return scope.sources
 
 
 def linked(root: str, *, scope: Scope) -> Outcome:
@@ -500,24 +446,6 @@ def modes_of(context: Context, *, taken: Snapshot) -> Result[Modes, GitFailure]:
     )
 
 
-def mode_key(context: Context) -> str | None:
-    snapshot = context.snapshot
-    if isinstance(snapshot, Err):
-        return None
-    taken = snapshot.value
-    modes = modes_of(context, taken=taken)
-    if isinstance(modes, Err):
-        return None
-    found = script_mode.flagged(modes.value)
-    return digest((
-        read_by_globs(files(taken.worktree), globs=(EXCEPTIONS,)),
-        *(f"staged {path}" for path in found.staged),
-        *(f"unstaged {path}" for path in found.unstaged),
-        *(f"shell {path}" for path in found.shells),
-        *(f"yaml {path}" for path in found.yamls),
-    ))
-
-
 def files(entries: Sequence[Entry]) -> FrozenList[File]:
     return FrozenList(
         File(path=entry.path, blob=f"{entry.mode} {entry.blob}")
@@ -552,33 +480,6 @@ def project_paths(
         for entry in project(taken)
         if (language := language_of(entry.path, languages=context.languages))
     )
-
-
-def holder(folders: Sequence[str], *, path: str) -> str:
-    return max(
-        (
-            folder
-            for folder in folders
-            if PurePosixPath(path).is_relative_to(folder)
-        ),
-        key=len,
-        default=path,
-    )
-
-
-def parts_key(context: Context) -> str | None:
-    snapshot = context.snapshot
-    if isinstance(snapshot, Err):
-        return None
-    taken = snapshot.value
-    folders = parts_of(context, folder=context.project)
-    return digest((
-        read_by_globs(files(project(taken)), globs=(EXCEPTIONS, CHECKS_TOML)),
-        *FrozenOrderedSet(
-            f"{language} {holder(folders, path=path)}"
-            for path, language in project_paths(context, taken=taken).items()
-        ),
-    ))
 
 
 def declared_coverage(
@@ -616,14 +517,9 @@ def covered(context: Context) -> Verdict:
     )
 
 
-def duplication_version(context: Context) -> str:
-    return context.pins.JSCPD
-
-
 def duplication(context: Context, *, formats: str) -> Check:
     return Check(
         name="duplication",
-        scope="project",
         run=Command(
             argv=FrozenList((
                 "npx",
@@ -637,14 +533,13 @@ def duplication(context: Context, *, formats: str) -> Check:
                 ".",
             ))
         ),
-        version=duplication_version,
+        tools=FrozenList(("JSCPD",)),
     )
 
 
 def volume(extensions: str) -> Check:
     return Check(
         name="volume",
-        scope="project",
         run=Command(
             argv=FrozenList((
                 "scc",
@@ -903,10 +798,6 @@ def ruled_files(context: Context) -> ast_grep.Rules:
     )
 
 
-def rule_reads(context: Context) -> FrozenOrderedDict[str, FrozenList[str]]:
-    return ruled_files(context).reads
-
-
 def failing(
     context: Context, *, config: str, rules: Sequence[str]
 ) -> Result[str | None, Verdict]:
@@ -969,11 +860,8 @@ def rule_cases(context: Context) -> FrozenList[Check]:
     return FrozenList((
         Check(
             name=RULE_CASES,
-            scope="files",
-            run=cased,
+            run=Whole(run=partial(cased, selected=rules)),
             tools=FrozenList(("AST_GREP",)),
-            packages=rules,
-            reached=rule_reads,
         ),
     ))
 
@@ -988,53 +876,22 @@ def into(
 
 
 def repository_checks(
-    context: Context,
-    *,
-    policy: WholeStep,
-    scan: WholeStep,
-    rules: Sequence[str],
-    reads: ConfigReads = NO_READS,
+    context: Context, *, policy: WholeStep, scan: WholeStep
 ) -> FrozenList[Check]:
-    worktree_checks = FrozenOrderedDict[str, tuple[WholeStep, Fingerprint]]({
-        "doc-links": (
-            partial(documented, check="doc-links", judge=linked),
-            links_key,
-        ),
-        "glossary": (
-            partial(documented, check="glossary", judge=defined),
-            partial(owned_key, reads=glossary.documents),
-        ),
-        "markdown": (
-            partial(documented, check="markdown", judge=budgeted),
-            partial(owned_key, reads=markdown_files),
-        ),
-        "mode": (executable, mode_key),
-        "parts": (covered, parts_key),
+    worktree_checks = FrozenOrderedDict[str, WholeStep]({
+        "doc-links": partial(documented, check="doc-links", judge=linked),
+        "glossary": partial(documented, check="glossary", judge=defined),
+        "markdown": partial(documented, check="markdown", judge=budgeted),
+        "mode": executable,
+        "parts": covered,
     })
     return FrozenList((
-        Check(
-            name="exceptions",
-            scope="project",
-            run=Whole(run=policy),
-            config=reads.exceptions,
-        ),
-        Check(
-            name=RULES,
-            scope="project",
-            run=Whole(run=scan),
-            tools=FrozenList(("AST_GREP",)),
-            paths=FrozenList((*rules, EXCEPTIONS, CHECKS_TOML)),
-            config=reads.rules,
-        ),
+        Check(name="exceptions", run=Whole(run=policy)),
+        Check(name=RULES, run=Whole(run=scan), tools=FrozenList(("AST_GREP",))),
         workflow(context),
         *rule_cases(context),
         *(
-            Check(
-                name=check,
-                scope="project",
-                run=worktree_step(context, step=step),
-                inputs=inputs,
-            )
-            for check, (step, inputs) in worktree_checks.items()
+            Check(name=check, run=worktree_step(context, step=step))
+            for check, step in worktree_checks.items()
         ),
     ))

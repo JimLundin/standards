@@ -28,12 +28,6 @@ class ModuleName:
     def child(self, name: ModuleName) -> ModuleName:
         return ModuleName(parts=FrozenList((*self.parts, *name.parts)))
 
-    def enclosing(self) -> FrozenList[ModuleName]:
-        return FrozenList(
-            ModuleName(parts=self.parts[:end])
-            for end in range(len(self.parts), 0, -1)
-        )
-
 
 def module_name(text: str) -> ModuleName:
     return ModuleName(

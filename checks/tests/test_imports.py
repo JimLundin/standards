@@ -1,19 +1,11 @@
-from ast import Expr, If, ImportFrom, expr, parse, walk
+from ast import If, ImportFrom, parse
 
-from std.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList
 
 from checks.base.imports import (
     ImportStatement,
-    Module,
-    Parsed,
     Source,
-    edges_of,
     imported,
-    launches,
-    named,
-    parsed,
-    parsings,
-    paths_of,
     resolve,
     source,
 )
@@ -87,117 +79,5 @@ def test_every_import_yields_its_statement_module_and_members() -> None:
     )
 
 
-def test_a_name_is_enclosed_by_each_of_its_packages() -> None:
-    assert FrozenList(map(str, module_name("a.b.c").enclosing())) == (
-        "a.b.c",
-        "a.b",
-        "a",
-    )
-    assert FrozenList(map(str, module_name("a").enclosing())) == ("a",)
-
-
-def test_named_lists_the_imported_modules_their_packages_and_members() -> None:
-    tree = parse("import a.b\nfrom .d import e\n")
-    origin = Source(module=module_name("app.core"))
-    assert FrozenList(
-        map(str, named(FrozenList(walk(tree)), origin=origin))
-    ) == ("a.b", "a", "app.d", "app", "app.d.e")
-
-
-def node(text: str) -> expr:
-    (statement,) = parse(text).body
-    assert isinstance(statement, Expr)
-    return statement.value
-
-
-def test_a_launch_is_a_dunder_import_or_a_module_flag() -> None:
-    assert launches(node("__import__"))
-    assert launches(node("'-m'"))
-    assert not launches(node("other"))
-    assert not launches(node("'-x'"))
-    assert not launches(node("1"))
-    assert not launches(node("a.b"))
-
-
-def is_dynamic(text: str) -> bool:
-    found = parsed(
-        Module(
-            path="app/core.py",
-            origin=Source(module=module_name("app.core")),
-            text=text,
-        )
-    )
-    return found is not None and found.dynamic
-
-
-def test_a_module_is_dynamic_when_it_imports_or_launches_a_module() -> None:
-    assert is_dynamic("import importlib")
-    assert is_dynamic("import importlib.resources.abc")
-    assert is_dynamic("from runpy import run_module")
-    assert is_dynamic("from subprocess.x import y")
-    assert is_dynamic("__import__('os')")
-    assert is_dynamic("run(['python', '-m', 'app'])")
-    assert not is_dynamic("import os.path\nfrom app import importlib\n")
-    assert not is_dynamic("from . import subprocess")
-    assert not is_dynamic("run('python')")
-
-
-def test_a_parse_holds_unique_names_and_whether_it_is_dynamic() -> None:
-    origin = Source(module=module_name("app"))
-    found = parsed(
-        Module(path="a.py", origin=origin, text="import a.b\nimport a\n")
-    )
-    assert found == Parsed(
-        names=FrozenList(map(module_name, ("a.b", "a"))), dynamic=False
-    )
-    launching = parsed(
-        Module(path="b.py", origin=origin, text="import runpy\n")
-    )
-    assert launching == Parsed(
-        names=FrozenList(map(module_name, ("runpy",))), dynamic=True
-    )
-    assert parsed(Module(path="c.py", origin=origin, text="import (\n")) is None
-
-
-def test_edges_join_each_parsed_module_to_the_modules_it_names() -> None:
-    modules = FrozenList((
-        Module(
-            path="src/app/a.py",
-            origin=source("src/app/a.py"),
-            text="from app import b\n",
-        ),
-        Module(
-            path="src/app/b.py",
-            origin=source("src/app/b.py"),
-            text="import os\n",
-        ),
-        Module(
-            path="src/app/c.py",
-            origin=source("src/app/c.py"),
-            text="import (\n",
-        ),
-        Module(path="other/app/b.py", origin=source("src/app/b.py"), text=""),
-    ))
-    assert FrozenOrderedDict(paths_of(modules)) == FrozenOrderedDict({
-        module_name("app.b"): "src/app/b.py",
-        module_name("app.c"): "src/app/c.py",
-        module_name("app.a"): "src/app/a.py",
-    })
-    found = parsings(modules)
-    assert FrozenOrderedDict(found) == FrozenOrderedDict({
-        "src/app/a.py": Parsed(
-            names=FrozenList(map(module_name, ("app", "app.b"))), dynamic=False
-        ),
-        "src/app/b.py": Parsed(
-            names=FrozenList(map(module_name, ("os",))), dynamic=False
-        ),
-        "src/app/c.py": None,
-        "other/app/b.py": Parsed(names=FrozenList(), dynamic=False),
-    })
-    assert FrozenOrderedDict(
-        edges_of(modules, found=found)
-    ) == FrozenOrderedDict({
-        "src/app/a.py": FrozenList(("src/app/b.py",)),
-        "src/app/b.py": FrozenList(),
-        "other/app/b.py": FrozenList(),
-    })
+def test_a_name_has_its_first_part_as_its_top() -> None:
+    assert (module_name("a.b.c").top(), module_name("").top()) == ("a", "")

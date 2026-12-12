@@ -1,0 +1,622 @@
+from functools import partial
+from importlib.metadata import PackageNotFoundError, distribution
+from pathlib import PurePosixPath
+from typing import (
+    Final,
+    NewType,
+    NotRequired,
+    Protocol,
+    TypedDict,
+    assert_never,
+    final,
+)
+lazy from collections.abc import Callable, Iterable, Mapping, Sequence
+lazy from pathlib import Path
+
+from librarian.core.holds import Aspect, CheckRun, Claimed, Read
+from librarian.core.keys import CheckName, Part, Scope, Tool, Version
+from librarian.core.selection import (
+    ByPath,
+    Exactly,
+    Locked,
+    Minus,
+    One,
+    Settings,
+    Under,
+    Union,
+    UsedBy,
+    Uses,
+)
+from librarian.core.symbols import TopLevel
+from librarian.core.tree import (
+    SEPARATOR,
+    Directory,
+    File,
+    RepoPath,
+    Untracked,
+    parse_path,
+)
+from librarian.shell.interfaces.library import Keys
+from std.collections import FrozenList, FrozenOrderedDict
+from std.decode import decode_json
+from std.record import record
+from std.result import Ok
+from std.schema import JsonValue
+lazy from librarian.core.keys import Key
+lazy from librarian.core.packages import DuplicatePackage
+lazy from librarian.core.selection import Defines, Selection
+lazy from librarian.core.symbols import Symbol
+lazy from librarian.core.tree import FileTree, InvalidPath
+
+from checks.plan import attribution, reads
+from checks.plan.reads import (
+    AtRoot,
+    Body,
+    Claims,
+    Companions,
+    Config,
+    Corpus,
+    Covered,
+    Grain,
+    Held,
+    Keyed,
+    LockedImports,
+    ModuleBody,
+    PathKeyed,
+    Signatures,
+    TestFile,
+    TestRuns,
+    Unit,
+    Users,
+    WholeFile,
+    WholePart,
+    WholeTree,
+)
+lazy from checks.base.pins import Pins
+lazy from checks.plan.attribution import Owner
+lazy from checks.plan.reads import ConfigFile, Keying, Reading, Subject
+
+Revision = NewType("Revision", str)
+DIRECT_URL: Final = "direct_url.json"
+IN_TREE: Final = Version("in-tree")
+STANDARDS: Final = "checks"
+LIBRARIAN: Final = "librarian"
+
+
+class Library(Protocol):
+    @property
+    def tree(self) -> FileTree: ...
+
+    @property
+    def all_symbols(self) -> Defines: ...
+
+    def symbols_in(self, file: File) -> FrozenList[Symbol] | Untracked: ...
+
+    def owner(self, file: File, *, line: int) -> Symbol | Untracked: ...
+
+    def keys(
+        self, claims: Iterable[Claimed]
+    ) -> FrozenOrderedDict[Claimed, Key]: ...
+
+    def test_key(self, run: CheckRun, *, test: File) -> Key: ...
+
+
+@final
+@record
+class Installed:
+    revision: Revision
+
+
+@final
+@record
+class InTree: ...
+
+
+type Origin = Installed | InTree
+
+
+@final
+@record
+class Origins:
+    standards: Origin
+    librarian: Origin
+
+
+@final
+@record
+class NoLibrarian:
+    project: Path
+
+
+class VcsInfo(TypedDict, extra_items=JsonValue):
+    commit_id: str
+
+
+class DirectUrl(TypedDict, extra_items=JsonValue):
+    vcs_info: NotRequired[VcsInfo]
+
+
+def origin_of(name: str) -> Origin:
+    try:
+        found = distribution(name)
+    except PackageNotFoundError:
+        return InTree()
+    match found.read_text(DIRECT_URL):
+        case None:
+            return Installed(revision=Revision(found.version))
+        case text:
+            match decode_json(text, schema=DirectUrl):
+                case Ok({"vcs_info": {"commit_id": commit}}):
+                    return Installed(revision=Revision(commit))
+                case _:
+                    return InTree()
+
+
+def origins() -> Origins:
+    return Origins(
+        standards=origin_of(STANDARDS), librarian=origin_of(LIBRARIAN)
+    )
+
+
+@final
+@record
+class Opened:
+    keys: Keys
+    part: Part
+
+
+def opened(
+    project: Path, *, root: Path
+) -> Opened | NoLibrarian | InvalidPath | DuplicatePackage:
+    match Keys.at(project):
+        case None:
+            return NoLibrarian(project=project)
+        case Keys() as found:
+            return opened_at(found, project=project, root=root)
+        case failed:
+            return failed
+
+
+def opened_at(keys: Keys, *, project: Path, root: Path) -> Opened | InvalidPath:
+    match part_at(project, root=root):
+        case Part() as part:
+            return Opened(keys=keys, part=part)
+        case invalid:
+            return invalid
+
+
+def version_of(origin: Origin) -> Version:
+    match origin:
+        case Installed(revision=revision):
+            return Version(revision)
+        case _:
+            return IN_TREE
+
+
+def file_of(subject: Subject) -> File | None:
+    match subject:
+        case WholeFile(file=file) | Held(file=file) | TestFile(file=file):
+            return file
+        case _:
+            return None
+
+
+def path_of(subject: Subject) -> RepoPath:
+    match subject:
+        case WholeFile(file=file) | Held(file=file) | TestFile(file=file):
+            return file.path
+        case WholePart(part=part):
+            return part.path
+        case _:
+            assert_never(subject)
+
+
+TOOLCHAIN: Final = Tool("toolchain")
+
+
+def pins_of(
+    tools: Sequence[str], *, pins: Pins, origins: Origins, toolchain: str
+) -> FrozenOrderedDict[Tool, Version]:
+    return FrozenOrderedDict({
+        **{
+            Tool(tool): Version(version)
+            for tool, version in pins.versions().items()
+            if tool in tools
+        },
+        TOOLCHAIN: Version(toolchain),
+        Tool(STANDARDS): version_of(origins.standards),
+        Tool(LIBRARIAN): version_of(origins.librarian),
+    })
+
+
+def run_of(
+    check: str,
+    *,
+    subject: Subject,
+    part: Part | None,
+    pins: Mapping[Tool, Version],
+) -> CheckRun:
+    return CheckRun(
+        check=CheckName(check),
+        scope=Scope(path=path_of(subject), part=part),
+        pins=FrozenOrderedDict(pins),
+    )
+
+
+def symbols_of(keys: Library, *, file: File) -> FrozenList[Symbol]:
+    match keys.symbols_in(file):
+        case Untracked():
+            return FrozenList()
+        case found:
+            return found
+
+
+def claimed(
+    grain: Grain, *, keys: Library, files: Sequence[File]
+) -> FrozenList[Subject]:
+    if grain is Grain.FILE:
+        return FrozenList(WholeFile(file=file) for file in files)
+    return FrozenList(
+        Held(file=file, symbol=symbol)
+        for file in files
+        for symbol in symbols_of(keys, file=file)
+    )
+
+
+def subjects_of(
+    keying: Keying, *, keys: Library, files: Sequence[File], part: Part
+) -> FrozenList[Subject]:
+    match keying:
+        case Claims(grain=grain):
+            return claimed(grain, keys=keys, files=files)
+        case Covered():
+            return FrozenList(
+                Held(file=file, symbol=symbol)
+                for file in files
+                for symbol in symbols_of(keys, file=file)
+                if not isinstance(symbol, TopLevel)
+            )
+        case TestRuns():
+            return FrozenList(TestFile(file=file) for file in files)
+        case _:
+            return FrozenList((WholePart(part=part),))
+
+
+def under(part: Part, *, tree: FileTree) -> Selection:
+    match tree.directory(part.path):
+        case Directory() as directory:
+            return Under(directory=directory)
+        case _:
+            return Union(parts=FrozenList())
+
+
+def placed(subject: Subject, *, tree: FileTree) -> Selection:
+    match subject:
+        case WholeFile(file=file) | Held(file=file) | TestFile(file=file):
+            return Exactly(file=file)
+        case WholePart(part=part):
+            return under(part, tree=tree)
+        case _:
+            assert_never(subject)
+
+
+def selected(subject: Subject, *, tree: FileTree) -> Selection:
+    match subject:
+        case Held(symbol=symbol):
+            return One(symbol=symbol)
+        case _:
+            return placed(subject, tree=tree)
+
+
+def folders(subject: Subject) -> FrozenList[RepoPath]:
+    parts = path_of(subject).parts
+    depth = len(parts) - (0 if isinstance(subject, WholePart) else 1)
+    return FrozenList(
+        RepoPath(parts=FrozenList(parts[:level]))
+        for level in range(depth, -1, -1)
+    )
+
+
+def tracked(tree: FileTree, *, path: RepoPath) -> File | None:
+    match tree.file(path):
+        case File() as found:
+            return found
+        case _:
+            return None
+
+
+def config_of(
+    config: ConfigFile, *, subject: Subject, tree: FileTree
+) -> File | None:
+    match config:
+        case AtRoot(name=name):
+            return tracked(tree, path=RepoPath(parts=FrozenList((name,))))
+        case _:
+            return next(
+                (
+                    found
+                    for folder in folders(subject)
+                    if (found := tracked(tree, path=folder.child(config.name)))
+                    is not None
+                ),
+                None,
+            )
+
+
+def configured(
+    reading: Config | PathKeyed, *, file: File, place: Selection
+) -> Selection:
+    settings = Settings(of=Exactly(file=file), under=reading.under)
+    match reading:
+        case PathKeyed():
+            return ByPath(of=settings, files=place)
+        case Config(without=[]):
+            return settings
+        case _:
+            return Minus(
+                base=settings,
+                without=Union(
+                    parts=FrozenList(
+                        Settings(of=Exactly(file=file), under=each)
+                        for each in reading.without
+                    )
+                ),
+            )
+
+
+def config_reads(
+    reading: Config | PathKeyed, *, subject: Subject, keys: Library
+) -> FrozenList[Read]:
+    place = placed(subject, tree=keys.tree)
+    return FrozenList(
+        Read(
+            selection=configured(reading, file=file, place=place),
+            aspect=Aspect.BODY,
+        )
+        for file in (config_of(reading.file, subject=subject, tree=keys.tree),)
+        if file is not None
+    )
+
+
+def module_reads(subject: Subject, *, keys: Library) -> FrozenList[Read]:
+    match file_of(subject):
+        case File() as file:
+            return FrozenList(
+                Read(selection=One(symbol=symbol), aspect=Aspect.BODY)
+                for symbol in symbols_of(keys, file=file)
+                if isinstance(symbol, TopLevel)
+            )
+        case _:
+            return FrozenList()
+
+
+def aspect_of(aspect: reads.Aspect) -> Aspect:
+    match aspect:
+        case reads.Aspect.CONTENT:
+            return Aspect.BODY
+        case _:
+            return Aspect.PRESENCE
+
+
+def companion_reads(
+    companions: Companions, *, subject: Subject, tree: FileTree
+) -> FrozenList[Read]:
+    match file_of(subject):
+        case File() as file:
+            listed = companions.find(file)
+        case _:
+            listed = FrozenList[reads.Companion]()
+    return FrozenList(
+        Read(selection=Exactly(file=found), aspect=aspect_of(each.aspect))
+        for each in listed
+        if (found := tracked(tree, path=each.path)) is not None
+    )
+
+
+def related_read(
+    reading: Body | Signatures | Users | LockedImports | WholeTree,
+    *,
+    own: Selection,
+    keys: Library,
+) -> Read:
+    match reading:
+        case Body():
+            return Read(selection=own, aspect=Aspect.BODY)
+        case Signatures(kinds=kinds):
+            used = Uses(of=own, within=keys.all_symbols, kinds=kinds)
+            return Read(selection=used, aspect=Aspect.SIGNATURE)
+        case Users():
+            users = UsedBy(of=own, within=keys.all_symbols)
+            return Read(selection=users, aspect=Aspect.PRESENCE)
+        case LockedImports():
+            return Read(selection=Locked(of=own), aspect=Aspect.BODY)
+        case WholeTree():
+            whole = Under(directory=keys.tree.root)
+            return Read(selection=whole, aspect=Aspect.BODY)
+        case _:
+            assert_never(reading)
+
+
+def reading_reads(
+    reading: Reading, *, subject: Subject, keys: Library
+) -> FrozenList[Read]:
+    match reading:
+        case Body() | Signatures() | Users() | LockedImports() | WholeTree():
+            own = selected(subject, tree=keys.tree)
+            return FrozenList((related_read(reading, own=own, keys=keys),))
+        case ModuleBody():
+            return module_reads(subject, keys=keys)
+        case Config() | PathKeyed():
+            return config_reads(reading, subject=subject, keys=keys)
+        case _:
+            return companion_reads(reading, subject=subject, tree=keys.tree)
+
+
+def reads_of(
+    keying: Claims | Covered | Corpus, *, subject: Subject, keys: Library
+) -> FrozenList[Read]:
+    return FrozenList(
+        read
+        for reading in keying.readings
+        for read in reading_reads(reading, subject=subject, keys=keys)
+    )
+
+
+@final
+@record
+class Claim:
+    keying: Keying
+    subject: Subject
+    run: CheckRun
+
+
+def claimed_of(claim: Claim, *, keys: Library) -> Claimed | Key:
+    match claim.keying, claim.subject:
+        case TestRuns(), TestFile(file=file):
+            return keys.test_key(claim.run, test=file)
+        case (Claims() | Covered() | Corpus()) as declared, subject:
+            return Claimed(
+                run=claim.run,
+                reads=reads_of(declared, subject=subject, keys=keys),
+            )
+        case _:
+            return Claimed(run=claim.run, reads=FrozenList())
+
+
+@final
+@record
+class Asked:
+    claim: Claim
+    asked: Claimed | Key
+
+
+def key_in(found: Mapping[Claimed, Key], *, asked: Claimed | Key) -> Key | None:
+    match asked:
+        case Claimed():
+            return found.get(asked)
+        case key:
+            return key
+
+
+def keyed(
+    claims: Sequence[Claim], *, keys: Library
+) -> FrozenList[Keyed[Subject, Key]]:
+    asked = FrozenList(
+        Asked(claim=claim, asked=claimed_of(claim, keys=keys))
+        for claim in claims
+    )
+    found = keys.keys(
+        each.asked for each in asked if isinstance(each.asked, Claimed)
+    )
+    return FrozenList(
+        Keyed(
+            unit=Unit(check=each.claim.run.check, subject=each.claim.subject),
+            key=key,
+        )
+        for each in asked
+        if (key := key_in(found, asked=each.asked)) is not None
+    )
+
+
+def held_at(
+    keys: Library, *, file: File, line: int
+) -> FrozenList[Subject] | attribution.Untracked:
+    match keys.owner(file, line=line):
+        case Untracked():
+            return attribution.Untracked()
+        case symbol:
+            return FrozenList((Held(file=file, symbol=symbol),))
+
+
+def owned(
+    keys: Library, *, file: File, grain: Grain, line: int | None
+) -> FrozenList[Subject] | attribution.Untracked:
+    match grain, line:
+        case Grain.FILE, _:
+            return FrozenList((WholeFile(file=file),))
+        case _, int() as at:
+            return held_at(keys, file=file, line=at)
+        case _:
+            return FrozenList(
+                Held(file=file, symbol=symbol)
+                for symbol in symbols_of(keys, file=file)
+            )
+
+
+def owned_at(
+    path: PurePosixPath, /, *, keys: Library, grain: Grain, line: int | None
+) -> FrozenList[Subject] | attribution.Untracked:
+    match parse_path(str(path)):
+        case RepoPath() as parsed if (
+            file := tracked(keys.tree, path=parsed)
+        ) is not None:
+            return owned(keys, file=file, grain=grain, line=line)
+        case _:
+            return attribution.Untracked()
+
+
+def owner_in(keys: Library, *, grain: Grain) -> Owner[Subject]:
+    return partial(owned_at, keys=keys, grain=grain)
+
+
+def part_at(project: Path, *, root: Path) -> Part | InvalidPath:
+    inside = project.resolve().relative_to(root.resolve()).parts
+    if not inside:
+        return Part(path=RepoPath(parts=FrozenList()))
+    match parse_path(SEPARATOR.join(inside)):
+        case RepoPath() as path:
+            return Part(path=path)
+        case invalid:
+            return invalid
+
+
+def wanted_in(
+    path: RepoPath, *, part: Part, wanted: Callable[[str], bool]
+) -> bool:
+    depth = len(part.path.parts)
+    return path.parts[:depth] == part.path.parts and wanted(
+        SEPARATOR.join(path.parts[depth:])
+    )
+
+
+def files_in(
+    tree: FileTree, *, part: Part, wanted: Callable[[str], bool]
+) -> FrozenList[File]:
+    return FrozenList(
+        node
+        for path, node in tree.nodes.items()
+        if isinstance(node, File) and wanted_in(path, part=part, wanted=wanted)
+    )
+
+
+def claims_of(
+    keying: Keying,
+    *,
+    check: str,
+    library: Opened,
+    files: Sequence[File],
+    pins: Mapping[Tool, Version],
+) -> FrozenList[Claim]:
+    part = library.part
+    return FrozenList(
+        Claim(
+            keying=keying,
+            subject=subject,
+            run=run_of(check, subject=subject, part=part, pins=pins),
+        )
+        for subject in subjects_of(
+            keying, keys=library.keys, files=files, part=part
+        )
+    )
+
+
+def refreshed(found: Opened) -> Opened | InvalidPath | DuplicatePackage:
+    match found.keys.refreshed():
+        case Keys() as keys:
+            return Opened(keys=keys, part=found.part)
+        case failed:
+            return failed
+
+
+def warmed(folder: Path) -> None:
+    _ = Keys.at(folder)

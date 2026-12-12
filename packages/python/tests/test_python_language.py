@@ -11,25 +11,12 @@ from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Failed, Finding, Passed, Verdict
 from checks.cli import languages
 from checks.languages.shared import NO_UVX
-from checks.plan.declaration import (
-    Command,
-    Context,
-    Finished,
-    Invocation,
-    UnreadableError,
-)
+from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.selection import credited
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
 from standards_testkit import shells, verdicts
-from standards_testkit.helpers import (
-    NO_REPOSITORY,
-    PINS,
-    STANDARDS,
-    decode_json,
-    entry,
-    ok,
-)
+from standards_testkit.helpers import PINS, STANDARDS, decode_json, entry, ok
 from standards_testkit.shells import Faked, committed, context, log
 from standards_testkit.worktrees import repository, track, write
 from std.collections import FrozenList, FrozenOrderedDict
@@ -47,8 +34,8 @@ from standards_python.languages.python import (
     NOTHING_MATCHES,
     checks,
     locked,
+    mutated,
 )
-from standards_python.languages.workspace import purity_inputs
 from standards_python.rules.drift import PYTHON_STANDARD
 from standards_python.rules.tool_config import RUFF_EXCLUDED
 
@@ -215,7 +202,7 @@ def named(given: Context, name: str) -> Check:
 
 def ran(given: Context, check: str) -> Verdict:
     found = named(given, check)
-    return verdicts.ran(found, given=given, selected=found.packages)
+    return verdicts.ran(found, given=given)
 
 
 def test_the_python_language_is_declared() -> None:
@@ -257,6 +244,7 @@ def test_the_language_declares_its_checks_in_order(root: Path) -> None:
         "unused": ("VULTURE",),
         "unused-tests": ("VULTURE",),
         "imports": ("IMPORT_LINTER",),
+        "duplication": ("JSCPD",),
         "volume": ("SCC",),
     })
     imports = named(context(root), "imports").run
@@ -311,9 +299,6 @@ def test_the_toolchain_is_the_uv_and_python_pins_whatever_is_installed(
     assert LANGUAGE.toolchain(faked(root, Fake(missing=MISSING))) == chain
     assert chain == (f"UV={PINS.UV} PYTHON={PINS.PYTHON}")
     assert not LANGUAGE.packages(context(root))
-    generated = LANGUAGE.generated(context(root))
-    assert generated is not None
-    assert not generated
 
 
 def test_a_workspace_member_is_locked_by_the_workspace_lock(root: Path) -> None:
@@ -328,10 +313,6 @@ def test_a_workspace_member_is_locked_by_the_workspace_lock(root: Path) -> None:
     )
     given = faked(root / "a", Fake(workspace=f"{root}\n"))
     assert locked(given)
-    first = LANGUAGE.generated(given)
-    assert first
-    write(root, files=FrozenOrderedDict({"uv.lock": "version = 2\n"}))
-    assert LANGUAGE.generated(given) not in {first, None}
 
 
 def test_a_project_outside_any_workspace_needs_its_own_lock(root: Path) -> None:
@@ -344,9 +325,6 @@ def test_a_project_outside_any_workspace_needs_its_own_lock(root: Path) -> None:
     assert not locked(context(root))
     write(root, files=FrozenOrderedDict({"uv.lock": "version = 1\n"}))
     assert locked(context(root))
-    generated = LANGUAGE.generated(context(root))
-    assert generated is not None
-    assert not generated
 
 
 def test_format_checks_with_the_standard_config_and_the_exceptions(
@@ -663,9 +641,7 @@ def test_purity_trusts_the_core_a_git_dependency_declares(root: Path) -> None:
     assert [(found.rule, found.line) for found in verdict.findings] == [
         ("PUR001:lib.shell", 2)
     ]
-    pinned = purity_inputs(given)
     write(root, files=FrozenOrderedDict({"uv.lock": LOCKED.format("0" * 40)}))
-    assert purity_inputs(given) != pinned
     assert ran(given, "purity") == Verdict(status=Failed())
     assert "git dependency `lib`: no pyproject.toml at 0000" in log(
         given, check="purity"
@@ -1094,12 +1070,11 @@ def test_mutation_runs_each_module_apart_in_the_mutants_of_its_run(
         }),
     )
     given = faked(root, Fake())
-    found = named(given, "mutation")
-    assert found.separate
-    _ = verdicts.ran(found, given=given, selected=("src/a.py",))
+    sources = ("src/a.py", "src/b.py")
+    _ = mutated(given, sources=sources, selected=("src/a.py",))
     assert not (root / "mutants/old").exists()
     write(root, files=FrozenOrderedDict({"mutants/kept": ""}))
-    _ = verdicts.ran(found, given=given, selected=("src/b.py",))
+    _ = mutated(given, sources=sources, selected=("src/b.py",))
     assert (root / "mutants/kept").exists()
     later = context(
         root,
@@ -1107,7 +1082,7 @@ def test_mutation_runs_each_module_apart_in_the_mutants_of_its_run(
         tools=shells.faked(partial(Fake().run, root)),
     )
     (tmp_path / "later").mkdir()
-    _ = verdicts.ran(found, given=later, selected=("src/a.py",))
+    _ = mutated(later, sources=sources, selected=("src/a.py",))
     assert not (root / "mutants/kept").exists()
 
 
@@ -1352,47 +1327,3 @@ def test_a_failed_ast_grep_reports_no_stale_exception(root: Path) -> None:
     given = faked(root, Fake(status=2))
     assert ran(given, "rules") == Verdict(status=Failed())
     assert "matches no finding" not in log(given, check="rules")
-
-
-def test_mutation_maps_each_test_and_module_to_the_modules_it_reaches(
-    root: Path,
-) -> None:
-    write(
-        root,
-        files=FrozenOrderedDict({
-            "kit/pyproject.toml": '[project]\nname = "kit"\n',
-            "kit/src/kit/__init__.py": "from app import shell\n",
-            "app/pyproject.toml": (
-                '[project]\nname = "app"\ndependencies = ["kit"]\n'
-                '[tool.uv.sources]\nkit = { path = "../kit" }\n'
-            ),
-            "app/src/app/__init__.py": "",
-            "app/src/app/core.py": "X = 1\n",
-            "app/src/app/shell.py": "Y = 2\n",
-            "app/tests/test_core.py": "from app.core import X\n",
-            "app/tests/test_kit.py": "import kit\n",
-            "app/tests/test_cli.py": "import subprocess\n",
-        }),
-    )
-    given = context(root / "app")
-    reach = named(given, "mutation").reached
-    assert reach is not None
-    assert reach(given) == FrozenOrderedDict({
-        "tests/test_core.py": ("src/app/__init__.py", "src/app/core.py"),
-        "tests/test_kit.py": ("src/app/__init__.py", "src/app/shell.py"),
-        "src/app/__init__.py": ("src/app/__init__.py",),
-        "src/app/core.py": ("src/app/core.py",),
-        "src/app/shell.py": ("src/app/shell.py",),
-    })
-    assert reach(replace(given, snapshot=NO_REPOSITORY)) is None
-
-
-def test_mutation_reach_refuses_a_file_that_is_not_utf8(root: Path) -> None:
-    write(root, files=FrozenOrderedDict({"src/app/core.py": "X = 1\n"}))
-    (root / "tests").mkdir()
-    _ = (root / "tests" / "test_core.py").write_bytes(b"\xff\n")
-    given = context(root)
-    reach = named(given, "mutation").reached
-    assert reach is not None
-    with pytest.raises(UnreadableError, match=r"^tests/test_core\.py is not "):
-        _ = reach(given)

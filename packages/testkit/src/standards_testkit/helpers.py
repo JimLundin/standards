@@ -22,7 +22,7 @@ from std import decode
 from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Ok, Result
 from std.schema import JsonValue, Malformed
-lazy from checks.base.exceptions import Exceptions, ExceptionsFile
+lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.package_json import PackageManifest
 lazy from checks.base.pins import PinName, Pins
 lazy from checks.base.values import Outcome
@@ -121,9 +121,3 @@ def excepted(texts: Mapping[str, str]) -> Exceptions:
 
 def lines(outcome: Outcome) -> FrozenList[str]:
     return outcome.lines
-
-
-def exception_document(
-    text: str | None,
-) -> Result[ExceptionsFile, Malformed] | None:
-    return decode_exceptions(text) if text is not None else None
