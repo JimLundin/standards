@@ -108,3 +108,11 @@ def test_an_unplaced_finding_fails_the_whole_run() -> None:
     unplaced = attributed((finding(),), owner=owner)
 
     assert passed(RAN, after=UNCHANGED, attributed=unplaced) == FrozenList()
+
+
+def test_a_finding_on_a_subject_outside_the_run_fails_the_whole_run() -> None:
+    elsewhere = attributed((finding(TRACKED, 3),), owner=owner)
+
+    assert passed(RAN[1:], after=UNCHANGED, attributed=elsewhere) == (
+        FrozenList()
+    )

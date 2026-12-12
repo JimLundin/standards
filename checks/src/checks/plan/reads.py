@@ -1,3 +1,4 @@
+from dataclasses import field
 from enum import StrEnum, auto
 from typing import Final, assert_never, final
 lazy from collections.abc import Callable, Hashable
@@ -6,7 +7,7 @@ from std.collections import FrozenList, FrozenOrderedSet
 from std.record import record
 lazy from librarian.core.edges import EdgeKind
 lazy from librarian.core.keys import CheckName, Key, Part
-lazy from librarian.core.settings import KeyPath
+lazy from librarian.core.settings import ConfigKey, KeyPath
 lazy from librarian.core.symbols import Symbol
 lazy from librarian.core.tree import File, RepoPath, Segment
 
@@ -60,11 +61,17 @@ class Config:
 class PathKeyed:
     file: ConfigFile
     under: KeyPath
+    field: ConfigKey | None = None
 
 
 @final
 @record
 class LockedImports: ...
+
+
+@final
+@record
+class Presence: ...
 
 
 @final
@@ -85,6 +92,7 @@ class Companion:
 
 
 type Finder = Callable[[File], FrozenList[Companion]]
+type Wanted = Callable[[str], bool]
 
 
 @final
@@ -101,9 +109,24 @@ type Reading = (
     | Config
     | PathKeyed
     | LockedImports
+    | Presence
     | WholeTree
     | Companions
 )
+
+
+@final
+@record
+class LanguageFiles: ...
+
+
+@final
+@record
+class Matching:
+    wanted: Wanted
+
+
+type SubjectFiles = LanguageFiles | Matching
 
 
 class Grain(StrEnum):
@@ -116,6 +139,7 @@ class Grain(StrEnum):
 class Claims:
     grain: Grain
     readings: FrozenList[Reading]
+    files: SubjectFiles = field(default_factory=LanguageFiles)
 
 
 @final

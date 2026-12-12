@@ -23,6 +23,7 @@ from checks.languages.shared import (
     Standard,
     duplication,
     logged_text,
+    manifest,
     policed,
     repository_checks,
     scanned,
@@ -1119,6 +1120,7 @@ def checks(context: Context) -> FrozenList[Check]:
                 policed, standard=STANDARD_POLICY, decoders=DECODERS
             ),
             scan=partial(scanned, scans=rule_scans),
+            rule_reads=manifest(MANIFEST),
         ),
         Check(
             name="format",

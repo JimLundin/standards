@@ -30,7 +30,7 @@ from checks.plan.declaration import (
     Whole,
     program_path,
 )
-from checks.plan.reads import CORPUS, Claims, Covered, Grain, named
+from checks.plan.reads import CORPUS, Claims, Covered, Grain, Matching, named
 from checks.plan.results import (
     PASSING,
     CheckResult,
@@ -83,7 +83,7 @@ lazy from checks.base.sides import Files, Side
 lazy from checks.plan.attribution import Owner, Untracked
 lazy from checks.plan.command_checks import CommandCheck
 lazy from checks.plan.declaration import Check, Context, Tools, WholeStep
-lazy from checks.plan.reads import Keyed, Keying, Passes, Subject, Unit
+lazy from checks.plan.reads import Keyed, Keying, Passes, Subject, Unit, Wanted
 lazy from checks.plan.results import Status
 lazy from checks.plan.selection import Mode, Project, Scoped
 lazy from checks.runtime.git import Repository
@@ -227,6 +227,14 @@ def covered(path: str, /, *, files: Files, side: Side | None) -> bool:
     return files.side(path) == side if side is not None else files.holds(path)
 
 
+def wanted_of(keying: Keying, *, otherwise: Wanted) -> Wanted:
+    match keying:
+        case Claims(files=Matching(wanted=wanted)):
+            return wanted
+        case _:
+            return otherwise
+
+
 def claims(
     session: Session, *, library: Opened, claiming: Claiming
 ) -> FrozenList[Claim]:
@@ -237,8 +245,11 @@ def claims(
         files=files_in(
             library.keys.tree,
             part=library.part,
-            wanted=partial(
-                covered, files=session.run.package.files, side=claiming.side
+            wanted=wanted_of(
+                claiming.keying,
+                otherwise=partial(
+                    covered, files=session.run.package.files, side=claiming.side
+                ),
             ),
         ),
         pins=pins_of(

@@ -16,6 +16,7 @@ lazy from pathlib import Path
 from librarian.core.holds import Aspect, CheckRun, Claimed, Read
 from librarian.core.keys import CheckName, Part, Scope, Tool, Version
 from librarian.core.selection import (
+    ByField,
     ByPath,
     Exactly,
     Locked,
@@ -63,6 +64,7 @@ from checks.plan.reads import (
     LockedImports,
     ModuleBody,
     PathKeyed,
+    Presence,
     Signatures,
     TestFile,
     TestRuns,
@@ -348,6 +350,8 @@ def configured(
 ) -> Selection:
     settings = Settings(of=Exactly(file=file), under=reading.under)
     match reading:
+        case PathKeyed(field=str() as field):
+            return ByField(of=settings, field=field, files=place)
         case PathKeyed():
             return ByPath(of=settings, files=place)
         case Config(without=[]):
@@ -398,6 +402,16 @@ def aspect_of(aspect: reads.Aspect) -> Aspect:
             return Aspect.PRESENCE
 
 
+def companion_at(tree: FileTree, *, path: RepoPath) -> Selection | None:
+    match tree.nodes.get(path):
+        case File() as found:
+            return Exactly(file=found)
+        case Directory() as directory:
+            return Under(directory=directory)
+        case _:
+            return None
+
+
 def companion_reads(
     companions: Companions, *, subject: Subject, tree: FileTree
 ) -> FrozenList[Read]:
@@ -407,14 +421,14 @@ def companion_reads(
         case _:
             listed = FrozenList[reads.Companion]()
     return FrozenList(
-        Read(selection=Exactly(file=found), aspect=aspect_of(each.aspect))
+        Read(selection=found, aspect=aspect_of(each.aspect))
         for each in listed
-        if (found := tracked(tree, path=each.path)) is not None
+        if (found := companion_at(tree, path=each.path)) is not None
     )
 
 
 def related_read(
-    reading: Body | Signatures | Users | LockedImports | WholeTree,
+    reading: Body | Signatures | Users | LockedImports | Presence | WholeTree,
     *,
     own: Selection,
     keys: Library,
@@ -430,6 +444,8 @@ def related_read(
             return Read(selection=users, aspect=Aspect.PRESENCE)
         case LockedImports():
             return Read(selection=Locked(of=own), aspect=Aspect.BODY)
+        case Presence():
+            return Read(selection=own, aspect=Aspect.PRESENCE)
         case WholeTree():
             whole = Under(directory=keys.tree.root)
             return Read(selection=whole, aspect=Aspect.BODY)
@@ -441,7 +457,14 @@ def reading_reads(
     reading: Reading, *, subject: Subject, keys: Library
 ) -> FrozenList[Read]:
     match reading:
-        case Body() | Signatures() | Users() | LockedImports() | WholeTree():
+        case (
+            Body()
+            | Signatures()
+            | Users()
+            | LockedImports()
+            | Presence()
+            | WholeTree()
+        ):
             own = selected(subject, tree=keys.tree)
             return FrozenList((related_read(reading, own=own, keys=keys),))
         case ModuleBody():

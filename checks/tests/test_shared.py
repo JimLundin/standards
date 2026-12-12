@@ -16,6 +16,7 @@ from std.schema import Malformed
 from checks.base.git_index import listed, project_ignored
 from checks.base.values import Failed, Outcome, Passed, Reason, Skipped, Verdict
 from checks.languages.shared import (
+    WHOLE_PART,
     accepted,
     cased,
     duplication,
@@ -90,7 +91,9 @@ def test_the_core_lists_the_repository_checks_after_the_policy(
         "parts",
     )
     first, scan, *_ = declared
-    assert first == Check(name="exceptions", run=Whole(run=unpoliced))
+    assert first == Check(
+        name="exceptions", run=Whole(run=unpoliced), keying=WHOLE_PART
+    )
     assert scan == Check(
         name="rules", run=Whole(run=unscanned), tools=FrozenList(("AST_GREP",))
     )
