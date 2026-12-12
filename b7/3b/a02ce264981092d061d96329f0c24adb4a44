@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_drift.py::test_a_project_without_a_vitest_config_runs_the_standard_s
