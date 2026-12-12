@@ -2,7 +2,7 @@ from functools import partial
 from os import fdopen
 from pathlib import Path
 from tempfile import mkdtemp, mkstemp
-from typing import Final, Protocol, Unpack
+from typing import Final, Protocol
 lazy from collections.abc import Mapping, Sequence
 
 from checks.base.exceptions import FLAKY
@@ -49,7 +49,7 @@ from std.schema import Malformed
 lazy from checks.base.exceptions import Exceptions
 lazy from checks.base.markup import XmlElement
 lazy from checks.base.schema import Wanted
-lazy from checks.plan.declaration import Context, Selected
+lazy from checks.plan.declaration import Context
 
 import standards_rust.rules.cargo
 from standards_rust.languages.manifests import described
@@ -791,7 +791,7 @@ def nextested(
     return nextest_verdict(run.findings, stale=stale, retried=run.flaky)
 
 
-def doctested(context: Context, **_: Unpack[Selected]) -> Verdict:
+def doctested(context: Context, **_: Sequence[str]) -> Verdict:
     status = appended(
         context,
         argv=(
@@ -936,7 +936,7 @@ def mutated(context: Context, *, selected: Sequence[str]) -> Verdict:
     )
 
 
-def unused_dependencies(context: Context, **_: Unpack[Selected]) -> Verdict:
+def unused_dependencies(context: Context, **_: Sequence[str]) -> Verdict:
     absent = installed(context, MACHETE)
     if absent is not None:
         return absent
@@ -1051,7 +1051,7 @@ def public_of(
     )
 
 
-def unused_public_items(context: Context, **_: Unpack[Selected]) -> Verdict:
+def unused_public_items(context: Context, **_: Sequence[str]) -> Verdict:
     absent = installed(context)
     if absent is not None:
         return absent

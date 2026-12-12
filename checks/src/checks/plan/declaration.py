@@ -1,6 +1,6 @@
 from dataclasses import field
 from pathlib import PurePosixPath
-from typing import Final, Literal, Protocol, TypedDict, Unpack, final, override
+from typing import Final, Literal, Protocol, final, override
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict
@@ -33,25 +33,17 @@ class UnreadableError(Exception):
         )
 
 
-class Selected(TypedDict, closed=True):
-    selected: Sequence[str]
-
-
 class Step(Protocol):
     @staticmethod
     def __call__(
-        context: Context, /, **selected: Unpack[Selected]
+        context: Context, /, *, selected: Sequence[str]
     ) -> Verdict: ...
-
-
-class Environment(TypedDict, closed=True):
-    environment: Mapping[str, str]
 
 
 class Locate(Protocol):
     @staticmethod
     def __call__(
-        program: str, /, **environment: Unpack[Environment]
+        program: str, /, *, environment: Mapping[str, str]
     ) -> str | None: ...
 
 
@@ -81,7 +73,7 @@ class Tools:
     locate: Locate
 
 
-def unlocated(_program: str, **_: Unpack[Environment]) -> None:
+def unlocated(_program: str, **_: Mapping[str, str]) -> None:
     return None
 
 

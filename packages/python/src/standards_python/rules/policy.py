@@ -15,7 +15,7 @@ from ast import (
 from io import StringIO
 from re import IGNORECASE
 from tokenize import COMMENT, TokenError, generate_tokens
-from typing import Final, Unpack
+from typing import Final
 lazy from collections.abc import Iterator, Mapping
 
 from checks.base.comments import Comment, Source
@@ -28,7 +28,7 @@ from checks.rules.repository.record_formats import (
 )
 from checks.rules.repository.suppressions import marker_issues
 from std.collections import FrozenList, FrozenOrderedDict
-lazy from checks.base.exceptions import Excepted, Issue
+lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.rules.repository.drift import Snapshot
 
 from standards_python.rules import untyped_adapters
@@ -216,6 +216,6 @@ def findings(
 
 
 def suppressions(
-    parsed: Mapping[str, Source], **_: Unpack[Excepted]
+    parsed: Mapping[str, Source], **_: Exceptions
 ) -> Iterator[Issue]:
     yield from marker_issues(TOOLS, markers=suppressed(parsed))

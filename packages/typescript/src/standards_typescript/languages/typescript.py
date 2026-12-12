@@ -13,7 +13,6 @@ from typing import (
     Literal,
     NotRequired,
     TypedDict,
-    Unpack,
     assert_never,
     final,
 )
@@ -65,7 +64,7 @@ from checks.languages.shared import (
     volume,
 )
 from checks.plan.command_checks import CHECKS_TOML, ChecksFile
-from checks.plan.declaration import Check, Context, Selected, UnreadableError
+from checks.plan.declaration import Check, Context, UnreadableError
 from checks.plan.digests import digest, fingerprint
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
@@ -754,7 +753,7 @@ def formatted(
     )
 
 
-def reformatted(context: Context, **_: Unpack[Selected]) -> Verdict:
+def reformatted(context: Context, **_: Sequence[str]) -> Verdict:
     paths = format_paths(context)
     if not paths:
         return Verdict(status=Passed())
@@ -815,7 +814,7 @@ def effect_tsgo(context: Context, *, tools: Path) -> FrozenList[str]:
     ))
 
 
-def typed(context: Context, **_: Unpack[Selected]) -> Verdict:
+def typed(context: Context, **_: Sequence[str]) -> Verdict:
     tools = prepared_tools(context, check="types")
     if isinstance(tools, Verdict):
         return tools
@@ -996,7 +995,7 @@ def oxlinted(
         removed(str(run))
 
 
-def excepted(context: Context, **_: Unpack[Selected]) -> Verdict:
+def excepted(context: Context, **_: Sequence[str]) -> Verdict:
     paths = project_paths(context) or listed(context.snapshot, globs=("*",))
     if not project_oxlint(context):
         return checked_policy(
@@ -1438,7 +1437,7 @@ def combined(
     return joined
 
 
-def linted(context: Context, **_: Unpack[Selected]) -> Verdict:
+def linted(context: Context, **_: Sequence[str]) -> Verdict:
     scripts = script_paths(context)
     if not scripts:
         return Verdict(status=Passed())
@@ -1607,7 +1606,7 @@ def knip_audited(knip_run: KnipRun) -> Outcome | Verdict:
     )
 
 
-def unused(context: Context, **_: Unpack[Selected]) -> Verdict:
+def unused(context: Context, **_: Sequence[str]) -> Verdict:
     tools = prepared_tools(context, check="unused")
     if isinstance(tools, Verdict):
         return tools
@@ -1620,7 +1619,7 @@ def unused(context: Context, **_: Unpack[Selected]) -> Verdict:
     return combined(context, check="unused", parts=(found,))
 
 
-def unused_tests(context: Context, **_: Unpack[Selected]) -> Verdict:
+def unused_tests(context: Context, **_: Sequence[str]) -> Verdict:
     tools = prepared_tools(context, check="unused-tests")
     if isinstance(tools, Verdict):
         return tools
@@ -1666,7 +1665,7 @@ def standard_vitest(context: Context) -> str:
     return VITEST_CONFIG
 
 
-def vitested(context: Context, *, check: str, **_: Unpack[Selected]) -> Verdict:
+def vitested(context: Context, *, check: str, **_: Sequence[str]) -> Verdict:
     if not Path(context.project, VITEST).exists():
         return NO_VITEST
     try:

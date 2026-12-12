@@ -3,7 +3,7 @@ from dataclasses import field, replace
 from functools import partial
 from pathlib import Path, PurePosixPath
 from re import escape
-from typing import Final, Protocol, Unpack, assert_never, final
+from typing import Final, Protocol, assert_never, final
 lazy from collections.abc import Callable, Mapping, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -56,7 +56,7 @@ lazy from checks.base.exceptions import Exceptions, Issue
 lazy from checks.base.git_index import Entry, GitFailure, Snapshot
 lazy from checks.base.schema import Records, Wanted
 lazy from checks.base.sides import Language
-lazy from checks.plan.declaration import Context, Fingerprint, Selected, Step
+lazy from checks.plan.declaration import Context, Fingerprint, Step
 lazy from checks.plan.end_to_end import EndToEndSuite
 lazy from checks.rules.docs.doc_links import Scope
 lazy from checks.rules.repository import drift
@@ -234,7 +234,7 @@ def policed(
     *,
     standard: Standard,
     decoders: Decoders,
-    **_: Unpack[Selected],
+    **_: Sequence[str],
 ) -> Verdict:
     paths = listed(context.snapshot, globs=("*",))
     return checked_policy(
@@ -303,7 +303,7 @@ def linted(context: Context, *, paths: Sequence[str]) -> str | Verdict:
     return found
 
 
-def actionlint(context: Context, **_: Unpack[Selected]) -> Verdict:
+def actionlint(context: Context, **_: Sequence[str]) -> Verdict:
     paths = listed(context.snapshot, globs=WORKFLOWS)
     found = linted(context, paths=paths) if paths else ""
     if isinstance(found, Verdict):
@@ -461,7 +461,7 @@ def scope_judged(
 
 
 def documented(
-    context: Context, *, check: str, judge: ScopeJudge, **_: Unpack[Selected]
+    context: Context, *, check: str, judge: ScopeJudge, **_: Sequence[str]
 ) -> Verdict:
     snapshot = context.snapshot
     if isinstance(snapshot, Err):
@@ -529,7 +529,7 @@ def files(entries: Sequence[Entry]) -> FrozenList[File]:
     )
 
 
-def executable(context: Context, **_: Unpack[Selected]) -> Verdict:
+def executable(context: Context, **_: Sequence[str]) -> Verdict:
     snapshot = context.snapshot
     if isinstance(snapshot, Err):
         return unworked(snapshot.error)
@@ -608,7 +608,7 @@ def coverage_outcome(context: Context, *, taken: Snapshot) -> Outcome:
     )
 
 
-def covered(context: Context, **_: Unpack[Selected]) -> Verdict:
+def covered(context: Context, **_: Sequence[str]) -> Verdict:
     snapshot = context.snapshot
     if isinstance(snapshot, Err):
         return unworked(snapshot.error)
@@ -835,7 +835,7 @@ def rules_fixed(
 
 
 def scanned(
-    context: Context, *, scans: Scans, **_: Unpack[Selected]
+    context: Context, *, scans: Scans, **_: Sequence[str]
 ) -> Verdict:
     suites = end_to_end_at(context)
     if suites.problems:
