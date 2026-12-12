@@ -356,7 +356,7 @@ def test_the_markdown_check_passes_the_specs_folder_checks_toml_names(
     )
     (found, _) = log(given, check="markdown").splitlines()
     assert found.startswith("notes.md: is Markdown")
-    keying = keyings(given)["markdown"]
+    keying = keyings(given).get("markdown")
     assert isinstance(keying, Claims)
     assert keying.readings == (
         Body(),
@@ -862,7 +862,8 @@ def test_parts_fails_on_a_part_it_cannot_read(root: Path) -> None:
     (root.parent / "unfit").mkdir()
     unfit = context(root, logs=root.parent / "unfit")
     _ = ran(repository_check("parts", unfit), given=unfit)
-    assert log(unfit, check="parts").splitlines()[0] == UNFIT_SPECS
+    (first, *_) = log(unfit, check="parts").splitlines()
+    assert first == UNFIT_SPECS
     write(root, files=FrozenOrderedDict({"checks.toml": PARTS}))
     _ = (root / "exceptions.toml").write_bytes(b"\xff")
     tracked(root)

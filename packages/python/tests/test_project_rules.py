@@ -68,9 +68,9 @@ def test_an_exception_waives_the_item_it_names(tmp_path: Path) -> None:
 
 
 def test_a_stale_exception_of_a_project_rule_fails(tmp_path: Path) -> None:
-    reported = found(tmp_path / "project", files=excepted("mumble"))
-    assert reported[-1].startswith("exceptions.toml:")
-    assert len(reported) == 3
+    *reported, stale = found(tmp_path / "project", files=excepted("mumble"))
+    assert stale.startswith("exceptions.toml:")
+    assert len(reported) == 2
 
 
 def test_the_exceptions_check_knows_a_project_rule(tmp_path: Path) -> None:

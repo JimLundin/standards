@@ -262,7 +262,7 @@ def test_the_skill_lists_the_project_rules_of_an_enabled_language(
         exceptions=exceptions_at(str(project)),
         paths=FrozenList(rules),
     )
-    written = skills.wanted(found)[PurePosixPath(SKILL_MD)]
+    written = skills.wanted(found).get(PurePosixPath(SKILL_MD), "")
     assert "- own it short (`own`)\n" in written
     assert "`far`" not in written
     assert project / "lint/rules/own.yml" in found.reads

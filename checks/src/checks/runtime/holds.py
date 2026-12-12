@@ -108,10 +108,6 @@ UNTRACKED_NAMED: Final = (
     "is no folder or file Git tracks; fix: name a tracked folder or file"
     " by its path from"
 )
-BASE_NAMES: Final = FrozenOrderedDict({
-    Base.PART: "the part's folder",
-    Base.ROOT: "the repository root",
-})
 
 
 class Library(Protocol):
@@ -531,6 +527,14 @@ def companion_reads(
     )
 
 
+def base_name(base: Base) -> str:
+    match base:
+        case Base.PART:
+            return "the part's folder"
+        case Base.ROOT:
+            return "the repository root"
+
+
 def base_of(base: Base, *, subject: Subject) -> RepoPath:
     match base, subject:
         case Base.PART, WholePart(part=part):
@@ -582,7 +586,7 @@ def untracked_named(
             return FrozenList()
     subject = WholePart(part=part)
     return FrozenList(
-        f"{check}: `{path}` {UNTRACKED_NAMED} {BASE_NAMES[reading.base]}"
+        f"{check}: `{path}` {UNTRACKED_NAMED} {base_name(reading.base)}"
         for reading in readings
         if isinstance(reading, Named)
         for path in reading.paths

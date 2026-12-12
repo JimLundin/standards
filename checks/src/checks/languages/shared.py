@@ -165,7 +165,14 @@ PARTS: Final = Corpus(
 SKILLS: Final = "skills"
 
 
-class RuleHead(TypedDict, extra_items=JsonValue):
+class RuleHeadDocument(TypedDict, extra_items=JsonValue):
+    id: str
+    language: str
+
+
+@final
+@record
+class RuleHead:
     id: str
     language: str
 
@@ -204,16 +211,16 @@ def text_at(root: str, *, path: str) -> str:
 
 
 def head_of(text: str) -> RuleHead | None:
-    match decode_yaml(text, schema=RuleHead):
-        case Ok(found):
-            return found
+    match decode_yaml(text, schema=RuleHeadDocument):
+        case Ok({"id": rule, "language": language}):
+            return RuleHead(id=rule, language=language)
         case _:
             return None
 
 
 def grammar_of(head: RuleHead | None) -> ast_grep.Grammar | None:
     return (
-        ast_grep.GRAMMARS.get(head["language"].lower())
+        ast_grep.GRAMMARS.get(head.language.lower())
         if head is not None
         else None
     )
@@ -1059,7 +1066,7 @@ def tracked_paths(context: Context) -> FrozenList[str]:
 
 def standards_ids(scans: Sequence[Scan]) -> FrozenOrderedDict[str, str]:
     return FrozenOrderedDict(
-        (head["id"], rule.as_posix())
+        (head.id, rule.as_posix())
         for scan in scans
         for rule in sorted(Path(scan.config).parent.glob("rules/*.yml"))
         if (head := head_of(skills.text_of(rule))) is not None
@@ -1084,7 +1091,7 @@ def applying(
 ) -> FrozenList[ProjectRule]:
     suffixes = FrozenOrderedSet(PurePosixPath(path).suffix for path in files)
     return FrozenList(
-        ProjectRule(path=rule, config=config, id=head["id"])
+        ProjectRule(path=rule, config=config, id=head.id)
         for rule, config in foreign_rules(context, scans=scans).items()
         if (head := head_of(text_at(context.project, path=rule))) is not None
         and writes_in(head, suffixes=suffixes)
@@ -1097,11 +1104,11 @@ def reused(
     return FrozenList(
         (
             f"{rule.path}: project rule `{rule.id}` reuses the id of the"
-            f" standards rule {taken[rule.id]}; fix: give the project rule its"
+            f" standards rule {standard}; fix: give the project rule its"
             " own id"
         )
         for rule in applied
-        if rule.id in taken
+        if (standard := taken.get(rule.id)) is not None
     )
 
 
