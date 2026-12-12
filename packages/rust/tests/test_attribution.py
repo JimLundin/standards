@@ -1,4 +1,5 @@
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -57,7 +58,7 @@ SELECTED: Final = ("proto", "client", "home", "app")
 STALE: Final = Finding(
     rule="stale-exception",
     message="(x, box) matches no finding",
-    path="exceptions.toml",
+    path=PurePosixPath("exceptions.toml"),
 )
 
 
@@ -226,7 +227,7 @@ def test_a_finding_of_an_analysis_that_finished_fails_its_package() -> None:
         Finding(
             rule="box",
             message="uses Box",
-            path="crates/home/src/lib.rs",
+            path=PurePosixPath("crates/home/src/lib.rs"),
             line=12,
         ),
     )
@@ -236,7 +237,7 @@ def test_a_finding_of_an_analysis_that_finished_fails_its_package() -> None:
         Finding(
             rule="api",
             message="x",
-            path=f"{ROOT}/crates/home/src/lib.rs",
+            path=PurePosixPath(f"{ROOT}/crates/home/src/lib.rs"),
             line=1,
         ),
     )
@@ -250,7 +251,12 @@ def test_an_analysis_that_did_not_finish_records_nothing() -> None:
 
 def test_a_stale_exception_records_nothing() -> None:
     found = (
-        Finding(rule="box", message="x", path="crates/home/src/lib.rs", line=1),
+        Finding(
+            rule="box",
+            message="x",
+            path=PurePosixPath("crates/home/src/lib.rs"),
+            line=1,
+        ),
         STALE,
     )
     assert attributed("api", "1", evidence(findings=found)) == ()
@@ -259,7 +265,10 @@ def test_a_stale_exception_records_nothing() -> None:
 def test_the_core_credits_only_the_libraries_it_built() -> None:
     found = (
         Finding(
-            rule="box", message="x", path="crates/home/src/lib.rs", line=12
+            rule="box",
+            message="x",
+            path=PurePosixPath("crates/home/src/lib.rs"),
+            line=12,
         ),
     )
     records = built("proto", "home")
@@ -276,9 +285,12 @@ def test_a_library_the_core_did_not_build_fails() -> None:
 def test_a_finding_outside_every_package_fails_them_all() -> None:
     found = (
         Finding(
-            rule="box", message="x", path="crates/home/src/lib.rs", line=12
+            rule="box",
+            message="x",
+            path=PurePosixPath("crates/home/src/lib.rs"),
+            line=12,
         ),
-        Finding(rule="box", message="y", path="Cargo.toml"),
+        Finding(rule="box", message="y", path=PurePosixPath("Cargo.toml")),
     )
     assert attributed("core", "1", evidence(EVERY, found)) == ()
 
@@ -398,14 +410,21 @@ ROOTED: Final = dumps(
 )
 def test_a_finding_outside_the_workspace_records_nothing(path: str) -> None:
     given = evidence(
-        findings=(Finding(rule="api", message="x", path=path, line=1),)
+        findings=(
+            Finding(rule="api", message="x", path=PurePosixPath(path), line=1),
+        )
     )
     assert attributed("api", "1", given, ("tool", "lib"), ROOTED) == ()
 
 
 def test_a_finding_without_a_path_records_nothing() -> None:
     found = (
-        Finding(rule="box", message="x", path="crates/home/src/lib.rs", line=1),
+        Finding(
+            rule="box",
+            message="x",
+            path=PurePosixPath("crates/home/src/lib.rs"),
+            line=1,
+        ),
         Finding(rule="box", message="y"),
     )
     assert attributed("api", "1", evidence(findings=found)) == ()
@@ -418,7 +437,12 @@ def test_a_failed_test_outside_the_workspace_hides_the_others() -> None:
 
 def test_only_a_finished_analysis_has_findings() -> None:
     found = FrozenList((
-        Finding(rule="box", message="x", path="crates/home/src/lib.rs", line=1),
+        Finding(
+            rule="box",
+            message="x",
+            path=PurePosixPath("crates/home/src/lib.rs"),
+            line=1,
+        ),
     ))
     assert analysis_findings(None) is None
     assert analysis_findings(Verdict(status=Failed())) is None
@@ -428,7 +452,9 @@ def test_only_a_finished_analysis_has_findings() -> None:
 
 def test_surviving_mutants_fail_only_the_package_that_owns_them() -> None:
     survivor = Finding(
-        rule="cargo-mutants:missed", message="x", path="crates/proto/src/lib.rs"
+        rule="cargo-mutants:missed",
+        message="x",
+        path=PurePosixPath("crates/proto/src/lib.rs"),
     )
     assert attributed("mutation", "1", evidence(findings=(survivor,))) == (
         "client",
@@ -436,7 +462,9 @@ def test_surviving_mutants_fail_only_the_package_that_owns_them() -> None:
         "app",
     )
     outside = Finding(
-        rule="cargo-mutants:missed", message="x", path="../elsewhere.rs"
+        rule="cargo-mutants:missed",
+        message="x",
+        path=PurePosixPath("../elsewhere.rs"),
     )
     assert not attributed("mutation", "1", evidence(findings=(outside,)))
     assert not attributed("mutation", "1", evidence(findings=(survivor, STALE)))

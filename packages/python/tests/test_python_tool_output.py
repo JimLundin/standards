@@ -1,4 +1,5 @@
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -31,13 +32,17 @@ from standards_python.rules.tool_output import (
 
 ROOT: Final = "/work"
 FOUND: Final = Finding(
-    rule="E501", message="line too long", path="a.py", line=3
+    rule="E501", message="line too long", path=PurePosixPath("a.py"), line=3
 )
 STALE: Final = Outcome(
     lines=FrozenList(("exceptions.toml: stale",)),
     status=1,
     findings=FrozenList((
-        Finding(rule="exceptions", message="stale", path="exceptions.toml"),
+        Finding(
+            rule="exceptions",
+            message="stale",
+            path=PurePosixPath("exceptions.toml"),
+        ),
     )),
 )
 
@@ -80,7 +85,10 @@ def test_a_ruff_finding_without_a_code_or_location_is_a_syntax_error() -> None:
         )
     )
     assert found == Finding(
-        rule="invalid-syntax", message="bad", path="src/b.py", line=None
+        rule="invalid-syntax",
+        message="bad",
+        path=PurePosixPath("src/b.py"),
+        line=None,
     )
 
 
@@ -168,10 +176,15 @@ def test_type_findings_keep_errors_and_warnings_with_their_rule() -> None:
         Finding(
             rule="reportArgumentType",
             message="wrong type",
-            path="src/a.py",
+            path=PurePosixPath("src/a.py"),
             line=3,
         ),
-        Finding(rule="types", message="wrong type", path="src/a.py", line=None),
+        Finding(
+            rule="types",
+            message="wrong type",
+            path=PurePosixPath("src/a.py"),
+            line=None,
+        ),
     )
 
 
@@ -217,7 +230,7 @@ def test_a_failed_case_names_its_test_file_and_line() -> None:
     assert failed_case(ROOT, case=FAILING, outcome=FAILED) == Finding(
         rule="pytest:failure",
         message="tests.test_a::test_fails: assert 1 == 2",
-        path="tests/test_a.py",
+        path=PurePosixPath("tests/test_a.py"),
         line=5,
     )
 

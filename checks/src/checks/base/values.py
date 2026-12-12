@@ -21,7 +21,7 @@ DRIVE: Final = re.compile(r"[A-Za-z]:/")
 class Finding:
     rule: str
     message: str
-    path: str | None = None
+    path: PurePosixPath | None = None
     line: int | None = None
 
 
@@ -138,12 +138,6 @@ def absolute(path: str, *, cwd: str) -> str:
 def relative(path: str, *, cwd: str) -> str:
     return normalized(absolute(path, cwd=cwd)).removeprefix(
         f"{normalized(cwd)}/"
-    )
-
-
-def within(module: str, *, roots: Sequence[str]) -> bool:
-    return any(
-        module == root or module.startswith(f"{root}.") for root in roots
     )
 
 

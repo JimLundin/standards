@@ -25,6 +25,7 @@ from checks.base.exceptions import (
     ExceptionEntry,
     Exceptions,
     Issue,
+    RuleId,
     RuleKey,
 )
 from checks.base.mutation import MUTATION_SCORE
@@ -165,7 +166,9 @@ def supported_kind(
     known = catalog.known is None or catalog.known(rule, defined=defined)
     kind = catalog.kind(rule) if known else ""
     return (
-        "" if kind == RULES and RuleKey(rule_id=rule) not in defined else kind
+        ""
+        if kind == RULES and RuleKey(rule_id=RuleId(rule)) not in defined
+        else kind
     )
 
 
@@ -282,7 +285,8 @@ def validate(
 ) -> FrozenList[Issue]:
     return exceptions.problems + FrozenList(
         Issue(
-            path=f"{EXCEPTIONS} ({entry.path}, {entry.rule})", message=message
+            location=f"{EXCEPTIONS} ({entry.path}, {entry.rule})",
+            message=message,
         )
         for entry in exceptions.entries
         if (

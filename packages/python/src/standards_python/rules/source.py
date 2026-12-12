@@ -99,7 +99,7 @@ def stale_entries(
 
 def stale_finding(family: str, *, issue: Issue) -> values.Finding:
     return values.Finding(
-        rule=family, message=issue_line(issue), path=EXCEPTIONS
+        rule=family, message=issue_line(issue), path=PurePosixPath(EXCEPTIONS)
     )
 
 
@@ -119,7 +119,7 @@ def concluded(
                 values.Finding(
                     rule=rule_of(finding),
                     message=finding.message,
-                    path=path,
+                    path=PurePosixPath(path),
                     line=finding.line,
                 )
                 for path, finding in found

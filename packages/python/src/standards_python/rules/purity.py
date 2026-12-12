@@ -23,7 +23,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import Source, imported, source
 from checks.base.items import UNNAMED
-from checks.base.values import within
+from checks.base.modules import ModuleName, module_name, within
 from std.collections import (
     FrozenList,
     FrozenOrderedDict,
@@ -48,74 +48,84 @@ from standards_python.rules.source import (
     unquoted,
 )
 
-PURE_MODULES: Final = FrozenOrderedSet((
-    "__future__",
-    "abc",
-    "ast",
-    "base64",
-    "binascii",
-    "bisect",
-    "builtins",
-    "calendar",
-    "cmath",
-    "collections",
-    "contextlib",
-    "copy",
-    "dataclasses",
-    "datetime",
-    "decimal",
-    "defusedxml",
-    "difflib",
-    "enum",
-    "fnmatch",
-    "fractions",
-    "functools",
-    "graphlib",
-    "hashlib",
-    "heapq",
-    "hmac",
-    "html",
-    "ipaddress",
-    "itertools",
-    "json",
-    "keyword",
-    "markdown_it",
-    "math",
-    "numbers",
-    "operator",
-    "re",
-    "shlex",
-    "statistics",
-    "std.collections",
-    "std.effect",
-    "std.record",
-    "std.result",
-    "std.schema",
-    "string",
-    "struct",
-    "textwrap",
-    "tomli_w",
-    "tomllib",
-    "tree_sitter",
-    "tree_sitter_rust",
-    "tree_sitter_typescript",
-    "types",
-    "typing",
-    "unicodedata",
-    "urllib.parse",
-    "uuid",
-    "xml.parsers.expat",
-    "zlib",
-))
-PURE_NAMES: Final = FrozenOrderedSet((
-    "io.StringIO",
-    "pathlib.PurePath",
-    "pathlib.PurePosixPath",
-    "pathlib.PureWindowsPath",
-    "tokenize.COMMENT",
-    "tokenize.TokenError",
-    "tokenize.generate_tokens",
-))
+PURE_MODULES: Final = FrozenOrderedSet(
+    map(
+        module_name,
+        (
+            "__future__",
+            "abc",
+            "ast",
+            "base64",
+            "binascii",
+            "bisect",
+            "builtins",
+            "calendar",
+            "cmath",
+            "collections",
+            "contextlib",
+            "copy",
+            "dataclasses",
+            "datetime",
+            "decimal",
+            "defusedxml",
+            "difflib",
+            "enum",
+            "fnmatch",
+            "fractions",
+            "functools",
+            "graphlib",
+            "hashlib",
+            "heapq",
+            "hmac",
+            "html",
+            "ipaddress",
+            "itertools",
+            "json",
+            "keyword",
+            "markdown_it",
+            "math",
+            "numbers",
+            "operator",
+            "re",
+            "shlex",
+            "statistics",
+            "std.collections",
+            "std.effect",
+            "std.record",
+            "std.result",
+            "std.schema",
+            "string",
+            "struct",
+            "textwrap",
+            "tomli_w",
+            "tomllib",
+            "tree_sitter",
+            "tree_sitter_rust",
+            "tree_sitter_typescript",
+            "types",
+            "typing",
+            "unicodedata",
+            "urllib.parse",
+            "uuid",
+            "xml.parsers.expat",
+            "zlib",
+        ),
+    )
+)
+PURE_NAMES: Final = FrozenOrderedSet(
+    map(
+        module_name,
+        (
+            "io.StringIO",
+            "pathlib.PurePath",
+            "pathlib.PurePosixPath",
+            "pathlib.PureWindowsPath",
+            "tokenize.COMMENT",
+            "tokenize.TokenError",
+            "tokenize.generate_tokens",
+        ),
+    )
+)
 EFFECT_TYPES: Final = FrozenOrderedSet((
     "AsyncGenerator",
     "AsyncIterable",
@@ -133,7 +143,7 @@ EFFECT_TYPES: Final = FrozenOrderedSet((
     "type",
 ))
 PORT_BASES: Final = FrozenOrderedSet(("ABC", "Protocol"))
-TOOLS: Final = FrozenList(("tools",))
+TOOLS: Final = FrozenList((module_name("tools"),))
 LAYER: Final = re.compile(r"[\w.]+")
 AWAIT_IN_THE_SHELL: Final = (
     "return a `std.effect` description for the shell to run, or make it a"
@@ -153,19 +163,19 @@ def layer_contracts(pyproject: Pyproject) -> FrozenList[ImportContract]:
     )
 
 
-def contract_cores(contract: ImportContract) -> FrozenList[str]:
+def contract_cores(contract: ImportContract) -> FrozenList[ModuleName]:
     layers = FrozenList(
         found.group()
         for found in LAYER.finditer(next(reversed(contract.layers), ""))
     )
     return FrozenList(
-        f"{container}.{layer}"
+        container.child(module_name(layer))
         for container in contract.containers
         for layer in layers
     )
 
 
-def core_modules(pyproject: Pyproject) -> FrozenList[str]:
+def core_modules(pyproject: Pyproject) -> FrozenList[ModuleName]:
     return FrozenList(
         core
         for contract in layer_contracts(pyproject)
@@ -215,7 +225,7 @@ def effect_paths(
     )
 
 
-def in_shell(path: str, *, cores: Sequence[str]) -> bool:
+def in_shell(path: str, *, cores: Sequence[ModuleName]) -> bool:
     return bool(cores) and not within(source(path).module, roots=cores)
 
 
@@ -243,20 +253,25 @@ def typing_only(tree: Module) -> FrozenOrderedSet[tuple[int, int]]:
     )
 
 
-def pure_members(members: Sequence[str], *, pure: Sequence[str]) -> bool:
+def pure_members(
+    members: Sequence[ModuleName], *, pure: Sequence[ModuleName]
+) -> bool:
     return bool(members) and all(
         member in PURE_NAMES or within(member, roots=pure) for member in members
     )
 
 
 def pure_import(
-    name: str, *, members: Sequence[str], pure: Sequence[str]
+    name: ModuleName,
+    *,
+    members: Sequence[ModuleName],
+    pure: Sequence[ModuleName],
 ) -> bool:
     return within(name, roots=pure) or pure_members(members, pure=pure)
 
 
 def import_findings(
-    tree: Module, *, origin: Source, pure: Sequence[str]
+    tree: Module, *, origin: Source, pure: Sequence[ModuleName]
 ) -> Iterator[Finding]:
     typed = typing_only(tree)
     yield from (
@@ -271,7 +286,7 @@ def import_findings(
                 f" `{found.module}` is pure, a `PUR001:{found.module}`"
                 " exception with its reason"
             ),
-            scope=found.module,
+            scope=str(found.module),
         )
         for found in imported(tree, origin=origin)
         if (found.statement.lineno, found.statement.col_offset) not in typed
@@ -425,8 +440,8 @@ def api_findings(
 def check(
     trees: Mapping[str, Module],
     *,
-    cores: Sequence[str],
-    trusted: Sequence[str] = (),
+    cores: Sequence[ModuleName],
+    trusted: Sequence[ModuleName] = (),
 ) -> FrozenOrderedDict[str, FrozenList[Finding]]:
     pure = FrozenList((*PURE_MODULES, *cores, *trusted))
     local_ports = FrozenOrderedSet(
@@ -444,7 +459,7 @@ def check(
     )
 
 
-def in_core(path: str, *, cores: Sequence[str]) -> bool:
+def in_core(path: str, *, cores: Sequence[ModuleName]) -> bool:
     return within(source(path).module, roots=cores)
 
 
@@ -464,7 +479,7 @@ def run(
     *,
     sources: Mapping[str, str],
     exceptions: Exceptions,
-    trusted: Sequence[str] = (),
+    trusted: Sequence[ModuleName] = (),
 ) -> Outcome:
     cores = core_modules(pyproject)
     core = FrozenOrderedSet(core_paths(pyproject, paths=FrozenList(sources)))

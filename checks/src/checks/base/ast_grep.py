@@ -316,7 +316,7 @@ def judged(
             values.Finding(
                 rule=match.rule,
                 message=match.message,
-                path=match.path,
+                path=PurePosixPath(match.path),
                 line=match.line,
             )
             for match in found

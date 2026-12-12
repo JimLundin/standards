@@ -178,8 +178,7 @@ def module_findings(
 
 
 def package_of(path: str) -> str:
-    package, _, _ = source(path).module.partition(".")
-    return package
+    return source(path).module.top()
 
 
 def module_reaches(

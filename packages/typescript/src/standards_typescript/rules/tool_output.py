@@ -79,7 +79,7 @@ def unformatted(paths: Sequence[str]) -> FrozenList[Finding]:
         Finding(
             rule="oxfmt",
             message="not formatted as oxfmt formats it; fix: run oxfmt on it",
-            path=normalized(path),
+            path=PurePosixPath(normalized(path)),
         )
         for path in paths
         if path
@@ -91,7 +91,7 @@ def compiled(lines: Sequence[str]) -> FrozenList[Finding]:
         Finding(
             rule=found["rule"],
             message=found["message"],
-            path=found["path"],
+            path=PurePosixPath(path) if (path := found["path"]) else None,
             line=line_number(found),
         )
         for line in lines
@@ -104,7 +104,7 @@ def oxlint_finding(diagnostic: OxlintDiagnostic) -> Finding:
     return Finding(
         rule=diagnostic.code,
         message=diagnostic.message,
-        path=normalized(diagnostic.filename),
+        path=PurePosixPath(normalized(diagnostic.filename)),
         line=span and span.line,
     )
 
@@ -139,7 +139,7 @@ def knip_findings(row: KnipRow) -> FrozenList[Finding]:
         Finding(
             rule=f"knip/{kind}",
             message=f"{KNIP_KINDS.get(kind, kind)} `{', '.join(item.named() for item in group)}`",
-            path=row.file.as_posix(),
+            path=PurePosixPath(row.file.as_posix()),
             line=next(iter(group)).line,
         )
         for kind, groups in row.issues.items()

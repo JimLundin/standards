@@ -1,5 +1,6 @@
 from dataclasses import asdict, replace
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Sequence
 
@@ -47,7 +48,7 @@ def check(status: Status, *findings: Finding) -> CheckLine:
 
 
 def compact(record: CheckLine) -> str:
-    return dumps(asdict(record), separators=(",", ":"))
+    return dumps(asdict(record), separators=(",", ":"), default=str)
 
 
 def test_a_check_result_is_the_json_line_of_the_decision() -> None:
@@ -76,7 +77,10 @@ def test_a_judged_result_writes_its_status_and_reason_as_the_line() -> None:
 
 def test_a_finding_keeps_its_place_in_the_line() -> None:
     finding = Finding(
-        rule="doc-links", message="broken link", path="README.md", line=3
+        rule="doc-links",
+        message="broken link",
+        path=PurePosixPath("README.md"),
+        line=3,
     )
     line = compact(
         check("failed", finding, Finding(rule="mode", message="not executable"))

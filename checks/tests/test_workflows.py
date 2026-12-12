@@ -1,4 +1,5 @@
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final
 
 import pytest
@@ -39,7 +40,7 @@ def test_a_finding_fails_with_its_rule_and_fix() -> None:
         Finding(
             rule="workflows/expression",
             message='context "runner" is not allowed here',
-            path=".github/workflows/ci.yml",
+            path=PurePosixPath(".github/workflows/ci.yml"),
             line=7,
         ),
     )
@@ -72,7 +73,7 @@ def test_a_run_step_finding_is_reported_at_its_file_without_the_path() -> None:
         Finding(
             rule="workflows/run",
             message=line.removeprefix(f"{ACTION}: "),
-            path=ACTION,
+            path=PurePosixPath(ACTION),
         ),
     )
     excepted = workflows_run(

@@ -277,7 +277,9 @@ def mutant_finding(
     result: MutmutResult, *, path: PurePosixPath
 ) -> values.Finding:
     return values.Finding(
-        rule=MUTATION, message=result.text(), path=path.as_posix()
+        rule=MUTATION,
+        message=result.text(),
+        path=PurePosixPath(path.as_posix()),
     )
 
 

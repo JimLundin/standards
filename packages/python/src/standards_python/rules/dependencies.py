@@ -5,6 +5,7 @@ from typing import Final, Literal
 lazy from collections.abc import Iterator, Mapping, Sequence
 
 from checks.base.imports import source
+from checks.base.modules import module_name
 from checks.base.values import normalized, posix
 from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Result
@@ -110,7 +111,7 @@ def entry_loaded(
         (posix(path), attribute)
         for path in paths
         for module, attribute in found
-        if source(posix(path)).module == module
+        if source(posix(path)).module == module_name(module)
     )
 
 

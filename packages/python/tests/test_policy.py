@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping
 
@@ -98,7 +99,7 @@ def test_policy_reports_problems_exceptions_suppressions_and_drift_in_order() ->
                 " tool.pytest.addopts, or, if it can't apply, a"
                 " `drift:tool.pytest.addopts:--a` exception with its reason"
             ),
-            path="pyproject.toml",
+            path=PurePosixPath("pyproject.toml"),
         ),
     )
 
@@ -122,7 +123,7 @@ def test_policy_reports_a_comment_as_a_finding_at_its_line() -> None:
         Finding(
             rule="comment",
             message=line.removeprefix("src/a:b.py:2: "),
-            path="src/a:b.py",
+            path=PurePosixPath("src/a:b.py"),
             line=2,
         ),
     )

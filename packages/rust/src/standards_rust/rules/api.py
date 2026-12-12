@@ -66,7 +66,7 @@ class Finding:
         return values.Finding(
             rule=self.rule or check,
             message=self.message,
-            path=self.path.as_posix(),
+            path=PurePosixPath(self.path.as_posix()),
             line=self.line,
         )
 

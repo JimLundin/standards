@@ -90,7 +90,7 @@ def diagnosed(root: str, *, found: Diagnostic) -> Finding:
     return Finding(
         rule=found.get("rule") or "types",
         message=found.get("message"),
-        path=relative(found.get("file"), cwd=root),
+        path=PurePosixPath(relative(found.get("file"), cwd=root)),
         line=line_of(found.get("range")),
     )
 

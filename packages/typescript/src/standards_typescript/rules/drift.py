@@ -586,8 +586,8 @@ def oxlint_validate(
     if isinstance(inspected, Err):
         return inspected
     lines = FrozenList(
-        f"{issue.path}: {issue.message}"
+        f"{issue.location}: {issue.message}"
         for issue in oxlint_inspection_drift(path, inspected=inspected.value)
-        if not exceptions.covers(issue.rule, path=issue.path, item=UNNAMED)
+        if not exceptions.covers(issue.rule, path=issue.location, item=UNNAMED)
     )
     return Ok(Outcome(lines=lines, status=int(bool(lines))))

@@ -54,7 +54,9 @@ def checked(
     found = uncovered(paths, parts=parts)
     return reported(
         FrozenList(
-            Finding(rule=PARTS, message=advice(language), path=path)
+            Finding(
+                rule=PARTS, message=advice(language), path=PurePosixPath(path)
+            )
             for path, language in found.items()
             if not exceptions.covers(PARTS, path=path, item=UNNAMED)
         ),

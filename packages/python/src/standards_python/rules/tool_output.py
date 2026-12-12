@@ -24,7 +24,7 @@ def ruff_finding(found: RuffViolation) -> Finding:
     return Finding(
         rule=found.code or "invalid-syntax",
         message=found.message,
-        path=found.path.as_posix(),
+        path=PurePosixPath(found.path.as_posix()),
         line=found.line,
     )
 
@@ -65,7 +65,9 @@ def failed_case(root: str, *, case: XmlElement, outcome: XmlElement) -> Finding:
     return Finding(
         rule=f"pytest:{outcome.tag}",
         message=f"{test}: {outcome.attributes.get('message', '')}",
-        path=relative(file, cwd=root) if (file := found.get("file")) else None,
+        path=PurePosixPath(relative(file, cwd=root))
+        if (file := found.get("file"))
+        else None,
         line=int(line) + 1 if line and line.isdigit() else None,
     )
 

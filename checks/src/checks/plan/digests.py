@@ -14,6 +14,7 @@ from std.collections import (
 from std.record import record
 
 from checks.base.imports import edges_of, importable, parsings, paths_of
+from checks.base.modules import ModuleName
 from checks.base.sides import OTHER, Languages, Side, side_of
 from checks.base.values import any_match, reach
 lazy from checks.base.git_index import File
@@ -53,8 +54,8 @@ class Code:
     modules: FrozenOrderedDict[str, str] = field(
         default_factory=FrozenOrderedDict[str, str]
     )
-    names: FrozenOrderedDict[str, str] = field(
-        default_factory=FrozenOrderedDict[str, str]
+    names: FrozenOrderedDict[ModuleName, str] = field(
+        default_factory=FrozenOrderedDict[ModuleName, str]
     )
     imports: FrozenOrderedDict[str, FrozenList[str]] = field(
         default_factory=FrozenOrderedDict[str, FrozenList[str]]
@@ -122,7 +123,7 @@ def code(
     *,
     project: Sequence[Module],
     tests: Container[str],
-    always: Sequence[str],
+    always: Sequence[ModuleName],
 ) -> Code:
     modules = FrozenList((*standards, *project))
     found = parsings(modules)
@@ -151,7 +152,7 @@ def code(
 
 
 def code_inputs(
-    code: Code, *, names: Sequence[str], always: OrderedSet[str]
+    code: Code, *, names: Sequence[ModuleName], always: OrderedSet[str]
 ) -> str:
     if not code.modules:
         return ""

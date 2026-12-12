@@ -268,7 +268,7 @@ def nextest_drift(snapshot: Snapshot) -> Result[FrozenList[Issue], Malformed]:
     return Ok(
         FrozenList((
             Issue(
-                path=NEXTEST,
+                location=NEXTEST,
                 message=(
                     "retries hide failing tests; fix: remove them and make each"
                     " test deterministic, or, if one can't be, a `flaky`"

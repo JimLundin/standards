@@ -127,11 +127,17 @@ def test_a_clippy_finding_names_the_rule_path_and_line() -> None:
     message = diagnostic("used `unwrap()`")
     inside = DiagnosticSpan(file_name=MAIN, is_primary=True, line_start=3)
     assert clippy_finding(message, span=inside, root=ROOT) == Finding(
-        rule="rule", message="used `unwrap()`", path="app/src/main.rs", line=3
+        rule="rule",
+        message="used `unwrap()`",
+        path=PurePosixPath("app/src/main.rs"),
+        line=3,
     )
     bare = Diagnostic(message="unused", level="warning")
     assert clippy_finding(bare, span=inside, root=ROOT) == Finding(
-        rule="rustc", message="unused", path="app/src/main.rs", line=3
+        rule="rustc",
+        message="unused",
+        path=PurePosixPath("app/src/main.rs"),
+        line=3,
     )
 
 
@@ -158,10 +164,15 @@ def test_clippy_findings_keep_reported_levels_with_a_primary_span() -> None:
         Finding(
             rule="clippy::unwrap_used",
             message="used `unwrap()`",
-            path="app/src/main.rs",
+            path=PurePosixPath("app/src/main.rs"),
             line=3,
         ),
-        Finding(rule="rustc", message="unused", path="app/src/main.rs", line=4),
+        Finding(
+            rule="rustc",
+            message="unused",
+            path=PurePosixPath("app/src/main.rs"),
+            line=4,
+        ),
     ))
 
 

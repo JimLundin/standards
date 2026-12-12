@@ -30,7 +30,7 @@ fn packet() {
     issues = FrozenList(
         type_issues(FrozenOrderedDict({"src/lib.rs": source}), bans=BANS)
     )
-    assert FrozenList(issue.path for issue in issues) == (
+    assert FrozenList(issue.location for issue in issues) == (
         "src/lib.rs:1",
         "src/lib.rs:4",
     )
@@ -79,7 +79,7 @@ fn f() {
         type_issues(FrozenOrderedDict({"src/lib.rs": source}), bans=bans)
     )
     assert FrozenList(
-        (issue.path, issue.message) for issue in issues
+        (issue.location, issue.message) for issue in issues
     ) == FrozenList(
         (
             f"src/lib.rs:{line}",
@@ -98,7 +98,7 @@ def test_importing_a_member_of_a_disallowed_type_is_caught() -> None:
     issues = FrozenList(
         type_issues(FrozenOrderedDict({"src/lib.rs": source}), bans=BANS)
     )
-    assert FrozenList(issue.path for issue in issues) == ("src/lib.rs:1",)
+    assert FrozenList(issue.location for issue in issues) == ("src/lib.rs:1",)
 
 
 def test_only_rust_files_are_checked() -> None:
@@ -122,7 +122,7 @@ fn f() {
     issues = FrozenList(
         assertion_issues(FrozenOrderedDict({"src/lib.rs": source}))
     )
-    assert FrozenList((issue.path, issue.rule) for issue in issues) == (
+    assert FrozenList((issue.location, issue.rule) for issue in issues) == (
         ("src/lib.rs:2", "assert-comparison"),
         ("src/lib.rs:3", "assert-comparison"),
         ("src/lib.rs:4", "assert-comparison"),

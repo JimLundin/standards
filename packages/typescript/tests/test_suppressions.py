@@ -97,7 +97,7 @@ def test_typescript_suppressions_skip_other_files() -> None:
     })
     assert found(texts, load(None)) == (
         Issue(
-            path="b.ts:1",
+            location="b.ts:1",
             message=silences("// oxlint-disable-next-line x", "oxlint"),
         ),
     )
@@ -119,5 +119,5 @@ def test_a_suppression_names_the_tool_it_silences(
 ) -> None:
     texts = FrozenOrderedDict({file: f"x\n{comment}\n"})
     assert found(texts, load(None)) == (
-        Issue(path=f"{file}:2", message=silences(comment, tool)),
+        Issue(location=f"{file}:2", message=silences(comment, tool)),
     )

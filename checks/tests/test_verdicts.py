@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final
 
 from std.collections import FrozenList
@@ -10,7 +11,9 @@ MISSING: Final = Verdict(
         reason=Reason(text="tool not installed", fix="install the tool")
     )
 )
-FINDING: Final = Finding(rule="rule", message="message", path="a.ts", line=3)
+FINDING: Final = Finding(
+    rule="rule", message="message", path=PurePosixPath("a.ts"), line=3
+)
 
 
 def test_exited_judges_the_status_with_the_findings() -> None:

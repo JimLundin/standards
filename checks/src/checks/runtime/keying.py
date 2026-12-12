@@ -10,6 +10,7 @@ from std.result import Err, Ok, Result
 from checks.base.exceptions import EXCEPTIONS
 from checks.base.git_index import project_entries, tracked_only
 from checks.base.imports import Module, importable, scanned, source
+from checks.base.modules import module_name
 from checks.base.sides import side_of
 from checks.base.values import any_match
 from checks.plan import digests
@@ -20,13 +21,14 @@ from checks.plan.selection import Project, chosen_checks
 from checks.runtime.git import untracked, worktree
 from checks.runtime.schemas import decode_checks, decode_exceptions
 lazy from checks.base.git_index import Entry, File, GitFailure
+lazy from checks.base.modules import ModuleName
 lazy from checks.base.sides import Languages
 lazy from checks.plan.declaration import Check
 lazy from checks.runtime.package import Package, Run
 
 CORE: Final = "checks"
 PACKAGES: Final = "packages"
-RUNNER: Final = "checks.runtime.runner"
+RUNNER: Final = module_name("checks.runtime.runner")
 
 
 @final
@@ -106,7 +108,7 @@ def project_tests(
     )
 
 
-def package_modules(package: Package) -> Iterator[str]:
+def package_modules(package: Package) -> Iterator[ModuleName]:
     for found in (
         package.tools,
         package.checks,

@@ -8,9 +8,9 @@ from checks.rules.repository.drift import (
     Snapshot,
     ceilings,
     extra,
+    hidden_settings,
     intensity,
     missing,
-    present,
     recorded,
     refusal,
 )
@@ -20,7 +20,7 @@ FIX: Final = ", or, if it can't apply, a `drift:{}` exception with its reason"
 
 def drifted(path: str, rule: str, problem: str, fix: str) -> Issue:
     return Issue(
-        path=path,
+        location=path,
         message=f"{problem}; fix: {fix}{FIX.format(rule)}",
         rule=f"drift:{rule}",
     )
@@ -36,14 +36,10 @@ def test_extra_names_each_item_the_standard_lacks() -> None:
     )
 
 
-def test_present_names_each_set_key_that_hides_code() -> None:
-    data = FrozenOrderedDict({
-        "exclude": FrozenList(("x",)),
-        "ignore": FrozenList(),
-        "other": True,
-    })
+def test_hidden_settings_names_each_set_key_that_hides_code() -> None:
+    settings = (("exclude", FrozenList(("x",))), ("ignore", FrozenList()))
     assert FrozenList(
-        present("p.toml", data=data, keys=("exclude", "ignore"), prefix="lint")
+        hidden_settings("p.toml", prefix="lint", settings=settings)
     ) == (
         drifted(
             "p.toml",
@@ -99,7 +95,7 @@ def test_missing_names_each_item_the_project_lacks() -> None:
 
 def test_a_refusal_names_its_fix_and_no_rule() -> None:
     assert refusal("p.toml", problem="bad", fix="fix it") == Issue(
-        path="p.toml", message="bad; fix: fix it"
+        location="p.toml", message="bad; fix: fix it"
     )
 
 

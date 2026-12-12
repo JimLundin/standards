@@ -1,7 +1,7 @@
 import re
 from dataclasses import field, replace
 from pathlib import PurePosixPath
-from typing import Final, TypedDict, final
+from typing import Final, NewType, TypedDict, final
 lazy from collections.abc import Mapping, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -11,9 +11,9 @@ from std.schema import Malformed
 
 from checks.base.globs import Glob, InvalidGlob, parse_glob
 from checks.base.items import listed
+from checks.base.modules import module_name, within
 from checks.base.schema import Records, Schema, Wanted, decoded
 from checks.base.sides import SIDES
-from checks.base.values import within
 lazy from checks.base.items import FindingItem
 lazy from checks.base.sides import Side
 
@@ -78,10 +78,13 @@ class StructureKey:
         )
 
 
+RuleId = NewType("RuleId", str)
+
+
 @final
 @record
 class RuleKey:
-    rule_id: str
+    rule_id: RuleId
 
     def written(self) -> str:
         return self.rule_id
@@ -103,14 +106,14 @@ def read_python_key(rule: str) -> PythonExceptionKey | None:
             return None
         return StructureKey(code=code, qualifier=qualifier)
     if RULE_KEY.fullmatch(rule):
-        return RuleKey(rule_id=rule)
+        return RuleKey(rule_id=RuleId(rule))
     return None
 
 
 def python_finding_key(code: str, *, scope: str) -> ExceptionKey:
     match code:
         case _ if code == RULES:
-            return RuleKey(rule_id=scope)
+            return RuleKey(rule_id=RuleId(scope))
         case _ if code in STRUCTURE_CODES:
             return StructureKey(code=code, qualifier=scope)
         case _:
@@ -128,7 +131,8 @@ def purity_covers(excepted: str, *, found: str) -> bool:
     code, _, qualifier = excepted.partition(":")
     found_code, _, found_qualifier = found.partition(":")
     return code == found_code and (
-        not qualifier or within(found_qualifier, roots=(qualifier,))
+        not qualifier
+        or within(module_name(found_qualifier), roots=(module_name(qualifier),))
     )
 
 
@@ -167,7 +171,7 @@ class ExceptionEntry:
 @final
 @record
 class Issue:
-    path: str
+    location: str
     message: str
     rule: str = ""
     entry: str = ""
@@ -213,7 +217,7 @@ def parse_names(
         return Ok(texts)
     return Err(
         Issue(
-            path=EXCEPTIONS,
+            location=EXCEPTIONS,
             message=(
                 f"{where} needs `names` as a list of dotted item paths such as"
                 " `Class.method` or `Type.Trait`; fix: give each name as an"
@@ -231,7 +235,7 @@ def parse_manifest_names(
         return Ok(texts)
     return Err(
         Issue(
-            path=EXCEPTIONS,
+            location=EXCEPTIONS,
             message=(
                 f"{where} needs `{key}` as a list of the package.json's {key}"
                 f" such as `wasm-pack`; fix: give each as a non-empty string,"
@@ -243,7 +247,7 @@ def parse_manifest_names(
 
 def invalid_path(where: str, *, glob: InvalidGlob) -> Issue:
     return Issue(
-        path=EXCEPTIONS,
+        location=EXCEPTIONS,
         message=(
             f"{where} has the path `{glob.text}`, which {glob.reason}; fix:"
             " give a relative glob of `/`-separated names, such as `src/**`"
@@ -297,7 +301,7 @@ def required(
             keys = ", ".join(sorted(unknown))
             return Err(
                 Issue(
-                    path=EXCEPTIONS,
+                    location=EXCEPTIONS,
                     message=(
                         f"{where} has unknown keys: {keys}; fix: remove them,"
                         " leaving only path, rule, reason, names, binaries and"
@@ -316,7 +320,7 @@ def required(
         case _:
             return Err(
                 Issue(
-                    path=EXCEPTIONS,
+                    location=EXCEPTIONS,
                     message=(
                         f"{where} needs a path, a rule and a reason; fix: give"
                         " it a non-empty `path`, `rule` and `reason`"
@@ -367,7 +371,7 @@ EXCEPTION_DOCUMENT: Final[Schema[ExceptionsFile]] = Schema(
 def load(document: Result[ExceptionsFile, Malformed] | None) -> Exceptions:
     if isinstance(document, Err):
         problem = Issue(
-            path=EXCEPTIONS,
+            location=EXCEPTIONS,
             message=f"invalid TOML: {document.error.message}; fix: correct the TOML where the error points",
         )
         return Exceptions(entries=FrozenList(), problems=FrozenList((problem,)))
@@ -383,7 +387,10 @@ def load(document: Result[ExceptionsFile, Malformed] | None) -> Exceptions:
         result.error for result in results if isinstance(result, Err)
     )
     unknown = FrozenList(
-        Issue(path=EXCEPTIONS, message=f"unknown table `{key}`; fix: remove it")
+        Issue(
+            location=EXCEPTIONS,
+            message=f"unknown table `{key}`; fix: remove it",
+        )
         for key in data.unknown
     )
     return Exceptions(
@@ -395,7 +402,7 @@ def repeated(entries: Sequence[ExceptionEntry]) -> FrozenList[Issue]:
     rules = FrozenList(entry.rule for entry in entries)
     return FrozenList(
         Issue(
-            path=EXCEPTIONS,
+            location=EXCEPTIONS,
             message=(
                 f"rule `{rule}` has {rules.count(rule)} exceptions, so the rule"
                 " is shaped wrong; fix: reshape the rule or the code until it"
@@ -438,7 +445,7 @@ def rule_files(
     folders: Sequence[str], *, banned: Sequence[str]
 ) -> FrozenOrderedDict[str, RuleKey]:
     return FrozenOrderedDict(
-        (f"{folder}/{rule}.yml", RuleKey(rule_id=rule))
+        (f"{folder}/{rule}.yml", RuleKey(rule_id=RuleId(rule)))
         for rule in banned
         for folder in folders
     )
@@ -447,7 +454,7 @@ def rule_files(
 @final
 @record
 class AstGrepRule:
-    id: str
+    id: RuleId
 
 
 RULE_DEFINITION: Final[Schema[AstGrepRule]] = Schema(name="RuleDefinition")

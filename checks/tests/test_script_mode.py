@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 lazy from collections.abc import Mapping
 
 from standards_testkit.helpers import entry, load
@@ -79,8 +80,12 @@ def test_a_script_without_its_bit_and_a_shell_script_are_findings() -> None:
         )),
         status=1,
         findings=FrozenList((
-            Finding(rule="mode", message=unset, path="run"),
-            Finding(rule="shell-script", message=shell, path="build.sh"),
+            Finding(rule="mode", message=unset, path=PurePosixPath("run")),
+            Finding(
+                rule="shell-script",
+                message=shell,
+                path=PurePosixPath("build.sh"),
+            ),
         )),
     )
     excepted = load(
@@ -118,7 +123,11 @@ def test_yaml_outside_the_places_only_yaml_is_read_is_a_finding() -> None:
         lines=FrozenList((f"compose.yaml: {yaml}", "Found 1 issues")),
         status=1,
         findings=FrozenList((
-            Finding(rule="yaml-config", message=yaml, path="compose.yaml"),
+            Finding(
+                rule="yaml-config",
+                message=yaml,
+                path=PurePosixPath("compose.yaml"),
+            ),
         )),
     )
     excepted = load(entry("compose.yaml", rule="yaml-config"))

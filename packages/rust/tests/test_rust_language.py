@@ -3,7 +3,7 @@ from hashlib import sha256
 from itertools import pairwise
 from json import dumps
 from os import getenv
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -627,11 +627,14 @@ def test_lint_reports_clippy_findings_from_its_json_messages(
             Finding(
                 rule="clippy::unwrap_used",
                 message="used `unwrap()`",
-                path="app/src/main.rs",
+                path=PurePosixPath("app/src/main.rs"),
                 line=3,
             ),
             Finding(
-                rule="rustc", message="unused", path="app/src/main.rs", line=3
+                rule="rustc",
+                message="unused",
+                path=PurePosixPath("app/src/main.rs"),
+                line=3,
             ),
         )),
         passed=FrozenList(("core",)),
@@ -1238,7 +1241,7 @@ def test_mutation_runs_cargo_mutants(release: Cargo) -> None:
             Finding(
                 rule="cargo-mutants:missed",
                 message=MISSED_NAME,
-                path=MISSED_FILE,
+                path=PurePosixPath(MISSED_FILE),
             ),
         ),
     )
@@ -1553,7 +1556,7 @@ def test_rules_reports_each_match_with_its_rules_note(cargo: Cargo) -> None:
     reported = Finding(
         rule="pub-field-private-struct",
         message="reaches no further; fix: drop the `pub`",
-        path="core/src/lib.rs",
+        path=PurePosixPath("core/src/lib.rs"),
         line=1,
     )
     assert FrozenOrderedSet(verdict.findings) == FrozenOrderedSet((reported,))
@@ -1585,7 +1588,7 @@ def test_the_core_rules_report_async_in_a_core_file_only(root: Path) -> None:
     )
     verdict = ran(real(root), "rules")
     assert FrozenList(
-        (found.path, found.line)
+        (str(found.path), found.line)
         for found in verdict.findings
         if found.rule == "core-no-async"
     ) == (
@@ -1620,7 +1623,9 @@ def binary_runs(
         if found.rule == "starts-own-program"
     )
     return FrozenOrderedDict({
-        path: FrozenList(run.line for run in found if run.path == path)
+        path: FrozenList(
+            run.line for run in found if run.path == PurePosixPath(path)
+        )
         for path in (END_TO_END, UNDECLARED)
     })
 
@@ -1662,7 +1667,7 @@ def rules_key(given: Context) -> str | None:
 
 def core_async(given: Context) -> FrozenList[str | None]:
     return FrozenList(
-        found.path
+        str(found.path) if found.path else None
         for found in ran(given, "rules").findings
         if found.rule == "core-no-async"
     )

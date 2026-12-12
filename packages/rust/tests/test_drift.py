@@ -143,7 +143,7 @@ def test_rust_nextest_retries_are_drift(config: str) -> None:
     )
     assert found == (
         Issue(
-            path=".config/nextest.toml",
+            location=".config/nextest.toml",
             message=(
                 "retries hide failing tests; fix: remove them and make each test"
                 " deterministic, or, if one can't be, a `flaky` exception naming"
@@ -193,7 +193,7 @@ def test_an_uncounted_proptest_setting_is_refused_as_drift(value: str) -> None:
     })
     assert ok(rust_drift(snapshot(project, RUST_STANDARDS))) == (
         Issue(
-            path=".cargo/config.toml",
+            location=".cargo/config.toml",
             message=(
                 "env.PROPTEST_CASES must be a non-negative integer; fix: set"
                 " it to a whole number of at least 16"

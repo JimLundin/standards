@@ -167,7 +167,7 @@ def test_running_a_case_judges_its_project_and_keeps_its_findings() -> None:
                 Finding(
                     rule="shell",
                     message="too many decisions",
-                    path="src/a.py",
+                    path=PurePosixPath("src/a.py"),
                     line=1,
                 ),
                 Finding(rule="shell", message="too large a share"),

@@ -192,6 +192,11 @@ def owned(
     findings: Sequence[values.Finding], *, selected: Sequence[str]
 ) -> FrozenOrderedDict[str, FrozenList[values.Finding]]:
     return FrozenOrderedDict(
-        (path, FrozenList(found for found in findings if found.path == path))
+        (
+            path,
+            FrozenList(
+                found for found in findings if found.path == PurePosixPath(path)
+            ),
+        )
         for path in selected
     )

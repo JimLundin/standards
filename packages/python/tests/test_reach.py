@@ -216,7 +216,7 @@ def test_a_dependency_file_is_named_inside_its_folder() -> None:
             ),
         )),
     )
-    assert FrozenList((m.path, m.origin.module) for m in found) == (
+    assert FrozenList((m.path, str(m.origin.module)) for m in found) == (
         ("/work/kit/src/kit/a.py", "kit.a"),
         ("/work/src/top/b.py", "top.b"),
     )

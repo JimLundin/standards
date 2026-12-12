@@ -7,6 +7,7 @@ from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 from std.result import Err, Ok, Result
 from std.schema import JsonValue, Malformed
+lazy from checks.base.modules import ModuleName
 
 type Ignores = FrozenOrderedDict[str, FrozenList[str]]
 
@@ -60,15 +61,15 @@ class Mutmut:
 class ImportContract:
     kind: str | None = None
     exhaustive: bool = False
-    containers: FrozenList[str] = field(default_factory=FrozenList)
+    containers: FrozenList[ModuleName] = field(default_factory=FrozenList)
     layers: FrozenList[str] = field(default_factory=FrozenList)
 
 
 @final
 @record
 class ImportLinter:
-    root_package: str = ""
-    root_packages: FrozenList[str] = field(default_factory=FrozenList)
+    root_package: ModuleName | None = None
+    root_packages: FrozenList[ModuleName] = field(default_factory=FrozenList)
     contracts: FrozenList[ImportContract] = field(default_factory=FrozenList)
 
 
@@ -83,7 +84,7 @@ class UvSource:
 @final
 @record
 class PythonTools:
-    interfaces: FrozenList[str] = field(default_factory=FrozenList)
+    interfaces: FrozenList[ModuleName] = field(default_factory=FrozenList)
     ruff: Ruff | None = None
     basedpyright: Basedpyright | None = None
     pytest_addopts: FrozenList[str] = field(default_factory=FrozenList)

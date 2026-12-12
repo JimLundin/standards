@@ -44,7 +44,7 @@ def recorded[T](
 def drift(path: str, *, key: str, problem: str, fix: str) -> Issue:
     rule = f"drift:{key}"
     return Issue(
-        path=path,
+        location=path,
         message=(
             f"{problem}; fix: {fix}, or, if it can't apply, a `{rule}` exception"
             " with its reason"
@@ -54,7 +54,7 @@ def drift(path: str, *, key: str, problem: str, fix: str) -> Issue:
 
 
 def refusal(path: str, *, problem: str, fix: str) -> Issue:
-    return Issue(path=path, message=f"{problem}; fix: {fix}")
+    return Issue(location=path, message=f"{problem}; fix: {fix}")
 
 
 def missing(
@@ -84,16 +84,6 @@ def extra(
         )
         for item in project
         if item not in standard
-    )
-
-
-def present(
-    path: str, *, data: Mapping[str, object], keys: Sequence[str], prefix: str
-) -> Iterator[Issue]:
-    yield from hidden_settings(
-        path,
-        prefix=prefix,
-        settings=FrozenList((key, data.get(key)) for key in keys),
     )
 
 

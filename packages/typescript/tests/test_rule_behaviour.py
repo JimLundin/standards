@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from re import escape, search
 from typing import Final
 
@@ -81,7 +82,7 @@ def lines_naming(found: Outcome, path: str) -> FrozenList[str]:
 
 def names(found: Outcome, path: str, name: str) -> bool:
     return any(
-        finding.path == path and f"`{name}`" in finding.message
+        finding.path == PurePosixPath(path) and f"`{name}`" in finding.message
         for finding in found.findings
     )
 
@@ -159,7 +160,10 @@ def test_a_test_helper_a_test_imports_passes_unused() -> None:
 def test_a_default_entry_nothing_declares_fails_unused() -> None:
     found = outcome("default-entry")
     assert not passes(found)
-    assert any(finding.path == "src/extra.ts" for finding in found.findings)
+    assert any(
+        finding.path == PurePosixPath("src/extra.ts")
+        for finding in found.findings
+    )
 
 
 def test_a_declared_entry_keeps_its_file_and_imports() -> None:

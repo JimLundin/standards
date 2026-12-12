@@ -18,6 +18,7 @@ from checks.base.exceptions import (
     AstGrepRule,
     ExceptionsFile,
     ExceptionTable,
+    RuleId,
     known_field,
     table_path,
     trimmed,
@@ -231,7 +232,7 @@ class RuleDefinition(TypedDict, extra_items=JsonValue):
 
 
 def ast_grep_rule(definition: RuleDefinition) -> AstGrepRule:
-    return AstGrepRule(id=definition.get("id"))
+    return AstGrepRule(id=RuleId(definition.get("id")))
 
 
 @final

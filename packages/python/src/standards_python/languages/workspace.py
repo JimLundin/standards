@@ -10,6 +10,7 @@ from checks.plan.keys import filed
 from checks.runtime.process import invoked
 from std.collections import FrozenList, FrozenOrderedDict
 from std.result import Err, Ok, Result, collected
+lazy from checks.base.modules import ModuleName
 lazy from checks.base.values import Outcome
 lazy from checks.plan.declaration import Context
 lazy from std.schema import Malformed
@@ -68,7 +69,9 @@ def dependencies(context: Context) -> Result[FrozenList[Path], Malformed]:
     )
 
 
-def trusted_cores(context: Context) -> Result[FrozenList[str], Malformed]:
+def trusted_cores(
+    context: Context,
+) -> Result[FrozenList[ModuleName], Malformed]:
     found = dependencies(context)
     if isinstance(found, Err):
         return found

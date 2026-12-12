@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Final, final
 lazy from collections.abc import Mapping, Sequence
 
@@ -85,7 +86,7 @@ def failed_test(path: str, *, case: VitestCase) -> Finding:
     return Finding(
         rule="vitest",
         message=f"{case.full_name}: {failure}" if failure else case.full_name,
-        path=path,
+        path=PurePosixPath(path),
         line=case.location.line if case.location else None,
     )
 
@@ -100,7 +101,9 @@ def test_file(root: str, *, file: VitestFile) -> FrozenList[Finding]:
     if cases or file.status != "failed":
         return cases
     message = first_line(file.message) or "the test file failed"
-    return FrozenList((Finding(rule="vitest", message=message, path=path),))
+    return FrozenList((
+        Finding(rule="vitest", message=message, path=PurePosixPath(path)),
+    ))
 
 
 def vitest(files: Sequence[VitestFile], *, root: str) -> FrozenList[Finding]:
@@ -115,7 +118,7 @@ def survivor(path: str, *, mutant: StrykerMutant, fate: str) -> Finding:
         rule=f"stryker/{mutant.status}",
         message=f"{mutant.mutator_name} mutant {fate}"
         + (f": {replacement}" if replacement else ""),
-        path=path,
+        path=PurePosixPath(path),
         line=mutant.location.start.line,
     )
 

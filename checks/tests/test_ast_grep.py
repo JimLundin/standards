@@ -1,4 +1,5 @@
 from json import dumps
+from pathlib import PurePosixPath
 from typing import Final
 lazy from collections.abc import Mapping, Sequence
 
@@ -213,7 +214,9 @@ def test_an_exception_outside_the_scanned_files_is_left_alone() -> None:
 
 def test_a_match_without_metadata_reports_at_its_first_finding() -> None:
     assert judged(record()) == (
-        Finding(rule=RULE, message=MESSAGE, path="src/a.rs", line=3),
+        Finding(
+            rule=RULE, message=MESSAGE, path=PurePosixPath("src/a.rs"), line=3
+        ),
     )
 
 
@@ -227,7 +230,7 @@ def test_an_exception_covers_a_match_by_its_rule_id() -> None:
 def test_an_exception_without_a_match_is_stale() -> None:
     excepted = entry("src/*.rs", rule=RULE)
     (stale,) = judged(files=FrozenList(("src/a.rs",)), exceptions=excepted)
-    assert stale.path == "exceptions.toml"
+    assert stale.path == PurePosixPath("exceptions.toml")
 
 
 @pytest.mark.parametrize(
@@ -311,8 +314,12 @@ def test_a_named_exception_excuses_only_the_rust_items_it_names() -> None:
         items=RUST_ITEMS,
     )
     assert found == (
-        Finding(rule=RULE, message=MESSAGE, path="src/a.rs", line=7),
-        Finding(rule=RULE, message=MESSAGE, path="src/a.rs", line=12),
+        Finding(
+            rule=RULE, message=MESSAGE, path=PurePosixPath("src/a.rs"), line=7
+        ),
+        Finding(
+            rule=RULE, message=MESSAGE, path=PurePosixPath("src/a.rs"), line=12
+        ),
     )
 
 
@@ -326,7 +333,9 @@ def test_a_match_outside_every_item_is_not_excused_by_names() -> None:
         items=RUST_ITEMS,
     )
     assert found == (
-        Finding(rule=RULE, message=MESSAGE, path="src/a.rs", line=14),
+        Finding(
+            rule=RULE, message=MESSAGE, path=PurePosixPath("src/a.rs"), line=14
+        ),
     )
 
 
@@ -351,7 +360,9 @@ def test_an_impl_s_trait_is_named_under_the_impl_s_type() -> None:
         items=RUST_ITEMS,
     )
     assert found == (
-        Finding(rule=RULE, message=MESSAGE, path="src/a.rs", line=18),
+        Finding(
+            rule=RULE, message=MESSAGE, path=PurePosixPath("src/a.rs"), line=18
+        ),
     )
 
 

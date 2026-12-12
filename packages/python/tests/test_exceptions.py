@@ -2,7 +2,7 @@ from typing import Final
 
 import pytest
 from checks.base.catalog import validate
-from checks.base.exceptions import Issue, RuleKey
+from checks.base.exceptions import Issue, RuleId, RuleKey
 from standards_testkit.helpers import entry, load
 from std.collections import FrozenList, FrozenOrderedDict
 
@@ -20,7 +20,7 @@ def test_python_rules_validate_against_their_definitions() -> None:
         "STR009",
     )
     exceptions = load("".join(entry("src/a.py", rule=rule) for rule in rules))
-    defined = (RuleKey(rule_id="for-range-len"),)
+    defined = (RuleKey(rule_id=RuleId("for-range-len")),)
     issues = validate(
         PYTHON_RULES,
         exceptions=exceptions,
@@ -30,11 +30,11 @@ def test_python_rules_validate_against_their_definitions() -> None:
     )
     assert issues == (
         Issue(
-            path="exceptions.toml (src/a.py, no-such-rule)",
+            location="exceptions.toml (src/a.py, no-such-rule)",
             message="unknown rule for python; fix: name a rule the python checks print, or remove the entry",
         ),
         Issue(
-            path="exceptions.toml (src/a.py, STR009)",
+            location="exceptions.toml (src/a.py, STR009)",
             message="unknown rule for python; fix: name a rule the python checks print, or remove the entry",
         ),
     )
@@ -54,11 +54,11 @@ def test_names_on_a_rule_whose_findings_carry_no_item_are_refused() -> None:
         exceptions=exceptions,
         files=("src/a.py",),
         attributes=(),
-        defined=(RuleKey(rule_id="for-range-len"),),
+        defined=(RuleKey(rule_id=RuleId("for-range-len")),),
     )
     assert issues == (
         Issue(
-            path="exceptions.toml (src/a.py, E501)",
+            location="exceptions.toml (src/a.py, E501)",
             message=(
                 "names items, but only ast-grep rules and `unused` name the"
                 " item of a finding; fix: remove `names`"

@@ -19,7 +19,7 @@ class Drift(NamedTuple):
 def issues(*entries: Drift) -> FrozenList[Issue]:
     found = FrozenList(
         Issue(
-            path=path.as_posix(),
+            location=path.as_posix(),
             message=(
                 f"{problem}, or, if it can't apply, a `drift:{key}` exception"
                 " with its reason"
@@ -34,7 +34,7 @@ def issues(*entries: Drift) -> FrozenList[Issue]:
 
 def refused(*entries: tuple[str, str]) -> FrozenList[Issue]:
     found = FrozenList(
-        Issue(path=path, message=message) for path, message in entries
+        Issue(location=path, message=message) for path, message in entries
     )
     assert_each_names_the_fix(found)
     return found

@@ -69,16 +69,16 @@ def test_rust_suppressions() -> None:
     )
     assert found(texts, exceptions) == (
         Issue(
-            path="src/lib.rs:1",
+            location="src/lib.rs:1",
             message=(
                 "`#[expect(clippy::b)]` silences `clippy::b`; fix: change the code"
                 " so `clippy::b` passes and drop it, or, if the lint can't apply,"
                 " a `clippy::b` exception with its reason"
             ),
         ),
-        Issue(path="src/lib.rs:3", message=f"`#[allow(dead_code)]`{ALLOW}"),
+        Issue(location="src/lib.rs:3", message=f"`#[allow(dead_code)]`{ALLOW}"),
         Issue(
-            path="src/lib.rs:4",
+            location="src/lib.rs:4",
             message=(
                 "`#[mutants::skip]` hides code from cargo-mutants; fix: test the"
                 " code so its mutants die, or, if they can't, a `mutation`"
@@ -86,14 +86,14 @@ def test_rust_suppressions() -> None:
             ),
         ),
         Issue(
-            path="src/lib.rs:5",
+            location="src/lib.rs:5",
             message=(
                 "`#[rustfmt::skip]` hides code from rustfmt; fix: drop it and let"
                 " rustfmt format the code"
             ),
         ),
         Issue(
-            path="src/lib.rs:6",
+            location="src/lib.rs:6",
             message=f"`#[cfg_attr(test, allow(unused))]`{ALLOW}",
         ),
     )
@@ -117,8 +117,8 @@ def test_scanning_continues_past_other_files() -> None:
         "c.rs": "\n#[allow(y)]\n",
     })
     assert found(texts, load(None)) == (
-        Issue(path="b.rs:1", message=f"`#[allow(x)]`{ALLOW}"),
-        Issue(path="c.rs:2", message=f"`#[allow(y)]`{ALLOW}"),
+        Issue(location="b.rs:1", message=f"`#[allow(x)]`{ALLOW}"),
+        Issue(location="c.rs:2", message=f"`#[allow(y)]`{ALLOW}"),
     )
 
 

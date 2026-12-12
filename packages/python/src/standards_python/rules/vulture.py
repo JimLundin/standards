@@ -307,13 +307,15 @@ def filter_vulture(
                 values.Finding(
                     rule=UNUSED,
                     message=finding.message,
-                    path=finding.file.as_posix(),
+                    path=PurePosixPath(finding.file.as_posix()),
                     line=finding.number,
                 )
                 for finding in kept
             ),
             *(
-                values.Finding(rule=UNUSED, message=line, path=EXCEPTIONS)
+                values.Finding(
+                    rule=UNUSED, message=line, path=PurePosixPath(EXCEPTIONS)
+                )
                 for line in unmatched
             ),
         )),

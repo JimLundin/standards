@@ -67,7 +67,7 @@ def test_a_lint_disable_inside_a_typescript_string_is_no_suppression() -> None:
         )
     ) == (
         Issue(
-            path="a.ts:2",
+            location="a.ts:2",
             message=(
                 "`// eslint-disable` silences oxlint; fix: change the code so"
                 " oxlint passes, or, if the rule can't apply, an exception for"

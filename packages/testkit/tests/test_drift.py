@@ -55,7 +55,7 @@ def test_a_drift_issue_names_its_key_and_the_exception_it_allows() -> None:
         Drift(PurePosixPath("a.toml"), "tool.x", "x is off; fix: turn it on")
     ) == (
         Issue(
-            path="a.toml",
+            location="a.toml",
             message=(
                 "x is off; fix: turn it on, or, if it can't apply, a"
                 " `drift:tool.x` exception with its reason"
@@ -67,7 +67,7 @@ def test_a_drift_issue_names_its_key_and_the_exception_it_allows() -> None:
 
 def test_a_refusal_is_the_issue_it_names() -> None:
     assert refused(("a.py", "no; fix: yes")) == (
-        Issue(path="a.py", message="no; fix: yes"),
+        Issue(location="a.py", message="no; fix: yes"),
     )
 
 

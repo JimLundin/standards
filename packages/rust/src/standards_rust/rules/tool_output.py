@@ -1,4 +1,4 @@
-from pathlib import PurePath
+from pathlib import PurePath, PurePosixPath
 from typing import Final
 lazy from collections.abc import Sequence
 
@@ -64,7 +64,10 @@ def clippy_finding(
     if PurePath(path).is_absolute() or path.startswith("../"):
         return Finding(rule=rule, message=message.message)
     return Finding(
-        rule=rule, message=message.message, path=path, line=span.line_start
+        rule=rule,
+        message=message.message,
+        path=PurePosixPath(path),
+        line=span.line_start,
     )
 
 

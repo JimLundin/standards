@@ -56,7 +56,7 @@ def type_issues(
     for file, syntax in rust_trees(sources):
         yield from (
             Issue(
-                path=f"{file}:{line}",
+                location=f"{file}:{line}",
                 message=f"[{RECORD_FORMAT}] {message}",
                 rule=RECORD_FORMAT,
             )
@@ -95,7 +95,7 @@ def assertion_issue(file: str, *, macro: str, arguments: SyntaxNode) -> Issue:
     shown = f"use `{macro}_ne!(a, b)`, which shows both values"
     message = f"`{macro}!(a != b)` reports only that it failed; {shown}"
     return Issue(
-        path=f"{file}:{arguments.start_point.row + 1}",
+        location=f"{file}:{arguments.start_point.row + 1}",
         message=f"[{ASSERT_COMPARISON}] {message}",
         rule=ASSERT_COMPARISON,
     )
