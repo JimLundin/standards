@@ -1,0 +1,1 @@
+python structure checks/tests/test_shared.py::test_mode_reads_no_worktree_mode_where_git_does_not_track_it
