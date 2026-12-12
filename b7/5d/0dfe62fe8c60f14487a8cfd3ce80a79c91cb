@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_notes.py::test_a_pass_git_notes_pushed_is_fetched_here

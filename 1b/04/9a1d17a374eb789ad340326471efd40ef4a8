@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_markdown.py::test_markdown_outside_a_skill_folder_still_fails
