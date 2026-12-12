@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/python/tests/test_vulture.py::test_a_vulture_line_parses_into_a_finding
