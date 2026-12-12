@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_suppressions.py::test_typescript_suppressions_skip_other_files

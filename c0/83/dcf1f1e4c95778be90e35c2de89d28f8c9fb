@@ -1,0 +1,1 @@
+python lint packages/typescript/src/standards_typescript/rules/tsgolint.py::declared_roots

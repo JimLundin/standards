@@ -1,0 +1,1 @@
+python lint packages/typescript/src/standards_typescript/languages/typescript.py::lint_configs
