@@ -10,6 +10,8 @@ uv run --frozen -q --all-packages --project /path/to/standards/checks python -I 
 uv run --frozen -q --all-packages --project /path/to/standards/checks python -I -m checks fix [PART...]
 ```
 
+A `[[check]]` table in `checks.toml` adds a command the gate runs, such as `command = ["tools/scrub.py", "--check"]`. Its key reads the folders and files it names: `paths` and `owns` from the part's folder, `reads` from the repository root, as plain paths like `src` or `tools/scrub.py`, never globs. A check that names none reads its whole part.
+
 `checks run` runs each check that has no pass for its inputs and pushes the passes it records. `checks verify` runs nothing and fails naming each check without a pass. `checks fix` writes the fixes of each part's formatters and safe lint fixes with the pinned tools and config the checks use, and names each file it changed. In this repository, run `checks run` on the branch before `gh pr merge <n>`; the merge queue runs `checks verify`. Record the tool outputs a package's tests replay with:
 
 ```bash

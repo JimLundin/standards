@@ -1,6 +1,7 @@
 from collections.abc import Mapping
 from functools import partial
 from importlib.metadata import version
+from itertools import accumulate, pairwise
 from operator import contains
 from pathlib import Path, PurePosixPath
 from typing import Final
@@ -34,6 +35,7 @@ from checks.plan.attribution import Untracked
 from checks.plan.reads import (
     CORPUS,
     AtRoot,
+    Base,
     Body,
     Claims,
     Companion,
@@ -46,6 +48,7 @@ from checks.plan.reads import (
     Keyed,
     LockedImports,
     ModuleBody,
+    Named,
     Nearest,
     PathKeyed,
     Signatures,
@@ -542,6 +545,85 @@ def test_a_body_edit_or_an_ignore_edit_changes_only_the_keys_it_reaches(
     assert (changed(before, body), changed(body, ignore)) == (
         FrozenList(("src/a.py::f",)),
         FrozenList(("src/b.py::<toplevel>", "src/b.py::h")),
+    )
+
+
+NAMED: Final = Corpus(
+    readings=FrozenList((
+        Named(
+            base=Base.PART,
+            paths=FrozenList(
+                PurePosixPath(path) for path in ("inner", "a.py", "absent")
+            ),
+        ),
+        Named(base=Base.ROOT, paths=FrozenList((PurePosixPath("README.md"),))),
+    ))
+)
+
+
+def test_named_folders_and_files_read_under_the_part_or_the_root() -> None:
+    inner = FAKE.tree.directory(ok_path("src/inner"))
+    assert isinstance(inner, Directory)
+
+    assert reads_of(NAMED, subject=WholePart(part=SRC), keys=FAKE) == (
+        Read(selection=Under(directory=inner), aspect=Aspect.BODY),
+        Read(
+            selection=Exactly(file=file_at(FAKE, "src/a.py")),
+            aspect=Aspect.BODY,
+        ),
+        Read(
+            selection=Exactly(file=file_at(FAKE, "README.md")),
+            aspect=Aspect.BODY,
+        ),
+    )
+
+
+def command_key(keys: Keys) -> str:
+    (found,) = keyed(
+        claims_of(
+            NAMED,
+            check="python ip-scrub",
+            library=Opened(keys=keys, part=SRC),
+            files=(),
+            pins=run_at(WholePart(part=SRC)).pins,
+        ),
+        keys=keys,
+    )
+    return found.key
+
+
+def edited(keys: Keys, edit: tuple[str, str], *, root: Path) -> Keys:
+    path, text = edit
+    write(root, files=FrozenOrderedDict({path: text}))
+    return refreshed(keys)
+
+
+def test_a_command_check_rekeys_only_on_an_edit_to_what_it_names(
+    tmp_path: Path,
+) -> None:
+    root = tracked_project(tmp_path, files=SOURCES)
+    first = opened(root, root=root)
+    assert isinstance(first, Opened)
+    edits = (
+        ("src/b.py", "def h():\n    return 30\n"),
+        ("pyproject.toml", ROOT_CONFIG.replace("80", "88")),
+        ("src/inner/c.py", "def k():\n    return 40\n"),
+        ("src/a.py", A_SOURCE.replace("return 1", "return 10")),
+        ("README.md", "# readme\n"),
+    )
+    found = FrozenList(
+        map(
+            command_key,
+            accumulate(edits, partial(edited, root=root), initial=first.keys),
+        )
+    )
+
+    assert FrozenList(old != new for old, new in pairwise(found)) == (
+        False,
+        False,
+        True,
+        True,
+        True,
     )
 
 

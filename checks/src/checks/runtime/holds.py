@@ -29,6 +29,7 @@ from librarian.core.selection import (
 )
 from librarian.core.symbols import TopLevel
 from librarian.core.tree import (
+    ROOT,
     SEPARATOR,
     Directory,
     File,
@@ -51,6 +52,7 @@ lazy from librarian.core.tree import FileTree, InvalidPath
 from checks.plan import attribution, reads
 from checks.plan.reads import (
     AtRoot,
+    Base,
     Body,
     Claims,
     Companions,
@@ -62,6 +64,7 @@ from checks.plan.reads import (
     Keyed,
     LockedImports,
     ModuleBody,
+    Named,
     PathKeyed,
     Signatures,
     TestFile,
@@ -413,6 +416,44 @@ def companion_reads(
     )
 
 
+def base_of(base: Base, *, subject: Subject) -> RepoPath:
+    match base, subject:
+        case Base.PART, WholePart(part=part):
+            return part.path
+        case _:
+            return ROOT
+
+
+def named_selection(tree: FileTree, *, path: RepoPath) -> Selection | None:
+    match tree.nodes.get(path):
+        case Directory() as directory:
+            return Under(directory=directory)
+        case File() as file:
+            return Exactly(file=file)
+        case _:
+            return None
+
+
+def joined(base: RepoPath, *, path: PurePosixPath) -> RepoPath | None:
+    match parse_path(SEPARATOR.join((*base.parts, *path.parts))):
+        case RepoPath() as found:
+            return found
+        case _:
+            return None
+
+
+def named_reads(
+    reading: Named, *, subject: Subject, tree: FileTree
+) -> FrozenList[Read]:
+    base = base_of(reading.base, subject=subject)
+    return FrozenList(
+        Read(selection=found, aspect=Aspect.BODY)
+        for path in reading.paths
+        if (at := joined(base, path=path)) is not None
+        and (found := named_selection(tree, path=at)) is not None
+    )
+
+
 def related_read(
     reading: Body | Signatures | Users | LockedImports | WholeTree,
     *,
@@ -448,6 +489,8 @@ def reading_reads(
             return module_reads(subject, keys=keys)
         case Config() | PathKeyed():
             return config_reads(reading, subject=subject, keys=keys)
+        case Named():
+            return named_reads(reading, subject=subject, tree=keys.tree)
         case _:
             return companion_reads(reading, subject=subject, tree=keys.tree)
 
