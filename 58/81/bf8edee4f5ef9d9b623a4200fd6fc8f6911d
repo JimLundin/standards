@@ -1,0 +1,1 @@
+python purity packages/typescript/tests/test_tsgolint.py::ROOT_FILES
