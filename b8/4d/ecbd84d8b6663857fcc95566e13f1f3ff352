@@ -1,0 +1,1 @@
+python immutability packages/typescript/tests/test_tool_config.py::test_oxlint_config_turns_off_a_scoped_plugins_rule
