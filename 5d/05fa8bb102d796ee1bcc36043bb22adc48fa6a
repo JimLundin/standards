@@ -1,0 +1,1 @@
+python types checks/tests/test_tools.py::test_tools_env_decodes_into_every_version_it_pins

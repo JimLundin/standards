@@ -1,0 +1,1 @@
+python types checks/tests/test_glossary.py::test_svg_foreign_object_text_is_read

@@ -1,0 +1,1 @@
+python types checks/tests/test_policy.py::test_a_clean_project_passes

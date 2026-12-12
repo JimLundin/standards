@@ -1,0 +1,1 @@
+python types checks/tests/test_policy.py::test_a_finding_s_line_is_split_from_the_last_colon
