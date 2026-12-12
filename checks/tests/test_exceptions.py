@@ -13,9 +13,10 @@ from std.result import Err, Ok, Result
 from std.schema import Malformed, TomlValue
 
 import checks.base.exceptions
-from checks.base.catalog import Rule, catalog, validate
+from checks.base.catalog import RULE_FAMILY, Rule, catalog, validate
 from checks.base.exceptions import (
     AstGrepRule,
+    Count,
     ExceptionEntry,
     Exceptions,
     Issue,
@@ -122,7 +123,7 @@ def test_parse_entry_rejects_unknown_keys_in_order() -> None:
         location="exceptions.toml",
         message=(
             "exception 3 has unknown keys: alpha, zeta; fix: remove them,"
-            " leaving only path, rule, reason, names, binaries and"
+            " leaving only path, rule, reason, count, names, binaries and"
             " dependencies"
         ),
     )
@@ -194,6 +195,72 @@ def test_names_must_be_a_list_of_item_paths(names: TomlValue) -> None:
     )
     assert parse_entry(1, fields) == Err(issue)
     assert_names_the_fix(issue.message)
+
+
+def test_a_counted_exception_keeps_its_count() -> None:
+    fields: TomlValue = FrozenOrderedDict({
+        "path": "game/**",
+        "rule": "game-boundary",
+        "reason": "r",
+        "count": 41,
+    })
+    assert parse_entry(0, fields) == Ok(
+        ExceptionEntry(
+            path=glob("game/**"),
+            rule="game-boundary",
+            reason="r",
+            count=Count(41),
+        )
+    )
+
+
+@pytest.mark.parametrize("count", FrozenList((0, -3, "many", 1.5)))
+def test_a_count_must_be_a_whole_number_of_at_least_one(
+    count: TomlValue,
+) -> None:
+    fields: TomlValue = FrozenOrderedDict({
+        "path": "a.rs",
+        "rule": "api",
+        "reason": "r",
+        "count": count,
+    })
+    issue = Issue(
+        location="exceptions.toml",
+        message=(
+            "exception 1 needs `count` as a whole number of at least 1, the"
+            " findings the row waives; fix: write the number of findings, or"
+            " remove `count`"
+        ),
+    )
+    assert parse_entry(0, fields) == Err(issue)
+    assert_names_the_fix(issue.message)
+
+
+def test_a_count_on_a_rule_other_than_an_ast_grep_rule_is_refused() -> None:
+    exceptions = load(entry("a.py", rule="unused") + "count = 2\n")
+    assert validate(
+        UNUSED_RULES, exceptions=exceptions, files=("a.py",), attributes=()
+    ) == (
+        Issue(
+            location="exceptions.toml (a.py, unused)",
+            message=(
+                "counts findings, but only ast-grep rules count their findings"
+                " against a row; fix: remove `count`"
+            ),
+        ),
+    )
+
+
+def test_a_count_on_an_ast_grep_rule_is_valid() -> None:
+    rules = catalog("fake", entries=(RULE_FAMILY,))
+    exceptions = load(entry("a.rs", rule="api") + "count = 2\n")
+    assert not validate(
+        rules,
+        exceptions=exceptions,
+        files=("a.rs",),
+        attributes=(),
+        defined=(RuleKey(rule_id=RuleId("api")),),
+    )
 
 
 def test_a_manifest_exception_keeps_its_binaries_and_dependencies() -> None:

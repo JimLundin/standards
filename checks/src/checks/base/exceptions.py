@@ -19,7 +19,8 @@ lazy from checks.base.items import FindingItem
 lazy from checks.base.sides import Side
 
 EXCEPTIONS: Final = "exceptions.toml"
-FIELDS: Final = FrozenOrderedSet(("path", "rule", "reason"))
+COUNT: Final = "count"
+FIELDS: Final = FrozenOrderedSet(("path", "rule", "reason", COUNT))
 NAMES: Final = "names"
 BINARIES: Final = "binaries"
 DEPENDENCIES: Final = "dependencies"
@@ -80,6 +81,7 @@ class StructureKey:
 
 
 RuleId = NewType("RuleId", str)
+Count = NewType("Count", int)
 
 
 @final
@@ -155,6 +157,7 @@ class ExceptionEntry:
     names: FrozenList[str] = field(default_factory=FrozenList)
     binaries: FrozenList[str] = field(default_factory=FrozenList)
     dependencies: FrozenList[str] = field(default_factory=FrozenList)
+    count: Count | None = None
 
     def whole_path(self) -> bool:
         return not (self.names or self.binaries or self.dependencies)
@@ -265,6 +268,38 @@ def unlisted() -> Result[FrozenList[str], Issue]:
 
 @final
 @record
+class UnreadCount: ...
+
+
+def table_count(value: int | None, *, given: bool) -> int | UnreadCount | None:
+    if not given:
+        return None
+    return value if value is not None else UnreadCount()
+
+
+def parse_count(
+    where: str, *, count: int | UnreadCount | None
+) -> Result[Count | None, Issue]:
+    match count:
+        case None:
+            return Ok(None)
+        case int() if count >= 1:
+            return Ok(Count(count))
+        case _:
+            return Err(
+                Issue(
+                    location=EXCEPTIONS,
+                    message=(
+                        f"{where} needs `count` as a whole number of at least"
+                        " 1, the findings the row waives; fix: write the"
+                        " number of findings, or remove `count`"
+                    ),
+                )
+            )
+
+
+@final
+@record
 class ExceptionTable:
     path: Glob | InvalidGlob | None = None
     rule: str | None = None
@@ -272,6 +307,7 @@ class ExceptionTable:
     names: FrozenList[str] | None = None
     binaries: FrozenList[str] | None = None
     dependencies: FrozenList[str] | None = None
+    count: int | UnreadCount | None = None
     unknown: FrozenList[str] = field(default_factory=FrozenList)
 
 
@@ -308,8 +344,8 @@ def required(
                     location=EXCEPTIONS,
                     message=(
                         f"{where} has unknown keys: {keys}; fix: remove them,"
-                        " leaving only path, rule, reason, names, binaries and"
-                        " dependencies"
+                        " leaving only path, rule, reason, count, names,"
+                        " binaries and dependencies"
                     ),
                 )
             )
@@ -359,10 +395,17 @@ def parse_entry(
     found = collected((names, binaries, dependencies))
     if isinstance(found, Err):
         return found
+    count = parse_count(where, count=table.count)
+    if isinstance(count, Err):
+        return count
     named, binary, dependency = found.value
     return Ok(
         replace(
-            bare.value, names=named, binaries=binary, dependencies=dependency
+            bare.value,
+            names=named,
+            binaries=binary,
+            dependencies=dependency,
+            count=count.value,
         )
     )
 
