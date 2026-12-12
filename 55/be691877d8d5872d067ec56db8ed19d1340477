@@ -1,0 +1,1 @@
+python types checks/tests/test_comment_rule.py::test_attribute_lints_drop_reasons
