@@ -1,0 +1,1 @@
+python types packages/testkit/tests/test_runner.py::test_an_absent_program_is_the_only_one_not_installed
