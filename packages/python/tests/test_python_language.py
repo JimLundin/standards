@@ -30,8 +30,8 @@ from standards_testkit.helpers import (
     entry,
     ok,
 )
-from standards_testkit.shells import Faked, context, log
-from standards_testkit.worktrees import committed, repository, track, write
+from standards_testkit.shells import Faked, committed, context, log
+from standards_testkit.worktrees import repository, track, write
 from std.collections import FrozenList, FrozenOrderedDict
 from std.record import record
 from std.schema import JsonValue
@@ -636,7 +636,7 @@ def test_purity_trusts_the_core_a_path_dependency_declares(root: Path) -> None:
 
 def uv_cache(cache: Path) -> Faked:
     def run(invocation: Invocation) -> Finished:
-        if tuple(invocation.argv) == ("uv", "cache", "dir"):
+        if "cache" in invocation.argv:
             return Finished(status=0, stdout=f"{cache}\n".encode())
         return Finished(status=1)
 

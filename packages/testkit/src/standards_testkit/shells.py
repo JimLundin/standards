@@ -9,7 +9,7 @@ from checks.base.exceptions import EXCEPTIONS
 from checks.base.values import Verdict
 from checks.cli import languages
 from checks.plan.declaration import NO_TOOLS, Context, Finished, Locate, Tools
-from checks.runtime.git import worktree
+from checks.runtime.git import git, resolved, worktree
 from checks.runtime.shell import Shell
 from std.collections import FrozenList, FrozenOrderedDict
 lazy from checks.plan.declaration import Invocation, ProgramLookup
@@ -17,6 +17,7 @@ lazy from checks.runtime.package import Loader
 
 from standards_testkit.contexts import logs_of
 from standards_testkit.helpers import (
+    GIT,
     LANGUAGES,
     NO_ENVIRONMENT,
     PINS,
@@ -145,3 +146,9 @@ def reported_findings(
         for found in verdict.findings
         if found.rule in rules or found.path == PurePosixPath(EXCEPTIONS)
     )
+
+
+def committed(folder: Path, *, files: Mapping[str, str]) -> str:
+    _ = tracked_project(folder, files=files)
+    _ = git(GIT, "commit", "-q", "-m", "fixture", directory=str(folder))
+    return resolved(str(folder), revision="HEAD") or ""

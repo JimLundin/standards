@@ -34,16 +34,6 @@ def repository(tmp_path: Path) -> Path:
     return tmp_path / "work"
 
 
-def committed(folder: Path, *, files: Mapping[str, str]) -> str:
-    repo = pygit2.init_repository(str(folder))
-    write(folder, files=files)
-    repo.index.add_all()
-    repo.index.write()
-    author = pygit2.Signature("fixture", "fixture@standards.invalid")
-    tree = repo.index.write_tree()
-    return str(repo.create_commit("HEAD", author, author, "fixture", tree, []))
-
-
 def held(path: Path) -> str:
     return path.read_text(encoding="utf-8") if path.is_file() else ""
 

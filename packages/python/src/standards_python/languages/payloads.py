@@ -298,15 +298,17 @@ decode_pyproject: Final[Decode[Pyproject]] = schemas.payload(
 )
 
 
+def git_source(package: LockPackageTable) -> str:
+    source = package.get("source", LockSourceTable())
+    return source.get("git", "")
+
+
 def git_pins(document: LockDocument) -> FrozenList[GitPin]:
     return FrozenList(
         found
         for package in document.get("package", ())
         if (
-            found := pinned(
-                package.get("name", ""),
-                source=package.get("source", LockSourceTable()).get("git", ""),
-            )
+            found := pinned(package.get("name", ""), source=git_source(package))
         )
         is not None
     )
