@@ -1,0 +1,1 @@
+python types packages/rust/tests/test_rust_language.py::test_rules_fails_naming_a_manifest_it_cannot_read
