@@ -1,0 +1,1 @@
+python structure checks/tests/test_language.py::test_a_revision_resolves_to_its_commit
