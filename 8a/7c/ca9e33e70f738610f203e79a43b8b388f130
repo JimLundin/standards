@@ -1,0 +1,1 @@
+python unused-tests packages/typescript/tests/test_rule_behaviour.py::test_an_export_only_a_test_imports_fails_unused_naming_it
