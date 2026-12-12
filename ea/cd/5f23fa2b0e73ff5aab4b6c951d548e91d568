@@ -1,0 +1,1 @@
+python types packages/python/tests/test_purity.py::test_a_dependency_s_declared_core_is_trusted
