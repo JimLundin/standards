@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/python/tests/test_banned.py::test_a_rule_without_a_file_count_reports_its_first_finding
