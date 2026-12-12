@@ -1,0 +1,1 @@
+python purity packages/rust/tests/test_rust_api.py::test_an_api_exception_covers_matching_files_only
