@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_script_mode.py::test_yaml_outside_the_places_only_yaml_is_read_is_a_finding
