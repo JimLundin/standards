@@ -1,0 +1,35 @@
+id: typeddict-in-shell
+valid:
+  - |
+    @record
+    class Tally:
+        word: str
+        count: int
+  - |
+    class Tally(NamedTuple):
+        word: str
+        count: int
+  - |
+    def tallied(payload: Payload) -> Tally:
+        return Tally(word=payload["word"], count=payload["count"])
+  - |
+    class Tally(Generic[TypedDictLike]):
+        word: str
+invalid:
+  - |
+    class Payload(TypedDict):
+        word: str
+        count: int
+  - |
+    class Payload(TypedDict, total=False):
+        word: str
+  - |
+    class Payload(typing.TypedDict):
+        word: str
+  - |
+    class Payload(Base, typing_extensions.TypedDict):
+        word: str
+  - |
+    Payload = TypedDict("Payload", {"word": str, "count": int})
+  - |
+    Payload = typing.TypedDict("Payload", {"word": str})
