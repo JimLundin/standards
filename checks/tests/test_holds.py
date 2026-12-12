@@ -41,6 +41,7 @@ from checks.plan.reads import (
     Companion,
     Companions,
     Config,
+    ConfigCompanion,
     Corpus,
     Covered,
     Grain,
@@ -70,6 +71,8 @@ from checks.runtime.holds import (
     claims_of,
     files_in,
     keyed,
+    located,
+    locates_of,
     opened,
     origin_of,
     origins,
@@ -344,13 +347,17 @@ def test_edges_and_locks_read_around_the_subject() -> None:
 def test_a_whole_part_reads_everything_under_its_folder() -> None:
     folder = FAKE.tree.directory(SRC.path)
     assert isinstance(folder, Directory)
+    keying = Corpus(
+        readings=FrozenList((Body(), ModuleBody(), Companions(find=linking)))
+    )
+    subject = WholePart(part=SRC)
+    locates = locates_of(keying)
 
     assert reads_of(
-        Corpus(
-            readings=FrozenList((Body(), ModuleBody(), Companions(find=linked)))
-        ),
-        subject=WholePart(part=SRC),
+        keying,
+        subject=subject,
         keys=FAKE,
+        found=located(keying, subject=subject, locates=locates),
     ) == (Read(selection=Under(directory=folder), aspect=Aspect.BODY),)
 
 
@@ -362,28 +369,44 @@ def test_an_untracked_part_reads_nothing() -> None:
     ) == (Read(selection=Union(parts=FrozenList()), aspect=Aspect.BODY),)
 
 
-def linked(file: File) -> FrozenList[Companion]:
+def linked(file: File) -> FrozenList[reads.Found]:
     assert file == file_at(FAKE, "src/a.py")
     return FrozenList((
         Companion(path=ok_path("src/b.py"), aspect=reads.Aspect.PRESENCE),
         Companion(path=ok_path("README.md"), aspect=reads.Aspect.CONTENT),
         Companion(path=ok_path("gone.md"), aspect=reads.Aspect.CONTENT),
+        ConfigCompanion(path=ok_path("pyproject.toml"), under=RUFF),
+        ConfigCompanion(path=ok_path("gone.toml"), under=RUFF),
     ))
 
 
-def test_companions_read_each_tracked_file_they_name() -> None:
+def linking() -> reads.Locate:
+    return linked
+
+
+def test_companions_read_each_tracked_file_and_setting_they_name() -> None:
     subject = WholeFile(file=file_at(FAKE, "src/a.py"))
     keying = Claims(
-        grain=Grain.FILE, readings=FrozenList((Companions(find=linked),))
+        grain=Grain.FILE, readings=FrozenList((Companions(find=linking),))
     )
+    locates = locates_of(keying)
 
-    assert reads_of(keying, subject=subject, keys=FAKE) == (
+    assert reads_of(
+        keying,
+        subject=subject,
+        keys=FAKE,
+        found=located(keying, subject=subject, locates=locates),
+    ) == (
         Read(
             selection=Exactly(file=file_at(FAKE, "src/b.py")),
             aspect=Aspect.PRESENCE,
         ),
         Read(
             selection=Exactly(file=file_at(FAKE, "README.md")),
+            aspect=Aspect.BODY,
+        ),
+        Read(
+            selection=settings(file_at(FAKE, "pyproject.toml"), RUFF),
             aspect=Aspect.BODY,
         ),
     )
