@@ -1,0 +1,1 @@
+python purity checks/tests/test_process.py::test_pipe_returns_a_failing_programs_status

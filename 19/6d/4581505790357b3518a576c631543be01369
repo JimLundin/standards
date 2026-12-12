@@ -1,0 +1,1 @@
+python purity checks/tests/test_shared.py::test_mode_passes_a_shell_script_the_repository_excepts

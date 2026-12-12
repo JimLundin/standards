@@ -1,0 +1,1 @@
+python purity checks/tests/test_shared.py::test_workflows_checks_the_steps_of_an_action_without_actionlint

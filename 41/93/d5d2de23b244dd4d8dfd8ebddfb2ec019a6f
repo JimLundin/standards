@@ -1,0 +1,1 @@
+python purity checks/tests/test_shared.py::test_doc_links_reports_a_link_to_no_project_path
