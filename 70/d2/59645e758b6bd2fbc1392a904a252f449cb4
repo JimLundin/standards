@@ -1,0 +1,1 @@
+python immutability packages/python/tests/test_python_language.py::test_a_project_outside_any_workspace_needs_its_own_lock
