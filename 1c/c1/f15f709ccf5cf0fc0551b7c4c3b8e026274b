@@ -1,0 +1,1 @@
+python immutability checks/tests/test_shared.py::test_the_markdown_check_passes_the_specs_folder_checks_toml_names

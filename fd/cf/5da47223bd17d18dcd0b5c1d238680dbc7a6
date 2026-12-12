@@ -1,0 +1,1 @@
+python immutability checks/tests/test_values.py::test_normalized_is_idempotent_and_drops_dots
