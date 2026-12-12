@@ -1,0 +1,1 @@
+python structure packages/rust/tests/test_clippy.py::test_clippy_rejects_malformed_standard_bans

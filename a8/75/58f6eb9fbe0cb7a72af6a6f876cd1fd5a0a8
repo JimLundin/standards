@@ -1,0 +1,1 @@
+python structure packages/rust/tests/test_cargo.py::test_relative_is_empty_at_the_root_and_whole_outside_it
