@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/rust/tests/test_cargo_commands.py::test_a_library_is_a_lib_rs_below_a_src_folder
