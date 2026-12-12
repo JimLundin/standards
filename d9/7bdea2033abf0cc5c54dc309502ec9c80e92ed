@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/src/checks/base/values.py::normalized

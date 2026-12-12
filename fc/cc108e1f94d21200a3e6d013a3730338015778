@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_skills.py::test_a_skill_without_core_rules_or_settings_has_no_core_section
