@@ -1,0 +1,1 @@
+python immutability checks/tests/test_budget.py::test_a_span_reads_as_hours_minutes_and_seconds

@@ -1,0 +1,1 @@
+python immutability checks/tests/test_language.py::test_a_failed_fast_check_stops_the_run_before_any_test

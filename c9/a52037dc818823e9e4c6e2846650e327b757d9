@@ -1,0 +1,1 @@
+python immutability checks/tests/test_shared.py::test_parts_passes_source_the_repository_excepts_and_flags_stale_entries
