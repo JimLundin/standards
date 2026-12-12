@@ -1,0 +1,1 @@
+python lint packages/python/tests/test_shared.py::test_exceptions_passes_a_project_that_keeps_the_policy
