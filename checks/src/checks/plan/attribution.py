@@ -6,6 +6,7 @@ from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 
 lazy from checks.base.values import Finding
+lazy from checks.plan.reads import Keyed, Unit
 
 
 @final
@@ -18,20 +19,6 @@ class Owner[S](Protocol):
     def __call__(
         path: PurePosixPath, /, *, line: int | None
     ) -> FrozenList[S] | Untracked: ...
-
-
-@final
-@record
-class Unit[S: Hashable]:
-    check: str
-    subject: S
-
-
-@final
-@record
-class Keyed[S: Hashable, K: Hashable]:
-    unit: Unit[S]
-    key: K
 
 
 @final

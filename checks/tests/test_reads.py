@@ -1,0 +1,32 @@
+from typing import Final
+
+from librarian.core.keys import CheckName, Key, Part
+from librarian.core.tree import ROOT
+from std.collections import FrozenList, FrozenOrderedSet
+
+from checks.plan.reads import (
+    Keyed,
+    Passes,
+    Recorded,
+    Subject,
+    Unit,
+    Unrecorded,
+    WholePart,
+)
+
+UNIT: Final[Unit[Subject]] = Unit(
+    check=CheckName("python lint"), subject=WholePart(part=Part(path=ROOT))
+)
+OLD: Final = Keyed(unit=UNIT, key=Key("a"))
+NEW: Final = Keyed(unit=UNIT, key=Key("b"))
+
+
+def test_a_unit_is_recorded_only_when_its_key_has_a_pass() -> None:
+    passes = Passes(
+        keyed=FrozenList((OLD, NEW)), recorded=FrozenOrderedSet((Key("a"),))
+    )
+
+    assert (passes.standing(OLD), passes.standing(NEW)) == (
+        Recorded(),
+        Unrecorded(),
+    )

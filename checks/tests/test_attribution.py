@@ -1,18 +1,18 @@
 from pathlib import PurePosixPath
 from typing import Final
 
+from librarian.core.keys import CheckName
 from std.collections import FrozenList, FrozenOrderedDict
 
 from checks.base.values import Finding
 from checks.plan.attribution import (
     Attributed,
-    Keyed,
-    Unit,
     Unplaced,
     Untracked,
     attributed,
     passed,
 )
+from checks.plan.reads import Keyed, Unit
 
 TRACKED: Final = PurePosixPath("src/app.py")
 EMPTY: Final = PurePosixPath("src/__init__.py")
@@ -73,8 +73,8 @@ def test_findings_no_subject_holds_are_unplaced() -> None:
     )
 
 
-FIRST: Final = Unit(check="lint", subject="first")
-SECOND: Final = Unit(check="lint", subject="second")
+FIRST: Final = Unit(check=CheckName("lint"), subject="first")
+SECOND: Final = Unit(check=CheckName("lint"), subject="second")
 RAN: Final = (Keyed(unit=FIRST, key="a"), Keyed(unit=SECOND, key="b"))
 UNCHANGED: Final = FrozenOrderedDict({FIRST: "a", SECOND: "b"})
 
