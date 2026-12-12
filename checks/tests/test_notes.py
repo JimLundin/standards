@@ -1,7 +1,7 @@
 from concurrent.futures import ProcessPoolExecutor
 from os import getpid, utime
 from pathlib import Path
-from time import sleep
+from time import monotonic, sleep
 from typing import Final
 
 import pygit2
@@ -12,13 +12,16 @@ from std.result import Err
 
 from checks.base.git_index import GitFailure
 from checks.runtime import notes
-from checks.runtime.git import PENDING, repository
+from checks.runtime.git import repository
 from checks.runtime.process import run
 lazy from checks.runtime.git import Repository
 
 FIRST: Final = "1" * 40
 SECOND: Final = "2" * 40
 THIRD: Final = "ab" * 20
+RUN: Final = "python lint"
+BATCH: Final = 10_000
+BATCH_SECONDS: Final = 5.0
 REJECT: Final = """\
 #!/bin/sh
 echo attempt >>"$GIT_DIR/attempts"
@@ -96,7 +99,7 @@ def test_a_recorded_pass_is_looked_up_by_its_key(origin: Path) -> None:
     project = clone(origin, "project")
     assert notes.lookup(project) == ()
     recorded = notes.record(
-        project, passes=((FIRST, "python lint ."), (SECOND, "x"))
+        project, message=RUN, passes=((FIRST, "python lint ."), (SECOND, "x"))
     )
     assert recorded == (FIRST, SECOND)
     assert notes.lookup(project) == (FIRST, SECOND)
@@ -116,7 +119,11 @@ def test_passes_recorded_here_are_the_notes_git_would_write(
 ) -> None:
     here, cli = local(origin, "here"), local(origin, "cli")
     passes = ((SECOND, "rust lint ."), (FIRST, "python lint ."), (THIRD, "x"))
-    assert notes.record(here, passes=passes) == (SECOND, FIRST, THIRD)
+    assert notes.record(here, message=RUN, passes=passes) == (
+        SECOND,
+        FIRST,
+        THIRD,
+    )
     for key, text in passes:
         git_record(cli.workdir, key, text)
     assert listed(here.workdir) == listed(cli.workdir)
@@ -129,9 +136,9 @@ def test_passes_recorded_here_are_the_notes_git_would_write(
 def test_each_side_replaces_a_pass_the_other_recorded(origin: Path) -> None:
     project = local(origin, "project")
     git_record(project.workdir, FIRST, "python lint .")
-    assert notes.record(project, passes=((FIRST, "python format ."),)) == (
-        FIRST,
-    )
+    assert notes.record(
+        project, message=RUN, passes=((FIRST, "python format ."),)
+    ) == (FIRST,)
     assert message(project.workdir, FIRST) == ("python format .",)
     git_record(project.workdir, FIRST, "python types .")
     assert message(project.workdir, FIRST) == ("python types .",)
@@ -140,20 +147,25 @@ def test_each_side_replaces_a_pass_the_other_recorded(origin: Path) -> None:
 
 def test_recording_starts_no_git_process(origin: Path) -> None:
     project = local(origin, "project")
-    assert notes.record(project, passes=((FIRST, "python lint ."),)) == (FIRST,)
+    assert notes.record(
+        project, message=RUN, passes=((FIRST, "python lint ."),)
+    ) == (FIRST,)
     assert notes.lookup(project) == (FIRST,)
     assert notes.fetch(project, environment=UNFOUND) is None
     assert notes.push(project, environment=UNFOUND) is None
 
 
 @pytest.mark.parametrize(
-    "key", FrozenList(("1" * 64, "1" * 39, "g" * 40, "HEAD", ""))
+    "key", FrozenList(("1" * 41, "1" * 39, "A" * 40, "g" * 40, "HEAD", ""))
 )
 def test_a_key_that_is_no_object_id_is_not_recorded(
     origin: Path, key: str
 ) -> None:
     project = local(origin, "project")
-    assert notes.record(project, passes=((key, "python lint ."),)) == ()
+    assert (
+        notes.record(project, message=RUN, passes=((key, "python lint ."),))
+        == ()
+    )
     assert notes.lookup(project) == ()
 
 
@@ -165,12 +177,17 @@ def lock_of(project: Repository) -> Path:
 
 def test_a_pass_that_cannot_be_written_is_not_reported(origin: Path) -> None:
     project = local(origin, "project")
-    assert notes.record(project, passes=((FIRST, "python lint ."),)) == (FIRST,)
+    assert notes.record(
+        project, message=RUN, passes=((FIRST, "python lint ."),)
+    ) == (FIRST,)
     lock = lock_of(project)
     with lock.open("w"):
         assert (
             notes.record(
-                project, passes=((SECOND, "python lint ."),), patience=0.2
+                project,
+                message=RUN,
+                passes=((SECOND, "python lint ."),),
+                patience=0.2,
             )
             == ()
         )
@@ -179,7 +196,9 @@ def test_a_pass_that_cannot_be_written_is_not_reported(origin: Path) -> None:
 
 
 def recorded_first(directory: str) -> FrozenList[str]:
-    return notes.record(opened(directory), passes=((FIRST, "python lint ."),))
+    return notes.record(
+        opened(directory), message=RUN, passes=((FIRST, "python lint ."),)
+    )
 
 
 def test_a_pass_waits_for_the_lock_its_holder_releases(origin: Path) -> None:
@@ -200,20 +219,10 @@ def test_a_lock_its_holder_left_behind_is_recovered(origin: Path) -> None:
     lock = lock_of(project)
     _ = lock.write_text("")
     utime(lock, (0, 0))
-    assert notes.record(project, passes=((FIRST, "python lint ."),)) == (FIRST,)
+    assert notes.record(
+        project, message=RUN, passes=((FIRST, "python lint ."),)
+    ) == (FIRST,)
     assert not lock.exists()
-    assert notes.lookup(project) == (FIRST,)
-
-
-def test_a_pending_ref_a_crashed_run_left_adds_nothing(origin: Path) -> None:
-    project = local(origin, "project")
-    assert notes.record(project, passes=((SECOND, "python lint ."),)) == (
-        SECOND,
-    )
-    written = project.lookup_reference(notes.REF)
-    _ = project.references.create(f"{PENDING}{getpid()}", written.target)
-    written.delete()
-    assert notes.record(project, passes=((FIRST, "python lint ."),)) == (FIRST,)
     assert notes.lookup(project) == (FIRST,)
 
 
@@ -247,7 +256,7 @@ def test_passes_are_read_from_and_recorded_into_the_folders_git_fans_out(
     assert sorted(notes.lookup(project) or ()) == sorted(keys)
     known, *_ = keys
     passes = ((known, "python lint ."), (FIRST, "python format ."))
-    assert notes.record(project, passes=passes) == (known, FIRST)
+    assert notes.record(project, message=RUN, passes=passes) == (known, FIRST)
     assert notes.lookup(project) == listed(project.workdir)[1::2]
     assert sorted(notes.lookup(project) or ()) == sorted((*keys, FIRST))
     assert message(project.workdir, known) == ("python lint .",)
@@ -258,7 +267,7 @@ def test_a_file_in_the_notes_tree_that_is_no_note_is_not_a_pass(
     origin: Path,
 ) -> None:
     project = local(origin, "project")
-    _ = notes.record(project, passes=((FIRST, "python lint ."),))
+    _ = notes.record(project, message=RUN, passes=((FIRST, "python lint ."),))
     blob = git(project.workdir, "rev-parse", f"{notes.REF}:{FIRST}").strip()
     entries = f"100644 blob {blob}\t{FIRST}\n100644 blob {blob}\tREADME\n"
     made = fed(project.workdir, entries, "mktree").strip()
@@ -270,7 +279,7 @@ def test_a_file_in_the_notes_tree_that_is_no_note_is_not_a_pass(
 
 def test_notes_commits_carry_the_standards_identity(origin: Path) -> None:
     project = clone(origin, "project")
-    _ = notes.record(project, passes=((FIRST, "python lint ."),))
+    _ = notes.record(project, message=RUN, passes=((FIRST, "python lint ."),))
     author = git(project.workdir, "log", "-1", "--format=%an <%ae>", notes.REF)
     assert author.strip() == "standards <checks@standards.invalid>"
     committer = git(
@@ -281,7 +290,7 @@ def test_notes_commits_carry_the_standards_identity(origin: Path) -> None:
 
 def test_a_project_without_origin_keeps_its_notes_local(origin: Path) -> None:
     project = local(origin, "local")
-    _ = notes.record(project, passes=((FIRST, "python lint ."),))
+    _ = notes.record(project, message=RUN, passes=((FIRST, "python lint ."),))
     assert not notes.has_origin(project)
     assert notes.fetch(project, environment=GIT) is None
     assert notes.push(project, environment=GIT) is None
@@ -325,7 +334,7 @@ def test_a_failed_fetch_keeps_the_diagnostic_of_git(origin: Path) -> None:
 
 def test_a_failed_merge_is_named_with_its_diagnostic(origin: Path) -> None:
     first, second = clone(origin, "first"), clone(origin, "second")
-    _ = notes.record(first, passes=((FIRST, "python lint ."),))
+    _ = notes.record(first, message=RUN, passes=((FIRST, "python lint ."),))
     assert notes.push(first, environment=GIT) is None
     _ = (Path(second.workdir) / "file").write_text("x")
     blob = git(second.workdir, "hash-object", "-w", "file").strip()
@@ -354,7 +363,7 @@ def test_a_diagnostic_never_shows_the_credential_of_a_url() -> None:
 
 def test_a_pushed_pass_is_fetched_by_another_clone(origin: Path) -> None:
     first, second = clone(origin, "first"), clone(origin, "second")
-    _ = notes.record(first, passes=((FIRST, "python lint ."),))
+    _ = notes.record(first, message=RUN, passes=((FIRST, "python lint ."),))
     assert notes.push(first, environment=GIT) is None
     assert notes.lookup(second) == ()
     assert notes.fetch(second, environment=GIT) is None
@@ -366,7 +375,7 @@ def test_a_pass_git_notes_pushed_is_fetched_here(origin: Path) -> None:
     cli, here = clone(origin, "cli"), clone(origin, "here")
     git_record(cli.workdir, FIRST, "python lint .")
     _ = git(cli.workdir, "push", "-q", "origin", notes.REF)
-    _ = notes.record(here, passes=((SECOND, "python format ."),))
+    _ = notes.record(here, message=RUN, passes=((SECOND, "python format ."),))
     assert notes.fetch(here, environment=GIT) is None
     assert notes.lookup(here) == (FIRST, SECOND)
     assert notes.push(here, environment=GIT) is None
@@ -382,9 +391,9 @@ def test_notes_are_kept_from_a_subfolder_and_a_linked_worktree(
     _ = git(project.workdir, "commit", "-q", "--allow-empty", "-m", "x")
     linked = origin.parent / "linked"
     _ = git(project.workdir, "worktree", "add", "-q", str(linked))
-    assert notes.record(opened(folder), passes=((FIRST, "python lint ."),)) == (
-        FIRST,
-    )
+    assert notes.record(
+        opened(folder), message=RUN, passes=((FIRST, "python lint ."),)
+    ) == (FIRST,)
     assert notes.push(opened(linked), environment=GIT) is None
     assert notes.lookup(opened(linked)) == (FIRST,)
     assert listed(origin)[1::2] == (FIRST,)
@@ -393,8 +402,8 @@ def test_notes_are_kept_from_a_subfolder_and_a_linked_worktree(
 
 def test_a_push_behind_origin_merges_and_retries(origin: Path) -> None:
     first, second = clone(origin, "first"), clone(origin, "second")
-    _ = notes.record(first, passes=((FIRST, "python lint ."),))
-    _ = notes.record(second, passes=((SECOND, "python format ."),))
+    _ = notes.record(first, message=RUN, passes=((FIRST, "python lint ."),))
+    _ = notes.record(second, message=RUN, passes=((SECOND, "python format ."),))
     assert notes.push(first, environment=GIT) is None
     assert notes.push(second, environment=GIT) is None
     assert notes.lookup(opened(origin)) == (FIRST, SECOND)
@@ -405,9 +414,13 @@ def test_notes_recorded_at_once_under_one_key_merge_by_union(
     origin: Path,
 ) -> None:
     first, second = clone(origin, "first"), clone(origin, "second")
-    _ = notes.record(first, passes=((FIRST, "rust lint b"), (SECOND, "same")))
-    _ = notes.record(second, passes=((FIRST, "rust lint a"), (SECOND, "same")))
-    _ = notes.record(second, passes=((THIRD, "only here"),))
+    _ = notes.record(
+        first, message=RUN, passes=((FIRST, "rust lint b"), (SECOND, "same"))
+    )
+    _ = notes.record(
+        second, message=RUN, passes=((FIRST, "rust lint a"), (SECOND, "same"))
+    )
+    _ = notes.record(second, message=RUN, passes=((THIRD, "only here"),))
     assert notes.push(first, environment=GIT) is None
     assert notes.push(second, environment=GIT) is None
     assert message(origin, FIRST) == ("rust lint a", "rust lint b")
@@ -421,7 +434,7 @@ def test_notes_recorded_at_once_under_one_key_merge_by_union(
 def test_a_rejected_push_is_retried_twice(origin: Path) -> None:
     hook(origin, notes.PUSH_ATTEMPTS - 1)
     project = clone(origin, "project")
-    _ = notes.record(project, passes=((FIRST, "python lint ."),))
+    _ = notes.record(project, message=RUN, passes=((FIRST, "python lint ."),))
     assert notes.push(project, environment=GIT) is None
     assert attempts(origin) == notes.PUSH_ATTEMPTS
     assert notes.lookup(opened(origin)) == (FIRST,)
@@ -432,7 +445,7 @@ def test_a_push_origin_keeps_rejecting_fails_after_three_attempts(
 ) -> None:
     hook(origin, ALWAYS)
     project = clone(origin, "project")
-    _ = notes.record(project, passes=((FIRST, "python lint ."),))
+    _ = notes.record(project, message=RUN, passes=((FIRST, "python lint ."),))
     failed = notes.push(project, environment=GIT)
     assert failed is not None
     assert failed.operation == "git push"
@@ -445,10 +458,10 @@ def test_a_last_failed_push_still_merges_what_origin_holds(
     origin: Path,
 ) -> None:
     first = clone(origin, "first")
-    _ = notes.record(first, passes=((FIRST, "python lint ."),))
+    _ = notes.record(first, message=RUN, passes=((FIRST, "python lint ."),))
     assert notes.push(first, environment=GIT) is None
     second = clone(origin, "second")
-    _ = notes.record(second, passes=((SECOND, "python lint ."),))
+    _ = notes.record(second, message=RUN, passes=((SECOND, "python lint ."),))
     assert notes.push(second, environment=GIT, attempts=1) is not None
     assert notes.lookup(second) == (FIRST, SECOND)
 
@@ -456,7 +469,7 @@ def test_a_last_failed_push_still_merges_what_origin_holds(
 def test_a_push_that_lands_is_not_repeated(origin: Path) -> None:
     hook(origin, 0)
     project = clone(origin, "project")
-    _ = notes.record(project, passes=((FIRST, "python lint ."),))
+    _ = notes.record(project, message=RUN, passes=((FIRST, "python lint ."),))
     assert notes.push(project, environment=GIT) is None
     assert attempts(origin) == 1
 
@@ -472,7 +485,7 @@ def test_a_failed_fetch_and_push_are_failures(origin: Path) -> None:
     assert notes.fetch(project, environment=GIT) is not None
     assert notes.fetch(project, environment=GIT, absent_ok=True) is None
     hook(origin, ALWAYS)
-    _ = notes.record(project, passes=((FIRST, "python lint ."),))
+    _ = notes.record(project, message=RUN, passes=((FIRST, "python lint ."),))
     assert notes.push(project, environment=GIT) is not None
 
 
@@ -493,7 +506,7 @@ def test_a_failed_fetch_tells_why_even_when_absent_notes_are_accepted(
 
 def writer(directory: str, start: int) -> None:
     passes = ((f"{start + n:040x}", "python lint .") for n in range(MANY))
-    _ = notes.record(opened(directory), passes=passes)
+    _ = notes.record(opened(directory), message=RUN, passes=passes)
 
 
 def test_two_runs_writing_at_once_keep_every_pass(origin: Path) -> None:
@@ -501,3 +514,56 @@ def test_two_runs_writing_at_once_keep_every_pass(origin: Path) -> None:
     with ProcessPoolExecutor(max_workers=FAN) as pool:
         _ = FrozenList(pool.map(writer, (project.workdir,) * FAN, (0, MANY)))
     assert len(notes.lookup(project) or ()) == FAN * MANY
+
+
+def commits(directory: str | Path) -> int:
+    return int(git(directory, "rev-list", "--count", notes.REF))
+
+
+def test_a_note_name_is_a_key_cut_to_an_object_name() -> None:
+    assert notes.note_name(FIRST) == FIRST
+    assert notes.note_name(FIRST + "2" * 24) == FIRST
+    assert notes.note_name("ab" * 32) == THIRD
+    assert notes.note_name("1" * 63) is None
+    assert notes.note_name("A" * 40) is None
+
+
+def test_a_sha256_key_is_recorded_under_its_first_forty_digits(
+    origin: Path,
+) -> None:
+    project = local(origin, "project")
+    key = "ab" * 32
+    assert notes.record(
+        project, message=RUN, passes=((key, "python lint ."),)
+    ) == (THIRD,)
+    assert notes.lookup(project) == (THIRD,)
+    assert message(project.workdir, THIRD) == ("python lint .",)
+
+
+def test_a_check_run_writes_its_passes_in_one_commit(origin: Path) -> None:
+    project = local(origin, "project")
+    passes = ((FIRST, "python lint a"), (SECOND, "python lint b"))
+    _ = notes.record(project, message=RUN, passes=passes)
+    assert commits(project.workdir) == 1
+    _ = notes.record(project, message="python format", passes=((THIRD, "c"),))
+    assert commits(project.workdir) == 2
+    assert notes.lookup(project) == (FIRST, SECOND, THIRD)
+    subject = git(project.workdir, "log", "-1", "--format=%s", notes.REF)
+    assert subject.strip() == "python format"
+
+
+def test_ten_thousand_passes_are_one_commit(origin: Path) -> None:
+    project = local(origin, "project")
+    keys = FrozenList(
+        f"{number * SPREAD % SPACE:040x}" for number in range(1, BATCH + 1)
+    )
+    passes = ((key, f"python lint {key[:8]}") for key in keys)
+    start = monotonic()
+    recorded = notes.record(project, message=RUN, passes=passes)
+    took = monotonic() - start
+    assert recorded == keys
+    assert commits(project.workdir) == 1
+    assert sorted(notes.lookup(project) or ()) == sorted(keys)
+    assert took < BATCH_SECONDS
+    known = keys[BATCH // 2]
+    assert message(project.workdir, known) == (f"python lint {known[:8]}",)
