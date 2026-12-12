@@ -1,0 +1,1 @@
+python immutability checks/tests/test_exceptions.py::test_a_rule_definition_defines_only_the_rule_it_names
