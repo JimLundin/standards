@@ -1,0 +1,1 @@
+python purity packages/rust/tests/test_manifests.py::test_a_manifest_can_name_and_turn_off_its_targets

@@ -1,0 +1,1 @@
+python purity packages/rust/tests/test_drift.py::test_a_project_without_the_standard_s_clippy_toml_bans_no_type

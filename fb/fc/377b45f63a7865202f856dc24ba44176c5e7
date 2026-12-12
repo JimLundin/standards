@@ -1,0 +1,1 @@
+python purity packages/rust/tests/test_rust_language.py::test_the_packages_are_the_workspace_members_cargo_lists
