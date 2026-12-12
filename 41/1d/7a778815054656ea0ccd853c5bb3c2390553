@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_rule_behaviour.py::test_lint_and_types_use_the_standard_compiler_options

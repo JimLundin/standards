@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_typescript_core.py::test_no_selection_formats_every_path
