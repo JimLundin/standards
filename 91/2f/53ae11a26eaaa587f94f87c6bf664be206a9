@@ -1,0 +1,1 @@
+python unused-tests packages/typescript/tests/test_typescript_config.py::test_a_config_with_known_severities_is_accepted
