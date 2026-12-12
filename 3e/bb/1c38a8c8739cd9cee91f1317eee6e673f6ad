@@ -1,0 +1,1 @@
+python immutability checks/tests/test_package_json.py::test_a_malformed_manifest_is_refused_at_its_path

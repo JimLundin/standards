@@ -1,0 +1,1 @@
+python immutability checks/tests/test_shared.py::test_mode_passes_yaml_the_repository_excepts
