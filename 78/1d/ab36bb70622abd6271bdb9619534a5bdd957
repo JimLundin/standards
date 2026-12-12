@@ -1,0 +1,1 @@
+python purity checks/src/checks/rules/repository/script_mode.py::shell_scripts
