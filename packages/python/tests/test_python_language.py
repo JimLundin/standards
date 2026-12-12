@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import field, replace
 from functools import partial
 from json import dumps
@@ -24,6 +24,7 @@ from std.record import record
 from std.schema import JsonValue
 lazy from checks.plan.declaration import Check
 
+from standards_python.languages import keyings
 from standards_python.languages.python import (
     HOME,
     LANGUAGE,
@@ -32,6 +33,7 @@ from standards_python.languages.python import (
     NO_LOCK,
     NO_UV,
     NOTHING_MATCHES,
+    RECORDER,
     checks,
     locked,
     mutated,
@@ -109,7 +111,7 @@ class Fake:
     found: str = ""
     report: str | None = ""
     test_status: int = 0
-    report_status: int = 0
+    recorder_status: int = 1
     fork_status: int = 0
     mutmut_status: int = 0
     says: str = ""
@@ -159,8 +161,8 @@ class Fake:
                 return Finished(status=self.fork_status)
             case _ if "mutmut run" in given or "do_not_mutate" in given:
                 return self.mutated(cwd)
-            case _ if "coverage report" in given:
-                return Finished(status=self.report_status)
+            case _ if RECORDER in given:
+                return Finished(status=self.recorder_status)
             case _ if given.startswith("workspace"):
                 return Finished(status=0, stdout=self.workspace.encode())
             case _:
@@ -201,9 +203,9 @@ def named(given: Context, name: str) -> Check:
     return next(found for found in checks(given) if found.name == name)
 
 
-def ran(given: Context, check: str) -> Verdict:
+def ran(given: Context, check: str, *, selected: Sequence[str] = ()) -> Verdict:
     found = named(given, check)
-    return verdicts.ran(found, given=given)
+    return verdicts.ran(found, given=given, selected=selected)
 
 
 def test_the_python_language_is_declared() -> None:
@@ -807,16 +809,24 @@ def test_unused_counts_the_uses_of_the_packages_around_the_project(
     assert ran(given, "unused-tests") == Verdict(status=Passed())
 
 
+PROBE: Final = (
+    "run --frozen -q python -c import importlib.util, sys;"
+    f" sys.exit(importlib.util.find_spec({RECORDER!r}) is None)"
+)
+
+
 def test_test_reports_the_failures_of_the_junit_report(root: Path) -> None:
     write(root, files=FrozenOrderedDict({"tests/test_a.py": "", "uv.lock": ""}))
     fake = Fake(report=JUNIT, test_status=1)
     given = faked(root, fake)
     assert ran(given, "test") == FAILED
-    (call,) = calls(root, "uv")
     report = Path(given.logs, "test.xml").as_posix()
-    assert call == (
-        "run --frozen -q python -m coverage run -m pytest -q -m "
-        f" --junitxml={report} -o junit_family=xunit1"
+    assert calls(root, "uv") == (
+        PROBE,
+        (
+            "run --frozen -q python -m pytest -q -m "
+            f" --junitxml={report} -o junit_family=xunit1"
+        ),
     )
     passing = faked(root, replace(fake, test_status=0))
     assert ran(passing, "test") == Verdict(status=Passed())
@@ -833,27 +843,27 @@ def test_test_fails_when_the_junit_report_cannot_be_read(root: Path) -> None:
     assert ran(faked(root, Fake(missing=MISSING)), "test") == NO_UV
 
 
-def test_test_measures_coverage_under_the_full_profile(root: Path) -> None:
+def test_test_runs_the_selected_files_recorded_under_the_full_profile(
+    root: Path,
+) -> None:
     conftest = 'settings.register_profile(  "full", max_examples=1000)\n'
     write(
         root,
         files=FrozenOrderedDict({"uv.lock": "", "tests/conftest.py": conftest}),
     )
-    fake = Fake()
-    given = faked(root, fake)
-    assert ran(given, "test") == Verdict(status=Passed())
-    measure, report = calls(root, "uv")
+    given = faked(root, Fake(recorder_status=0))
+    selected = ("tests/test_a.py", "tests/test_b.py")
+    assert ran(given, "test", selected=selected) == Verdict(status=Passed())
+    _, tested = calls(root, "uv")
     junit = Path(given.logs, "test.xml").as_posix()
-    assert measure == (
-        "run --frozen -q python -m coverage run -m pytest -q -m "
-        f" --hypothesis-profile=full --junitxml={junit} -o junit_family=xunit1"
+    assert tested == (
+        f"run --frozen -q python -m pytest -q -p {RECORDER} -m "
+        " --hypothesis-profile=full tests/test_a.py tests/test_b.py"
+        f" --junitxml={junit} -o junit_family=xunit1"
     )
-    assert report == "run --frozen -q python -m coverage report"
-    unmeasured = faked(root, Fake(report_status=2))
-    assert ran(unmeasured, "test") == Verdict(status=Failed())
 
 
-def test_test_reports_failures_without_a_coverage_report(root: Path) -> None:
+def test_test_reports_failures_under_the_fast_profile(root: Path) -> None:
     write(
         root,
         files=FrozenOrderedDict({
@@ -864,8 +874,24 @@ def test_test_reports_failures_without_a_coverage_report(root: Path) -> None:
     )
     fake = Fake(report=JUNIT, test_status=1)
     assert ran(faked(root, fake), "test") == FAILED
-    (measure,) = calls(root, "uv")
-    assert " -m  --junitxml=" in measure
+    _, tested = calls(root, "uv")
+    assert " -m  --junitxml=" in tested
+
+
+@pytest.mark.parametrize(
+    ("path", "collected"),
+    FrozenList((
+        ("tests/test_a.py", True),
+        ("test_a.py", True),
+        ("tests/conftest.py", False),
+        ("tests/helpers.py", False),
+        ("tests/data/test_a.py", False),
+    )),
+)
+def test_the_test_units_are_the_test_files_pytest_collects(
+    path: str, *, collected: bool
+) -> None:
+    assert keyings.collected_test(path) is collected
 
 
 def test_mutation_reports_the_mutants_that_survived(root: Path) -> None:
