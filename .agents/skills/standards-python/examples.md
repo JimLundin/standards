@@ -2011,6 +2011,24 @@ def discounted(total: Money, *, rate: Rate) -> Money:
     return Money(total * (1 - rate))
 ```
 
+## `specialise-the-call`
+
+Fails:
+
+```python
+def searched() -> object:
+    nothing: Jump[range] = Jump(found=(), resume=0)
+    return nothing
+```
+
+Passes:
+
+```python
+def searched() -> object:
+    nothing = Jump[range](found=(), resume=0)
+    return nothing
+```
+
 ## `stream-is-an-iterator`
 
 Fails:

@@ -130,7 +130,7 @@ def test_a_check_that_ran_has_a_log_and_its_seconds() -> None:
 
 def test_a_run_result_closes_the_stream_as_the_decision_writes_it() -> None:
     line = '{"status":"passed","errors":[],"logs":"/logs/run","record":"run"}\n'
-    written: Spy[str] = Spy()
+    written = Spy[str]()
 
     emit(
         written.record,

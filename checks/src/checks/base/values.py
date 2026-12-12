@@ -124,7 +124,7 @@ def resolve_part(parts: Sequence[str], part: str) -> FrozenList[str]:
 
 
 def normalized(path: str) -> str:
-    empty: FrozenList[str] = FrozenList()
+    empty = FrozenList[str]()
     return "/".join(reduce(resolve_part, posix(path).split("/"), empty))
 
 

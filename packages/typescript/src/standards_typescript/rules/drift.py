@@ -379,7 +379,7 @@ def compiler_options(
 
 
 def typescript_wanted(snapshot: Snapshot) -> FrozenList[Wanted]:
-    sources: FrozenList[tuple[Schema[object], str | None]] = FrozenList((
+    sources = FrozenList[tuple[Schema[object], str | None]]((
         (OXLINT_INSPECTION, snapshot.resolved.get(f"{OXLINT}#inspection")),
         (OXLINT_SETTINGS, snapshot.resolved.get(OXLINT)),
         (OXLINT_SETTINGS, snapshot.resolved.get(f"{CONFIG}/{OXLINT}")),
