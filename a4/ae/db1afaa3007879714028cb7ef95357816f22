@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/src/checks/plan/__init__.py::<toplevel>
