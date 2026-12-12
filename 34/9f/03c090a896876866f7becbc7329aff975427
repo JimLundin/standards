@@ -1,0 +1,1 @@
+python immutability packages/typescript/tests/test_rule_behaviour.py::test_a_component_with_an_effect_hook_or_a_browser_global_fails_lint

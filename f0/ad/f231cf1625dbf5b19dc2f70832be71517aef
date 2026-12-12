@@ -1,0 +1,1 @@
+python immutability packages/typescript/tests/test_rule_behaviour.py::test_an_unused_exception_drops_findings_only_in_its_path
