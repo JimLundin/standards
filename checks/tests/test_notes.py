@@ -1,5 +1,5 @@
 from concurrent.futures import ProcessPoolExecutor
-from os import getpid, utime
+from os import utime
 from pathlib import Path
 from time import monotonic, sleep
 from typing import Final
@@ -565,5 +565,5 @@ def test_ten_thousand_passes_are_one_commit(origin: Path) -> None:
     assert commits(project.workdir) == 1
     assert sorted(notes.lookup(project) or ()) == sorted(keys)
     assert took < BATCH_SECONDS
-    known = keys[BATCH // 2]
+    *_, known = keys
     assert message(project.workdir, known) == (f"python lint {known[:8]}",)

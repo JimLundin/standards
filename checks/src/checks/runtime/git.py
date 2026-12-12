@@ -1,4 +1,5 @@
 import re
+from itertools import groupby
 from pathlib import Path
 from time import monotonic, sleep, time
 from typing import Final, final
@@ -27,7 +28,6 @@ IDENTITY: Final = FrozenList((
     f"user.email={EMAIL}",
 ))
 OID: Final = re.compile(r"[0-9a-f]{40}")
-FORCE: Final = True
 SWAP_PATIENCE: Final = 30.0
 FIRST_PAUSE: Final = 0.001
 LONGEST_PAUSE: Final = 0.1
@@ -117,23 +117,58 @@ class Notes:
     texts: Mapping[str, str]
 
 
-def folders(paths: Iterable[str]) -> FrozenOrderedSet[str]:
-    return FrozenOrderedSet(
-        "/".join(parts[:depth])
-        for path in paths
-        for parts in (path.split("/"),)
-        for depth in range(1, len(parts))
+type Blobs = Sequence[tuple[str, pygit2.Oid]]
+
+
+def folders(tree: pygit2.Tree | None) -> FrozenOrderedDict[str, pygit2.Tree]:
+    return FrozenOrderedDict(
+        (str(entry.name), entry)
+        for entry in tree or ()
+        if isinstance(entry, pygit2.Tree)
     )
 
 
-def placed(
-    name: str, *, held: Container[str], fanned: Container[str], at: str = ""
-) -> str:
-    here = f"{at}{name}"
-    folder = f"{at}{name[:FAN]}"
-    if here in held or folder not in fanned:
-        return here
-    return placed(name[FAN:], held=held, fanned=fanned, at=f"{folder}/")
+def names(tree: pygit2.Tree | None) -> FrozenOrderedSet[str]:
+    return FrozenOrderedSet(str(entry.name) for entry in tree or ())
+
+
+def folder_of(pair: tuple[str, pygit2.Oid]) -> str:
+    name, _ = pair
+    return name[:FAN]
+
+
+def fans_out(
+    pair: tuple[str, pygit2.Oid],
+    *,
+    held: Container[str],
+    fanned: Container[str],
+) -> bool:
+    name, _ = pair
+    return name not in held and folder_of(pair) in fanned
+
+
+def builder(
+    repo: Repository, *, tree: pygit2.Tree | None
+) -> pygit2.TreeBuilder:
+    return repo.TreeBuilder(tree) if tree is not None else repo.TreeBuilder()
+
+
+def planted(
+    repo: Repository, *, tree: pygit2.Tree | None, blobs: Blobs
+) -> pygit2.Oid:
+    held, fanned = names(tree), folders(tree)
+    built = builder(repo, tree=tree)
+    deeper = FrozenList(
+        pair for pair in blobs if fans_out(pair, held=held, fanned=fanned)
+    )
+    for name, blob in blobs:
+        if not fans_out((name, blob), held=held, fanned=fanned):
+            built.insert(name, blob, FileMode.BLOB)
+    for folder, inside in groupby(deeper, key=folder_of):
+        rest = FrozenList((name[FAN:], blob) for name, blob in inside)
+        planted_folder = planted(repo, tree=fanned.get(folder), blobs=rest)
+        built.insert(folder, planted_folder, FileMode.TREE)
+    return built.write()
 
 
 def noted(
@@ -143,23 +178,24 @@ def noted(
     old: pygit2.Reference | None,
     notes: Notes,
 ) -> pygit2.Oid:
-    index = pygit2.Index()
-    parents = FrozenList(() if old is None else (old.peel(pygit2.Commit).id,))
-    if old is not None:
-        index.read_tree(old.peel(pygit2.Tree))
-    held = FrozenOrderedSet(str(item.path) for item in index)
-    fanned = folders(held)
-    blobs = FrozenOrderedDict(
+    parent = old.peel(pygit2.Commit) if old is not None else None
+    made = FrozenOrderedDict(
         (text, repo.create_blob(text.encode()))
         for text in FrozenOrderedSet(notes.texts.values())
     )
-    for name, text in notes.texts.items():
-        path = placed(name, held=held, fanned=fanned)
-        index.add(pygit2.IndexEntry(path, blobs[text], FileMode.BLOB))
-    tree = index.write_tree(repo)
-    return repo.create_commit(
-        None, who, who, notes.message, tree, list(parents)
+    blobs = FrozenList(
+        sorted(
+            (name, blob)
+            for name, text in notes.texts.items()
+            for blob in (made.get(text),)
+            if blob is not None
+        )
     )
+    tree = planted(
+        repo, tree=parent.tree if parent is not None else None, blobs=blobs
+    )
+    parents = [parent.id] if parent is not None else []
+    return repo.create_commit(None, who, who, notes.message, tree, parents)
 
 
 def swap(repo: Repository, *, who: pygit2.Signature, notes: Notes) -> None:
