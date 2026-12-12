@@ -1,0 +1,1 @@
+python lint checks/src/checks/runtime/stream.py::kind_of
