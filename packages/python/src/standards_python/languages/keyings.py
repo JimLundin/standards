@@ -2,7 +2,6 @@ from functools import partial
 from typing import Final
 
 from checks.base.exceptions import EXCEPTIONS, NAMES
-from checks.base.values import any_match
 from checks.plan.reads import (
     EXCEPTED,
     TYPED,
@@ -13,13 +12,11 @@ from checks.plan.reads import (
     Corpus,
     Grain,
     LockedImports,
-    Matching,
     ModuleBody,
     Nearest,
     PathKeyed,
     Reading,
     Signatures,
-    TestRuns,
     Users,
     nearest,
     setting_path,
@@ -29,7 +26,6 @@ from std.collections import FrozenList
 lazy from checks.plan.declaration import Context
 
 from standards_python.languages import workspace
-from standards_python.rules.catalog import PYTEST_MODULES, PYTHON_CODE
 
 PYPROJECT: Final = Nearest(name=Segment("pyproject.toml"))
 RUFF: Final = setting_path("tool", "ruff")
@@ -127,10 +123,3 @@ def purity(context: Context) -> Claims:
 
 
 IMPORTS: Final = Corpus(readings=FrozenList((Body(),)))
-
-
-def collected_test(path: str) -> bool:
-    return PYTHON_CODE.holds(path) and any_match(path, globs=PYTEST_MODULES)
-
-
-TESTS: Final = TestRuns(files=Matching(wanted=collected_test))

@@ -221,8 +221,7 @@ class Claims:
 
 @final
 @record
-class TestRuns:
-    files: SubjectFiles = field(default_factory=LanguageFiles)
+class TestRuns: ...
 
 
 @final

@@ -30,7 +30,7 @@ from checks.plan.declaration import (
     Whole,
     program_path,
 )
-from checks.plan.reads import Claims, Covered, Grain, Matching, TestRuns, named
+from checks.plan.reads import Claims, Covered, Grain, Matching, named
 from checks.plan.results import (
     PASSING,
     CheckResult,
@@ -76,8 +76,6 @@ from checks.runtime.holds import (
     pins_of,
     refreshed,
     standards_home,
-    test_paths,
-    tester_in,
     untracked_named,
     with_checker,
 )
@@ -244,10 +242,7 @@ def covered(path: str, /, *, files: Files, side: Side | None) -> bool:
 
 def wanted_of(keying: Keying, *, otherwise: Wanted) -> Wanted:
     match keying:
-        case (
-            Claims(files=Matching(wanted=wanted))
-            | TestRuns(files=Matching(wanted=wanted))
-        ):
+        case Claims(files=Matching(wanted=wanted)):
             return wanted
         case _:
             return otherwise
@@ -501,19 +496,11 @@ def found_in(
     return owner(part / path, line=line)
 
 
-def owner_of(library: Opened, *, owner: Owner[Subject]) -> Owner[Subject]:
+def owner_of(library: Opened, *, grain: Grain) -> Owner[Subject]:
     return partial(
-        found_in, owner=owner, part=PurePosixPath(*library.part.path.parts)
-    )
-
-
-def recorded_after(
-    ran: Sequence[Keyed[Subject, Key]], *, after: Mapping[Unit[Subject], Key]
-) -> FrozenList[Keyed[Subject, Key]]:
-    return FrozenList(
-        replace(each, key=key)
-        for each in ran
-        if (key := after.get(each.unit)) is not None
+        found_in,
+        owner=owner_in(library.keys, grain=grain),
+        part=PurePosixPath(*library.part.path.parts),
     )
 
 
@@ -526,28 +513,21 @@ def proven(
     after: Mapping[Unit[Subject], Key],
 ) -> FrozenList[Keyed[Subject, Key]]:
     passing = status_name(declared_status(verdict)) in PASSING
-    units = (
-        recorded_after(ran, after=after)
-        if isinstance(claiming.keying, TestRuns)
-        else ran
-    )
     match claiming.keying:
         case Claims(grain=grain):
-            owner = owner_in(library.keys, grain=grain)
+            owner = owner_of(library, grain=grain)
         case Covered():
-            owner = owner_in(library.keys, grain=Grain.SYMBOL)
-        case TestRuns():
-            owner = tester_in(library.keys)
+            owner = owner_of(library, grain=Grain.SYMBOL)
         case _:
             return (
                 passed(ran, after=after, attributed=NOTHING_FAILED)
                 if passing
                 else FrozenList()
             )
-    placed = attributed(verdict.findings, owner=owner_of(library, owner=owner))
+    placed = attributed(verdict.findings, owner=owner)
     if not passing and not placed.failed:
         return FrozenList()
-    return passed(units, after=after, attributed=placed)
+    return passed(ran, after=after, attributed=placed)
 
 
 def notes_of(
@@ -639,25 +619,6 @@ def passes_of(session: Session, *, state: State, check: str) -> Passes | None:
     )
 
 
-def selected_of(
-    check: Check, *, state: State, scopes: Sequence[Scoped]
-) -> FrozenList[str]:
-    match check.keying, state.library:
-        case TestRuns(), Opened(part=part):
-            return test_paths(
-                (
-                    scoped.keyed.unit.subject
-                    for scoped in scopes
-                    if scoped.keyed is not None
-                ),
-                part=part,
-            )
-        case TestRuns(), _:
-            return FrozenList()
-        case _:
-            return state.project.members
-
-
 def checked(state: State, check: Check, *, session: Session) -> State:
     project = state.project
     claiming = claiming_of(check, language=project.language)
@@ -685,7 +646,7 @@ def checked(state: State, check: Check, *, session: Session) -> State:
                 session.host,
                 context=context,
                 check=check,
-                selected=selected_of(check, state=told, scopes=scopes),
+                selected=project.members,
             ),
         )
     reached = Reached(

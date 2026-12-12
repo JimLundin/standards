@@ -800,33 +800,6 @@ def owner_in(keys: Library, *, grain: Grain) -> Owner[Subject]:
     return partial(owned_at, keys=keys, grain=grain)
 
 
-def tested_at(
-    path: PurePosixPath, /, *, keys: Library, line: int | None
-) -> FrozenList[Subject] | attribution.Untracked:
-    match owned_at(path, keys=keys, grain=Grain.FILE, line=line):
-        case attribution.Untracked() as untracked:
-            return untracked
-        case found:
-            return FrozenList(
-                TestFile(file=file)
-                for each in found
-                if (file := file_of(each)) is not None
-            )
-
-
-def tester_in(keys: Library) -> Owner[Subject]:
-    return partial(tested_at, keys=keys)
-
-
-def test_paths(subjects: Iterable[Subject], *, part: Part) -> FrozenList[str]:
-    depth = len(part.path.parts)
-    return FrozenList(
-        SEPARATOR.join(subject.file.path.parts[depth:])
-        for subject in subjects
-        if isinstance(subject, TestFile)
-    )
-
-
 def repo_path(path: Path, *, root: Path) -> RepoPath | None:
     resolved = path.resolve()
     if not resolved.is_relative_to(root):
