@@ -1,0 +1,1 @@
+python unused-tests packages/typescript/tests/test_rule_behaviour.py::test_oxlint_reports_an_unused_native_disable_as_an_error
