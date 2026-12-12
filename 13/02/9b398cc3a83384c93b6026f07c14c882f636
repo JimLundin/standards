@@ -1,0 +1,1 @@
+python unused-tests packages/rust/tests/test_scip.py::test_symbol_skips_local_and_short_symbols
