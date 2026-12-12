@@ -1,9 +1,20 @@
 import re
-from typing import Final, final
+from typing import Final, NotRequired, TypedDict, Unpack, final
 lazy from collections.abc import Iterable, Mapping
 
 import std.record
+from librarian.core.observations import Refused
+from librarian.shell.infrastructure.notes import (
+    RECORDINGS,
+    Connection,
+    Rejected,
+    credentials,
+    sync,
+    synced_through,
+)
+from pygit2 import Oid
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
+lazy from librarian.core.observations import Synced
 
 from checks.plan.declaration import Invocation
 from checks.runtime.git import (
@@ -23,10 +34,8 @@ REF: Final = "refs/notes/checks"
 FETCHED: Final = "refs/notes/origin/checks"
 REFSPEC: Final = f"+{REF}:{FETCHED}"
 UNION: Final = "cat_sort_uniq"
-RECORDINGS: Final = "refs/notes/librarian-recordings"
-RECORDINGS_FETCHED: Final = "refs/notes/origin/librarian-recordings"
-RECORDINGS_REFSPEC: Final = f"+{RECORDINGS}:{RECORDINGS_FETCHED}"
-ORIGIN_WINS: Final = "theirs"
+ORIGIN: Final = "origin"
+SYNC: Final = "librarian notes sync"
 PUSH_ATTEMPTS: Final = 3
 REF_ABSENT: Final = 2
 KEY: Final = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
@@ -85,16 +94,6 @@ def unpushed(repo: Repository) -> FrozenList[str]:
     return FrozenList(key for key in lookup(repo) or () if key not in held)
 
 
-def target(repo: Repository, *, ref: str) -> str | None:
-    found = repo.references.get(ref)
-    return str(found.target) if found is not None else None
-
-
-def recordings_unpushed(repo: Repository) -> bool:
-    held = target(repo, ref=RECORDINGS)
-    return held is not None and held != target(repo, ref=RECORDINGS_FETCHED)
-
-
 def described(repo: Repository, *, key: str) -> str:
     return ", ".join(repo.lookup_note(key, REF).message.splitlines())
 
@@ -127,14 +126,13 @@ def probed(
     environment: Mapping[str, str],
     tools: Tools,
     failed: Failure,
-    ref: str = REF,
 ) -> Failure | None:
     probe = git(
         repo,
         "ls-remote",
         "--exit-code",
         "origin",
-        ref,
+        REF,
         environment=environment,
         tools=tools,
     )
@@ -172,59 +170,12 @@ def fetch(
             else failed
         )
     merge = ("notes", f"--ref={REF}", "merge", "-q", "-s", UNION, FETCHED)
-    merged = attempt(
-        repo,
-        *merge,
-        environment=environment,
-        tools=tools,
-        operation="notes merge",
-    )
-    if merged is not None:
-        return merged
-    return recordings_fetched(repo, environment=environment, tools=tools)
-
-
-def recordings_fetched(
-    repo: Repository, *, environment: Mapping[str, str], tools: Tools
-) -> Failure | None:
-    failed = attempt(
-        repo,
-        "fetch",
-        "origin",
-        RECORDINGS_REFSPEC,
-        environment=environment,
-        tools=tools,
-        operation="fetch",
-    )
-    if failed is not None:
-        return probed(
-            repo,
-            environment=environment,
-            tools=tools,
-            failed=failed,
-            ref=RECORDINGS,
-        )
-    merge = (
-        "notes",
-        f"--ref={RECORDINGS}",
-        "merge",
-        "-q",
-        "-s",
-        ORIGIN_WINS,
-        RECORDINGS_FETCHED,
-    )
     return attempt(
         repo,
         *merge,
         environment=environment,
         tools=tools,
         operation="notes merge",
-    )
-
-
-def shared(repo: Repository) -> FrozenList[str]:
-    return FrozenList(
-        ref for ref in (REF, RECORDINGS) if target(repo, ref=ref) is not None
     )
 
 
@@ -239,7 +190,7 @@ def pushed(
         repo,
         "push",
         "origin",
-        *shared(repo),
+        REF,
         environment=environment,
         tools=tools,
         operation="push",
@@ -261,6 +212,65 @@ def push(
     attempts: int = PUSH_ATTEMPTS,
     tools: Tools = SUBPROCESSES,
 ) -> Failure | None:
-    if not has_origin(repo) or not shared(repo):
+    if not has_origin(repo):
         return None
     return pushed(repo, environment=environment, tools=tools, attempts=attempts)
+
+
+def unrefused(found: Synced | Refused | Rejected) -> Failure | None:
+    match found:
+        case Refused(reason=reason) | Rejected(reason=reason):
+            return Failure(operation=SYNC, diagnostic=redacted(reason))
+        case _:
+            return None
+
+
+class Pushing(TypedDict, closed=True):
+    connection: NotRequired[Connection]
+    ref: str
+    tip: Oid
+
+
+def held_back(*_: Connection, **_pushing: Unpack[Pushing]) -> None:
+    return None
+
+
+def fetching(
+    repo: Repository, *, environment: Mapping[str, str]
+) -> Connection | Rejected | None:
+    found = next((each for each in repo.remotes if each.name == ORIGIN), None)
+    if found is None:
+        return None
+    match credentials(found, environment=environment):
+        case Rejected() as rejected:
+            return rejected
+        case callbacks:
+            return Connection(
+                repository=repo, remote=ORIGIN, callbacks=callbacks
+            )
+
+
+def recordings_fetched(
+    repo: Repository, *, environment: Mapping[str, str]
+) -> Failure | None:
+    match fetching(repo, environment=environment):
+        case None:
+            return None
+        case Rejected() as rejected:
+            return unrefused(rejected)
+        case connection:
+            fetched = synced_through(
+                repo, kinds=(RECORDINGS,), connection=connection, push=held_back
+            )
+            return unrefused(fetched)
+
+
+def recordings_shared(
+    repo: Repository, *, environment: Mapping[str, str]
+) -> Failure | None:
+    if not has_origin(repo):
+        return None
+    shared = sync(
+        repo, kinds=(RECORDINGS,), remote=ORIGIN, environment=environment
+    )
+    return unrefused(shared)

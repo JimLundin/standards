@@ -569,50 +569,48 @@ def test_ten_thousand_passes_are_one_commit(origin: Path) -> None:
     assert message(project.workdir, known) == (f"python lint {known[:8]}",)
 
 
-def recording(directory: str | Path, text: str) -> str:
-    blob = fed(directory, text, "hash-object", "-w", "--stdin").strip()
-    note = ("notes", "--ref=librarian-recordings", "add", "-f", "-m", text)
-    _ = git(directory, *note, blob)
-    return blob
+RECORDINGS: Final = "refs/notes/librarian-recordings"
+RECORDER: Final = pygit2.Signature("test", "test@localhost")
 
 
-def recorded(directory: str | Path, blob: str) -> str:
-    shown = ("notes", "--ref=librarian-recordings", "show", blob)
-    return git(directory, *shown).strip()
+def recording(repo: Repository, text: str) -> pygit2.Oid:
+    about = repo.create_blob(text)
+    _ = repo.create_note(text, RECORDER, RECORDER, str(about), RECORDINGS)
+    return about
 
 
-def test_a_recording_travels_with_the_passes(origin: Path) -> None:
+def recorded(repo: Repository, about: pygit2.Oid) -> str | None:
+    try:
+        return repo.lookup_note(str(about), RECORDINGS).message
+    except KeyError:
+        return None
+
+
+def test_a_shared_recording_reaches_a_second_clone(origin: Path) -> None:
     first, second = clone(origin, "first"), clone(origin, "second")
-    _ = notes.record(first, message=RUN, passes=((FIRST, "python lint ."),))
-    blob = recording(first.workdir, '{"test": 1}')
-    assert notes.recordings_unpushed(first)
-    assert notes.push(first, environment=GIT) is None
-    assert notes.fetch(second, environment=GIT) is None
-    assert recorded(second.workdir, blob) == '{"test": 1}'
-    assert not notes.recordings_unpushed(second)
+    about = recording(first, '{"test": 1}')
+    assert notes.recordings_shared(first, environment=GIT) is None
+    assert notes.recordings_fetched(second, environment=GIT) is None
+    assert recorded(second, about) == '{"test": 1}'
 
 
-def test_a_clashing_recording_resolves_to_the_one_of_origin(
-    origin: Path,
-) -> None:
+def test_fetching_recordings_pushes_none_of_the_clone(origin: Path) -> None:
     first, second = clone(origin, "first"), clone(origin, "second")
-    _ = notes.record(first, message=RUN, passes=((FIRST, "python lint ."),))
-    blob = recording(first.workdir, '{"symbols": ["a"]}')
-    assert notes.push(first, environment=GIT) is None
-    _ = notes.record(second, message=RUN, passes=((SECOND, "python lint ."),))
-    mine = '{"symbols": ["b"]}'
-    note = ("notes", "--ref=librarian-recordings", "add", "-m", mine, blob)
-    _ = git(second.workdir, *note)
-    assert notes.fetch(second, environment=GIT) is None
-    assert recorded(second.workdir, blob) == '{"symbols": ["a"]}'
+    _ = recording(first, '{"test": 1}')
+    assert notes.recordings_shared(first, environment=GIT) is None
+    about = recording(second, '{"test": 2}')
+    assert notes.recordings_fetched(second, environment=GIT) is None
+    assert recorded(opened(origin), about) is None
 
 
-def test_an_origin_without_recordings_still_fetches_passes(
-    origin: Path,
-) -> None:
-    first, second = clone(origin, "first"), clone(origin, "second")
-    _ = notes.record(first, message=RUN, passes=((FIRST, "python lint ."),))
-    assert notes.push(first, environment=GIT) is None
-    assert notes.fetch(second, environment=GIT) is None
-    assert notes.lookup(second) == (FIRST,)
-    assert not notes.recordings_unpushed(second)
+def test_an_origin_without_recordings_fetches_none(origin: Path) -> None:
+    only = clone(origin, "only")
+    assert notes.recordings_fetched(only, environment=GIT) is None
+
+
+def test_https_without_a_token_names_the_sync(origin: Path) -> None:
+    repo = local(origin, "signed")
+    _ = repo.remotes.create("origin", "https://example.invalid/r.git")
+    failed = notes.recordings_fetched(repo, environment=GIT)
+    assert failed is not None
+    assert failed.operation == notes.SYNC

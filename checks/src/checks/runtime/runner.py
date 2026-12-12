@@ -758,8 +758,14 @@ def complained(
     _ = tell(f"{prefix}{failed.operation} failed: {failed.diagnostic}\n")
 
 
+def unshared(repo: Repository, *, remote: Remote) -> int:
+    failed = notes.recordings_shared(repo, environment=remote.environment)
+    complained(remote.tell, failed=failed, prefix=f"{UNSTORED}: ")
+    return 2 if failed is not None else 0
+
+
 def unstored(repo: Repository, *, remote: Remote) -> int:
-    if not notes.unpushed(repo) and not notes.recordings_unpushed(repo):
+    if not notes.unpushed(repo):
         return 0
     failed = notes.push(
         repo, environment=remote.environment, tools=remote.tools
@@ -781,14 +787,21 @@ def synced(remote: Remote, *, launch: Conclude) -> int:
     if isinstance(found, Err):
         return launch(unfetched=None)
     repo = found.value
-    failed = notes.fetch(
+    fetched = notes.fetch(
         repo, environment=remote.environment, absent_ok=True, tools=remote.tools
+    )
+    failed = (
+        fetched
+        if fetched is not None
+        else notes.recordings_fetched(repo, environment=remote.environment)
     )
     complained(remote.tell, failed=failed)
     status = launch(unfetched=failed)
     if remote.mode != "run":
         return status
-    return max(status, unstored(repo, remote=remote))
+    return max(
+        status, unshared(repo, remote=remote), unstored(repo, remote=remote)
+    )
 
 
 def unread(found: Lookup, *, run: Run) -> FrozenList[str]:
