@@ -1,0 +1,1 @@
+python lint checks/tests/test_skills.py::PURE_CORE
