@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_tsgolint.py::test_a_root_program_without_declared_files_lists_only_the_linted

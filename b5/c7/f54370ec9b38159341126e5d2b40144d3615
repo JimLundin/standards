@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_typescript_language.py::test_rule_scans_tsx_files_with_tsx_twins_of_the_rules

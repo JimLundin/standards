@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_typescript_core.py::test_the_standard_oxfmt_config_applies_only_without_a_project_one
