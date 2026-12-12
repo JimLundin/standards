@@ -27,13 +27,13 @@ FILES: Final = FrozenOrderedDict({
 def owner(
     path: PurePosixPath, /, *, line: int | None
 ) -> FrozenList[str] | Untracked:
-    if path not in FILES:
-        return Untracked()
-    subjects = FILES[path]
-    if line is None:
-        return subjects
-    held = line // LINES_EACH
-    return subjects[held : held + 1]
+    match FILES.get(path), line:
+        case None, _:
+            return Untracked()
+        case subjects, None:
+            return subjects
+        case subjects, held:
+            return subjects[held // LINES_EACH : held // LINES_EACH + 1]
 
 
 def finding(
