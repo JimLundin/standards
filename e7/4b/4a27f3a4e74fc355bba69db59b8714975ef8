@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/rust/tests/test_shared.py::test_exceptions_reports_a_tracked_file_git_ignores
