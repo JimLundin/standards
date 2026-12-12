@@ -1,0 +1,1 @@
+python structure packages/python/tests/test_dependencies.py::test_distribution_names_are_normalized

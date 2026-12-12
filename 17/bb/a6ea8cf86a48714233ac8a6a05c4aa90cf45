@@ -1,0 +1,1 @@
+python structure packages/python/tests/test_policy.py::test_policy_rejects_malformed_reserved_python_keys

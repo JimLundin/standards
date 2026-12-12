@@ -1,0 +1,1 @@
+python structure packages/python/tests/test_banned.py::test_a_named_python_item_without_a_finding_is_stale
