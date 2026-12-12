@@ -1,0 +1,1 @@
+python lint packages/testkit/tests/test_runner.py::test_a_run_told_on_stderr_names_each_check_without_a_pass
