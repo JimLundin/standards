@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_selection.py::test_an_empty_checks_selection_plans_no_check_and_is_no_error
