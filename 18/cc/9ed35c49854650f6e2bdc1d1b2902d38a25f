@@ -1,0 +1,1 @@
+python lint checks/tests/test_notes.py::test_recording_starts_no_git_process
