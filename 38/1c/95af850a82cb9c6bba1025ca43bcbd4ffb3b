@@ -1,0 +1,1 @@
+python purity packages/typescript/tests/test_drift.py::test_the_standard_s_own_ignore_patterns_are_no_drift
