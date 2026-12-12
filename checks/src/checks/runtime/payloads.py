@@ -21,6 +21,7 @@ from checks.base.exceptions import (
     ExceptionTable,
     RuleId,
     known_field,
+    table_count,
     table_path,
     trimmed,
 )
@@ -51,6 +52,7 @@ class ExceptionFields(TypedDict, total=False, extra_items=TomlValue):
     names: Recoverable[Sequence[str]]
     binaries: Recoverable[Sequence[str]]
     dependencies: Recoverable[Sequence[str]]
+    count: Recoverable[int]
 
 
 class ExceptionDocument(TypedDict, total=False, extra_items=TomlValue):
@@ -73,6 +75,7 @@ def exception_table(fields: ExceptionFields) -> ExceptionTable:
         dependencies=listed(
             fields.get("dependencies"), given="dependencies" in fields
         ),
+        count=table_count(fields.get("count"), given="count" in fields),
         unknown=FrozenList(key for key in fields if not known_field(key)),
     )
 

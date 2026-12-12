@@ -4,6 +4,7 @@ from pathlib import Path, PurePosixPath
 from typing import Final
 
 import pytest
+from standards_testkit.helpers import entry, load
 from standards_testkit.runner import FakeLanguage, packaged
 from standards_testkit.shells import context, log, shell
 from standards_testkit.worktrees import repository, tracked, write
@@ -265,3 +266,10 @@ def test_the_skill_lists_the_project_rules_of_an_enabled_language(
     assert "- own it short (`own`)\n" in written
     assert "`far`" not in written
     assert project / "lint/rules/own.yml" in found.reads
+
+
+def test_a_counted_row_over_every_path_leaves_its_rule_taught() -> None:
+    exceptions = load(
+        entry("**", rule="gone") + entry("**", rule="ledger") + "count = 3\n"
+    )
+    assert FrozenList(skills.disabled(exceptions)) == ("gone",)
