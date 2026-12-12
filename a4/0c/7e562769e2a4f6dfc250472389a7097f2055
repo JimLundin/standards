@@ -1,0 +1,1 @@
+python types packages/python/tests/test_banned.py::test_an_exception_drops_the_findings_of_its_rule_in_its_paths
