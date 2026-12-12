@@ -78,7 +78,10 @@ def passed[S: Hashable, K: Hashable](
     after: Mapping[Unit[S], K],
     attributed: Attributed[S],
 ) -> FrozenList[Keyed[S, K]]:
-    if attributed.unplaced:
+    subjects = FrozenOrderedSet(keyed.unit.subject for keyed in ran)
+    if attributed.unplaced or any(
+        subject not in subjects for subject in attributed.failed
+    ):
         return FrozenList()
     return FrozenList(
         keyed

@@ -15,12 +15,14 @@ from checks.plan.attribution import (
 from checks.plan.reads import Keyed, Unit
 
 TRACKED: Final = PurePosixPath("src/app.py")
+MANIFEST: Final = PurePosixPath("package.json")
 EMPTY: Final = PurePosixPath("src/__init__.py")
 UNTRACKED: Final = PurePosixPath("build/out.py")
 LINES_EACH: Final = 10
 FILES: Final = FrozenOrderedDict({
     TRACKED: FrozenList(("first", "second")),
     EMPTY: FrozenList[str](),
+    MANIFEST: FrozenList(("manifest",)),
 })
 
 
@@ -108,3 +110,17 @@ def test_an_unplaced_finding_fails_the_whole_run() -> None:
     unplaced = attributed((finding(),), owner=owner)
 
     assert passed(RAN, after=UNCHANGED, attributed=unplaced) == FrozenList()
+
+
+def test_a_finding_outside_the_units_that_ran_fails_the_whole_run() -> None:
+    outside = attributed((finding(MANIFEST),), owner=owner)
+
+    assert passed(RAN, after=UNCHANGED, attributed=outside) == FrozenList()
+
+
+def test_a_finding_inside_the_units_that_ran_fails_only_its_unit() -> None:
+    inside = attributed((finding(TRACKED, 12),), owner=owner)
+
+    assert passed(RAN, after=UNCHANGED, attributed=inside) == FrozenList(
+        RAN[:1]
+    )
