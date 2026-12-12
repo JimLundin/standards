@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_decoding.py::test_yaml_decodes_into_the_declared_type_or_reports_no_content

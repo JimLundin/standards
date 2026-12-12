@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_shared.py::test_mode_passes_rust_inner_attributes_and_executable_scripts

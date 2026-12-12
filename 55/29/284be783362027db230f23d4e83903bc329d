@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/src/checks/rules/docs/glossary.py::term_matches

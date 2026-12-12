@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_notes.py::test_passes_git_notes_recorded_are_looked_up
