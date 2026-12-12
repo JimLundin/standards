@@ -1,0 +1,1 @@
+python immutability packages/python/tests/test_purity.py::test_a_pure_entry_no_core_module_imports_is_stale
