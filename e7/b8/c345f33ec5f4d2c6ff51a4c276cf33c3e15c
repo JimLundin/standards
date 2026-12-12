@@ -1,0 +1,1 @@
+python purity checks/tests/test_exceptions.py::test_an_unused_exception_keeps_the_names_it_covers

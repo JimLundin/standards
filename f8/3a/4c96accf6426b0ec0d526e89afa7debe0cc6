@@ -1,0 +1,1 @@
+python purity checks/tests/test_shared.py::test_the_markdown_check_judges_a_part_by_its_own_paths
