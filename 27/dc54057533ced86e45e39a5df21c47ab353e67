@@ -1,0 +1,1 @@
+python purity packages/typescript/tests/test_rule_behaviour.py::test_failed_oxlint_config_loading_reports_the_failure_without_stale_drift

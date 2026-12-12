@@ -1,0 +1,1 @@
+python purity packages/typescript/tests/test_knip.py::test_a_project_without_a_knip_config_has_an_empty_knip_json
