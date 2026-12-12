@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_runner.py::test_an_untracked_exception_excuses_no_staged_finding

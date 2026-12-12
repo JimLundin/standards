@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_holds.py::test_lint_reads_its_body_module_and_the_nearest_ruff_settings
