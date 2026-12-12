@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_script_mode.py::yaml_modes
