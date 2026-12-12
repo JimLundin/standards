@@ -1,0 +1,1 @@
+python types packages/python/tests/test_project_rules.py::test_a_project_rule_reusing_a_standards_id_fails_naming_both

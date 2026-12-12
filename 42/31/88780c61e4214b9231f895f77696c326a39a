@@ -1,0 +1,1 @@
+python types packages/python/tests/test_exceptions.py::test_names_on_a_rule_whose_findings_carry_no_item_are_refused
