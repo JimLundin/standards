@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_rule_behaviour.py::test_a_break_of_each_kind_of_rule_fails_lint_naming_the_rule

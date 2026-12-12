@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_typescript_language.py::test_type_aware_lint_runs_tsgolint_through_the_checks_script
