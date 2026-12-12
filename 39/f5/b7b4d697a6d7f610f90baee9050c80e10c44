@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/python/tests/test_immutability.py::test_completed_immutability_reports_stale_exceptions

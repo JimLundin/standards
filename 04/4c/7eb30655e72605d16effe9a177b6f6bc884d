@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/python/tests/test_structure.py::test_a_name_resolves_to_its_last_module_level_binding
