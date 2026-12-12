@@ -1,0 +1,1 @@
+python types packages/python/tests/test_banned.py::test_a_rule_fails_its_check_whatever_its_severity
