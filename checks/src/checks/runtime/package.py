@@ -8,7 +8,7 @@ lazy from std.result import Result
 lazy from std.schema import Malformed
 
 lazy from checks.base.comments import Source
-lazy from checks.base.exceptions import Excepted, Issue
+lazy from checks.base.exceptions import ExceptedSources, Issue
 lazy from checks.base.pins import Pins
 lazy from checks.base.sides import Files
 lazy from checks.plan.declaration import Check, Context, Tools
@@ -29,11 +29,7 @@ class Findings(Protocol):
     ) -> Iterable[Issue]: ...
 
 
-class Suppressions(Protocol):
-    @staticmethod
-    def __call__(
-        parsed: Mapping[str, Source], /, **excepted: Unpack[Excepted]
-    ) -> Iterable[Issue]: ...
+type Suppressions = Callable[[ExceptedSources], Iterable[Issue]]
 
 
 class Project(TypedDict, closed=True):

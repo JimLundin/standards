@@ -3,7 +3,7 @@ from typing import Final
 
 import pytest
 from checks.base.schema import EMPTY_MAPPING
-from checks.plan.declaration import Finished, Invocation, Tools
+from checks.plan.declaration import Finished, Invocation, ProgramLookup, Tools
 from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.catalogued import Case, Recorded
@@ -88,7 +88,12 @@ def test_watching_keeps_each_run_under_the_files_its_argv_names() -> None:
     argv = FrozenList(("ruff", "--output-format=json", "/l/ruff.json", "x"))
     done = watched.run(Invocation(argv=argv, cwd="/", env=FrozenOrderedDict()))
     assert watch.seen == ((named(argv), done),)
-    assert watched.locate("ruff", environment=EMPTY_MAPPING) == "ruff"
+    assert (
+        watched.locate(
+            ProgramLookup(program="ruff", environment=FrozenOrderedDict())
+        )
+        == "ruff"
+    )
     texts = FrozenOrderedDict({"out.json": b"/l/ruff.json x", "none.json": b""})
     assert statuses_of(watch.seen, texts=texts) == FrozenOrderedDict({
         "out.json": 1,

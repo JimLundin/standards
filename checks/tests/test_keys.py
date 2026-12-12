@@ -32,7 +32,13 @@ from checks.base.imports import Module, Source, scanned, source
 from checks.base.modules import module_name
 from checks.base.values import Passed, Reason, Skipped, Verdict
 from checks.plan import digests
-from checks.plan.declaration import Check, Context, Sources, UnreadableError
+from checks.plan.declaration import (
+    Check,
+    Context,
+    Sources,
+    UnreadableError,
+    Whole,
+)
 from checks.plan.keys import Keys, callables, keys, modules_of
 from checks.runtime import keying
 from tests.texts import glob
@@ -601,7 +607,7 @@ def test_a_project_test_that_launches_a_module_reaches_every_module() -> None:
     ) == ("rule .", "tool .", "command cases", "command own")
 
 
-def stepped(_context: Context, **_: Sequence[str]) -> Verdict:
+def stepped(_context: Context) -> Verdict:
     return Verdict(status=Passed())
 
 
@@ -646,7 +652,7 @@ def test_a_check_s_callables_are_its_step_and_every_function_it_names() -> None:
     full = Check(
         name="rule",
         scope="project",
-        run=stepped,
+        run=Whole(run=stepped),
         version=partial(ruled),
         inputs=ruled,
         reached=reaching,

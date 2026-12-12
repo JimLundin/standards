@@ -16,7 +16,7 @@ from checks.base.sides import side_of
 from checks.base.values import Verdict
 from checks.plan import digests
 from checks.plan.command_checks import line
-from checks.plan.declaration import Command, UnreadableError
+from checks.plan.declaration import Command, UnreadableError, Whole
 from checks.plan.selection import COMMAND_CHECK
 lazy from checks.base.exceptions import ExceptionsFile
 lazy from checks.base.git_index import Entry, Snapshot
@@ -146,7 +146,9 @@ def code_modules(facts: Facts, *, check: Check) -> Iterator[ModuleName]:
 
 
 def callables(check: Check) -> Iterator[object]:
-    if not isinstance(check.run, Command | Verdict):
+    if isinstance(check.run, Whole):
+        yield check.run.run
+    elif not isinstance(check.run, Command | Verdict):
         yield check.run
     yield from (
         found

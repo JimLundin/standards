@@ -8,15 +8,7 @@ from os.path import realpath
 from pathlib import Path, PurePosixPath
 from sys import executable
 from tempfile import mkdtemp
-from typing import (
-    Final,
-    Literal,
-    NotRequired,
-    TypedDict,
-    Unpack,
-    assert_never,
-    final,
-)
+from typing import Final, Literal, NotRequired, TypedDict, assert_never, final
 lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from checks.base import package_json
@@ -65,7 +57,13 @@ from checks.languages.shared import (
     volume,
 )
 from checks.plan.command_checks import CHECKS_TOML, ChecksFile
-from checks.plan.declaration import Check, Context, Selected, UnreadableError
+from checks.plan.declaration import (
+    Check,
+    Context,
+    ProgramLookup,
+    UnreadableError,
+    Whole,
+)
 from checks.plan.digests import digest, fingerprint
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, exited
@@ -544,7 +542,9 @@ def installed_tools(context: Context, *, log: str) -> Path | Verdict:
     folder = tools_folder(context)
     if folder.is_dir():
         return folder
-    npm = context.tools.locate("npm", environment=context.environment)
+    npm = context.tools.locate(
+        ProgramLookup(program="npm", environment=context.environment)
+    )
     if npm is None:
         return NO_NPM
     folder.parent.mkdir(parents=True, exist_ok=True)
@@ -677,7 +677,12 @@ def formatting(context: Context) -> Result[Formatting, UnreadableError]:
 
 
 def prepared_tools(context: Context, *, check: str) -> Path | Verdict:
-    if context.tools.locate("node", environment=context.environment) is None:
+    if (
+        context.tools.locate(
+            ProgramLookup(program="node", environment=context.environment)
+        )
+        is None
+    ):
         return NO_NODE
     try:
         return installed_tools(context, log=log_of(context, name=check))
@@ -754,7 +759,7 @@ def formatted(
     )
 
 
-def reformatted(context: Context, **_: Unpack[Selected]) -> Verdict:
+def reformatted(context: Context) -> Verdict:
     paths = format_paths(context)
     if not paths:
         return Verdict(status=Passed())
@@ -786,7 +791,7 @@ def format_check(context: Context) -> Check:
         run=partial(formatted, owners=scoped.owners),
         tools=FrozenList(("OXFMT",)),
         inputs=format_inputs,
-        fix=reformatted,
+        fix=Whole(run=reformatted),
     )
 
 
@@ -815,7 +820,7 @@ def effect_tsgo(context: Context, *, tools: Path) -> FrozenList[str]:
     ))
 
 
-def typed(context: Context, **_: Unpack[Selected]) -> Verdict:
+def typed(context: Context) -> Verdict:
     tools = prepared_tools(context, check="types")
     if isinstance(tools, Verdict):
         return tools
@@ -996,7 +1001,7 @@ def oxlinted(
         removed(str(run))
 
 
-def excepted(context: Context, **_: Unpack[Selected]) -> Verdict:
+def excepted(context: Context) -> Verdict:
     paths = project_paths(context) or listed(context.snapshot, globs=("*",))
     if not project_oxlint(context):
         return checked_policy(
@@ -1101,7 +1106,9 @@ def launcher_of(context: Context, *, launch: Launch, program: str) -> str:
 @failing(Verdict)
 def tsgolint_launcher(context: Context) -> str | Verdict:
     scripts = FrozenOrderedDict({"PATH": str(Path(executable).parent)})
-    return context.tools.locate(TSGOLINT, environment=scripts) or Verdict(
+    return context.tools.locate(
+        ProgramLookup(program=TSGOLINT, environment=scripts)
+    ) or Verdict(
         status=Skipped(
             reason=Reason(
                 text=f"{TSGOLINT} not installed",
@@ -1438,7 +1445,7 @@ def combined(
     return joined
 
 
-def linted(context: Context, **_: Unpack[Selected]) -> Verdict:
+def linted(context: Context) -> Verdict:
     scripts = script_paths(context)
     if not scripts:
         return Verdict(status=Passed())
@@ -1607,7 +1614,7 @@ def knip_audited(knip_run: KnipRun) -> Outcome | Verdict:
     )
 
 
-def unused(context: Context, **_: Unpack[Selected]) -> Verdict:
+def unused(context: Context) -> Verdict:
     tools = prepared_tools(context, check="unused")
     if isinstance(tools, Verdict):
         return tools
@@ -1620,7 +1627,7 @@ def unused(context: Context, **_: Unpack[Selected]) -> Verdict:
     return combined(context, check="unused", parts=(found,))
 
 
-def unused_tests(context: Context, **_: Unpack[Selected]) -> Verdict:
+def unused_tests(context: Context) -> Verdict:
     tools = prepared_tools(context, check="unused-tests")
     if isinstance(tools, Verdict):
         return tools
@@ -1666,7 +1673,7 @@ def standard_vitest(context: Context) -> str:
     return VITEST_CONFIG
 
 
-def vitested(context: Context, *, check: str, **_: Unpack[Selected]) -> Verdict:
+def vitested(context: Context, *, check: str) -> Verdict:
     if not Path(context.project, VITEST).exists():
         return NO_VITEST
     try:
@@ -2022,18 +2029,23 @@ def generated_inputs(context: Context) -> str | None:
 TYPES: Final = Check(
     name="types",
     scope="project",
-    run=typed,
+    run=Whole(run=typed),
     tools=FrozenList(("TYPESCRIPT", "EFFECT_TSGO")),
 )
 PACKAGE_CHECKS: Final = FrozenList((
-    Check(name="unused", scope="project", run=unused, tools=KNIP_TOOLS),
     Check(
-        name="unused-tests", scope="project", run=unused_tests, tools=KNIP_TOOLS
+        name="unused", scope="project", run=Whole(run=unused), tools=KNIP_TOOLS
+    ),
+    Check(
+        name="unused-tests",
+        scope="project",
+        run=Whole(run=unused_tests),
+        tools=KNIP_TOOLS,
     ),
     Check(
         name="test",
         scope="project",
-        run=partial(vitested, check="test"),
+        run=Whole(run=partial(vitested, check="test")),
         tools=VITEST_TOOLS,
         parallel=True,
     ),
@@ -2050,7 +2062,12 @@ def checks(context: Context) -> FrozenList[Check]:
             reads=READS,
         ),
         format_check(context),
-        Check(name="lint", scope="project", run=linted, tools=LINT_TOOLS),
+        Check(
+            name="lint",
+            scope="project",
+            run=Whole(run=linted),
+            tools=LINT_TOOLS,
+        ),
         *((TYPES,) if Path(context.project, COMPILER).is_file() else ()),
         *(PACKAGE_CHECKS if Path(context.project, MANIFEST).is_file() else ()),
         *mutation_checks(context),

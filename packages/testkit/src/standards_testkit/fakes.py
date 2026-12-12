@@ -1,4 +1,4 @@
-from typing import Final, NamedTuple, Unpack, final
+from typing import Final, NamedTuple, final
 lazy from collections.abc import Sequence
 lazy from pathlib import PurePath
 
@@ -9,7 +9,7 @@ from checks.plan.selection import Selection
 from std.collections import FrozenList, FrozenOrderedDict
 from std.record import record
 lazy from checks.base.git_index import Taken
-lazy from checks.plan.declaration import Environment
+lazy from checks.plan.declaration import ProgramLookup
 lazy from checks.runtime.stream import CheckLine, RunResult
 
 ABSENT: Final = "no-such-program-of-checks"
@@ -64,8 +64,8 @@ class Told:
         )
 
 
-def installed(program: str, **_: Unpack[Environment]) -> str | None:
-    return None if program == ABSENT else program
+def installed(lookup: ProgramLookup) -> str | None:
+    return None if lookup.program == ABSENT else lookup.program
 
 
 def check(name: str, *, command: Command = PASS) -> Check:

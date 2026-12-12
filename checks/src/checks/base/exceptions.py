@@ -1,7 +1,7 @@
 import re
 from dataclasses import field, replace
 from pathlib import PurePosixPath
-from typing import Final, NewType, TypedDict, final
+from typing import Final, NewType, final
 lazy from collections.abc import Mapping, Sequence
 
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
@@ -14,6 +14,7 @@ from checks.base.items import listed
 from checks.base.modules import module_name, within
 from checks.base.schema import Records, Schema, Wanted, decoded
 from checks.base.sides import SIDES
+lazy from checks.base.comments import Source
 lazy from checks.base.items import FindingItem
 lazy from checks.base.sides import Side
 
@@ -201,7 +202,10 @@ class Exceptions:
         )
 
 
-class Excepted(TypedDict, closed=True):
+@final
+@record
+class ExceptedSources:
+    parsed: FrozenOrderedDict[str, Source]
     exceptions: Exceptions
 
 

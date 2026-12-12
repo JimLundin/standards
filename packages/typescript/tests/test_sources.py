@@ -1,6 +1,6 @@
 import pytest
 from checks.base.comments import Comment
-from checks.base.exceptions import Issue
+from checks.base.exceptions import ExceptedSources, Issue
 from checks.languages.shared import sources_of
 from checks.rules.repository.policy import is_source
 from standards_testkit.helpers import load
@@ -63,7 +63,10 @@ def test_a_lint_disable_inside_a_typescript_string_is_no_suppression() -> None:
     })
     assert FrozenList(
         suppressions(
-            sources_of(STANDARD_POLICY, texts=texts), exceptions=load(None)
+            ExceptedSources(
+                parsed=sources_of(STANDARD_POLICY, texts=texts),
+                exceptions=load(None),
+            )
         )
     ) == (
         Issue(
