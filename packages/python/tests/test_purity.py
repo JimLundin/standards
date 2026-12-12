@@ -170,6 +170,7 @@ def test_only_core_files_are_checked() -> None:
         "from std.result import Ok\nfrom std import result\n",
         "from std.effect import Effect, do\nfrom std import effect\n",
         "import tree_sitter\nimport tree_sitter_rust, tree_sitter_typescript\n",
+        "import tree_sitter_python\nfrom pydantic_core import from_json\n",
         "from xml.parsers import expat\nimport xml.parsers.expat\n",
         "from app import core\n",
         "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import os\n",
@@ -479,4 +480,55 @@ def test_a_dependency_s_declared_core_is_trusted() -> None:
     )
     assert outcome.lines[:-1] == (
         f"src/app/core/m.py:2:1: PUR001 {imports('lib.shell')}",
+    )
+
+
+def listed(pure: str, code: str, trusted: Sequence[str] = ()) -> Outcome:
+    return purity_run(
+        f"{PYPROJECT}\n[tool.standards]\npure = {pure}\n",
+        FrozenOrderedDict({"src/app/core/m.py": code}),
+        load(None),
+        trusted,
+    )
+
+
+def test_a_module_the_project_names_pure_passes_with_no_exception() -> None:
+    outcome = listed('["attrs"]', "import attrs.x\nfrom attrs import y\n")
+    assert FrozenList(outcome.lines) == ("All checks passed",)
+    assert outcome.findings == ()
+
+
+def listed_line(entry: str, reason: str) -> str:
+    return (
+        f"pyproject.toml:1:1: PUR002 `{entry}` in `[tool.standards] pure`"
+        f" {reason}; fix: remove it from the list"
+    )
+
+
+def test_the_pure_list_names_where_an_entry_is_already_covered() -> None:
+    outcome = listed(
+        '["collections.abc", "app.core.x", "lib.core", "attrs"]',
+        "import attrs\n",
+        ("lib",),
+    )
+    assert_lines_name_the_fix(outcome.lines[:-1])
+    assert outcome.lines[:-1] == (
+        listed_line(
+            "collections.abc",
+            "is pure already: the `PURE_MODULES` entry `collections` covers it",
+        ),
+        listed_line(
+            "app.core.x",
+            "is pure already: the project's core `app.core` covers it",
+        ),
+        listed_line(
+            "lib.core", "is pure already: the dependency core `lib` covers it"
+        ),
+    )
+
+
+def test_a_pure_entry_no_core_module_imports_is_stale() -> None:
+    outcome = listed('["attrs", "cattrs"]', "from attrs import y\n")
+    assert outcome.lines[:-1] == (
+        listed_line("cattrs", "is stale: no core module imports it"),
     )

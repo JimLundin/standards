@@ -94,6 +94,7 @@ class GitPin:
 @record
 class PythonTools:
     interfaces: FrozenList[ModuleName] = field(default_factory=FrozenList)
+    pure: FrozenList[ModuleName] = field(default_factory=FrozenList)
     ruff: Ruff | None = None
     basedpyright: Basedpyright | None = None
     pytest_addopts: FrozenList[str] = field(default_factory=FrozenList)
