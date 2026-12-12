@@ -592,17 +592,19 @@ def test_a_recording_travels_with_the_passes(origin: Path) -> None:
     assert not notes.recordings_unpushed(second)
 
 
-def test_a_fetched_recording_keeps_the_local_one(origin: Path) -> None:
+def test_a_clashing_recording_resolves_to_the_one_of_origin(
+    origin: Path,
+) -> None:
     first, second = clone(origin, "first"), clone(origin, "second")
     _ = notes.record(first, message=RUN, passes=((FIRST, "python lint ."),))
-    blob = recording(first.workdir, "shared")
+    blob = recording(first.workdir, '{"symbols": ["a"]}')
     assert notes.push(first, environment=GIT) is None
     _ = notes.record(second, message=RUN, passes=((SECOND, "python lint ."),))
-    note = ("notes", "--ref=librarian-recordings", "add", "-m", "mine", blob)
+    mine = '{"symbols": ["b"]}'
+    note = ("notes", "--ref=librarian-recordings", "add", "-m", mine, blob)
     _ = git(second.workdir, *note)
     assert notes.fetch(second, environment=GIT) is None
-    assert recorded(second.workdir, blob) == "mine"
-    assert notes.recordings_unpushed(second)
+    assert recorded(second.workdir, blob) == '{"symbols": ["a"]}'
 
 
 def test_an_origin_without_recordings_still_fetches_passes(

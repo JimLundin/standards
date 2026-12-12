@@ -26,7 +26,7 @@ UNION: Final = "cat_sort_uniq"
 RECORDINGS: Final = "refs/notes/librarian-recordings"
 RECORDINGS_FETCHED: Final = "refs/notes/origin/librarian-recordings"
 RECORDINGS_REFSPEC: Final = f"+{RECORDINGS}:{RECORDINGS_FETCHED}"
-KEEP_LOCAL: Final = "ours"
+ORIGIN_WINS: Final = "theirs"
 PUSH_ATTEMPTS: Final = 3
 REF_ABSENT: Final = 2
 KEY: Final = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
@@ -210,7 +210,7 @@ def recordings_fetched(
         "merge",
         "-q",
         "-s",
-        KEEP_LOCAL,
+        ORIGIN_WINS,
         RECORDINGS_FETCHED,
     )
     return attempt(
