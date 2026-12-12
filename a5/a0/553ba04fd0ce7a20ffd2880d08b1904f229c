@@ -1,0 +1,1 @@
+python types packages/rust/tests/test_project_rules.py::test_a_project_rule_may_not_take_a_standards_rule_s_id

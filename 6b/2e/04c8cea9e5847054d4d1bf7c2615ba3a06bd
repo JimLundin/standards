@@ -1,0 +1,1 @@
+python types packages/rust/tests/test_rust_language.py::test_format_runs_cargo_fmt_with_the_standard_config_unless_one_is_kept
