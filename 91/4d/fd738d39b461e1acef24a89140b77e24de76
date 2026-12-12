@@ -1,0 +1,1 @@
+python purity packages/python/tests/test_mutmut.py::test_the_testkit_recording_module_scores_below_the_threshold
