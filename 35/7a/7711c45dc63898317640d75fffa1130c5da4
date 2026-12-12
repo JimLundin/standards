@@ -1,0 +1,1 @@
+python types packages/testkit/tests/test_recordings.py::test_recording_a_case_keeps_its_outputs_with_the_pinned_versions
