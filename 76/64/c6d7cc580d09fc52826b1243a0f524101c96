@@ -1,0 +1,1 @@
+python types packages/typescript/tests/test_knip.py::test_knip_config_reads_the_knip_config_and_the_manifest
