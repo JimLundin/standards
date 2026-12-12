@@ -1,0 +1,1 @@
+python immutability checks/tests/test_notes.py::test_a_project_without_origin_keeps_its_notes_local

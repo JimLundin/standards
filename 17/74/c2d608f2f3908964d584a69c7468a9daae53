@@ -1,0 +1,1 @@
+python immutability checks/tests/test_snapshot.py::test_an_intent_to_add_entry_is_listed_as_git_lists_it
