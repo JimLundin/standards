@@ -194,8 +194,14 @@ def noted(
     tree = planted(
         repo, tree=parent.tree if parent is not None else None, blobs=blobs
     )
-    parents = (str(parent.id) if parent is not None else "").split()
-    return repo.create_commit(None, who, who, notes.message, tree, parents)
+    return repo.create_commit(
+        None,
+        who,
+        who,
+        notes.message,
+        tree,
+        [parent.id] if parent is not None else [],
+    )
 
 
 def swap(repo: Repository, *, who: pygit2.Signature, notes: Notes) -> None:
