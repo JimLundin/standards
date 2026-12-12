@@ -154,7 +154,7 @@ def test_recording_a_case_keeps_its_outputs_with_the_pinned_versions(
     tmp_path: Path,
 ) -> None:
     work = repository(tmp_path)
-    prepared: Spy[Path] = Spy()
+    prepared = Spy[Path]()
     recorder = Recorder(
         laid=lambda case: FrozenOrderedDict({
             "pyproject.toml": "[project]\n",

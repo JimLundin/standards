@@ -210,7 +210,7 @@ def test_run_fails_a_missing_tool_and_verify_names_the_check(
 
 
 def counting() -> tuple[Tools, Spy[FrozenList[str]]]:
-    seen: Spy[FrozenList[str]] = Spy()
+    seen = Spy[FrozenList[str]]()
 
     def counted(invocation: Invocation) -> Finished:
         program, *_ = invocation.argv
@@ -272,7 +272,7 @@ def test_the_pinned_python_is_found_through_uv(tmp_path: Path) -> None:
     link = tmp_path / "bin/python3"
     link.parent.mkdir()
     link.symlink_to(Path(executable))
-    seen: Spy[FrozenList[str]] = Spy()
+    seen = Spy[FrozenList[str]]()
 
     def finding(invocation: Invocation) -> Finished:
         seen.record(invocation.argv)

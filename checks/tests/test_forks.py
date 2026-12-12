@@ -30,7 +30,7 @@ def pooled(folder: Path) -> Shell:
 
 
 def collected(tmp_path: Path) -> tuple[Shell, Spy[str]]:
-    seen: Spy[str] = Spy()
+    seen = Spy[str]()
     return replace(pooled(tmp_path), write=seen.record, tell=seen.record), seen
 
 

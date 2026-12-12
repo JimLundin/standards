@@ -242,6 +242,7 @@ def test_runtime_element_access(source: str, count: int) -> None:
         "from concurrent.futures import Future\nIntFuture = Future[int]\n",
         "from concurrent.futures import Future\nfrom pathlib import Path\nfuture = Future[Path]()\n",
         "from concurrent.futures import Future as Task\nfrom pathlib import Path\nfuture = Task['Path']()\n",
+        "from fakes import Spy\nfrom pathlib import Path\nseen = Spy[Path]()\n",
         "from pkg import Box\nclass Specialized(Box[int]): ...\n",
         "from std.effect import Service\nfrom tools import Tools\nclass Processes(Service[Tools]): ...\n",
         "from typing import Sequence as Items\nalias = Items[int]\n",

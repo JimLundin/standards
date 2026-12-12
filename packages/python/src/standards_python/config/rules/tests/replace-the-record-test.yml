@@ -1,68 +1,103 @@
 id: replace-the-record
 valid:
   - |
-    class Counted:
-        def __init__(self):
-            self._total = 0
+    from dataclasses import replace
 
-        def add(self, amount):
-            self._total = self._total + amount
+    from std.record import record
+
+
+    @record
+    class Order:
+        total: int
+
+
+    def applied(order: Order, rate: int) -> Order:
+        return replace(order, total=order.total * rate)
   - |
-    class Counted:
-        def add(this, amount):
-            this._total = amount
+    import tarfile
+    from tarfile import TarInfo
+
+
+    def entry(name: str) -> TarInfo:
+        info = TarInfo(name)
+        info.type = tarfile.DIRTYPE
+        return info
   - |
-    class Counted:
-        def later(self):
-            def done():
-                self._total = 0
-            return done
+    from tarfile import TarInfo
+
+
+    def entry(info: TarInfo) -> None:
+        info.type = b"5"
   - |
-    class Counted:
-        @override
-        def add(self, amount):
-            self._total += amount
+    @record
+    class Order:
+        total: int
+
+
+    class Basket:
+        total: int
+
+
+    def applied(basket: Basket, order: Order) -> None:
+        basket.total = order.total
   - |
+    @record
+    class Order:
+        total: int
+
+
     def applied(order, rate):
-        total = order.total * rate
-        return total
-  - |
-    def applied(rows, value):
-        rows["total"] = value
-  - |
-    def applied(order):
-        return order.total
+        order.total = rate
 invalid:
   - |
-    def applied(order, rate):
+    from std.record import record
+
+
+    @record
+    class Order:
+        total: int
+
+
+    def applied(order: Order, rate: int) -> None:
         order.total = order.total * rate
   - |
-    def applied(order, rate):
+    @record
+    class Order:
+        total: int
+
+
+    def applied(order: Order, rate: int) -> None:
         order.total *= rate
   - |
-    def applied(order, total):
-        order.total: int = total
+    @record
+    class Order:
+        total: int
+
+
+    def cleared(order: Order | None, *, fallback: Order = Order(total=0)) -> None:
+        del fallback.total
   - |
-    def applied(order, other, value):
-        order.total, other.total = value, value
+    from typing import final
+
+    @final
+    @record
+    class Order:
+        total: int
+
+
+    def opened() -> Order:
+        order = Order(total=0)
+        order.total, other = 1, 2
+        return order
   - |
-    def cleared(order):
-        del order.total
-  - |
-    class Counted:
-        @classmethod
-        def reset(cls):
-            cls.default = 0
-  - |
-    class Counted:
-        @staticmethod
-        def reset(order):
-            order.total = 0
-  - |
-    class Counted:
-        def add(self, amount):
-            self.inner.total = amount
-  - |
-    class Counted:
-        def add(self, order):
-            order.total = 0
+    from std import record
+
+
+    @record.record
+    class Order:
+        total: int
+
+
+    def opened() -> None:
+        order: Order = make()
+        order.total = 1

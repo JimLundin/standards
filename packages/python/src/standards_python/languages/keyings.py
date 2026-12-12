@@ -115,7 +115,14 @@ def sourced(*readings: Reading) -> Claims:
 
 
 SOURCED: Final = sourced()
-GUARDED: Final = sourced(CONTRACTS, pyproject("tool", "uv", "sources"))
+
+
+def guarded(context: Context) -> Claims:
+    return sourced(
+        CONTRACTS,
+        pyproject("tool", "uv", "sources"),
+        Companions(find=partial(workspace.shared_companions, context)),
+    )
 
 
 def purity(context: Context) -> Claims:

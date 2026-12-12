@@ -42,6 +42,7 @@ from checks.languages.shared import (
     repository_checks,
     rules_fixed,
     volume,
+    with_project,
 )
 from checks.plan.declaration import Check, Command, Rule, Whole
 from checks.plan.end_to_end import started
@@ -81,7 +82,13 @@ from standards_python.languages.tool_reports import (
     ruff_violations,
     type_findings,
 )
-from standards_python.languages.workspace import dependencies, lock_of, pure
+from standards_python.languages.workspace import (
+    dependencies,
+    lock_of,
+    member_manifests,
+    pure,
+    sourced_pyproject,
+)
 from standards_python.rules import (
     banned,
     immutability,
@@ -723,7 +730,7 @@ def guarded_calls(
     context: Context, *, files: Sequence[str]
 ) -> Result[Outcome, Malformed]:
     root = context.project
-    declared = pyproject_loaded(root)
+    declared = sourced_pyproject(context)
     if isinstance(declared, Err):
         return declared
     exceptions = declared_exceptions(root)
@@ -760,7 +767,11 @@ def scanned(context: Context, *, files: Sequence[str]) -> Verdict:
     loaded = pyproject_loaded(context.project)
     if isinstance(loaded, Err):
         return undecoded(context, check="rules", error=loaded.error)
-    scans = rule_scans(files, declared=loaded.value)
+    scans = with_project(
+        context, scans=rule_scans(files, declared=loaded.value)
+    )
+    if isinstance(scans, Verdict):
+        return scans
     report = ast_grep_report(context, scans=scans)
     if isinstance(report, Verdict):
         return report
@@ -840,10 +851,18 @@ def dependency_folders(
 
 
 def dependents(
-    taken: Snapshot, *, folder: str, name: str
+    taken: Snapshot,
+    *,
+    folder: str,
+    name: str,
+    members: Mapping[Path, Pyproject],
 ) -> Iterator[tuple[str, Use]]:
     for dependent in manifest_folders(taken, folder=folder):
-        declared = pyproject_at(Path(taken.root, dependent).as_posix())
+        place = Path(taken.root, dependent).resolve()
+        member = members.get(place)
+        declared = (
+            Ok(member) if member is not None else pyproject_at(place.as_posix())
+        )
         if use := dependent_use(
             declared, dependent=dependent, folder=folder, name=name
         ):
@@ -864,6 +883,9 @@ def caller_entries(
     folders = dependency_folders(context, taken=taken)
     if isinstance(folders, Err):
         return folders
+    members = member_manifests(context)
+    if isinstance(members, Err):
+        return members
     name = declared.value.name
     return Ok(
         FrozenList((
@@ -875,7 +897,9 @@ def caller_entries(
             ),
             *(
                 entry
-                for found, use in dependents(taken, folder=folder, name=name)
+                for found, use in dependents(
+                    taken, folder=folder, name=name, members=members.value
+                )
                 for entry in python_entries(
                     taken, folder=found, side=called_side(use)
                 )
@@ -952,7 +976,9 @@ def rules(context: Context) -> FrozenOrderedDict[str, Rule[SourceJudge]]:
         "structure": Rule(
             judge=partial(sourced, judge=structure.run), keying=keyings.SOURCED
         ),
-        GUARDED_VENDOR_CALLS: Rule(judge=guarded_calls, keying=keyings.GUARDED),
+        GUARDED_VENDOR_CALLS: Rule(
+            judge=guarded_calls, keying=keyings.guarded(context)
+        ),
         "unused": Rule(
             judge=partial(vultured, side="sources"),
             keying=keyings.UNUSED,

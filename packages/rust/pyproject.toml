@@ -30,12 +30,6 @@ dev = [
 [tool.uv]
 required-version = ">=0.13"
 
-[tool.uv.sources]
-checks = { workspace = true }
-librarian = { git = "https://github.com/orchestra-dev/librarian.git", rev = "f6328a4327914217cc0aadaf33c623115cc2d76f" }
-std = { git = "https://github.com/orchestra-dev/std.git", rev = "885bd56e790c2d929ae984c7492f457bc3524ca8" }
-standards-testkit = { workspace = true }
-
 [tool.importlinter]
 root_packages = ["standards_rust", "checks"]
 
