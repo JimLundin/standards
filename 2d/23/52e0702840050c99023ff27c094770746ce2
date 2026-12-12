@@ -1,0 +1,1 @@
+python unused-tests packages/python/tests/test_untyped_adapters.py::test_direct_adapters_require_a_declared_schema

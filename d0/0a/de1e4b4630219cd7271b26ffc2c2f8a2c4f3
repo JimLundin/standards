@@ -1,0 +1,1 @@
+python unused-tests packages/python/tests/test_python_language.py::test_an_adopter_cannot_declare_itself_the_companion
