@@ -1,0 +1,1 @@
+python lint checks/src/checks/plan/end_to_end.py::STARTS_OWN_PROGRAM

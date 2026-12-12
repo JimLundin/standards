@@ -1,0 +1,1 @@
+python lint checks/tests/test_glossary.py::test_a_document_outside_every_part_is_checked_once

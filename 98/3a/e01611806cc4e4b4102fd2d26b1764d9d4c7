@@ -1,0 +1,1 @@
+python lint checks/src/checks/plan/declaration.py::Step.__call__
