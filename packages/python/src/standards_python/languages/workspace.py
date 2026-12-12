@@ -1,5 +1,6 @@
 from functools import partial
-from pathlib import Path
+from os.path import relpath
+from pathlib import Path, PurePosixPath
 from typing import Final
 lazy from collections.abc import Sequence
 
@@ -32,6 +33,7 @@ from standards_python.rules.dependencies import (
     dependency_roots,
     git_manifest,
     git_sourced,
+    inherited,
     workspace_sourced,
 )
 from standards_python.rules.pyproject import GitPin, Pyproject, load_pyproject
@@ -42,6 +44,7 @@ DECLARED_CORE: Final = (
     setting_path("tool", "importlinter"),
     setting_path("tool", "standards", "pure"),
 )
+UV_SOURCES: Final = setting_path("tool", "uv", "sources")
 
 
 def workspace(context: Context) -> str:
@@ -55,30 +58,69 @@ def lock_of(context: Context) -> Path:
     return own if own.is_file() else Path(workspace(context), LOCK)
 
 
-def workspace_members(
+def member_manifests(
     context: Context,
-) -> Result[FrozenOrderedDict[str, str], Malformed]:
+) -> Result[FrozenOrderedDict[Path, Pyproject], Malformed]:
     found = invoked(context, argv=("uv", "workspace", "list", "--paths"))
     listed = found.stdout.decode().splitlines() if found.status == 0 else ()
+    top = Path(workspace(context)).resolve()
+    shared = pyproject_loaded(top.as_posix())
+    if isinstance(shared, Err):
+        return shared
     loaded = collected(
-        Ok((path, declared.value))
+        Ok((
+            place,
+            inherited(
+                declared.value,
+                root=shared.value,
+                folder=PurePosixPath(relpath(top, place)),
+            ),
+        ))
         if isinstance(declared := pyproject_loaded(path), Ok)
         else declared
         for path in listed
         if path
+        for place in (Path(path).resolve(),)
     )
+    if isinstance(loaded, Err):
+        return loaded
+    return Ok(FrozenOrderedDict(loaded.value))
+
+
+def workspace_members(
+    context: Context,
+) -> Result[FrozenOrderedDict[str, str], Malformed]:
+    loaded = member_manifests(context)
     if isinstance(loaded, Err):
         return loaded
     return Ok(
         FrozenOrderedDict(
-            (declared.name, path) for path, declared in loaded.value
+            (declared.name, place.as_posix())
+            for place, declared in loaded.value.items()
         )
     )
 
 
+def shared_root(context: Context) -> Path | None:
+    top = Path(workspace(context)).resolve()
+    return None if top == Path(context.project).resolve() else top
+
+
+def sourced_pyproject(context: Context) -> Result[Pyproject, Malformed]:
+    own = pyproject_loaded(context.project)
+    top = shared_root(context)
+    if isinstance(own, Err) or top is None:
+        return own
+    shared = pyproject_loaded(top.as_posix())
+    if isinstance(shared, Err):
+        return shared
+    folder = PurePosixPath(relpath(top, Path(context.project).resolve()))
+    return Ok(inherited(own.value, root=shared.value, folder=folder))
+
+
 def dependencies(context: Context) -> Result[FrozenList[Path], Malformed]:
     root = context.project
-    own = pyproject_loaded(root)
+    own = sourced_pyproject(context)
     if isinstance(own, Err):
         return own
     members = (
@@ -97,7 +139,7 @@ def dependencies(context: Context) -> Result[FrozenList[Path], Malformed]:
 
 
 def git_pins(context: Context) -> Result[FrozenList[GitPin], Malformed]:
-    own = pyproject_loaded(context.project)
+    own = sourced_pyproject(context)
     if isinstance(own, Err):
         return own
     names = git_sourced(own.value)
@@ -204,9 +246,27 @@ def pure(
     )
 
 
+def shared_sources(context: Context) -> FrozenList[Found]:
+    snapshot = context.snapshot
+    top = shared_root(context)
+    if isinstance(snapshot, Err) or top is None:
+        return FrozenList()
+    root = Path(snapshot.value.root).resolve()
+    shared = repo_path(Path(top, PYPROJECT), root=root)
+    return FrozenList(
+        ConfigCompanion(path=found, under=UV_SOURCES)
+        for found in (shared,)
+        if found is not None
+    )
+
+
+def shared_companions(context: Context) -> Locate:
+    return partial(every_file, found=shared_sources(context))
+
+
 def trusted_sources(context: Context) -> FrozenList[Found]:
     snapshot = context.snapshot
-    own = pyproject_loaded(context.project)
+    own = sourced_pyproject(context)
     found = dependencies(context)
     if (
         isinstance(snapshot, Err)
@@ -217,6 +277,7 @@ def trusted_sources(context: Context) -> FrozenList[Found]:
     root = Path(snapshot.value.root).resolve()
     lock = repo_path(lock_of(context), root=root)
     return FrozenList((
+        *shared_sources(context),
         *(
             ConfigCompanion(path=path, under=under)
             for dependency in found.value
