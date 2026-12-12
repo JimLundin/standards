@@ -1,0 +1,120 @@
+from pathlib import PurePosixPath
+from typing import Final, final
+
+from std.collections import FrozenList, FrozenOrderedDict
+from std.record import record
+
+from checks.base.values import Finding
+from checks.plan.attribution import (
+    Attributed,
+    Unplaced,
+    Untracked,
+    attributed,
+    passed,
+)
+
+TRACKED: Final = PurePosixPath("src/app.py")
+EMPTY: Final = PurePosixPath("src/__init__.py")
+UNTRACKED: Final = PurePosixPath("build/out.py")
+SECOND_STARTS: Final = 10
+
+
+def owner(
+    path: PurePosixPath, /, *, line: int | None
+) -> FrozenList[str] | Untracked:
+    if path == EMPTY:
+        return FrozenList()
+    if path != TRACKED:
+        return Untracked()
+    if line is None:
+        return FrozenList(("first", "second"))
+    return (
+        FrozenList(("first",))
+        if line < SECOND_STARTS
+        else FrozenList(("second",))
+    )
+
+
+def finding(
+    path: PurePosixPath | None = None, line: int | None = None
+) -> Finding:
+    return Finding(rule="F401", message="unused", path=path, line=line)
+
+
+def test_a_finding_with_a_line_fails_its_owner() -> None:
+    early = finding(TRACKED, 3)
+    late = finding(TRACKED, 12)
+
+    assert attributed((early, late, early), owner=owner) == Attributed(
+        failed=FrozenOrderedDict({
+            "first": FrozenList((early, early)),
+            "second": FrozenList((late,)),
+        }),
+        unplaced=FrozenList(),
+    )
+
+
+def test_a_finding_without_a_line_fails_every_subject_of_its_file() -> None:
+    whole = finding(TRACKED)
+
+    assert attributed((whole,), owner=owner).failed == FrozenOrderedDict({
+        "first": FrozenList((whole,)),
+        "second": FrozenList((whole,)),
+    })
+
+
+def test_findings_no_subject_holds_are_unplaced() -> None:
+    nowhere = (finding(), finding(UNTRACKED, 1), finding(EMPTY, 1))
+
+    assert attributed(nowhere, owner=owner) == Attributed[str](
+        failed=FrozenOrderedDict(),
+        unplaced=FrozenList(Unplaced(finding=each) for each in nowhere),
+    )
+
+
+@final
+@record
+class Unit:
+    check: str
+    subject: str
+
+
+@final
+@record
+class Keyed:
+    unit: Unit
+    key: str
+
+
+FIRST: Final = Unit(check="lint", subject="first")
+SECOND: Final = Unit(check="lint", subject="second")
+RAN: Final = (Keyed(unit=FIRST, key="a"), Keyed(unit=SECOND, key="b"))
+UNCHANGED: Final = {FIRST: "a", SECOND: "b"}
+
+
+def test_units_that_ran_clean_and_kept_their_key_pass() -> None:
+    clean = attributed((), owner=owner)
+
+    assert passed(RAN, after=UNCHANGED, attributed=clean) == FrozenList(RAN)
+
+
+def test_a_unit_with_a_finding_fails() -> None:
+    failing = attributed((finding(TRACKED, 3),), owner=owner)
+
+    assert passed(RAN, after=UNCHANGED, attributed=failing) == FrozenList(
+        RAN[1:]
+    )
+
+
+def test_a_unit_whose_key_changed_or_vanished_fails() -> None:
+    clean = attributed((), owner=owner)
+
+    assert (
+        passed(RAN, after={FIRST: "edited"}, attributed=clean) == FrozenList()
+    )
+
+
+def test_an_unplaced_finding_fails_the_whole_run() -> None:
+    unplaced = attributed((finding(),), owner=owner)
+
+    assert passed(RAN, after=UNCHANGED, attributed=unplaced) == FrozenList()
