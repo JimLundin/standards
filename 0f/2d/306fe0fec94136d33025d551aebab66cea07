@@ -1,0 +1,1 @@
+python immutability packages/python/tests/test_structure.py::test_an_exception_drops_the_findings_in_its_paths
