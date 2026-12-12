@@ -1,0 +1,1 @@
+python types packages/rust/tests/test_rust_verdicts.py::test_a_passed_run_is_flaky_only_when_retried
