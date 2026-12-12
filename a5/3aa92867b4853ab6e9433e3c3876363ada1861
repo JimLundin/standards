@@ -1,0 +1,1 @@
+python structure packages/python/tests/test_python_language.py::test_the_rules_fix_rewrites_each_file_no_exception_covers
