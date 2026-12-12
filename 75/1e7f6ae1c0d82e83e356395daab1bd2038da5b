@@ -1,0 +1,1 @@
+python purity checks/tests/test_exceptions.py::test_every_malformed_entry_is_a_problem

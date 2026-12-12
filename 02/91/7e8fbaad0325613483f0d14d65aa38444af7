@@ -1,0 +1,1 @@
+python purity checks/tests/test_selection.py::test_a_problem_of_checks_toml_is_an_error_before_any_check_runs
