@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/rust/tests/test_rust_language.py::test_lint_passes_with_the_wrapper_the_caller_set
