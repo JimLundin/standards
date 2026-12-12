@@ -23,7 +23,7 @@ from standards_python.languages.tool_reports import (
 )
 from standards_python.rules import banned, dependencies, purity, tool_config
 from standards_python.rules.items import sources_items
-from standards_python.rules.pyproject import Pyproject, load_pyproject
+from standards_python.rules.pyproject import Pyproject, UvSource, load_pyproject
 
 DECODERS: Final = python.DECODERS
 known: Final = partial(schemas.known, DECODERS)
@@ -72,6 +72,15 @@ def dependency_roots(
     text: str | None, members: Mapping[str, str]
 ) -> FrozenList[str]:
     return dependencies.dependency_roots(loaded(text), members=members)
+
+
+def inherited_sources(
+    member: str, root: str, folder: str
+) -> FrozenList[UvSource]:
+    merged = dependencies.inherited(
+        loaded(member), root=loaded(root), folder=PurePosixPath(folder)
+    )
+    return merged.tools.uv_sources
 
 
 def workspace_sourced(text: str | None) -> bool:

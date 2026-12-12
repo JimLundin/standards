@@ -18,9 +18,11 @@ from standards_python.rules.dependencies import (
     python_entries,
     requirement,
 )
+from standards_python.rules.pyproject import UvSource
 from tests.texts import (
     dependency_roots,
     entry_points,
+    inherited_sources,
     path_sources,
     pyproject,
     use_of,
@@ -47,6 +49,21 @@ def test_dependency_roots_follow_path_and_workspace_sources() -> None:
         "../split-b",
     )
     assert dependency_roots(None, members) == ()
+
+
+def test_a_member_inherits_the_root_sources_it_does_not_name() -> None:
+    root = """
+[tool.uv.sources]
+Shared_Lib = { git = "https://example.com/shared" }
+near = { path = "libs/near" }
+own = { workspace = true }
+"""
+    member = '[tool.uv.sources]\nOwn = { path = "../own" }\n'
+    assert inherited_sources(member, root, "../..") == (
+        UvSource(name="own", path=PurePosixPath("../own")),
+        UvSource(name="shared-lib", git=True),
+        UvSource(name="near", path=PurePosixPath("../../libs/near")),
+    )
 
 
 def test_workspace_sourced() -> None:

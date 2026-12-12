@@ -8,7 +8,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from checks.base.imports import source
 from checks.base.modules import module_name
 from checks.base.values import normalized, posix
-from std.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.result import Err, Result
 lazy from checks.base.git_index import Entry, Snapshot
 lazy from checks.base.sides import Side
@@ -42,6 +42,22 @@ def requirement(text: str) -> str:
 def sourced(pyproject: Pyproject) -> Iterator[UvSource]:
     for entry in pyproject.tools.uv_sources:
         yield replace(entry, name=distribution(entry.name))
+
+
+def inherited(
+    member: Pyproject, *, root: Pyproject, folder: PurePosixPath
+) -> Pyproject:
+    own = FrozenList(sourced(member))
+    names = FrozenOrderedSet(entry.name for entry in own)
+    shared = FrozenList(
+        replace(entry, path=folder / entry.path)
+        if entry.path is not None
+        else entry
+        for entry in sourced(root)
+        if entry.name not in names
+    )
+    merged = FrozenList((*own, *shared))
+    return replace(member, tools=replace(member.tools, uv_sources=merged))
 
 
 def dependency_roots(
