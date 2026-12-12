@@ -1,0 +1,1 @@
+python immutability packages/rust/tests/test_rust_core.py::test_build_errors_are_reported
