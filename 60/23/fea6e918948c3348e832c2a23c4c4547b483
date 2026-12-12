@@ -1,0 +1,1 @@
+python structure checks/tests/test_shared.py::test_mode_reports_a_shell_script_by_its_suffix_or_its_shebang
