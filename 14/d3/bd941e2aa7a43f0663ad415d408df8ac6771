@@ -1,0 +1,1 @@
+python types packages/python/tests/test_structure.py::test_a_wrapper_exception_only_covers_its_named_function
