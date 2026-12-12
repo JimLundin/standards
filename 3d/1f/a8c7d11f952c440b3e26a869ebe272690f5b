@@ -1,0 +1,1 @@
+python lint packages/rust/tests/cases.py::NO_OUTPUT
