@@ -1,0 +1,1 @@
+python unused-tests packages/typescript/tests/test_exceptions.py::test_a_known_rule_is_exceptable_and_an_unknown_one_is_not

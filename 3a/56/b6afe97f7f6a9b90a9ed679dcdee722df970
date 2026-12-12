@@ -1,0 +1,1 @@
+python unused-tests packages/typescript/tests/test_rule_behaviour.py::test_an_exports_pattern_leaves_an_unimported_file_s_exports_in_unused
