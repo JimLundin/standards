@@ -1,0 +1,1 @@
+python immutability checks/tests/test_exceptions.py::test_parse_entry_needs_all_fields
