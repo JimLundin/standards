@@ -1,0 +1,1 @@
+python structure packages/python/tests/test_vulture.py::test_names_in_a_file_vulture_did_not_read_are_not_reported
