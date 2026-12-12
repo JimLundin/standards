@@ -1,0 +1,1 @@
+python structure checks/tests/test_command_checks.py::test_load_without_a_file_has_no_command_checks
