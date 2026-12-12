@@ -177,9 +177,7 @@ def opened(
             return failed
 
 
-def opened_at(
-    keys: Keys, *, project: Path, root: Path
-) -> Opened | InvalidPath:
+def opened_at(keys: Keys, *, project: Path, root: Path) -> Opened | InvalidPath:
     match part_at(project, root=root):
         case Part() as part:
             return Opened(keys=keys, part=part)
@@ -401,10 +399,7 @@ def aspect_of(aspect: reads.Aspect) -> Aspect:
 
 
 def companion_reads(
-    companions: Companions,
-    *,
-    subject: Subject,
-    tree: FileTree,
+    companions: Companions, *, subject: Subject, tree: FileTree
 ) -> FrozenList[Read]:
     match file_of(subject):
         case File() as file:
@@ -418,49 +413,52 @@ def companion_reads(
     )
 
 
+def related_read(
+    reading: Body | Signatures | Users | LockedImports | WholeTree,
+    *,
+    own: Selection,
+    keys: Library,
+) -> Read:
+    match reading:
+        case Body():
+            return Read(selection=own, aspect=Aspect.BODY)
+        case Signatures(kinds=kinds):
+            used = Uses(of=own, within=keys.all_symbols, kinds=kinds)
+            return Read(selection=used, aspect=Aspect.SIGNATURE)
+        case Users():
+            users = UsedBy(of=own, within=keys.all_symbols)
+            return Read(selection=users, aspect=Aspect.PRESENCE)
+        case LockedImports():
+            return Read(selection=Locked(of=own), aspect=Aspect.BODY)
+        case WholeTree():
+            whole = Under(directory=keys.tree.root)
+            return Read(selection=whole, aspect=Aspect.BODY)
+        case _:
+            assert_never(reading)
+
+
 def reading_reads(
     reading: Reading, *, subject: Subject, keys: Library
 ) -> FrozenList[Read]:
-    own = selected(subject, tree=keys.tree)
     match reading:
-        case Body():
-            return FrozenList((Read(selection=own, aspect=Aspect.BODY),))
+        case Body() | Signatures() | Users() | LockedImports() | WholeTree():
+            own = selected(subject, tree=keys.tree)
+            return FrozenList((related_read(reading, own=own, keys=keys),))
         case ModuleBody():
             return module_reads(subject, keys=keys)
-        case Signatures(kinds=kinds):
-            used = Uses(of=own, within=keys.all_symbols, kinds=kinds)
-            return FrozenList((Read(selection=used, aspect=Aspect.SIGNATURE),))
-        case Users():
-            users = UsedBy(of=own, within=keys.all_symbols)
-            return FrozenList((Read(selection=users, aspect=Aspect.PRESENCE),))
-        case LockedImports():
-            return FrozenList((
-                Read(selection=Locked(of=own), aspect=Aspect.BODY),
-            ))
         case Config() | PathKeyed():
             return config_reads(reading, subject=subject, keys=keys)
-        case WholeTree():
-            return FrozenList((
-                Read(selection=Under(directory=keys.tree.root), aspect=Aspect.BODY),
-            ))
         case _:
-            return companion_reads(
-                reading, subject=subject, tree=keys.tree
-            )
+            return companion_reads(reading, subject=subject, tree=keys.tree)
 
 
 def reads_of(
-    keying: Claims | Covered | Corpus,
-    *,
-    subject: Subject,
-    keys: Library,
+    keying: Claims | Covered | Corpus, *, subject: Subject, keys: Library
 ) -> FrozenList[Read]:
     return FrozenList(
         read
         for reading in keying.readings
-        for read in reading_reads(
-            reading, subject=subject, keys=keys
-        )
+        for read in reading_reads(reading, subject=subject, keys=keys)
     )
 
 
@@ -472,27 +470,30 @@ class Claim:
     run: CheckRun
 
 
-def claimed_of(
-    claim: Claim, *, keys: Library
-) -> Claimed | Key:
+def claimed_of(claim: Claim, *, keys: Library) -> Claimed | Key:
     match claim.keying, claim.subject:
         case TestRuns(), TestFile(file=file):
             return keys.test_key(claim.run, test=file)
         case (Claims() | Covered() | Corpus()) as declared, subject:
             return Claimed(
                 run=claim.run,
-                reads=reads_of(
-                    declared, subject=subject, keys=keys
-                ),
+                reads=reads_of(declared, subject=subject, keys=keys),
             )
         case _:
             return Claimed(run=claim.run, reads=FrozenList())
 
 
-def key_in(found: Mapping[Claimed, Key], *, asked: Claimed | Key) -> Key:
+@final
+@record
+class Asked:
+    claim: Claim
+    asked: Claimed | Key
+
+
+def key_in(found: Mapping[Claimed, Key], *, asked: Claimed | Key) -> Key | None:
     match asked:
         case Claimed():
-            return found[asked]
+            return found.get(asked)
         case key:
             return key
 
@@ -501,15 +502,19 @@ def keyed(
     claims: Sequence[Claim], *, keys: Library
 ) -> FrozenList[Keyed[Subject, Key]]:
     asked = FrozenList(
-        claimed_of(claim, keys=keys) for claim in claims
+        Asked(claim=claim, asked=claimed_of(claim, keys=keys))
+        for claim in claims
     )
-    found = keys.keys(each for each in asked if isinstance(each, Claimed))
+    found = keys.keys(
+        each.asked for each in asked if isinstance(each.asked, Claimed)
+    )
     return FrozenList(
         Keyed(
-            unit=Unit(check=claim.run.check, subject=claim.subject),
-            key=key_in(found, asked=each),
+            unit=Unit(check=each.claim.run.check, subject=each.claim.subject),
+            key=key,
         )
-        for claim, each in zip(claims, asked, strict=True)
+        for each in asked
+        if (key := key_in(found, asked=each.asked)) is not None
     )
 
 
@@ -565,16 +570,22 @@ def part_at(project: Path, *, root: Path) -> Part | InvalidPath:
             return invalid
 
 
+def wanted_in(
+    path: RepoPath, *, part: Part, wanted: Callable[[str], bool]
+) -> bool:
+    depth = len(part.path.parts)
+    return path.parts[:depth] == part.path.parts and wanted(
+        SEPARATOR.join(path.parts[depth:])
+    )
+
+
 def files_in(
     tree: FileTree, *, part: Part, wanted: Callable[[str], bool]
 ) -> FrozenList[File]:
-    depth = len(part.path.parts)
     return FrozenList(
         node
         for path, node in tree.nodes.items()
-        if isinstance(node, File)
-        and path.parts[:depth] == part.path.parts
-        and wanted(SEPARATOR.join(path.parts[depth:]))
+        if isinstance(node, File) and wanted_in(path, part=part, wanted=wanted)
     )
 
 
@@ -582,18 +593,20 @@ def claims_of(
     keying: Keying,
     *,
     check: str,
-    keys: Library,
-    part: Part,
+    library: Opened,
     files: Sequence[File],
     pins: Mapping[Tool, Version],
 ) -> FrozenList[Claim]:
+    part = library.part
     return FrozenList(
         Claim(
             keying=keying,
             subject=subject,
             run=run_of(check, subject=subject, part=part, pins=pins),
         )
-        for subject in subjects_of(keying, keys=keys, files=files, part=part)
+        for subject in subjects_of(
+            keying, keys=library.keys, files=files, part=part
+        )
     )
 
 

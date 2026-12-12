@@ -1889,14 +1889,10 @@ def mutation_checks(context: Context) -> FrozenList[Check]:
     found = mutable(context)
     if isinstance(found, Err):
         failed = Verdict(status=Failed(reason=Reason(text=found.error.message)))
-        return FrozenList((
-            Check(name="mutation", run=failed),
-        ))
+        return FrozenList((Check(name="mutation", run=failed),))
     sources = found.value
     if not sources:
-        return FrozenList((
-            Check(name="mutation", run=NO_SCRIPTS),
-        ))
+        return FrozenList((Check(name="mutation", run=NO_SCRIPTS),))
     return FrozenList((
         Check(
             name="mutation",
@@ -1926,14 +1922,8 @@ TYPES: Final = Check(
     tools=FrozenList(("TYPESCRIPT", "EFFECT_TSGO")),
 )
 PACKAGE_CHECKS: Final = FrozenList((
-    Check(
-        name="unused", run=Whole(run=unused), tools=KNIP_TOOLS
-    ),
-    Check(
-        name="unused-tests",
-        run=Whole(run=unused_tests),
-        tools=KNIP_TOOLS,
-    ),
+    Check(name="unused", run=Whole(run=unused), tools=KNIP_TOOLS),
+    Check(name="unused-tests", run=Whole(run=unused_tests), tools=KNIP_TOOLS),
     Check(
         name="test",
         run=Whole(run=partial(vitested, check="test")),
@@ -1946,16 +1936,10 @@ PACKAGE_CHECKS: Final = FrozenList((
 def checks(context: Context) -> FrozenList[Check]:
     return FrozenList((
         *repository_checks(
-            context,
-            policy=excepted,
-            scan=partial(scanned, scans=rule_scans),
+            context, policy=excepted, scan=partial(scanned, scans=rule_scans)
         ),
         format_check(context),
-        Check(
-            name="lint",
-            run=Whole(run=linted),
-            tools=LINT_TOOLS,
-        ),
+        Check(name="lint", run=Whole(run=linted), tools=LINT_TOOLS),
         *((TYPES,) if Path(context.project, COMPILER).is_file() else ()),
         *(PACKAGE_CHECKS if Path(context.project, MANIFEST).is_file() else ()),
         *mutation_checks(context),

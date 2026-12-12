@@ -5,7 +5,6 @@ lazy from pathlib import Path
 
 import pygit2
 import pytest
-from checks.base.git_index import project
 from checks.base.values import Failed, Passed, Verdict
 from checks.plan.declaration import (
     Check,
@@ -15,13 +14,12 @@ from checks.plan.declaration import (
     Invocation,
     ProgramLookup,
 )
-from checks.plan.digests import digest
 from checks.plan.selection import Selection
 from checks.runtime.git import worktree
 from std.collections import FrozenList, FrozenOrderedDict
 
 from standards_testkit.fakes import ABSENT, PASS, check, installed
-from standards_testkit.helpers import NO_REPOSITORY, PINS, ok
+from standards_testkit.helpers import PINS, ok
 from standards_testkit.runner import (
     FakeLanguage,
     appended,
@@ -31,6 +29,7 @@ from standards_testkit.runner import (
     fake_tools,
     gone,
     host,
+    noted,
     packaged,
     read,
     recorded,
@@ -74,13 +73,12 @@ def test_a_checkout_holds_a_home_and_a_project_beside_their_logs(
     assert (work / "logs").is_dir()
 
 
-def test_a_fake_language_declares_its_checks_and_digests_its_folders(
+def test_a_fake_language_declares_its_checks_and_names_its_folders(
     work: Path,
 ) -> None:
     fake = FakeLanguage(
         declared=FrozenList((check("lint"),)),
         folders=FrozenList(("a", "b")),
-        inputs=None,
         chain="chain",
         made=FrozenList((made,)),
     )
@@ -88,8 +86,6 @@ def test_a_fake_language_declares_its_checks_and_digests_its_folders(
     assert ok(fake.tools("home", project="project")) == ()
     assert fake.unready("home", pins=PINS) is None
     assert fake.toolchain(context) == f"chain with {len(PINS.versions())} pins"
-    assert fake.generated(context) is None
-    assert not FakeLanguage(declared=FrozenList()).generated(context)
     assert (
         FakeLanguage(declared=FrozenList()).toolchain(context)
         == f"toolchain with {len(PINS.versions())} pins"
@@ -98,28 +94,7 @@ def test_a_fake_language_declares_its_checks_and_digests_its_folders(
         "lint",
         f"made-{len(PINS.versions())}",
     ]
-    files = project(ok(context.snapshot))
-    assert fake.packages(context) == FrozenOrderedDict({
-        name: digest(
-            FrozenList(
-                f"{entry.blob} {entry.path}"
-                for entry in files
-                if entry.path == f"{name}/lib.py"
-            )
-        )
-        for name in ("a", "b")
-    })
-    bare = Context(
-        project="/p",
-        standards="/h",
-        pins=PINS,
-        snapshot=NO_REPOSITORY,
-        logs="/l",
-    )
-    assert fake.packages(bare) == FrozenOrderedDict({
-        "a": digest(()),
-        "b": digest(()),
-    })
+    assert fake.packages(context) == ("a", "b")
 
 
 def test_a_package_of_a_fake_language_runs_its_language_on_it() -> None:
@@ -131,10 +106,9 @@ def test_a_package_of_a_fake_language_runs_its_language_on_it() -> None:
         fake.checks,
         fake.unready,
     )
-    assert (package.toolchain, package.packages, package.generated) == (
+    assert (package.toolchain, package.packages) == (
         fake.toolchain,
         fake.packages,
-        fake.generated,
     )
 
 
@@ -235,7 +209,9 @@ def test_a_fake_run_tells_each_check_and_records_the_passes(work: Path) -> None:
     assert found.of("other") == ()
     assert (found.status, found.run.status) == (1, "failed")
     assert not found.stderr
-    assert recorded(work) == FrozenOrderedDict({lint.key: "python lint ."})
+    assert recorded(work) == FrozenOrderedDict({
+        noted(lint.key): "python lint ."
+    })
     assert calls(work) == ("pass", "fail")
     assert not (work / "stdout").exists()
 
@@ -254,18 +230,30 @@ def test_a_fake_run_takes_a_language_a_selection_and_the_environment(
     assert found.statuses() == (("lint", ".", "passed"),)
     assert read(work / "logs/lint.log") == "pass\n/usr/bin\ngiven\n"
     (lint,) = found.checks
-    assert recorded(work) == FrozenOrderedDict({lint.key: "rust lint ."})
+    assert recorded(work) == FrozenOrderedDict({noted(lint.key): "rust lint ."})
     again = run_fake(work, fake=fake, selection=Selection(mode="verify"))
     assert again.statuses() == (("lint", ".", "recorded"),)
 
 
 def test_checks_run_over_the_project() -> None:
-    assert check("lint") == Check(name="lint", scope="project", run=PASS)
+    assert check("lint") == Check(name="lint", run=PASS)
     assert check("bad", command=FAIL).run == FAIL
 
     def step(_context: Context, *, selected: Sequence[str]) -> Verdict:
         return Verdict(status=Passed() if selected else Failed())
 
-    assert batch("test", "a", "b", step=step) == Check(
-        name="test", scope="packages", run=step, packages=FrozenList(("a", "b"))
+    assert batch("test", step=step) == Check(name="test", run=step)
+
+
+def test_a_note_is_named_by_the_first_forty_digits_of_its_key() -> None:
+    key = "a" * 40 + "b" * 24
+    assert (noted(key), noted(None)) == ("a" * 40, "")
+
+
+def test_a_run_told_on_stderr_names_each_check_without_a_pass(
+    work: Path,
+) -> None:
+    found = run_fake(
+        work, fake=(check("lint"),), selection=Selection(mode="verify")
     )
+    assert found.missing() == ("python lint",)

@@ -20,7 +20,6 @@ from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.result import Result
 from std.schema import Malformed
 
-from checks.base.git_index import GitFailure
 from checks.base.values import Failed, Reason, Skipped, Verdict
 from checks.cli import every, loaded
 from checks.plan.declaration import (
@@ -129,17 +128,11 @@ def test_a_part_runs_the_checks_of_its_language(
     known = declared(
         Check(
             name="format",
-            scope="project",
             run=Verdict(status=Failed(reason=Reason(text="unasked"))),
         ),
-        Check(
-            name="lint",
-            scope="project",
-            run=Command(argv=FrozenList(("lint",))),
-        ),
+        Check(name="lint", run=Command(argv=FrozenList(("lint",)))),
         Check(
             name="types",
-            scope="project",
             run=Verdict(status=Skipped(reason=Reason(text="no uv.lock"))),
         ),
     )
@@ -148,10 +141,9 @@ def test_a_part_runs_the_checks_of_its_language(
     lines = ('path = "part"', checks)
     assert ran(tmp_path, "run", *lines, tools=faked(placed), known=known) == 0
     captured = capsys.readouterr()
-    outside = GitFailure(message=f"no Git repository at {tmp_path / 'part'}")
     assert FrozenList(
         FrozenOrderedSet(captured.err.splitlines(keepends=True))
-    ) == (unkept(outside),)
+    ) == (unkept(str(tmp_path / "part")),)
     first, second, closing, last = captured.out.splitlines()
     assert decode_json(last, schema=RunResult).status == "passed"
     lint = decode_json(first, schema=CheckLine)
@@ -174,11 +166,10 @@ def test_a_failed_fast_check_stops_the_run_before_any_test(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     known = declared(
-        Check(name="test", scope="project", run=Command(argv=ABSENT)),
-        Check(name="mutation", scope="modules", run=Command(argv=ABSENT)),
+        Check(name="test", run=Command(argv=ABSENT)),
+        Check(name="mutation", run=Command(argv=ABSENT)),
         Check(
             name="rules",
-            scope="project",
             run=Verdict(
                 status=Failed(reason=Reason(text="a finding", fix="fix it"))
             ),
@@ -193,9 +184,7 @@ def test_a_failed_fast_check_stops_the_run_before_any_test(
 def test_run_fails_a_missing_tool_and_verify_names_the_check(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    known = declared(
-        Check(name="lint", scope="project", run=Command(argv=ABSENT))
-    )
+    known = declared(Check(name="lint", run=Command(argv=ABSENT)))
     _ = git(GIT, "init", "-q", directory=str(tmp_path))
     _ = git(
         GIT,
@@ -211,7 +200,7 @@ def test_run_fails_a_missing_tool_and_verify_names_the_check(
     assert decode_json(failed, schema=CheckLine).status == "failed"
     assert ran(tmp_path, "verify", 'path = "."', known=known) == 1
     told = capsys.readouterr().err
-    assert "no pass for lint in . at key " in told
+    assert "rust lint: 1 subjects unproven, first ." in told
     assert_names_the_fix(told)
     gone = ('path = "."', 'checks = ["gone"]')
     assert ran(tmp_path, "run", *gone, known=known) == 2
@@ -249,11 +238,7 @@ def test_a_run_of_many_parts_fetches_and_pushes_the_passes_once(
     )
     tracked(project)
     known = declared(
-        Check(
-            name="lint",
-            scope="project",
-            run=Command(argv=FrozenList(("lint",))),
-        )
+        Check(name="lint", run=Command(argv=FrozenList(("lint",))))
     )
     tools, seen = counting()
     assert (

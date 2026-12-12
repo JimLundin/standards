@@ -1137,13 +1137,7 @@ def checks(context: Context) -> FrozenList[Check]:
             parallel=True,
         ),
         *(
-            (
-                Check(
-                    name="doctest",
-                    run=Whole(run=doctested),
-                    parallel=True,
-                ),
-            )
+            (Check(name="doctest", run=Whole(run=doctested), parallel=True),)
             if has_library(context)
             else ()
         ),
@@ -1158,10 +1152,7 @@ def checks(context: Context) -> FrozenList[Check]:
             run=Whole(run=unused_dependencies),
             tools=FrozenList(("CARGO_MACHETE",)),
         ),
-        Check(
-            name=UNUSED_PUBLIC,
-            run=Whole(run=unused_public_items),
-        ),
+        Check(name=UNUSED_PUBLIC, run=Whole(run=unused_public_items)),
         duplication(context, formats="rust"),
         volume("rs"),
     ))

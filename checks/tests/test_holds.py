@@ -1,5 +1,7 @@
 from collections.abc import Mapping
+from functools import partial
 from importlib.metadata import version
+from operator import contains
 from pathlib import Path, PurePosixPath
 from typing import Final
 
@@ -23,14 +25,14 @@ from librarian.core.symbols import Function, TopLevel
 from librarian.core.tree import Directory, File, RepoPath, Segment, parse_path
 from librarian.shell.interfaces.library import Keys
 from standards_testkit.fakes import FakeKeys
-from standards_testkit.helpers import NO_REPOSITORY, PINS, STANDARDS
+from standards_testkit.helpers import PINS
 from standards_testkit.worktrees import tracked_project, write
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 
 from checks.plan import reads
 from checks.plan.attribution import Untracked
-from checks.plan.declaration import Check, Command, Context
 from checks.plan.reads import (
+    CORPUS,
     AtRoot,
     Body,
     Claims,
@@ -55,16 +57,21 @@ from checks.plan.reads import (
 )
 from checks.runtime.holds import (
     IN_TREE,
+    Claim,
     Installed,
     InTree,
     NoLibrarian,
+    Opened,
     Origins,
     Revision,
+    claims_of,
+    files_in,
     keyed,
     opened,
     origin_of,
     origins,
     owner_in,
+    part_at,
     pins_of,
     reads_of,
     run_of,
@@ -167,38 +174,19 @@ def toplevel(keys: FakeKeys | Keys, text: str) -> Held:
     )
 
 
-def context_at(project: Path) -> Context:
-    return Context(
-        project=str(project),
-        standards=str(STANDARDS),
-        pins=PINS,
-        snapshot=NO_REPOSITORY,
-        logs=str(project),
-    )
-
-
-CONTEXT: Final = context_at(Path("/project"))
-
-
 def settings(file: File, under: KeyPath) -> Settings:
     return Settings(of=Exactly(file=file), under=under)
 
 
-CHECK: Final = Check(
-    name="lint",
-    scope="project",
-    run=Command(argv=FrozenList(("ruff",))),
-    tools=FrozenList(("RUFF",)),
-)
+TOOLS: Final = FrozenList(("RUFF",))
 
 
 def run_at(subject: Subject) -> CheckRun:
     return run_of(
-        CHECK,
-        language="python",
+        "python lint",
         subject=subject,
         part=SRC,
-        pins=pins_of(CHECK, pins=PINS, origins=PINNED),
+        pins=pins_of(TOOLS, pins=PINS, origins=PINNED, toolchain="uv 1"),
     )
 
 
@@ -244,7 +232,7 @@ def test_lint_reads_its_body_module_and_the_nearest_ruff_settings() -> None:
     subject = named(FAKE, "src/a.py", name="f")
     root = file_at(FAKE, "pyproject.toml")
 
-    assert reads_of(LINT, subject=subject, keys=FAKE, context=CONTEXT) == (
+    assert reads_of(LINT, subject=subject, keys=FAKE) == (
         Read(selection=One(symbol=subject.symbol), aspect=Aspect.BODY),
         Read(
             selection=One(symbol=toplevel(FAKE, "src/a.py").symbol),
@@ -278,9 +266,7 @@ def test_the_nearest_config_is_the_closest_one_above_the_file() -> None:
         for config in (Nearest(name=PYPROJECT), AtRoot(name=PYPROJECT))
     )
 
-    assert reads_of(
-        Corpus(readings=readings), subject=subject, keys=FAKE, context=CONTEXT
-    ) == (
+    assert reads_of(Corpus(readings=readings), subject=subject, keys=FAKE) == (
         Read(
             selection=settings(file_at(FAKE, "src/inner/pyproject.toml"), RUFF),
             aspect=Aspect.BODY,
@@ -302,7 +288,6 @@ def test_a_part_reads_the_config_in_its_own_folder() -> None:
         Corpus(readings=FrozenList((reading,))),
         subject=WholePart(part=inner),
         keys=FAKE,
-        context=CONTEXT,
     ) == (
         Read(
             selection=settings(file_at(FAKE, "src/inner/pyproject.toml"), RUFF),
@@ -322,15 +307,7 @@ def test_a_missing_config_file_reads_nothing() -> None:
         PathKeyed(file=Nearest(name=Segment("absent.toml")), under=IGNORES),
     ))
 
-    assert (
-        reads_of(
-            Corpus(readings=readings),
-            subject=subject,
-            keys=FAKE,
-            context=CONTEXT,
-        )
-        == ()
-    )
+    assert reads_of(Corpus(readings=readings), subject=subject, keys=FAKE) == ()
 
 
 def test_edges_and_locks_read_around_the_subject() -> None:
@@ -347,7 +324,6 @@ def test_edges_and_locks_read_around_the_subject() -> None:
         ),
         subject=subject,
         keys=FAKE,
-        context=CONTEXT,
     ) == (
         Read(
             selection=Uses(of=own, within=FAKE.all_symbols, kinds=TYPED),
@@ -371,7 +347,6 @@ def test_a_whole_part_reads_everything_under_its_folder() -> None:
         ),
         subject=WholePart(part=SRC),
         keys=FAKE,
-        context=CONTEXT,
     ) == (Read(selection=Under(directory=folder), aspect=Aspect.BODY),)
 
 
@@ -380,12 +355,11 @@ def test_an_untracked_part_reads_nothing() -> None:
         Corpus(readings=FrozenList((Body(),))),
         subject=WholePart(part=Part(path=ok_path("absent"))),
         keys=FAKE,
-        context=CONTEXT,
     ) == (Read(selection=Union(parts=FrozenList()), aspect=Aspect.BODY),)
 
 
-def linked(context: Context, file: File) -> FrozenList[Companion]:
-    assert (context, file) == (CONTEXT, file_at(FAKE, "src/a.py"))
+def linked(file: File) -> FrozenList[Companion]:
+    assert file == file_at(FAKE, "src/a.py")
     return FrozenList((
         Companion(path=ok_path("src/b.py"), aspect=reads.Aspect.PRESENCE),
         Companion(path=ok_path("README.md"), aspect=reads.Aspect.CONTENT),
@@ -399,7 +373,7 @@ def test_companions_read_each_tracked_file_they_name() -> None:
         grain=Grain.FILE, readings=FrozenList((Companions(find=linked),))
     )
 
-    assert reads_of(keying, subject=subject, keys=FAKE, context=CONTEXT) == (
+    assert reads_of(keying, subject=subject, keys=FAKE) == (
         Read(
             selection=Exactly(file=file_at(FAKE, "src/b.py")),
             aspect=Aspect.PRESENCE,
@@ -411,9 +385,7 @@ def test_companions_read_each_tracked_file_they_name() -> None:
     )
 
 
-def test_a_run_names_the_language_and_pins_the_tools_standards_and_librarian() -> (
-    None
-):
+def test_a_run_pins_the_tools_toolchain_standards_and_librarian() -> None:
     subject = WholeFile(file=file_at(FAKE, "src/a.py"))
 
     assert run_at(subject) == CheckRun(
@@ -421,6 +393,7 @@ def test_a_run_names_the_language_and_pins_the_tools_standards_and_librarian() -
         scope=Scope(path=ok_path("src/a.py"), part=SRC),
         pins=FrozenOrderedDict({
             Tool("RUFF"): Version(PINS.RUFF),
+            Tool("toolchain"): Version("uv 1"),
             Tool("checks"): Version("abc"),
             Tool("librarian"): IN_TREE,
         }),
@@ -430,10 +403,10 @@ def test_a_run_names_the_language_and_pins_the_tools_standards_and_librarian() -
 def test_keyed_keys_each_subject_over_its_reads() -> None:
     subject = named(FAKE, "src/a.py", name="f")
     run = run_at(subject)
-    found = reads_of(LINT, subject=subject, keys=FAKE, context=CONTEXT)
+    found = reads_of(LINT, subject=subject, keys=FAKE)
 
     assert keyed(
-        LINT, keys=FAKE, context=CONTEXT, runs=FrozenOrderedDict({subject: run})
+        (Claim(keying=LINT, subject=subject, run=run),), keys=FAKE
     ) == FrozenList((
         Keyed(
             unit=Unit(check=CheckName("python lint"), subject=subject),
@@ -446,14 +419,15 @@ def test_test_runs_key_a_test_file_by_its_recording() -> None:
     test = reads.TestFile(file=file_at(FAKE, "src/b.py"))
     other = WholeFile(file=file_at(FAKE, "src/b.py"))
     tested, plain = run_at(test), run_at(other)
-    runs = FrozenOrderedDict[Subject, CheckRun]({test: tested, other: plain})
+    claims = FrozenList(
+        Claim(keying=reads.TestRuns(), subject=subject, run=run)
+        for subject, run in ((test, tested), (other, plain))
+    )
 
-    assert FrozenList(
-        each.key
-        for each in keyed(
-            reads.TestRuns(), keys=FAKE, context=CONTEXT, runs=runs
-        )
-    ) == (FAKE.test_key(tested, test=test.file), FAKE.key(plain, reads=()))
+    assert FrozenList(each.key for each in keyed(claims, keys=FAKE)) == (
+        FAKE.test_key(tested, test=test.file),
+        FAKE.key(plain, reads=()),
+    )
 
 
 def test_a_symbol_owner_places_a_line_on_the_symbol_that_holds_it() -> None:
@@ -504,19 +478,20 @@ def test_a_registry_install_is_pinned_by_its_version() -> None:
 
 
 def test_opening_outside_a_checkout_has_no_librarian(tmp_path: Path) -> None:
-    assert opened(tmp_path) == NoLibrarian(project=tmp_path)
+    assert opened(tmp_path, root=tmp_path) == NoLibrarian(project=tmp_path)
 
 
-def lint_keys(keys: Keys, *, context: Context) -> FrozenOrderedDict[str, str]:
+def lint_keys(keys: Keys) -> FrozenOrderedDict[str, str]:
     files = (file_at(keys, "src/a.py"), file_at(keys, "src/b.py"))
-    subjects = subjects_of(LINT, keys=keys, files=files, part=SRC)
     found = keyed(
-        LINT,
-        keys=keys,
-        context=context,
-        runs=FrozenOrderedDict(
-            (subject, run_at(subject)) for subject in subjects
+        claims_of(
+            LINT,
+            check="python lint",
+            library=Opened(keys=keys, part=SRC),
+            files=files,
+            pins=run_at(WholePart(part=SRC)).pins,
         ),
+        keys=keys,
     )
     return FrozenOrderedDict(
         (str(each.unit.subject.symbol.id), each.key)
@@ -544,27 +519,49 @@ def test_a_body_edit_or_an_ignore_edit_changes_only_the_keys_it_reaches(
     tmp_path: Path,
 ) -> None:
     root = tracked_project(tmp_path, files=SOURCES)
-    context = context_at(root)
-    first = opened(root)
-    assert isinstance(first, Keys)
-    before = lint_keys(first, context=context)
+    first = opened(root, root=root)
+    assert isinstance(first, Opened)
+    assert first.part == Part(path=RepoPath(parts=FrozenList()))
+    before = lint_keys(first.keys)
     write(
         root,
         files=FrozenOrderedDict({
             "src/a.py": A_SOURCE.replace("return 1", "return 10")
         }),
     )
-    edited = refreshed(first)
-    body = lint_keys(edited, context=context)
+    edited = refreshed(first.keys)
+    body = lint_keys(edited)
     write(
         root,
         files=FrozenOrderedDict({
             "pyproject.toml": ROOT_CONFIG.replace("E402", "E731")
         }),
     )
-    ignore = lint_keys(refreshed(edited), context=context)
+    ignore = lint_keys(refreshed(edited))
 
     assert (changed(before, body), changed(body, ignore)) == (
         FrozenList(("src/a.py::f",)),
         FrozenList(("src/b.py::<toplevel>", "src/b.py::h")),
+    )
+
+
+def test_the_default_corpus_reads_the_whole_tree() -> None:
+    assert reads_of(CORPUS, subject=WholePart(part=SRC), keys=FAKE) == (
+        Read(selection=Under(directory=FAKE.tree.root), aspect=Aspect.BODY),
+    )
+
+
+def test_a_part_is_placed_by_its_folder_in_the_checkout(tmp_path: Path) -> None:
+    assert (
+        part_at(tmp_path / "a/b", root=tmp_path),
+        part_at(tmp_path, root=tmp_path),
+    ) == (Part(path=ok_path("a/b")), Part(path=RepoPath(parts=FrozenList())))
+
+
+def test_a_part_holds_the_files_it_wants_by_their_path_inside_it() -> None:
+    wanted = FrozenOrderedSet(("a.py", "inner/c.py"))
+
+    assert files_in(FAKE.tree, part=SRC, wanted=partial(contains, wanted)) == (
+        file_at(FAKE, "src/a.py"),
+        file_at(FAKE, "src/inner/c.py"),
     )

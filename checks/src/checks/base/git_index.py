@@ -79,10 +79,6 @@ def tracked(taken: Snapshot) -> Snapshot:
     )
 
 
-def tracked_only(taken: Taken) -> Taken:
-    return Ok(tracked(taken.value)) if isinstance(taken, Ok) else taken
-
-
 def project_entries(taken: Taken) -> FrozenList[Entry]:
     return project(taken.value) if isinstance(taken, Ok) else FrozenList()
 

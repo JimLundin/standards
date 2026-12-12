@@ -372,10 +372,6 @@ def link_texts(
     )
 
 
-def markdown_files(scope: Scope) -> FrozenList[PurePosixPath]:
-    return scope.sources
-
-
 def linked(root: str, *, scope: Scope) -> Outcome:
     return summarized(
         doc_links.findings(scope, texts=link_texts(root, scope=scope))
@@ -880,10 +876,7 @@ def into(
 
 
 def repository_checks(
-    context: Context,
-    *,
-    policy: WholeStep,
-    scan: WholeStep,
+    context: Context, *, policy: WholeStep, scan: WholeStep
 ) -> FrozenList[Check]:
     worktree_checks = FrozenOrderedDict[str, WholeStep]({
         "doc-links": partial(documented, check="doc-links", judge=linked),
@@ -894,11 +887,7 @@ def repository_checks(
     })
     return FrozenList((
         Check(name="exceptions", run=Whole(run=policy)),
-        Check(
-            name=RULES,
-            run=Whole(run=scan),
-            tools=FrozenList(("AST_GREP",)),
-        ),
+        Check(name=RULES, run=Whole(run=scan), tools=FrozenList(("AST_GREP",))),
         workflow(context),
         *rule_cases(context),
         *(

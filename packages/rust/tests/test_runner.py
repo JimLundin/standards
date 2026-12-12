@@ -14,7 +14,7 @@ from standards_testkit.runner import (
     recorded,
     run_fake,
 )
-from std.collections import FrozenList, FrozenOrderedDict
+from std.collections import FrozenList
 lazy from checks.plan.declaration import Context
 
 from standards_rust.rules.attribution import Evidence, passed
@@ -60,7 +60,7 @@ def work(tmp_path: Path) -> Path:
     return checkout(tmp_path)
 
 
-def test_a_failed_batch_credits_the_packages_attribution_clears(
+def test_a_failed_batch_over_the_corpus_fails_its_one_unit_and_records_nothing(
     work: Path,
 ) -> None:
     fake = FakeLanguage(
@@ -69,23 +69,13 @@ def test_a_failed_batch_credits_the_packages_attribution_clears(
         folders=FrozenList(SELECTED),
     )
     found = run_fake(work, fake=fake)
-    assert found.statuses() == (
-        ("test", "proto", "passed"),
-        ("test", "client", "failed"),
-        ("test", "home", "failed"),
-        ("test", "app", "passed"),
-    )
-    proto, client, _, app = found.checks
-    assert not proto.findings
-    assert proto.reason is None
-    assert client.reason == Reason(text="2 tests failed", fix="fix them")
-    assert FrozenList(client.findings) == (
+    assert found.statuses() == (("test", ".", "failed"),)
+    (whole,) = found.checks
+    assert whole.reason == Reason(text="2 tests failed", fix="fix them")
+    assert FrozenList(whole.findings) == (
         Finding(rule="test", message="client::wire tests::encodes failed"),
     )
-    assert recorded(work) == FrozenOrderedDict({
-        proto.key: "rust test proto",
-        app.key: "rust test app",
-    })
+    assert not recorded(work)
     assert (found.status, found.run.status) == (1, "failed")
     again = run_fake(work, fake=fake, selection=Selection(mode="verify"))
-    assert again.missing() == ("test in client", "test in home")
+    assert again.missing() == ("rust test",)

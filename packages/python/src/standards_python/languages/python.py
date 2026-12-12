@@ -80,11 +80,7 @@ from standards_python.languages.tool_reports import (
     ruff_violations,
     type_findings,
 )
-from standards_python.languages.workspace import (
-    dependencies,
-    lock_of,
-    pure,
-)
+from standards_python.languages.workspace import dependencies, lock_of, pure
 from standards_python.rules import (
     banned,
     immutability,
@@ -583,9 +579,7 @@ def measured(context: Context) -> Verdict:
 def tests(context: Context) -> FrozenList[Check]:
     if not locked(context):
         return FrozenList((Check(name="test", run=NO_LOCK),))
-    return FrozenList((
-        Check(name="test", run=Whole(run=measured)),
-    ))
+    return FrozenList((Check(name="test", run=Whole(run=measured)),))
 
 
 def survived(

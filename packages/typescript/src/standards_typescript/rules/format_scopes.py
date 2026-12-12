@@ -93,7 +93,8 @@ def scopes(files: Sequence[File], *, manifests: Manifests) -> FrozenList[str]:
 
 def owner(path: str, *, scopes: Sequence[str]) -> str:
     return max(
-        (scope for scope in scopes if path.startswith(f"{scope}/")), default=WHOLE
+        (scope for scope in scopes if path.startswith(f"{scope}/")),
+        default=WHOLE,
     )
 
 

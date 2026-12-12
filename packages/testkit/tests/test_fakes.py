@@ -2,7 +2,7 @@ from pathlib import PurePath
 from typing import Final
 
 from checks.plan.selection import Selection
-from librarian.core.holds import Aspect, CheckRun, Read
+from librarian.core.holds import Aspect, CheckRun, Claimed, Read
 from librarian.core.keys import CheckName, Scope
 from librarian.core.selection import Exactly
 from librarian.core.symbols import Function
@@ -88,3 +88,7 @@ def test_fake_keys_key_a_run_by_its_reads() -> None:
 
     assert FAKE.test_key(run, test=file) == FAKE.key(run, reads=(body,))
     assert FAKE.key(run, reads=(body,)) != FAKE.key(run, reads=())
+    claimed = Claimed(run=run, reads=FrozenList((body,)))
+    assert FAKE.keys((claimed,)) == FrozenOrderedDict({
+        claimed: FAKE.key(run, reads=(body,))
+    })

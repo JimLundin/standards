@@ -301,11 +301,5 @@ def argv(check: CommandCheck, *, pins: Pins) -> FrozenList[str]:
     )
 
 
-def owned_by_command_checks(loaded: CommandChecks) -> FrozenList[str]:
-    if loaded.problems:
-        return FrozenList()
-    return FrozenList(glob for check in loaded.entries for glob in check.owns)
-
-
 def nameable(packages: Sequence[str], *, named: bool) -> FrozenList[str] | None:
     return FrozenList(packages) if named else None

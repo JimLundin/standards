@@ -1,8 +1,9 @@
 from typing import Final
+lazy from collections.abc import Mapping
 
 from std.collections import FrozenList, FrozenOrderedDict
 
-from checks.base.sides import Files, language_of, side_of
+from checks.base.sides import Files, Side, language_of
 
 LANGUAGES: Final = FrozenOrderedDict({
     "script": Files(
@@ -12,6 +13,13 @@ LANGUAGES: Final = FrozenOrderedDict({
         files=FrozenList(("**/*.ts",)), tests=FrozenList(("**/*.spec.*",))
     ),
 })
+
+
+def side_of(path: str, *, languages: Mapping[str, Files]) -> Side | None:
+    return next(
+        (side for files in languages.values() if (side := files.side(path))),
+        None,
+    )
 
 
 def test_a_file_in_a_test_folder_or_named_a_test_is_a_test() -> None:

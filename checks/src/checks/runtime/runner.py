@@ -9,6 +9,7 @@ lazy from collections.abc import Callable, Mapping, Sequence
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 from std.result import Err, Ok, Result
+lazy from librarian.core.keys import Key
 
 from checks.base.values import (
     Failed,
@@ -76,7 +77,6 @@ from checks.runtime.holds import (
 )
 from checks.runtime.keying import context_of, declared, project_of
 from checks.runtime.stream import RunResult, check_line, emit
-lazy from librarian.core.keys import Key
 lazy from checks.base.git_index import GitFailure
 lazy from checks.base.pins import PinName
 lazy from checks.base.sides import Files, Side
@@ -101,7 +101,7 @@ UNREAD: Final = (
     "could not read recorded passes; fix: verify in a Git worktree whose"
     " refs/notes/checks is a notes ref"
 )
-NOTHING_FAILED: Final = Attributed[Subject](
+NOTHING_FAILED: Final[Attributed[Subject]] = Attributed(
     failed=FrozenOrderedDict(), unplaced=FrozenList()
 )
 
@@ -230,14 +230,12 @@ def covered(path: str, /, *, files: Files, side: Side | None) -> bool:
 def claims(
     session: Session, *, library: Opened, claiming: Claiming
 ) -> FrozenList[Claim]:
-    keys = library.keys
     return claims_of(
         claiming.keying,
         check=claiming.check,
-        keys=keys,
-        part=library.part,
+        library=library,
         files=files_in(
-            keys.tree,
+            library.keys.tree,
             part=library.part,
             wanted=partial(
                 covered, files=session.run.package.files, side=claiming.side
@@ -253,10 +251,7 @@ def claims(
 
 
 def batch_keyed(
-    session: Session,
-    *,
-    library: Opened,
-    claimings: Sequence[Claiming],
+    session: Session, *, library: Opened, claimings: Sequence[Claiming]
 ) -> FrozenOrderedDict[str, FrozenList[Keyed[Subject, Key]]]:
     found = keyed(
         FrozenList(
@@ -269,21 +264,23 @@ def batch_keyed(
     return FrozenOrderedDict(
         (
             claiming.check,
-            FrozenList(each for each in found if each.unit.check == claiming.check),
+            FrozenList(
+                each for each in found if each.unit.check == claiming.check
+            ),
         )
         for claiming in claimings
     )
 
 
-def claimings_of(
-    session: Session, *, project: Project
-) -> FrozenList[Claiming]:
+def claimings_of(session: Session, *, project: Project) -> FrozenList[Claiming]:
     language = project.language
     selection = session.run.selection
     return FrozenList((
         *(
             claiming_of(check, language=language)
-            for check in chosen_checks(selection, checks=session.declared.checks)
+            for check in chosen_checks(
+                selection, checks=session.declared.checks
+            )
             if not isinstance(check.run, Verdict)
         ),
         *(
@@ -764,20 +761,29 @@ def surveyed(session: Session, *, state: State) -> Plan:
         session.run.selection,
         project=state.project,
         checks=session.declared.checks,
-        passes=lambda check: passes_of(session, state=state, check=check),
+        passes=FrozenOrderedDict(
+            (check, passes)
+            for check in state.units
+            if (passes := passes_of(session, state=state, check=check))
+            is not None
+        )
+        if state.library is not None
+        else None,
     )
 
 
 def verified(session: Session, *, state: State) -> int:
     planned = surveyed(session, state=state)
     every = (*planned.checks, *planned.command_checks)
-    results = FrozenList(
-        result for check in every for result in check.results
-    )
+    results = FrozenList(result for check in every for result in check.results)
     language = session.run.package.language
     for line in (
         *planned.errors,
-        *(line for check in every for line in unproven(language, planned=check)),
+        *(
+            line
+            for check in every
+            for line in unproven(language, planned=check)
+        ),
     ):
         _ = session.host.tell(f"{line}\n")
     checked = replace(state, errors=planned.errors)
@@ -817,7 +823,9 @@ def initial(
     started = session.run
     mode = started.selection.mode
     lasted = durations.remembered(session.durations)
-    unkeyed = FrozenOrderedDict[str, FrozenList[Keyed[Subject, Key]]]()
+    unkeyed: FrozenOrderedDict[str, FrozenList[Keyed[Subject, Key]]] = (
+        FrozenOrderedDict()
+    )
     match library_of(started, repo=session.repo):
         case Opened() as library:
             units = batch_keyed(

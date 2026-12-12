@@ -1,27 +1,26 @@
 from dataclasses import field, replace
 from typing import Final, Literal, assert_never, final
-lazy from collections.abc import Callable, Sequence
+lazy from collections.abc import Mapping, Sequence
 
 from std.collections import FrozenList, FrozenOrderedSet
 from std.record import record
+lazy from librarian.core.keys import Key
 
 from checks.base.values import Failed, Passed, Reason, Skipped, Status, Verdict
+from checks.plan import reads
 from checks.plan.command_checks import CommandCheck, CommandChecks
 from checks.plan.declaration import Check, Context
-from checks.plan.reads import Recorded as Held
-from checks.plan.reads import named
 from checks.plan.results import (
     CheckResult,
     CommandCheckResult,
     Decision,
     Judged,
+    Kind,
     LanguageCheckResult,
     LoggedRun,
     Recorded,
     Unproven,
 )
-lazy from librarian.core.keys import Key
-
 lazy from checks.plan.reads import Keyed, Passes, Subject
 
 type Mode = Literal["run", "verify"]
@@ -159,10 +158,11 @@ def scoped_units(
         ))
     return FrozenList(
         Scoped(
-            scope=named(keyed.unit.subject),
+            scope=reads.named(keyed.unit.subject),
             keyed=keyed,
             action=action(
-                selection, proven=isinstance(passes.standing(keyed), Held)
+                selection,
+                proven=isinstance(passes.standing(keyed), reads.Recorded),
             ),
         )
         for keyed in passes.keyed
@@ -200,21 +200,47 @@ def settled_decision(action: Action) -> Recorded | Unproven | None:
             assert_never(action)
 
 
-def settled_checks(
-    project: Project,
+def settled_result(
+    kind: Kind,
     *,
+    language: str,
     name: str,
-    scopes: Sequence[Scoped],
-    result: type[LanguageCheckResult | CommandCheckResult],
+    scoped: Scoped,
+    decision: Recorded | Unproven,
+) -> CheckResult:
+    match kind:
+        case "check":
+            return LanguageCheckResult(
+                language=language,
+                check=name,
+                scope=scoped.scope,
+                key=scoped.key,
+                decision=decision,
+                findings=(),
+            )
+        case "command":
+            return CommandCheckResult(
+                language=language,
+                check=name,
+                scope=scoped.scope,
+                key=scoped.key,
+                decision=decision,
+                findings=(),
+            )
+        case _:
+            assert_never(kind)
+
+
+def settled_checks(
+    project: Project, *, kind: Kind, name: str, scopes: Sequence[Scoped]
 ) -> FrozenList[CheckResult]:
     return FrozenList(
-        result(
+        settled_result(
+            kind,
             language=project.language,
-            check=name,
-            scope=scoped.scope,
-            key=scoped.key,
+            name=name,
+            scoped=scoped,
             decision=decision,
-            findings=(),
         )
         for scoped in scopes
         if (decision := settled_decision(scoped.action)) is not None
@@ -251,10 +277,7 @@ def planned_check(
         declared=check,
         scopes=scopes,
         results=settled_checks(
-            project,
-            name=check.name,
-            scopes=scopes,
-            result=LanguageCheckResult,
+            project, kind="check", name=check.name, scopes=scopes
         ),
     )
 
@@ -271,10 +294,7 @@ def planned_command_check(
         declared=check,
         scopes=scopes,
         results=settled_checks(
-            project,
-            name=check.name,
-            scopes=scopes,
-            result=CommandCheckResult,
+            project, kind="command", name=check.name, scopes=scopes
         ),
     )
 
@@ -320,6 +340,12 @@ def undecided(
 def unproven(
     language: str, *, planned: Planned[Check] | Planned[CommandCheck]
 ) -> FrozenList[str]:
+    declared = planned.declared
+    name = (
+        command_check_name(language, check=declared)
+        if isinstance(declared, CommandCheck)
+        else check_name(language, check=declared.name)
+    )
     match FrozenList(
         result.scope
         for result in planned.results
@@ -328,7 +354,7 @@ def unproven(
         case [first, *rest]:
             return FrozenList((
                 (
-                    f"{language} {planned.declared.name}: {len(rest) + 1}"
+                    f"{name}: {len(rest) + 1}"
                     f" subjects unproven, first {first}; fix: run checks run"
                 ),
             ))
@@ -336,12 +362,19 @@ def unproven(
             return FrozenList()
 
 
+def passes_for(
+    passes: Mapping[str, Passes] | None, *, name: str
+) -> Passes | None:
+    empty = reads.Passes(keyed=FrozenList(), recorded=FrozenOrderedSet())
+    return passes.get(name, empty) if passes is not None else None
+
+
 def plan(
     selection: Selection,
     *,
     project: Project,
     checks: Sequence[Check],
-    passes: Callable[[str], Passes | None],
+    passes: Mapping[str, Passes] | None,
 ) -> Plan:
     errors = selection_errors(selection, project=project, checks=checks)
     if errors:
@@ -351,7 +384,9 @@ def plan(
         planned_check(
             selection,
             project=project,
-            passes=passes(check_name(language, check=check.name)),
+            passes=passes_for(
+                passes, name=check_name(language, check=check.name)
+            ),
             check=check,
         )
         for check in checks
@@ -361,7 +396,9 @@ def plan(
         planned_command_check(
             selection,
             project=project,
-            passes=passes(command_check_name(language, check=check)),
+            passes=passes_for(
+                passes, name=command_check_name(language, check=check)
+            ),
             check=check,
         )
         for check in chosen_command_checks(

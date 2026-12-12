@@ -220,5 +220,9 @@ def recorded(work: Path) -> FrozenOrderedDict[str, str]:
     )
 
 
+def noted(key: str | None) -> str:
+    return notes.note_name(key or "") or ""
+
+
 def batch(check: str, *, step: Step) -> Check:
     return Check(name=check, run=step)

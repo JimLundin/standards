@@ -11,7 +11,6 @@ lazy from librarian.core.symbols import Symbol
 lazy from librarian.core.tree import File, RepoPath, Segment
 
 
-
 @final
 @record
 class Nearest:
