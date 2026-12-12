@@ -1,0 +1,1 @@
+python purity packages/rust/tests/test_drift.py::test_an_uncounted_proptest_setting_is_refused_as_drift
