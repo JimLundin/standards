@@ -1,0 +1,1 @@
+python lint checks/src/checks/runtime/schemas.py::Want.__call__

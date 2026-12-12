@@ -1,0 +1,1 @@
+python lint checks/tests/test_selection.py::test_the_chosen_checks_are_the_named_checks

@@ -1,0 +1,1 @@
+python lint checks/tests/test_shared.py::test_mode_reports_yaml_outside_the_places_its_tool_reads_only_yaml
