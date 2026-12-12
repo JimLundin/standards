@@ -1,0 +1,1 @@
+python types packages/python/tests/test_python_commands.py::test_release_tests_run_every_marker_and_the_full_profile_when_registered
