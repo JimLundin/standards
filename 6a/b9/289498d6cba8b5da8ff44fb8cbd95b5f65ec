@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/python/tests/test_structure.py::test_a_completed_stale_exception_is_reported_under_structure
