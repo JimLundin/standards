@@ -1,0 +1,1 @@
+python purity packages/rust/tests/test_rust_language.py::test_a_crate_moved_from_shell_to_core_is_scanned_as_core
