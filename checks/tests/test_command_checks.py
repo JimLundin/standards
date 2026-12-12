@@ -78,7 +78,7 @@ def test_load_reports_invalid_toml() -> None:
     assert loaded.entries == ()
 
 
-KEPT: Final = "`name`, `command`, `tools`, `owns`, `reads`, `paths`, `packages`"
+KEPT: Final = "`name`, `command`, `tools`, `reads`, `paths`, `packages`"
 NO_NAME: Final = 'has no name of lowercase letters, digits and -; fix: set `name`, such as `name = "ip-scrub"`'
 NO_COMMAND: Final = 'has no command; fix: set `command` to the list of arguments that runs the check, such as `command = ["tools/scrub", "--check"]`'
 LINE_BREAK: Final = "command holds a line break or a tab; fix: write each argument on one line without tabs, or move it into a script"
@@ -96,10 +96,6 @@ NO_PLACE: Final = "is no folder or file; fix: name a folder or a file by its rel
         (
             f'{CHECK}command = ["b"]\nextra = 1\n',
             f"check 1 has unknown keys: extra; fix: remove them, keeping {KEPT}",
-        ),
-        (
-            f'{CHECK}command = ["b"]\nowns = ""\n',
-            'check 1 owns must be a list of strings; fix: write it as a list of non-empty strings, such as `owns = ["web"]`',
         ),
         (
             f'{CHECK}command = ["b"]\nreads = [""]\n',
@@ -251,22 +247,22 @@ def test_packages_are_nameable_only_where_command_checks_name_them() -> None:
     assert nameable(("proto", "app"), named=False) is None
 
 
-OWNING: Final = """
+NAMING: Final = """
 [[check]]
 name = "browser"
 command = ["tools/e2e.sh"]
-owns = ["web", "crates/app/web"]
+paths = ["web", "crates/app/web"]
 reads = ["shared/schema.json"]
 
 [[check]]
 name = "scrub"
 command = ["tools/scrub.py"]
-owns = ["fixtures"]
+paths = ["fixtures"]
 """
 
 
 def test_a_command_check_reads_the_folders_and_files_it_names() -> None:
-    browser, scrub = load(OWNING, "python", None).entries
+    browser, scrub = load(NAMING, "python", None).entries
     assert (keying_of(browser), keying_of(scrub)) == (
         Corpus(
             readings=FrozenList((

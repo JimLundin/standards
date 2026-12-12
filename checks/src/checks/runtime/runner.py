@@ -74,6 +74,7 @@ from checks.runtime.holds import (
     owner_in,
     pins_of,
     refreshed,
+    untracked_named,
 )
 from checks.runtime.keying import context_of, declared, project_of
 from checks.runtime.stream import RunResult, check_line, emit
@@ -828,16 +829,36 @@ def initial(
     )
     match library_of(started, repo=session.repo):
         case Opened() as library:
+            claimings = claimings_of(session, project=project)
+            untracked = FrozenOrderedDict(
+                (
+                    claiming.check,
+                    untracked_named(
+                        claiming.keying,
+                        check=claiming.check,
+                        tree=library.keys.tree,
+                        part=library.part,
+                    ),
+                )
+                for claiming in claimings
+            )
             units = batch_keyed(
                 session,
                 library=library,
-                claimings=claimings_of(session, project=project),
+                claimings=FrozenList(
+                    claiming
+                    for claiming in claimings
+                    if not untracked[claiming.check]
+                ),
             )
             return State(
                 project=project,
                 library=library,
                 units=units,
-                errors=FrozenList(errors),
+                errors=FrozenList((
+                    *errors,
+                    *(line for lines in untracked.values() for line in lines),
+                )),
                 lasted=lasted,
             )
         case NoLibrarian() if mode == "run":

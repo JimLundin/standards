@@ -84,6 +84,11 @@ DIRECT_URL: Final = "direct_url.json"
 IN_TREE: Final = Version("in-tree")
 STANDARDS: Final = "checks"
 LIBRARIAN: Final = "librarian"
+UNTRACKED_NAMED: Final = (
+    "is no folder or file Git tracks; fix: name a tracked folder or file,"
+    " by its path from the part's folder in `paths` or from the repository"
+    " root in `reads`"
+)
 
 
 class Library(Protocol):
@@ -442,6 +447,16 @@ def joined(base: RepoPath, *, path: PurePosixPath) -> RepoPath | None:
             return None
 
 
+def named_at(
+    tree: FileTree, *, base: RepoPath, path: PurePosixPath
+) -> Selection | None:
+    match joined(base, path=path):
+        case RepoPath() as at:
+            return named_selection(tree, path=at)
+        case _:
+            return None
+
+
 def named_reads(
     reading: Named, *, subject: Subject, tree: FileTree
 ) -> FrozenList[Read]:
@@ -449,8 +464,32 @@ def named_reads(
     return FrozenList(
         Read(selection=found, aspect=Aspect.BODY)
         for path in reading.paths
-        if (at := joined(base, path=path)) is not None
-        and (found := named_selection(tree, path=at)) is not None
+        if (found := named_at(tree, base=base, path=path)) is not None
+    )
+
+
+def untracked_named(
+    keying: Keying, *, check: str, tree: FileTree, part: Part
+) -> FrozenList[str]:
+    match keying:
+        case (
+            Claims(readings=readings)
+            | Covered(readings=readings)
+            | Corpus(readings=readings)
+        ):
+            pass
+        case _:
+            return FrozenList()
+    subject = WholePart(part=part)
+    return FrozenList(
+        f"{check}: `{path}` {UNTRACKED_NAMED}"
+        for reading in readings
+        if isinstance(reading, Named)
+        for path in reading.paths
+        if named_at(
+            tree, base=base_of(reading.base, subject=subject), path=path
+        )
+        is None
     )
 
 

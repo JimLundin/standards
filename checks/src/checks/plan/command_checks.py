@@ -22,7 +22,6 @@ COMMAND_CHECK_KEYS: Final = FrozenOrderedSet((
     "name",
     "command",
     "tools",
-    "owns",
     "reads",
     "paths",
     "packages",
@@ -51,7 +50,6 @@ class CommandCheck:
     name: str
     command: FrozenList[str]
     tools: FrozenList[PinName] = field(default_factory=FrozenList)
-    owns: FrozenList[PurePosixPath] = field(default_factory=FrozenList)
     reads: FrozenList[PurePosixPath] = field(default_factory=FrozenList)
     paths: FrozenList[PurePosixPath] = field(default_factory=FrozenList)
     packages: FrozenList[str] = field(default_factory=FrozenList)
@@ -70,7 +68,6 @@ class CommandCheckTable:
     name: str | None = None
     command: FrozenList[str] | None = None
     tools: FrozenList[str] | None = field(default_factory=FrozenList)
-    owns: FrozenList[str] | None = field(default_factory=FrozenList)
     reads: FrozenList[str] | None = field(default_factory=FrozenList)
     paths: FrozenList[str] | None = field(default_factory=FrozenList)
     packages: FrozenList[str] | None = field(default_factory=FrozenList)
@@ -232,7 +229,6 @@ def command_check_problems(
     yield from command_problems(where, command=command)
     yield from tool_problems(where, value=fields.tools)
     for key, value, example in (
-        ("owns", fields.owns, "web"),
         ("reads", fields.reads, "shared"),
         ("paths", fields.paths, "src"),
     ):
@@ -251,7 +247,6 @@ def parse_command_check(fields: CommandCheckTable) -> CommandCheck:
         tools=FrozenList(
             tool for tool in texts(fields.tools) or () if is_pin(tool)
         ),
-        owns=places(fields.owns),
         reads=places(fields.reads),
         paths=places(fields.paths),
         packages=texts(fields.packages) or FrozenList(),
@@ -340,7 +335,7 @@ def keying_of(check: CommandCheck) -> Corpus:
     named = FrozenList(
         each
         for each in (
-            Named(base=Base.PART, paths=check.paths + check.owns),
+            Named(base=Base.PART, paths=check.paths),
             Named(base=Base.ROOT, paths=check.reads),
         )
         if each.paths

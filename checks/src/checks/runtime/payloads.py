@@ -121,7 +121,6 @@ class CommandCheckFields(TypedDict, total=False, extra_items=TomlValue):
     name: Recoverable[str]
     command: Recoverable[Sequence[str]]
     tools: Recoverable[Sequence[str]]
-    owns: Recoverable[Sequence[str]]
     reads: Recoverable[Sequence[str]]
     paths: Recoverable[Sequence[str]]
     packages: Recoverable[Sequence[str]]
@@ -141,7 +140,6 @@ def command_check_table(fields: CommandCheckFields) -> CommandCheckTable:
         name=fields.get("name"),
         command=optional(fields.get("command")),
         tools=optional(fields.get("tools", ())),
-        owns=optional(fields.get("owns", ())),
         reads=optional(fields.get("reads", ())),
         paths=optional(fields.get("paths", ())),
         packages=optional(fields.get("packages", ())),

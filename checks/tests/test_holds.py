@@ -79,6 +79,7 @@ from checks.runtime.holds import (
     reads_of,
     run_of,
     subjects_of,
+    untracked_named,
 )
 
 
@@ -576,6 +577,20 @@ def test_named_folders_and_files_read_under_the_part_or_the_root() -> None:
             aspect=Aspect.BODY,
         ),
     )
+
+
+UNTRACKED: Final = (
+    "is no folder or file Git tracks; fix: name a tracked folder or file, by"
+    " its path from the part's folder in `paths` or from the repository root"
+    " in `reads`"
+)
+
+
+def test_only_named_paths_that_are_not_tracked_are_reported() -> None:
+    assert (
+        untracked_named(NAMED, check="python scrub", tree=FAKE.tree, part=SRC),
+        untracked_named(LINT, check="python lint", tree=FAKE.tree, part=SRC),
+    ) == (FrozenList((f"python scrub: `absent` {UNTRACKED}",)), FrozenList())
 
 
 def command_key(keys: Keys) -> str:
