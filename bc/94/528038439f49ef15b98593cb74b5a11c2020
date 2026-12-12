@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_suppressions.py::test_a_suppression_names_the_tool_it_silences
