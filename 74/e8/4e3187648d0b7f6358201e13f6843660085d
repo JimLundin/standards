@@ -1,0 +1,1 @@
+python purity checks/tests/test_parts.py::test_load_without_a_file_or_parts_declares_none

@@ -1,0 +1,1 @@
+python purity checks/tests/test_cli.py::test_fix_writes_what_a_failing_format_wants_and_records_nothing
