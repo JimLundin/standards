@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_ast_grep.py::test_each_rule_reads_its_case_and_the_files_its_config_shares

@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_glossary.py::test_a_shared_glossary_checks_only_the_docs_its_part_owns
