@@ -111,6 +111,12 @@ def test_purity_and_unused_read_the_python_files_manifest_and_exceptions() -> (
         )
         == before
     )
+    assert (
+        python_inputs(
+            context(FrozenOrderedDict({**read, "pyproject.toml": "a5"}))
+        )
+        != before
+    )
 
 
 def project(tmp_path: Path) -> Path:
