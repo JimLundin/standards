@@ -1,0 +1,1 @@
+python structure checks/tests/test_command_checks.py::test_a_command_check_that_names_nothing_reads_its_whole_part
