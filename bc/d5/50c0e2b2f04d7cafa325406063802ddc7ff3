@@ -1,0 +1,1 @@
+python structure packages/rust/tests/test_cargo.py::test_cargo_metadata_rejects_a_package_with_a_non_string_name
