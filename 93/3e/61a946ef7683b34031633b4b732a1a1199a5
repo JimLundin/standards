@@ -1,0 +1,1 @@
+python types packages/python/tests/test_hook_bases.py::test_a_hook_base_from_another_package_is_dropped
