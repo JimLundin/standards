@@ -26,6 +26,7 @@ from checks.base.exceptions import (
     StructureKey,
     defines_rule,
     python_finding_key,
+    ratcheted,
     read_python_key,
 )
 from checks.base.items import UNNAMED
@@ -674,3 +675,80 @@ def test_paths_lists_the_paths_of_the_entries_for_a_rule() -> None:
     )
     assert exceptions.paths("flaky") == (glob("a_*"), glob("c"))
     assert exceptions.paths("mode") == ()
+
+
+def counted_rows(*counts: tuple[str, int]) -> Exceptions:
+    return load(
+        "".join(
+            entry(path, rule="tidy") + f"count = {count}\n"
+            for path, count in counts
+        )
+    )
+
+
+def ratchet_messages(
+    before: Exceptions, *, after: Exceptions
+) -> FrozenList[str]:
+    return FrozenList(
+        issue.message
+        for issue in ratcheted(before.entries, after=after.entries)
+    )
+
+
+@pytest.mark.parametrize("later", FrozenList((3, 2)))
+def test_a_count_that_holds_or_falls_passes_the_ratchet(later: int) -> None:
+    before = counted_rows(("a/**", 3))
+    assert not ratchet_messages(before, after=counted_rows(("a/**", later)))
+
+
+def test_a_raised_count_fails_the_ratchet_with_both_counts() -> None:
+    issues = ratcheted(
+        counted_rows(("a/**", 3)).entries,
+        after=counted_rows(("a/**", 4)).entries,
+    )
+    assert issues == (
+        Issue(
+            location="exceptions.toml (a/**, tidy)",
+            message=(
+                "raises `count` from 3 to 4 since HEAD's first parent; fix:"
+                " change the code until the rule finds 3 or fewer, and write"
+                " that count"
+            ),
+        ),
+    )
+    assert_each_names_the_fix(issues)
+
+
+def test_an_added_counted_row_fails_the_ratchet() -> None:
+    before = counted_rows(("a/**", 3))
+    after = counted_rows(("a/**", 3), ("b/**", 1))
+    assert ratchet_messages(before, after=after) == (
+        (
+            "adds a counted row with `count = 1`, which HEAD's first parent lacks;"
+            " fix: change the code to pass the rule, or remove the row"
+        ),
+    )
+
+
+def test_counting_an_uncounted_row_passes_the_ratchet() -> None:
+    before = load(entry("a/**", rule="tidy"))
+    assert not ratchet_messages(before, after=counted_rows(("a/**", 3)))
+
+
+def test_counted_rows_may_share_a_rule() -> None:
+    assert not counted_rows(("a/**", 3), ("b/**", 1)).problems
+
+
+def test_an_uncounted_row_beside_counted_rows_keeps_the_limit() -> None:
+    loaded = load(
+        entry("c/**", rule="tidy")
+        + entry("d/**", rule="tidy")
+        + entry("a/**", rule="tidy")
+        + "count = 3\n"
+    )
+    assert FrozenList(issue.message for issue in loaded.problems) == (
+        (
+            "rule `tidy` has 2 exceptions, so the rule is shaped wrong; fix:"
+            " reshape the rule or the code until it needs at most one"
+        ),
+    )

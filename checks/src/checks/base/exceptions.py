@@ -446,7 +446,7 @@ def load(document: Result[ExceptionsFile, Malformed] | None) -> Exceptions:
 
 
 def repeated(entries: Sequence[ExceptionEntry]) -> FrozenList[Issue]:
-    rules = FrozenList(entry.rule for entry in entries)
+    rules = FrozenList(entry.rule for entry in entries if entry.count is None)
     return FrozenList(
         Issue(
             location=EXCEPTIONS,
@@ -533,4 +533,47 @@ def rule_definitions(
         and defines_rule(
             decoded(records, schema=RULE_DEFINITION, source=source), key=key
         )
+    )
+
+
+def same_row(entry: ExceptionEntry, *, other: ExceptionEntry) -> bool:
+    return (
+        entry.path == other.path
+        and entry.rule == other.rule
+        and entry.names == other.names
+    )
+
+
+def risen(
+    entry: ExceptionEntry, *, count: Count, before: Sequence[ExceptionEntry]
+) -> str:
+    earlier = next(
+        (other for other in before if same_row(entry, other=other)), None
+    )
+    if earlier is None:
+        return (
+            f"adds a counted row with `count = {count}`, which HEAD's first"
+            " parent lacks; fix: change the code to pass the rule, or remove"
+            " the row"
+        )
+    if earlier.count is not None and count > earlier.count:
+        return (
+            f"raises `count` from {earlier.count} to {count} since HEAD's"
+            f" first parent; fix: change the code until the rule finds"
+            f" {earlier.count} or fewer, and write that count"
+        )
+    return ""
+
+
+def ratcheted(
+    before: Sequence[ExceptionEntry], *, after: Sequence[ExceptionEntry]
+) -> FrozenList[Issue]:
+    return FrozenList(
+        Issue(
+            location=f"{EXCEPTIONS} ({entry.path}, {entry.rule})",
+            message=message,
+        )
+        for entry in after
+        if entry.count is not None
+        and (message := risen(entry, count=entry.count, before=before))
     )
