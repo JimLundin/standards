@@ -1,0 +1,1 @@
+python immutability packages/typescript/tests/test_rule_behaviour.py::test_knip_checks_the_dependencies_of_the_fallback_stryker_config
