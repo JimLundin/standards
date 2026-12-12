@@ -1,0 +1,1 @@
+python unused-tests packages/typescript/tests/test_rule_behaviour.py::test_an_unused_dev_dependency_fails_only_unused_tests
