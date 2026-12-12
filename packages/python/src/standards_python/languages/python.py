@@ -62,7 +62,7 @@ lazy from checks.plan.tools import Tool
 lazy from checks.runtime.package import Project
 lazy from checks.runtime.schemas import Decoders
 
-from standards_python.languages import unused
+from standards_python.languages import keyings, unused
 from standards_python.languages.lexing import reworded_keys
 from standards_python.languages.payloads import decode_pyproject
 from standards_python.languages.sourced import (
@@ -495,6 +495,7 @@ def types(context: Context, *, files: Sequence[str]) -> Check:
         run=Whole(run=partial(typed, files=files))
         if locked(context)
         else NO_LOCK,
+        keying=keyings.TYPES,
         tools=FrozenList(("BASEDPYRIGHT",)),
     )
 
@@ -943,17 +944,23 @@ def vultured(
 
 
 RULES: Final[FrozenOrderedDict[str, Rule[SourceJudge]]] = FrozenOrderedDict({
-    "immutability": Rule(judge=partial(sourced, judge=immutability.run)),
-    "purity": Rule(judge=pure),
-    "structure": Rule(judge=partial(sourced, judge=structure.run)),
-    GUARDED_VENDOR_CALLS: Rule(judge=guarded_calls),
+    "immutability": Rule(
+        judge=partial(sourced, judge=immutability.run), keying=keyings.SOURCED
+    ),
+    "purity": Rule(judge=pure, keying=keyings.PURITY),
+    "structure": Rule(
+        judge=partial(sourced, judge=structure.run), keying=keyings.SOURCED
+    ),
+    GUARDED_VENDOR_CALLS: Rule(judge=guarded_calls, keying=keyings.GUARDED),
     "unused": Rule(
         judge=partial(vultured, side="sources"),
+        keying=keyings.UNUSED,
         side="sources",
         tools=FrozenList(("VULTURE",)),
     ),
     "unused-tests": Rule(
         judge=partial(vultured, side="tests"),
+        keying=keyings.UNUSED,
         side="tests",
         tools=FrozenList(("VULTURE",)),
     ),
@@ -968,6 +975,7 @@ def rule_check(check: str, *, row: Rule[SourceJudge], found: Sides) -> Check:
                 checked, check=check, judge=row.judge, files=found.files()
             )
         ),
+        keying=row.keying,
         tools=row.tools,
         side=row.side,
     )
@@ -984,6 +992,7 @@ def imports(context: Context) -> FrozenList[Check]:
         Check(
             name="imports",
             run=Command(argv=argv),
+            keying=keyings.IMPORTS,
             tools=FrozenList(("IMPORT_LINTER",)),
         ),
     ))
@@ -1015,12 +1024,14 @@ def checks(context: Context) -> FrozenList[Check]:
         Check(
             name="format",
             run=Whole(run=partial(formatted, flags=("--check",))),
+            keying=keyings.FORMAT,
             tools=FrozenList(("RUFF",)),
             fix=Whole(run=partial(formatted, flags=())),
         ),
         Check(
             name="lint",
             run=Whole(run=partial(linted, sources=found.files())),
+            keying=keyings.LINT,
             tools=FrozenList(("RUFF",)),
             fix=Whole(run=partial(relinted, sources=found.files())),
         ),

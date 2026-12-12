@@ -2,11 +2,11 @@ from enum import StrEnum, auto
 from typing import Final, assert_never, final
 lazy from collections.abc import Callable, Hashable
 
+from librarian.core.edges import EdgeKind
+from librarian.core.settings import ConfigKey, KeyPath, Named
 from std.collections import FrozenList, FrozenOrderedSet
 from std.record import record
-lazy from librarian.core.edges import EdgeKind
 lazy from librarian.core.keys import CheckName, Key, Part
-lazy from librarian.core.settings import KeyPath
 lazy from librarian.core.symbols import Symbol
 lazy from librarian.core.tree import File, RepoPath, Segment
 
@@ -64,6 +64,14 @@ class PathKeyed:
 
 @final
 @record
+class FieldKeyed:
+    file: ConfigFile
+    under: KeyPath
+    field: ConfigKey
+
+
+@final
+@record
 class LockedImports: ...
 
 
@@ -100,10 +108,25 @@ type Reading = (
     | Users
     | Config
     | PathKeyed
+    | FieldKeyed
     | LockedImports
     | WholeTree
     | Companions
 )
+
+
+TYPED: Final = FrozenOrderedSet((
+    EdgeKind.CALL,
+    EdgeKind.TYPE,
+    EdgeKind.MEMBER,
+    EdgeKind.IMPLEMENTS,
+))
+
+
+def config_path(*names: str) -> KeyPath:
+    return KeyPath(
+        parts=FrozenList(Named(name=ConfigKey(name)) for name in names)
+    )
 
 
 class Grain(StrEnum):

@@ -125,6 +125,7 @@ def program_path(command: Command) -> str:
 @record
 class Rule[Judge]:
     judge: Judge
+    keying: Keying = CORPUS
     side: Side | None = None
     tools: FrozenList[PinName] = field(default_factory=FrozenList)
 
