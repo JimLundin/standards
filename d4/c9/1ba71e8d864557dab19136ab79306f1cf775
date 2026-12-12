@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/python/tests/test_structure.py::test_an_exception_for_another_rule_drops_nothing

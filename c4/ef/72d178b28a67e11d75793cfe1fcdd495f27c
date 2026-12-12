@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/python/tests/test_untyped_adapters.py::<toplevel>
