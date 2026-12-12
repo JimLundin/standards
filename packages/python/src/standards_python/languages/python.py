@@ -37,6 +37,7 @@ from checks.languages.shared import (
     ast_grep_report,
     duplication,
     into,
+    manifest,
     policed,
     repository_checks,
     rules_fixed,
@@ -1010,6 +1011,7 @@ def checks(context: Context) -> FrozenList[Check]:
                     policed, standard=STANDARD_POLICY, decoders=DECODERS
                 ),
                 scan=partial(scanned, files=found.files()),
+                rule_reads=manifest(PYPROJECT),
             )
         ),
         Check(

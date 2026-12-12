@@ -265,18 +265,22 @@ def path_spans(tokens: Sequence[Token]) -> FrozenList[Span]:
     )
 
 
-def span_resolves(
+def span_target(
     source: PurePosixPath,
     *,
     path: PurePosixPath,
     paths: OrderedSet[PurePosixPath],
-    names: OrderedSet[str],
-) -> bool:
+    names: Mapping[str, PurePosixPath],
+) -> PurePosixPath | None:
     if depth(path) == 1:
-        return path.name in names
-    return any(
-        PurePosixPath(normalized(str(base / path))) in paths
-        for base in (source.parent, *source.parent.parents)
+        return names.get(path.name)
+    return next(
+        (
+            found
+            for base in (source.parent, *source.parent.parents)
+            if (found := PurePosixPath(normalized(str(base / path)))) in paths
+        ),
+        None,
     )
 
 
@@ -310,12 +314,12 @@ def span_findings(
     texts: Mapping[PurePosixPath, str],
     paths: OrderedSet[PurePosixPath],
 ) -> FrozenList[str]:
-    names = FrozenOrderedSet(file.name for file in scope.files)
+    names = named(scope.files)
     return FrozenList(
         f"{source.relative_to(scope.prefix)}:{span.line}: `{span.content}`; {SPAN_FIX}"
         for source in scope.sources
         for span in path_spans(parse(text(texts, path=source)))
-        if not span_resolves(source, path=span.path, paths=paths, names=names)
+        if span_target(source, path=span.path, paths=paths, names=names) is None
     )
 
 
@@ -323,13 +327,66 @@ def run(scope: Scope, *, texts: Mapping[PurePosixPath, str]) -> Outcome:
     return summarized(findings(scope, texts=texts))
 
 
+def with_folders(
+    files: OrderedSet[PurePosixPath],
+) -> FrozenOrderedSet[PurePosixPath]:
+    return FrozenOrderedSet(files) | FrozenOrderedSet(
+        parent for file in files for parent in file.parents
+    )
+
+
+def named(
+    files: OrderedSet[PurePosixPath],
+) -> FrozenOrderedDict[str, PurePosixPath]:
+    return FrozenOrderedDict((file.name, file) for file in files)
+
+
+@final
+@record
+class Target:
+    path: PurePosixPath
+    headings: bool
+
+
+def reached(
+    source: PurePosixPath, *, text: str, files: OrderedSet[PurePosixPath]
+) -> FrozenList[Target]:
+    tokens = parse(text)
+    paths = with_folders(files)
+    names = named(files)
+    links = FrozenList(
+        link
+        for destination in destinations(tokens)
+        if (link := relative_link(source, destination=destination)) is not None
+        and link.target in paths
+    )
+    return FrozenList(
+        FrozenOrderedSet((
+            *(
+                Target(
+                    path=link.target, headings=heading_target(link, files=files)
+                )
+                for link in links
+            ),
+            *(
+                Target(path=found, headings=False)
+                for span in path_spans(tokens)
+                if (
+                    found := span_target(
+                        source, path=span.path, paths=paths, names=names
+                    )
+                )
+                is not None
+            ),
+        ))
+    )
+
+
 def findings(
     scope: Scope, *, texts: Mapping[PurePosixPath, str]
 ) -> FrozenList[str]:
     links = scope.links(texts)
-    paths = scope.files | FrozenOrderedSet(
-        parent for file in scope.files for parent in file.parents
-    )
+    paths = with_folders(scope.files)
     headings = FrozenOrderedDict(
         (target, anchors(text(texts, path=target)))
         for target in targets(scope, sources=texts)
