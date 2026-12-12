@@ -5,6 +5,7 @@ lazy from collections.abc import Mapping
 from std.collections import FrozenList, FrozenOrderedDict
 
 from checks.base.exceptions import MARKDOWN
+from checks.base.guidance import SKILLS
 from checks.base.stale import reported
 from checks.base.values import Finding
 from checks.rules.docs.doc_links import is_markdown
@@ -17,7 +18,6 @@ BUDGETS: Final = FrozenOrderedDict[str, int]((
     ("PRINCIPLES.md", 30),
     ("GLOSSARY.md", 40),
 ))
-SKILLS: Final = PurePosixPath(".agents/skills")
 FIX: Final = "fix: put behaviour in tests, names or types, and research in a research issue"
 
 

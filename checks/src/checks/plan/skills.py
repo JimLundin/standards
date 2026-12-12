@@ -8,7 +8,7 @@ lazy from collections.abc import Iterator, Mapping, Sequence
 from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 
-from checks.base.guidance import Guided, Reach, Topic, spelled
+from checks.base.guidance import PREFIX, SKILLS, Guided, Reach, Topic, spelled
 from checks.base.stale import reported
 from checks.base.values import Finding
 lazy from checks.base.exceptions import RuleId
@@ -17,8 +17,6 @@ lazy from checks.base.values import Outcome
 
 SkillName = NewType("SkillName", str)
 
-SKILLS: Final = PurePosixPath(".agents/skills")
-PREFIX: Final = "standards-"
 SKILL_FILE: Final = "SKILL.md"
 EXAMPLES_FILE: Final = "examples.md"
 REPOSITORY: Final = "repository"
@@ -158,7 +156,7 @@ def grouped(rules: Sequence[RuleSource], *, reach: Reach) -> Grouped:
     )
     ordered = sorted(
         found.values(),
-        key=lambda guidance: (ORDER[guidance.topic], guidance.rule),
+        key=lambda guidance: (ORDER.get(guidance.topic, 0), guidance.rule),
     )
     return FrozenOrderedDict(
         (topic, FrozenList(members))
@@ -379,14 +377,6 @@ def written_files(skill: Skill) -> Iterator[tuple[PurePosixPath, str]]:
 
 def rendered(skill: Skill) -> FrozenOrderedDict[PurePosixPath, str]:
     return FrozenOrderedDict(written_files(skill))
-
-
-def generated(path: PurePosixPath) -> bool:
-    return (
-        path.is_relative_to(SKILLS)
-        and len(path.relative_to(SKILLS).parts) > 1
-        and path.relative_to(SKILLS).parts[0].startswith(PREFIX)
-    )
 
 
 def drift_message(

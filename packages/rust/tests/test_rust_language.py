@@ -18,7 +18,6 @@ from checks.base.values import (
     Skipped,
     Verdict,
 )
-from checks.runtime.package import languages
 from checks.plan.declaration import (
     Command,
     Context,
@@ -29,6 +28,7 @@ from checks.plan.declaration import (
 )
 from checks.plan.end_to_end import E2E_RUNS
 from checks.plan.verdicts import NOT_STARTED
+from checks.runtime.package import languages
 from checks.runtime.process import SUBPROCESSES, run
 from standards_testkit.helpers import PINS, STANDARDS, entry, ok
 from standards_testkit.shells import CALLS, calls, context, faked, log

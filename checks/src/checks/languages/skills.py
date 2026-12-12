@@ -11,7 +11,7 @@ from std.schema import JsonValue
 from checks.base import ast_grep
 from checks.base.exceptions import RuleId
 from checks.base.globs import ANY_DEPTH
-from checks.base.guidance import Guided, Reach, topic_named
+from checks.base.guidance import SKILLS, Guided, Reach, generated, topic_named
 from checks.plan import skills
 from checks.plan.command_checks import CHECKS_TOML
 from checks.plan.parts import load
@@ -21,7 +21,6 @@ from checks.plan.skills import (
     RuleSource,
     Snippet,
     Unguided,
-    generated,
 )
 from checks.rules.repository.guidance import GUIDED
 from checks.runtime.decoder import decode_yaml
@@ -133,18 +132,19 @@ def cases_of(rule: Path) -> RuleCases:
 def rule_source(
     rule: Path, *, language: Language, reach: Reach
 ) -> RuleSource | None:
-    found = shown_rule(rule)
-    if found is None:
-        return None
-    cases = cases_of(rule)
-    return RuleSource(
-        rule=RuleId(found["id"]),
-        language=language,
-        origin=rule.as_posix(),
-        guide=guide_in(found, reach=reach),
-        failing=first(cases.get("invalid")),
-        passing=first(cases.get("valid")),
-    )
+    match shown_rule(rule):
+        case {"id": named} as found:
+            cases = cases_of(rule)
+            return RuleSource(
+                rule=RuleId(named),
+                language=language,
+                origin=rule.as_posix(),
+                guide=guide_in(found, reach=reach),
+                failing=first(cases.get("invalid")),
+                passing=first(cases.get("valid")),
+            )
+        case _:
+            return None
 
 
 def rule_files(configs: Sequence[str]) -> FrozenList[Path]:
@@ -225,7 +225,8 @@ def enabled(
     return FrozenOrderedDict(
         (language, Enabled(package=loaded.value, parts=parts))
         for language, parts in enabled_parts(folder, loaders=loaders).items()
-        if isinstance(loaded := loaders[language](), Ok)
+        if (loader := loaders.get(language)) is not None
+        and isinstance(loaded := loader(), Ok)
     )
 
 
@@ -330,7 +331,7 @@ def on_disk(folder: str) -> FrozenList[str]:
     root = Path(folder)
     return FrozenList(
         path.relative_to(root).as_posix()
-        for path in sorted(Path(root, skills.SKILLS).glob("*/**/*"))
+        for path in sorted(Path(root, SKILLS).glob("*/**/*"))
         if path.is_file()
     )
 
@@ -345,16 +346,16 @@ def written(
     )
     for path in stale:
         Path(folder, path).unlink()
-    changed = FrozenList(
-        path
+    changed = FrozenOrderedDict(
+        (path, text)
         for path, text in wanted.items()
         if text_of(Path(folder, path)) != text
     )
-    for target in changed:
+    for target, text in changed.items():
         placed = Path(folder, target)
         placed.parent.mkdir(parents=True, exist_ok=True)
-        _ = placed.write_bytes(wanted[target].encode())
-    return stale + changed
+        _ = placed.write_bytes(text.encode())
+    return stale + FrozenList(changed)
 
 
 def unguided_lines(found: Taught, *, folder: str) -> FrozenList[str]:

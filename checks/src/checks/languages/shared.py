@@ -23,6 +23,7 @@ lazy from librarian.core import tree
 from checks.base import ast_grep
 from checks.base.exceptions import EXCEPTIONS, RULES, ExceptedSources
 from checks.base.git_index import File, listed, project
+from checks.base.guidance import generated
 from checks.base.items import UNNAMED
 from checks.base.pins import PinName
 from checks.base.sides import language_of
@@ -70,7 +71,7 @@ from checks.plan.reads import (
     every_file,
     setting_path,
 )
-from checks.plan.skills import Unguided, drifted, generated, unguided_line
+from checks.plan.skills import Unguided, drifted, unguided_line
 from checks.plan.tools import Tool
 from checks.plan.verdicts import FAILED, NOT_STARTED, stopped
 from checks.rules.docs import doc_links, glossary

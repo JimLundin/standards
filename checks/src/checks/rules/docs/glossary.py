@@ -13,6 +13,7 @@ from std.collections import FrozenList, FrozenOrderedDict, FrozenOrderedSet
 from std.record import record
 lazy from markdown_it.token import Token
 
+from checks.base.guidance import generated
 from checks.base.values import summarized, text
 from checks.rules.docs.doc_links import (
     Scope,
@@ -104,6 +105,7 @@ def governed(
         (path, glossary)
         for path in filter(is_labelled, scope.files)
         if scope.contains(path)
+        and not generated(path)
         and (glossary := glossary_path(path.parent, files=scope.files))
         is not None
     )

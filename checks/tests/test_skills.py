@@ -82,7 +82,7 @@ def test_a_skill_lists_each_guided_rule_once_under_its_topic_in_topic_order() ->
     )
     assert skill.name == "standards-python"
     assert FrozenList(skill.guidance) == (Topic.NAMING, Topic.IMMUTABILITY)
-    assert skill.guidance[Topic.IMMUTABILITY] == (
+    assert skill.guidance.get(Topic.IMMUTABILITY) == (
         Guidance(
             rule=RuleId("freeze-it"),
             topic=Topic.IMMUTABILITY,
@@ -91,7 +91,7 @@ def test_a_skill_lists_each_guided_rule_once_under_its_topic_in_topic_order() ->
             passing=PASSING,
         ),
     )
-    assert len(skill.guidance[Topic.NAMING]) == 1
+    assert len(skill.guidance.get(Topic.NAMING, ())) == 1
 
 
 def test_a_language_with_only_a_profile_still_gets_a_skill() -> None:
@@ -105,9 +105,9 @@ def test_a_language_with_only_a_profile_still_gets_a_skill() -> None:
     assert skill.profiles == (profile,)
     assert (
         "## The clippy profile\n\n- deny all\n"
-        in rendered(skill)[
-            PurePosixPath(".agents/skills/standards-rust/SKILL.md")
-        ]
+        in rendered(skill).get(
+            PurePosixPath(".agents/skills/standards-rust/SKILL.md"), ""
+        )
     )
 
 
@@ -119,11 +119,11 @@ def test_the_skill_file_holds_each_note_and_the_examples_its_snippets() -> None:
     )
     files = rendered(skill)
     assert FrozenList(files) == (SKILL_MD, EXAMPLES_MD)
-    assert files[SKILL_MD].startswith(HEAD)
-    assert "## Naming\n\n- name what it holds (`name-it`)\n" in files[SKILL_MD]
-    assert "## Immutability\n\n- use a tuple (`freeze-it`)\n" in files[SKILL_MD]
-    assert files[EXAMPLES_MD].endswith(FROZEN_EXAMPLE)
-    assert "name-it" not in files[EXAMPLES_MD]
+    assert files.get(SKILL_MD, "").startswith(HEAD)
+    assert "## Naming\n\n- name what it holds (`name-it`)\n" in files.get(SKILL_MD, "")
+    assert "## Immutability\n\n- use a tuple (`freeze-it`)\n" in files.get(SKILL_MD, "")
+    assert files.get(EXAMPLES_MD, "").endswith(FROZEN_EXAMPLE)
+    assert "name-it" not in files.get(EXAMPLES_MD, "")
 
 
 def test_a_rule_without_a_note_or_topic_is_named_with_what_it_lacks() -> None:
@@ -159,7 +159,7 @@ def test_a_core_rule_renders_under_core_modules_with_the_settings_that_name_them
         settings=FrozenOrderedDict({"python": (SETTINGS,)}),
     )
     assert FrozenList(skill.guidance) == (Topic.NAMING,)
-    text = rendered(skill)[SKILL_MD]
+    text = rendered(skill).get(SKILL_MD, "")
     assert (
         "## In core modules\n\nThese rules apply only to core modules. A core"
         " module imports only core modules, the pure standard library modules"
@@ -189,14 +189,14 @@ def test_a_part_with_no_declared_pure_modules_says_so() -> None:
     assert (
         "- In `app`, the layer contracts in `app/pyproject.toml` make"
         " `app.core` core.\n"
-    ) in rendered(skill)[SKILL_MD]
+    ) in rendered(skill).get(SKILL_MD, "")
 
 
 def test_a_skill_without_core_rules_or_settings_has_no_core_section() -> None:
     (skill,) = skills(
         (NAMED,), profiles=FrozenOrderedDict(), settings=FrozenOrderedDict()
     )
-    assert "In core modules" not in rendered(skill)[SKILL_MD]
+    assert "In core modules" not in rendered(skill).get(SKILL_MD, "")
 
 
 def test_a_skill_without_examples_writes_no_examples_file() -> None:
@@ -205,4 +205,4 @@ def test_a_skill_without_examples_writes_no_examples_file() -> None:
     )
     files = rendered(skill)
     assert FrozenList(files) == (SKILL_MD,)
-    assert "examples.md" not in files[SKILL_MD]
+    assert "examples.md" not in files.get(SKILL_MD, "")

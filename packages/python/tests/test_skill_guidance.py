@@ -34,10 +34,14 @@ def generated(tmp_path: Path) -> str:
     found = skills.taught(
         str(tmp_path),
         standards=str(tmp_path),
-        loaders=FrozenOrderedDict({"python": languages()["python"]}),
+        loaders=FrozenOrderedDict(
+            (language, loader)
+            for language, loader in languages().items()
+            if language == "python"
+        ),
         exceptions=exceptions_at(str(tmp_path)),
     )
-    return skills.wanted(found)[PurePosixPath(SKILL_MD)]
+    return skills.wanted(found).get(PurePosixPath(SKILL_MD), "")
 
 
 def test_the_python_skill_carries_the_in_process_rules_under_their_topics(

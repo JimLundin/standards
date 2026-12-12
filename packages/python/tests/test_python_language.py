@@ -9,12 +9,12 @@ from typing import Final, final
 import pytest
 from checks.base.schema import EMPTY_MAPPING
 from checks.base.values import Failed, Finding, Passed, Verdict
-from checks.runtime.package import languages
 from checks.languages.shared import NO_UVX
 from checks.plan.declaration import Command, Context, Finished, Invocation
 from checks.plan.selection import credited
 from checks.plan.verdicts import NOT_STARTED
 from checks.runtime.git import worktree
+from checks.runtime.package import languages
 from standards_testkit import shells, verdicts
 from standards_testkit.helpers import PINS, STANDARDS, decode_json, entry, ok
 from standards_testkit.shells import Faked, committed, context, log
@@ -880,13 +880,13 @@ def test_test_reports_failures_under_the_fast_profile(root: Path) -> None:
 
 @pytest.mark.parametrize(
     ("path", "collected"),
-    (
+    FrozenList((
         ("tests/test_a.py", True),
         ("test_a.py", True),
         ("tests/conftest.py", False),
         ("tests/helpers.py", False),
         ("tests/data/test_a.py", False),
-    ),
+    )),
 )
 def test_the_test_units_are_the_test_files_pytest_collects(
     path: str, *, collected: bool

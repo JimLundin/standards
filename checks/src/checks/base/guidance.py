@@ -1,7 +1,11 @@
 from enum import StrEnum, auto
-from typing import final
+from pathlib import PurePosixPath
+from typing import Final, final
 
 from std.record import record
+
+SKILLS: Final = PurePosixPath(".agents/skills")
+PREFIX: Final = "standards-"
 
 
 class Topic(StrEnum):
@@ -39,3 +43,13 @@ def topic_named(text: str) -> Topic | None:
 
 def spelled(topic: Topic) -> str:
     return topic.replace("_", "-")
+
+
+def generated(path: PurePosixPath) -> bool:
+    if not path.is_relative_to(SKILLS):
+        return False
+    match path.relative_to(SKILLS).parts:
+        case (folder, _, *_):
+            return folder.startswith(PREFIX)
+        case _:
+            return False
