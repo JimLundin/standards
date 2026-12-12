@@ -1,0 +1,1 @@
+python purity packages/python/tests/test_purity.py::test_a_test_support_part_is_neither_core_nor_shell
