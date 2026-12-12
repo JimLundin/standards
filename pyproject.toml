@@ -1,2 +1,8 @@
 [tool.uv.workspace]
 members = ["checks", "packages/testkit", "packages/python", "packages/rust", "packages/typescript"]
+
+[tool.uv.sources]
+checks = { workspace = true }
+standards-testkit = { workspace = true }
+std = { git = "https://github.com/orchestra-dev/std.git", rev = "885bd56e790c2d929ae984c7492f457bc3524ca8" }
+librarian = { git = "https://github.com/orchestra-dev/librarian.git", rev = "989f4e759e1f1cf756ebc40f49f9e852c99c5154" }

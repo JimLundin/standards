@@ -29,11 +29,6 @@ dev = [
 [tool.uv]
 required-version = ">=0.13"
 
-[tool.uv.sources]
-std = { git = "https://github.com/orchestra-dev/std.git", rev = "885bd56e790c2d929ae984c7492f457bc3524ca8" }
-standards-testkit = { workspace = true }
-librarian = { git = "https://github.com/orchestra-dev/librarian.git", rev = "989f4e759e1f1cf756ebc40f49f9e852c99c5154" }
-
 [tool.importlinter]
 root_package = "checks"
 include_external_packages = true
