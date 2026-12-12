@@ -1,0 +1,1 @@
+python types packages/rust/tests/test_scip.py::test_symbol_reads_variants_macros_and_top_level_names

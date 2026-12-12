@@ -1,0 +1,1 @@
+python types packages/rust/tests/test_construct_grammar.py::test_no_rule_denies_an_allowed_kind
