@@ -1,0 +1,1 @@
+python immutability checks/tests/test_exceptions.py::test_paths_lists_the_paths_of_the_entries_for_a_rule
