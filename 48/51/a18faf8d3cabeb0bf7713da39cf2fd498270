@@ -1,0 +1,1 @@
+python immutability checks/tests/test_holds.py::test_a_registry_install_is_pinned_by_its_version
