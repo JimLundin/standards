@@ -1,0 +1,1 @@
+python structure packages/rust/tests/test_rust_syntax.py::test_only_rust_files_are_checked

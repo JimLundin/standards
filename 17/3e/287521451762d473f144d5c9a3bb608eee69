@@ -1,0 +1,1 @@
+python structure packages/rust/tests/test_scip.py::test_index_refuses_a_malformed_file
