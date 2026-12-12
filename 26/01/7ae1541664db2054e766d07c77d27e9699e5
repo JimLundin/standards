@@ -1,0 +1,1 @@
+python lint checks/tests/test_script_mode.py::test_a_mode_exception_for_an_executable_script_is_stale

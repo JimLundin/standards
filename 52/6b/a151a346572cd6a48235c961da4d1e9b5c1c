@@ -1,0 +1,1 @@
+python lint checks/tests/test_exceptions.py::test_dependencies_over_a_source_file_are_refused
