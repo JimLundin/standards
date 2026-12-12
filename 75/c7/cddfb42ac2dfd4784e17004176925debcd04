@@ -1,0 +1,1 @@
+python purity packages/typescript/tests/test_typescript_language.py::test_exceptions_print_the_project_config_then_the_standard
