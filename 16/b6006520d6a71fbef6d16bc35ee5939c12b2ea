@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/rust/src/standards_rust/rules/unused_public.py::rooted_libraries
