@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_skills.py::test_the_skill_file_holds_each_note_and_the_examples_its_snippets
