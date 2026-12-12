@@ -1,0 +1,1 @@
+python types checks/tests/test_exceptions.py::test_manifest_names_must_be_a_list_of_names
