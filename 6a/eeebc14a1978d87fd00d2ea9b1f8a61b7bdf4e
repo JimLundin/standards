@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_exceptions.py::test_a_manifest_exception_keeps_its_binaries_and_dependencies

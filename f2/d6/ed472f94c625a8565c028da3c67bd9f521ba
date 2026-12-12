@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_tools.py::test_tools_env_pinning_another_tool_is_invalid

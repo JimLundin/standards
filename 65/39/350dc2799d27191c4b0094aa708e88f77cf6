@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/src/checks/rules/docs/doc_links.py::PATH_EXTENSIONS

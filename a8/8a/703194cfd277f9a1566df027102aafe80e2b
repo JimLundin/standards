@@ -1,0 +1,1 @@
+python guarded-vendor-calls checks/tests/test_repository_keys.py::test_the_part_checks_read_their_part_and_parts_reads_only_presence
