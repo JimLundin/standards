@@ -1,0 +1,1 @@
+python types packages/typescript/tests/test_rule_behaviour.py::test_a_script_running_an_unlisted_binary_fails_unused_tests_naming_it

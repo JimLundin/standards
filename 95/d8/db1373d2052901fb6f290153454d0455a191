@@ -1,0 +1,1 @@
+python types packages/typescript/tests/test_rule_behaviour.py::test_untyped_lint_audit_uses_the_standard_config
