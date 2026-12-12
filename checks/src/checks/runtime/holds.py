@@ -16,7 +16,10 @@ lazy from pathlib import Path
 from librarian.core.holds import Aspect, CheckRun, Claimed, Read
 from librarian.core.keys import CheckName, Part, Scope, Tool, Version
 from librarian.core.selection import (
+    ByField,
     ByPath,
+    Closure,
+    Dependencies,
     Exactly,
     Locked,
     Minus,
@@ -57,6 +60,8 @@ from checks.plan.reads import (
     Config,
     Corpus,
     Covered,
+    DependencyClosure,
+    FieldKeyed,
     Grain,
     Held,
     Keyed,
@@ -344,12 +349,14 @@ def config_of(
 
 
 def configured(
-    reading: Config | PathKeyed, *, file: File, place: Selection
+    reading: Config | PathKeyed | FieldKeyed, *, file: File, place: Selection
 ) -> Selection:
     settings = Settings(of=Exactly(file=file), under=reading.under)
     match reading:
         case PathKeyed():
             return ByPath(of=settings, files=place)
+        case FieldKeyed(field=field):
+            return ByField(of=settings, field=field, files=place)
         case Config(without=[]):
             return settings
         case _:
@@ -365,7 +372,7 @@ def configured(
 
 
 def config_reads(
-    reading: Config | PathKeyed, *, subject: Subject, keys: Library
+    reading: Config | PathKeyed | FieldKeyed, *, subject: Subject, keys: Library
 ) -> FrozenList[Read]:
     place = placed(subject, tree=keys.tree)
     return FrozenList(
@@ -446,7 +453,11 @@ def reading_reads(
             return FrozenList((related_read(reading, own=own, keys=keys),))
         case ModuleBody():
             return module_reads(subject, keys=keys)
-        case Config() | PathKeyed():
+        case DependencyClosure():
+            depended = Dependencies(of=placed(subject, tree=keys.tree))
+            closure = Closure(step=depended)
+            return FrozenList((Read(selection=closure, aspect=Aspect.BODY),))
+        case Config() | PathKeyed() | FieldKeyed():
             return config_reads(reading, subject=subject, keys=keys)
         case _:
             return companion_reads(reading, subject=subject, tree=keys.tree)

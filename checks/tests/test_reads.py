@@ -12,6 +12,7 @@ from checks.plan.reads import (
     Unit,
     Unrecorded,
     WholePart,
+    setting_path,
 )
 
 UNIT: Final[Unit[Subject]] = Unit(
@@ -29,4 +30,11 @@ def test_a_unit_is_recorded_only_when_its_key_has_a_pass() -> None:
     assert (passes.standing(OLD), passes.standing(NEW)) == (
         Recorded(),
         Unrecorded(),
+    )
+
+
+def test_a_setting_path_names_each_table_in_turn() -> None:
+    assert (str(setting_path("workspace", "lints")), str(setting_path())) == (
+        "workspace.lints",
+        "",
     )
