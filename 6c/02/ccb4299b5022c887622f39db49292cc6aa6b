@@ -1,0 +1,1 @@
+python unused-tests checks/tests/test_glossary.py::test_only_an_avoided_word_inside_a_preferred_term_is_allowed
