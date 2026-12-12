@@ -1,0 +1,1 @@
+python structure packages/testkit/tests/test_shells.py::test_a_check_s_log_is_read_from_the_logs
