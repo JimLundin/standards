@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_typescript_tools.py::test_a_failed_install_leaves_no_folder_behind

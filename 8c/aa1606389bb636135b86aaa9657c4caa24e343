@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_pins.py::test_package_fragment_uses_the_tool_pins
