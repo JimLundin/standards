@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_typescript_layers.py::test_only_a_core_package_bans_the_calls_that_run_an_effect
