@@ -86,6 +86,7 @@ PURE_MODULES: Final = FrozenOrderedSet(
             "math",
             "numbers",
             "operator",
+            "pydantic_core",
             "re",
             "shlex",
             "statistics",
@@ -97,6 +98,7 @@ PURE_MODULES: Final = FrozenOrderedSet(
             "tomli_w",
             "tomllib",
             "tree_sitter",
+            "tree_sitter_python",
             "tree_sitter_rust",
             "tree_sitter_typescript",
             "types",
@@ -140,6 +142,7 @@ EFFECT_TYPES: Final = FrozenOrderedSet((
     "type",
 ))
 PORT_BASES: Final = FrozenOrderedSet(("ABC", "Protocol"))
+PYPROJECT: Final = "pyproject.toml"
 TOOLS: Final = FrozenList((module_name("tools"),))
 LAYER: Final = re.compile(r"[\w.]+")
 AWAIT_IN_THE_SHELL: Final = (
@@ -291,6 +294,67 @@ def import_findings(
     )
 
 
+def coverage(
+    entry: ModuleName,
+    *,
+    cores: Sequence[ModuleName],
+    trusted: Sequence[ModuleName],
+) -> str | None:
+    covers = (
+        ("the `PURE_MODULES` entry", FrozenList(PURE_MODULES)),
+        ("the project's core", cores),
+        ("the dependency core", trusted),
+    )
+    return next(
+        (
+            f"{label} `{root}`"
+            for label, roots in covers
+            for root in roots
+            if within(entry, roots=(root,))
+        ),
+        None,
+    )
+
+
+def imported_by(entry: ModuleName, *, trees: Mapping[str, Module]) -> bool:
+    return any(
+        pure_import(found.module, members=found.members, pure=(entry,))
+        for path, tree in trees.items()
+        for found in imported(tree, origin=source(path))
+    )
+
+
+def declared_finding(entry: ModuleName, *, reason: str) -> Finding:
+    return Finding(
+        item=UNNAMED,
+        line=1,
+        column=0,
+        code="PUR002",
+        message=(
+            f"`{entry}` in `[tool.standards] pure` {reason}; fix: remove it"
+            " from the list"
+        ),
+    )
+
+
+def declared_findings(
+    declared: Sequence[ModuleName],
+    *,
+    trees: Mapping[str, Module],
+    cores: Sequence[ModuleName],
+    trusted: Sequence[ModuleName],
+) -> Iterator[Finding]:
+    for entry in declared:
+        if covered := coverage(entry, cores=cores, trusted=trusted):
+            yield declared_finding(
+                entry, reason=f"is pure already: {covered} covers it"
+            )
+        elif not imported_by(entry, trees=trees):
+            yield declared_finding(
+                entry, reason="is stale: no core module imports it"
+            )
+
+
 def callback(node: ClassDef) -> bool:
     members = FrozenList(
         member.name for member in node.body if isinstance(member, FunctionDef)
@@ -439,21 +503,28 @@ def check(
     *,
     cores: Sequence[ModuleName],
     trusted: Sequence[ModuleName] = (),
+    declared: Sequence[ModuleName] = (),
 ) -> FrozenOrderedDict[str, FrozenList[Finding]]:
-    pure = FrozenList((*PURE_MODULES, *cores, *trusted))
+    pure = FrozenList((*PURE_MODULES, *declared, *cores, *trusted))
     local_ports = FrozenOrderedSet(
         name for tree in trees.values() for name in ports(tree)
     )
-    return FrozenOrderedDict(
-        (
-            path,
-            FrozenList((
-                *import_findings(tree, origin=source(path), pure=pure),
-                *api_findings(tree, local_ports=local_ports),
-            )),
-        )
-        for path, tree in trees.items()
+    listed = FrozenList(
+        declared_findings(declared, trees=trees, cores=cores, trusted=trusted)
     )
+    return FrozenOrderedDict((
+        *(
+            (
+                path,
+                FrozenList((
+                    *import_findings(tree, origin=source(path), pure=pure),
+                    *api_findings(tree, local_ports=local_ports),
+                )),
+            )
+            for path, tree in trees.items()
+        ),
+        *(((PYPROJECT, listed),) if listed else ()),
+    ))
 
 
 def in_core(path: str, *, cores: Sequence[ModuleName]) -> bool:
@@ -487,6 +558,8 @@ def run(
     )
     return completed(
         "purity",
-        found=check(trees, cores=cores, trusted=trusted),
+        found=check(
+            trees, cores=cores, trusted=trusted, declared=pyproject.tools.pure
+        ),
         exceptions=exceptions,
     )
