@@ -1,0 +1,1 @@
+python types checks/tests/test_holds.py::test_only_named_paths_that_are_not_tracked_are_reported

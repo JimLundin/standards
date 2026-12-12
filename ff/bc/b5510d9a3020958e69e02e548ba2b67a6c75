@@ -1,0 +1,1 @@
+python types checks/tests/test_runner.py::test_runs_hand_the_step_only_their_stale_test_files
