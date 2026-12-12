@@ -65,11 +65,11 @@ def pinned(name: str, *, source: str) -> GitPin | None:
     found = urlsplit(source)
     if not found.fragment:
         return None
-    subdirectory = parse_qs(found.query).get("subdirectory", ("",))
+    subdirectory = parse_qs(found.query).get("subdirectory", ())
     return GitPin(
         name=distribution(name),
         commit=found.fragment,
-        subdirectory=subdirectory[0],
+        subdirectory=next(iter(subdirectory), ""),
     )
 
 

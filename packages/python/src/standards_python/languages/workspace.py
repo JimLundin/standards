@@ -91,21 +91,21 @@ def git_pins(context: Context) -> Result[FrozenList[GitPin], Malformed]:
         return Ok(FrozenList[GitPin]())
     lock = lock_of(context)
     text = lock.read_text(encoding="utf-8") if lock.is_file() else ""
-    pins = decode_lock(text)
+    pins = decode_lock(text).failing_as(lambda error: error.at(str(lock)))
     if isinstance(pins, Err):
-        return Err(pins.error.at(lock.as_posix()))
+        return pins
     found = FrozenOrderedDict((pin.name, pin) for pin in pins.value)
-    unpinned = FrozenList(name for name in names if name not in found)
-    if unpinned:
-        return Err(
-            Malformed(
-                message=(
-                    f"git dependency `{unpinned[0]}` has no commit in"
-                    f" {lock.as_posix()}; fix: run `uv lock`"
+    for name in names:
+        if name not in found:
+            return Err(
+                Malformed(
+                    message=(
+                        f"git dependency `{name}` has no commit in {lock};"
+                        " fix: run `uv lock`"
+                    )
                 )
             )
-        )
-    return Ok(FrozenList(found[name] for name in names))
+    return Ok(FrozenList(pin for pin in pins.value if pin.name in names))
 
 
 def uv_cache(context: Context) -> str:

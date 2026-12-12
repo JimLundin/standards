@@ -5,6 +5,7 @@ lazy from collections.abc import Callable, Mapping, Sequence
 import pytest
 from checks.base import ast_grep
 from checks.base.git_index import File, matching
+from checks.base.modules import module_name
 from checks.base.sides import language_of
 from checks.base.values import Outcome
 from checks.languages.judging import read
@@ -41,6 +42,9 @@ type Project = Mapping[str, str]
 type Judge = Callable[[Case, Project], Outcome]
 
 ROOT: Final = "/project"
+STD_CORE: Final = FrozenList(
+    map(module_name, ("std.collections", "std.record", "std.schema"))
+)
 
 
 def python_files(project: Project, *sides: str) -> FrozenList[str]:
@@ -80,7 +84,7 @@ def pure(_: Case, project: Project) -> Outcome:
         declared(project),
         sources=found,
         exceptions=excepted(project),
-        trusted=(),
+        trusted=STD_CORE,
     )
 
 
