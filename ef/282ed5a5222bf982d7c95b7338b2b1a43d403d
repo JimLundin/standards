@@ -1,0 +1,1 @@
+python lint packages/typescript/tests/test_pins.py::test_npm_install_uses_the_tool_pin
