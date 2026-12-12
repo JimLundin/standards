@@ -1,0 +1,1 @@
+python structure packages/python/tests/test_banned.py::test_a_rule_with_metadata_but_no_file_count_reports_its_first_finding
