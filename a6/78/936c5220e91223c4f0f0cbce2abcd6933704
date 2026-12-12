@@ -1,0 +1,1 @@
+python purity packages/python/tests/test_purity.py::test_syntax_errors_name_the_file

@@ -1,0 +1,1 @@
+python purity packages/python/tests/test_policy.py::test_policy_rejects_a_rule_definition_without_the_excepted_id
