@@ -1,0 +1,1 @@
+python purity checks/tests/test_notes.py::test_only_the_remote_named_origin_is_the_origin
