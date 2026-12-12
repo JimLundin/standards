@@ -1,0 +1,1 @@
+python guarded-vendor-calls packages/typescript/tests/test_tool_output.py::test_an_oxlint_diagnostic_becomes_a_finding_and_a_line
