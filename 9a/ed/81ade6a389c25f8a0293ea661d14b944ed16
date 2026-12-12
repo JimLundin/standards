@@ -1,0 +1,1 @@
+python lint checks/tests/test_glossary.py::test_svg_locations_follow_multiline_tags
